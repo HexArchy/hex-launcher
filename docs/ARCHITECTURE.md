@@ -889,11 +889,11 @@ Rules that must stay true:
 `views/kidgames.js`. Its one place is Settings > Profiles; without a PIN and without a child profile nothing of it is seen or runs.
 
 * **What it is.** It keeps people out of the screen, not out of the files, and the page says so. Whoever can delete files of this Windows / macOS / Linux user can undo it.
-* **PIN.** 4 to 6 digits, argon2id with a random salt per PIN, in `pins.json`. After 5 wrong tries there is a wait (30 s, then longer, at most an hour) which a restart does not
-  shorten. A damaged file keeps the lock. The reset is deleting `pins.json` while Hex is closed: nothing else is lost, the rules of the children stay, and Settings > Profiles says
+* **PIN.** 4 to 6 digits, argon2id with a random salt per PIN, in `pins.json`. After 5 wrong tries there is a wait (30 s, then longer, at most 15 minutes) which a restart does not
+  shorten. A child's own PIN ends that count too, but only until 40 wrong tries have come together; then every wrong try waits until an adult's PIN is given. A damaged file keeps the lock. The reset is deleting `pins.json` while Hex is closed: nothing else is lost, the rules of the children stay, and Settings > Profiles says
   for a while that somebody did it.
 * **Where the PIN is asked**: at the start of Hex and on the way into the profile (`enter`), for hidden games (`hidden`), or both. Hidden games then are missing everywhere until their
-  tab is opened, and are put away again on Home. Closing the window to the tray locks again, except while a game runs.
+  tab is opened, and are put away again on Home. Closing the window to the tray locks again; while a game runs, with the end of the game.
 * **The gate.** `family::gated` stands in front of `generate_handler!`. While locked only `LOCKED` answers, in a child's profile also `CHILD` with the game it names. A command in none
   of the lists is refused, and `every_command_was_decided_about_once` fails until it is put into one: **a new command needs a line in `gate.rs`**, and in `CHILD_MAY` of
   `ui/mockfamily.js` when a child may use it.

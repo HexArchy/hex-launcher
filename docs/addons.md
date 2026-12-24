@@ -250,7 +250,9 @@ off();   // stop listening
 | `game.stopped` | `events.games` | `{ game, seconds }`, `game` as above |
 | `download.changed` | `events.downloads` | `{ id, source, kind, state, issue, error, bytesDone, bytesTotal, speedBps, etaSecs }`, with `games.read` also `title`; without it `id` is `null`. On every change of state, and at most every 2 s while bytes arrive. Unknown values are `null`; `source` is `custom` for the store of an add-on |
 
-Games the user hid never appear in events, as in `hex.games.list()`; a game hidden just now is named once more, in `removed`.
+Games the user hid never appear in events, as in `hex.games.list()`; a game hidden just now is named once more, in `removed`. Panels,
+metadata and launch hooks are not asked about a hidden game either, and a tile that names one is drawn as your own tile. Only an action
+the user presses on such a game (`gameActions`) gets its id.
 
 Events arrive while Hex runs; what happened while it was closed is not replayed. Hex starts your script when an event is due, so do not rely
 on variables from an hour ago: use `hex.storage`.

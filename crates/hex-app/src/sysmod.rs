@@ -260,6 +260,21 @@ pub fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
+/// Quit as the person at the screen asks for it. In a child profile a running game goes on being counted: Hex only makes room.
+pub fn quit_by_hand(app: &AppHandle) {
+    if stays_for_the_game(crate::family::is_child(), app.state::<AppState>().launch.any_active()) {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.minimize();
+            return;
+        }
+    }
+    quit(app);
+}
+
+fn stays_for_the_game(child: bool, playing: bool) -> bool {
+    child && playing
+}
+
 /// Started with the desktop, Hex may be up before its panel: look again for a minute, once per run.
 fn wait_for_tray(app: &AppHandle) {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -317,7 +332,7 @@ pub fn sync_tray(app: &AppHandle, on: bool) {
         }
         b.on_menu_event(|app, ev| match ev.id().as_ref() {
             "open" => show_main(app),
-            "quit" => quit(app),
+            "quit" => quit_by_hand(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, ev| {
@@ -601,7 +616,7 @@ pub fn display_set_pref(state: State<'_, AppState>, id: String, pref: Option<Pre
 
 #[tauri::command(async)]
 pub fn quit_app(app: AppHandle) {
-    quit(&app);
+    quit_by_hand(&app);
 }
 
 #[cfg(test)]
@@ -613,6 +628,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn only_a_child_cannot_quit_away_from_a_running_game() {
+        assert!(stays_for_the_game(true, true));
+        assert!(!stays_for_the_game(true, false) && !stays_for_the_game(false, true) && !stays_for_the_game(false, false));
     }
 
     #[test]

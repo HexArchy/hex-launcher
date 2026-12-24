@@ -327,7 +327,10 @@ impl Family {
 
     /// The PIN of one of `of`.
     fn pin(&self, of: &[String], pin: Option<&str>, clock: Instant) -> CmdResult<String> {
-        lock(&self.pins).check(of, pin.ok_or("family:pin")?, clock).map_err(no)
+        let pin = pin.ok_or("family:pin")?;
+        let mut pins = lock(&self.pins);
+        let grown = lock(&self.inner).adults(&pins);
+        pins.check(of, &grown, pin, clock).map_err(no)
     }
 
     fn adults(&self) -> Vec<String> {
@@ -725,6 +728,21 @@ pub fn put_away(app: &AppHandle) {
     if FAMILY.get().is_some_and(Family::relock) {
         shut(app);
     }
+}
+
+/// The window went to the tray while a game ran: the lock comes with the end of the game, if the window is still away.
+pub fn game_over(app: &AppHandle) {
+    if !FAMILY.get().is_some_and(|f| !f.is_locked() && lock(&f.pins).ids().next().is_some()) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // the launch service takes the game off its list right after it has told
+        std::thread::sleep(Duration::from_secs(2));
+        if crate::sysmod::WEBVIEW_HIDDEN.load(std::sync::atomic::Ordering::SeqCst) {
+            put_away(&app);
+        }
+    });
 }
 
 fn shut(app: &AppHandle) {

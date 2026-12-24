@@ -18,6 +18,9 @@ const COST: (u32, u32) = (64, 1);
 const FREE_TRIES: u32 = 5;
 const FIRST_WAIT: u64 = 30;
 const MAX_WAIT: u64 = 15 * 60;
+/// Wrong tries that a child's own PIN makes forgotten. After that many only a grown-up's does: else a child tries four, gives its own
+/// PIN, tries four more, and never waits.
+const FORGIVEN: u32 = 40;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,6 +47,8 @@ struct PinFile {
     pins: BTreeMap<String, Pin>,
     /// Wrong tries in a row, of any PIN. They outlive a restart, so closing Hex is no way around the pause.
     fails: u32,
+    /// Wrong tries since a grown-up's PIN was given.
+    wrong: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,7 +149,8 @@ impl Pins {
     }
 
     /// Whose PIN of these it is. The try is written down before it is looked at: ending the program does not take it back.
-    pub fn check(&mut self, of: &[String], pin: &str, now: Instant) -> Result<String, No> {
+    /// `grown`: the profiles that are no child's.
+    pub fn check(&mut self, of: &[String], grown: &[String], pin: &str, now: Instant) -> Result<String, No> {
         if self.broken {
             return Err(No::Broken);
         }
@@ -153,11 +159,14 @@ impl Pins {
             return Err(No::Wait(wait));
         }
         self.file.fails = self.file.fails.saturating_add(1);
+        self.file.wrong = self.file.wrong.saturating_add(1);
         let _ = self.save();
         let hit = valid(pin).then(|| of.iter().find(|id| self.file.pins.get(*id).is_some_and(|p| p.fits(pin)))).flatten().cloned();
         match hit {
             Some(id) => {
-                self.file.fails = 0;
+                self.file.wrong = if grown.contains(&id) { 0 } else { self.file.wrong - 1 };
+                // one more wrong try is a pause again
+                self.file.fails = if self.file.wrong < FORGIVEN { 0 } else { FREE_TRIES - 1 };
                 self.until = None;
                 let _ = self.save();
                 Ok(id)
@@ -222,8 +231,8 @@ mod tests {
         let text = std::fs::read_to_string(d.join("pins.json")).unwrap();
         assert!(!text.contains("482913"));
         assert_ne!(p.get("default").unwrap().hash, p.get("b").unwrap().hash, "the same digits, another salt");
-        assert_eq!(p.check(&me(), "482913", now), Ok("default".into()));
-        assert_eq!(p.check(&me(), "482914", now), Err(No::Wrong(0)));
+        assert_eq!(p.check(&me(), &me(), "482913", now), Ok("default".into()));
+        assert_eq!(p.check(&me(), &me(), "482914", now), Err(No::Wrong(0)));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -234,23 +243,23 @@ mod tests {
         let (mut p, _) = Pins::open(&d, now);
         p.set("default", Some("1234")).unwrap();
         for _ in 0..4 {
-            assert_eq!(p.check(&me(), "0000", now), Err(No::Wrong(0)));
+            assert_eq!(p.check(&me(), &me(), "0000", now), Err(No::Wrong(0)));
         }
-        assert_eq!(p.check(&me(), "0000", now), Err(No::Wrong(30)));
-        assert_eq!(p.check(&me(), "1234", now), Err(No::Wait(30)), "the right one has to wait too");
+        assert_eq!(p.check(&me(), &me(), "0000", now), Err(No::Wrong(30)));
+        assert_eq!(p.check(&me(), &me(), "1234", now), Err(No::Wait(30)), "the right one has to wait too");
         now += Duration::from_secs(29);
         let (mut p, _) = Pins::open(&d, now);
-        assert_eq!(p.check(&me(), "1234", now), Err(No::Wait(30)), "a restart starts the pause again");
+        assert_eq!(p.check(&me(), &me(), "1234", now), Err(No::Wait(30)), "a restart starts the pause again");
         let mut waits = Vec::new();
         for _ in 0..7 {
             now += Duration::from_secs(MAX_WAIT);
-            let Err(No::Wrong(w)) = p.check(&me(), "0000", now) else { panic!() };
+            let Err(No::Wrong(w)) = p.check(&me(), &me(), "0000", now) else { panic!() };
             waits.push(w);
         }
         assert_eq!(waits, [60, 120, 240, 480, 900, 900, 900]);
         now += Duration::from_secs(900);
-        assert!(p.check(&me(), "1234", now).is_ok());
-        assert_eq!(p.check(&me(), "0000", now), Err(No::Wrong(0)), "the right PIN forgets the wrong ones");
+        assert!(p.check(&me(), &me(), "1234", now).is_ok());
+        assert_eq!(p.check(&me(), &me(), "0000", now), Err(No::Wrong(0)), "the right PIN forgets the wrong ones");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -264,7 +273,7 @@ mod tests {
         for _ in 0..2 {
             let (mut p, missing) = Pins::open(&d, now);
             assert!(p.broken && !missing);
-            assert_eq!(p.check(&me(), "1234", now), Err(No::Broken));
+            assert_eq!(p.check(&me(), &me(), "1234", now), Err(No::Broken));
             assert!(p.set("default", Some("9999")).is_err());
         }
         std::fs::remove_file(d.join("pins.json")).unwrap();
