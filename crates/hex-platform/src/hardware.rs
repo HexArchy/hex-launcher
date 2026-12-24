@@ -134,6 +134,11 @@ pub fn pci_name(list: &str, vendor: u16, device: u16) -> Option<String> {
     let mut lines = list.lines().skip_while(|l| !l.starts_with(&head)).skip(1);
     let line = lines.by_ref().take_while(|l| l.starts_with(['\t', '#']) || l.is_empty()).find_map(|l| l.strip_prefix(&want))?;
     let name = line.rsplit_once('[').and_then(|(_, r)| r.split_once(']')).map_or(line, |(n, _)| n);
+    // "Battlemage G31 [Intel Graphics]": no name yet, the chip says more
+    let chip = line.split_once(" [").map_or("", |(c, _)| c);
+    if name == "Intel Graphics" && !chip.is_empty() {
+        return one_line(&format!("Intel {chip} Graphics"));
+    }
     // some names carry their maker already
     let name = name.strip_prefix(brand).unwrap_or(name);
     one_line(&format!("{brand} {name}"))
@@ -161,13 +166,14 @@ pub fn mac_gpus(json: &str) -> Vec<Gpu> {
 mod tests {
     use super::*;
 
-    const PCI: &str = "# list\n1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t163f  VanGogh [AMD Custom GPU 0405]\n\t73bf  Navi 21 [Radeon RX 6800/6800 XT / 6900 XT]\n\t\t1002 0e3a  Radeon RX 6900 XT\n10de  NVIDIA Corporation\n\t2484  GA104 [GeForce RTX 3070]\n8086  Intel Corporation\n\t73bf  Not this one\n\t9bc5  CometLake-S GT2 [UHD Graphics 630]\n";
+    const PCI: &str = "# list\n1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t163f  VanGogh [AMD Custom GPU 0405]\n\t73bf  Navi 21 [Radeon RX 6800/6800 XT / 6900 XT]\n\t\t1002 0e3a  Radeon RX 6900 XT\n10de  NVIDIA Corporation\n\t2484  GA104 [GeForce RTX 3070]\n8086  Intel Corporation\n\t73bf  Not this one\n\t9bc5  CometLake-S GT2 [UHD Graphics 630]\n\te221  Battlemage G31 [Intel Graphics]\n";
 
     #[test]
     fn names_from_the_pci_list() {
         assert_eq!(pci_name(PCI, 0x1002, 0x73bf).as_deref(), Some("AMD Radeon RX 6800/6800 XT / 6900 XT"));
         assert_eq!(pci_name(PCI, 0x10de, 0x2484).as_deref(), Some("NVIDIA GeForce RTX 3070"));
         assert_eq!(pci_name(PCI, 0x8086, 0x9bc5).as_deref(), Some("Intel UHD Graphics 630"));
+        assert_eq!(pci_name(PCI, 0x8086, 0xe221).as_deref(), Some("Intel Battlemage G31 Graphics"));
         assert_eq!(pci_name(PCI, 0x10de, 0x73bf), None, "another maker's number");
         assert_eq!(pci_name("", 0x10de, 0x2484), None);
         assert_eq!(pci_name(PCI, 0x1af4, 0x1050), None, "a virtual machine's card");

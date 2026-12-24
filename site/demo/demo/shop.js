@@ -200,6 +200,7 @@ export function makeDemoShop({ games, emit, NOW }) {
   for (const name of ['shop_home', 'shop_page']) { const fn = cmds[name]; cmds[name] = async (a) => (who.cis ? fn(a) : withTyped(await fn(a))); }
   // a browser cannot see the visitor's PC: no "meets the requirements" line
   cmds.shop_hardware = async () => null;
+  cmds.shop_wont_run = async () => [];
   // only https links, in a new tab
   cmds.shop_open_external = async ({ url }) => { if (/^https:\/\//.test(String(url))) window.open(url, '_blank', 'noopener'); };
   return cmds;

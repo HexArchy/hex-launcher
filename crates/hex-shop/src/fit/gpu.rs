@@ -4,7 +4,7 @@
 //! by hand; no benchmark results went in. About 40 is a GeForce GTX 1060, and next to each other lies what a buyer would call "about the
 //! same". They only answer "clearly weaker" and "at least as good"; anything closer is left open (see `rank::meets`).
 
-use super::rank::{Maker, Rank};
+use super::rank::{Maker, Rank, OPEN};
 use super::words::{amount_at, plain, words, Word};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -50,6 +50,9 @@ fn tail(w: &[Word], from: usize) -> Tail {
             "m" | "mx" if n == 0 => t.m = true,
             "laptop" | "mobile" | "notebook" | "max" => t.mobile = true,
             "series" | "\u{441}\u{435}\u{440}\u{438}\u{438}" => t.series = true,
+            // "RTX 3050 4GB Laptop GPU", "RTX 3050 A Laptop GPU"
+            _ if amount_at(w, from + n).is_some() => {}
+            "gb" | "a" if n > 0 || x.s == "a" => {}
             "gpu" | "q" | "with" | "graphics" | "boost" | "ghz" | "edition" | "oem" | "le" => {}
             _ => break,
         }
@@ -233,8 +236,8 @@ const INTEL_HD: [(u32, u16); 31] = [
 const INTEL_IRIS: [(u32, u16); 12] =
     [(5100, 11), (5200, 14), (540, 13), (550, 14), (555, 14), (580, 18), (6100, 11), (6200, 14), (640, 14), (645, 14), (650, 15), (655, 15)];
 #[rustfmt::skip]
-const INTEL_ARC: [(u32, u16); 14] =
-    [(310, 23), (350, 23), (370, 28), (380, 31), (530, 34), (550, 38), (570, 44), (580, 52), (730, 44), (750, 56), (770, 60), (390, 36), (1570, 66), (1580, 72)];
+const INTEL_ARC: [(u32, u16); 15] =
+    [(310, 23), (350, 23), (370, 28), (380, 31), (530, 34), (550, 38), (570, 44), (580, 52), (730, 44), (750, 56), (770, 60), (1370, 32), (1390, 38), (1570, 66), (1580, 72)];
 
 fn intel(maker_line: &str, n: Option<u32>) -> Option<Card> {
     let c = |lo: u16, hi: u16| Card { integrated: true, dx12: true, ..card(Maker::Intel, lo, hi) };
@@ -349,7 +352,12 @@ pub fn cards(text: &str) -> (Vec<Card>, bool) {
                 if let Some(k) = k {
                     let n = next_num(k + 1).unwrap_or(0) + if is(k, "b") { 1000 } else { 0 };
                     match INTEL_ARC.iter().find(|x| x.0 == n) {
-                        Some(x) => out.push(Card { dx12: true, ..card(Maker::Intel, x.1, if is(k + 2, "m") { x.1 + 3 } else { x.1 }) }),
+                        // the B370 and B390 sit in the processor
+                        Some(x) => out.push(Card {
+                            integrated: matches!(n, 1370 | 1390),
+                            dx12: true,
+                            ..card(Maker::Intel, x.1, if is(k + 2, "m") { x.1 + 3 } else { x.1 })
+                        }),
                         None => unknown = true,
                     }
                     i = k + 1;
@@ -440,17 +448,65 @@ pub fn cards(text: &str) -> (Vec<Card>, bool) {
     (out, unknown)
 }
 
+/// A card of a generation that came after the tables: at least what the same place in the last known one was (a tenth less, to be
+/// safe), without an upper end. So it can get a "probably", and never a "too weak". Without this, a new number would be unknown at
+/// best and at worst be read as an old card of the same number (GeForce 6600, Radeon X800).
+pub fn newer(name: &str) -> Option<Card> {
+    let text = plain(name);
+    let w = words(&text);
+    let at = |s: &str| w.iter().position(|x| x.s == s);
+    let num = |i: usize| w.get(i).and_then(Word::num);
+    let c = |maker, lo: u16, integrated| Some(Card { integrated, dx12: true, ..card(maker, lo, OPEN) });
+    let safe = |class: u16, t: Tail| if t.mobile || t.m { class * 6 / 10 } else { class * 9 / 10 };
+    if let Some(i) = at("rtx") {
+        let n = num(i + 1).filter(|n| (6000..100_000).contains(n))?;
+        let last = NVIDIA.iter().find(|x| x.0 == 5000 + n % 100)?;
+        return c(Maker::Nvidia, safe(last.1, tail(&w, i + 2)), false);
+    }
+    if let Some(i) = at("rx") {
+        let n = num(i + 1).filter(|n| (9000..100_000).contains(n) && !RADEON_RX.iter().any(|x| x.0 == *n))?;
+        let class = match n % 100 {
+            50 => 40,
+            60 => 68,
+            70 | 80 | 90 => 93,
+            _ => return None,
+        };
+        return c(Maker::Amd, safe(class, tail(&w, i + 2)), false);
+    }
+    if let Some(i) = at("arc") {
+        let k = (i + 1..i + 4).find(|k| w.get(*k).is_some_and(|x| x.s.len() == 1 && x.s.as_str() >= "b") && w.get(k + 1).is_some_and(|x| x.glued))?;
+        let n = num(k + 1).filter(|n| (100..1000).contains(n))?;
+        if w[k].s == "b" && INTEL_ARC.iter().any(|x| x.0 == n + 1000) {
+            return None;
+        }
+        return c(Maker::Intel, if n >= 500 { 59 } else { 28 }, n < 500);
+    }
+    if let (Some(_), Some(i)) = (at("apple"), at("m")) {
+        num(i + 1).filter(|n| (APPLE.len() as u32 + 1..100).contains(n))?;
+        return c(Maker::Apple, APPLE[APPLE.len() - 1][apple_tier(&w, i + 2)], true);
+    }
+    // "Radeon 990M": graphics in the processor; the small ones of a new generation are small
+    let i = at("radeon")? + 1;
+    let n = num(i).filter(|n| (800..2000).contains(n) && !RADEON_IGPU.iter().any(|x| x.0 == *n))?;
+    (w.get(i + 1).is_some_and(|x| x.glued && x.s == "m") && n % 10 == 0).then(|| c(Maker::Amd, 12, true))?
+}
+
 /// The card of this computer. A chip whose list of names covers several models counts as all of them.
 pub fn own(name: &str) -> Option<Card> {
+    if let Some(c) = newer(name) {
+        return Some(c);
+    }
     let text = plain(name);
     let (mut list, unknown) = cards(&text);
     if list.is_empty() && !unknown {
         // graphics in the processor, sold without a number
         if text.contains("radeon") && text.contains("graphics") {
-            // from the two units of a desktop Ryzen 7000 to a Ryzen Z1 Extreme; `unnamed_amd` narrows it down by the processor
+            // from the two units of a desktop Ryzen 7000 to a Ryzen Z1 Extreme; `unnamed_chip` narrows it down by the processor
             list.push(Card { integrated: true, dx12: true, ..card(Maker::Amd, 5, 37) });
         } else if text.contains("intel") && text.contains("graphics") {
-            list.push(Card { integrated: true, dx12: true, ..card(Maker::Intel, 9, 34) });
+            // Linux lists a card of its own like this until it gets a name ("Battlemage G31 [Intel Graphics]")
+            let own_card = text.contains("battlemage") || text.contains("celestial");
+            list.push(Card { integrated: !own_card, dx12: true, ..if own_card { card(Maker::Intel, 23, OPEN) } else { card(Maker::Intel, 9, 34) } });
         }
     }
     let first = list.first()?.clone();
@@ -459,11 +515,16 @@ pub fn own(name: &str) -> Option<Card> {
     Some(Card { rank: Rank { lo, hi, ..first.rank }, ..first })
 }
 
-/// "AMD Radeon Graphics" says nothing about the size; the processor it sits in does.
-pub fn unnamed_amd(card: &mut Card, cpu: &str) {
+/// "AMD Radeon Graphics" says nothing about the size; the processor it sits in does. Where it does not, a later chip may be bigger than
+/// any known one.
+pub fn unnamed_chip(card: &mut Card, cpu: &str) {
+    if (card.integrated, card.rank.maker, card.rank.lo, card.rank.hi) == (true, Maker::Intel, 9, 34) && super::cpu::own(cpu).is_none_or(|c| c.hi == OPEN) {
+        card.rank.hi = OPEN;
+    }
     if !card.integrated || (card.rank.maker, card.rank.lo, card.rank.hi) != (Maker::Amd, 5, 37) {
         return;
     }
+    card.rank.hi = OPEN;
     let text = plain(cpu);
     // chips of handhelds: 12 units of the 780M class, and the small one with 4
     if text.contains("ryzen z") {
@@ -504,11 +565,15 @@ mod tests {
 
     #[test]
     fn an_unnamed_chip_is_as_big_as_its_processor_says() {
-        for (cpu, want) in
-            [("AMD Ryzen Z1 Extreme", (27, 34)), ("AMD Ryzen Z1", (16, 22)), ("AMD Ryzen Z2 Go", (5, 37)), ("AMD Ryzen 7 9700X 8-Core Processor", (5, 7))]
-        {
+        for (cpu, want) in [
+            ("AMD Ryzen Z1 Extreme", (27, 34)),
+            ("AMD Ryzen Z1", (16, 22)),
+            ("AMD Ryzen Z2 Go", (5, OPEN)),
+            ("AMD Ryzen AI 9 HX 670", (5, OPEN)),
+            ("AMD Ryzen 7 9700X 8-Core Processor", (5, 7)),
+        ] {
             let mut c = own("AMD Radeon(TM) Graphics").unwrap();
-            unnamed_amd(&mut c, cpu);
+            unnamed_chip(&mut c, cpu);
             assert_eq!((c.rank.lo, c.rank.hi), want, "{cpu}");
         }
     }
@@ -565,7 +630,7 @@ mod tests {
         assert!(own("AMD Radeon(TM) Graphics").unwrap().integrated);
         let sized = |cpu: &str| {
             let mut c = own("AMD Radeon(TM) Graphics").unwrap();
-            unnamed_amd(&mut c, cpu);
+            unnamed_chip(&mut c, cpu);
             (c.rank.lo, c.rank.hi)
         };
         assert_eq!(sized("AMD Ryzen 7 5800H with Radeon Graphics"), (9, 20));
@@ -582,6 +647,12 @@ mod tests {
         let l = own("NVIDIA GeForce RTX 3070 Laptop GPU").unwrap().rank;
         assert!(l.hi < 70 && l.lo == 49);
         assert!(own("NVIDIA GeForce RTX 2070 with Max-Q Design").unwrap().rank.hi < 57);
+        for s in ["NVIDIA GeForce RTX 3050 4GB Laptop GPU", "NVIDIA GeForce RTX 3050 6GB Laptop GPU", "NVIDIA GeForce RTX 3050 A Laptop GPU"] {
+            assert_eq!(own(s).unwrap().rank.hi, 40, "{s}");
+        }
+        assert_eq!(own("NVIDIA GeForce RTX 3050 6GB").unwrap().rank.lo, 45);
+        assert_eq!(own("Intel Battlemage G31 Graphics").unwrap().rank.hi, OPEN);
+        assert_eq!(own("Intel Arrow Lake-S Graphics").unwrap().rank.hi, 34);
         assert!(own("AMD Radeon RX 6600M").unwrap().rank.hi < 57);
     }
 
@@ -589,10 +660,56 @@ mod tests {
     fn several_names_for_one_chip_and_unknown_ones() {
         let c = own("AMD Radeon RX 6800/6800 XT / 6900 XT").unwrap();
         assert_eq!((c.rank.lo, c.rank.hi), (82, 95));
-        assert!(own("NVIDIA GeForce RTX 7090").is_none());
         assert!(own("NVIDIA Quadro P2000").is_none());
         assert!(own("PCI 10de:9999").is_none());
         assert_eq!(cards(&plain("GeForce GTX 1060, Quadro K2000")).0.len(), 1);
+    }
+
+    /// Extend the tables, not this test: a card that is in them now moves to a later made-up number.
+    #[test]
+    fn a_card_newer_than_the_tables_has_no_upper_end() {
+        for s in [
+            "NVIDIA GeForce RTX 6060",
+            "NVIDIA GeForce RTX 6070 Ti",
+            "NVIDIA GeForce RTX 6050 Laptop GPU",
+            "NVIDIA GeForce RTX 7090",
+            "NVIDIA GeForce RTX 10070",
+            "AMD Radeon RX 9080 XT",
+            "AMD Radeon RX 9050",
+            "AMD Radeon RX 10070 XT Graphics",
+            "AMD Radeon 990M Graphics",
+            "AMD Radeon(TM) 960M",
+            "Intel(R) Arc(TM) B770 Graphics",
+            "Intel(R) Arc(TM) C580 Graphics",
+            "Apple M6",
+            "Apple M7 Max",
+        ] {
+            assert_eq!(own(s).map(|c| c.rank.hi), Some(OPEN), "{s}");
+        }
+        let lo = |s: &str| own(s).unwrap().rank.lo;
+        assert!(lo("NVIDIA GeForce RTX 6070") > lo("NVIDIA GeForce RTX 6070 Laptop GPU"));
+        assert!(lo("NVIDIA GeForce RTX 6060") < lo("NVIDIA GeForce RTX 5060"));
+    }
+
+    #[test]
+    fn a_known_or_an_unreadable_card_is_not_called_new() {
+        for s in [
+            "NVIDIA GeForce RTX 5090",
+            "AMD Radeon RX 9070 XT",
+            "Intel(R) Arc(TM) B580 Graphics",
+            "Intel(R) Arc(TM) B390 GPU",
+            "Apple M5 Pro",
+            "AMD Radeon 890M Graphics",
+            "NVIDIA GeForce 6600",
+            "ATI Radeon X800",
+        ] {
+            assert!(own(s).is_some_and(|c| c.rank.hi != OPEN), "{s}");
+        }
+        for s in
+            ["NVIDIA RTX 6000 Ada Generation", "NVIDIA RTX PRO 6000 Blackwell", "Intel(R) Arc(TM) Pro B60 Graphics", "Moore Threads S80", "NVIDIA GeForce RTX"]
+        {
+            assert!(own(s).is_none(), "{s}");
+        }
     }
 
     #[test]
