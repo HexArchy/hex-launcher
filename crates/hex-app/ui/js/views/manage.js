@@ -157,11 +157,13 @@ export function mountManage(root) {
 
   /** Rare things, and what is done once: behind one row, or a row of its own when there is only one. */
   function rareRows(g) {
-    const rows = [];
+    const rows = [], toCopies = (join) => () => { resume = holder('copies'); openCopies(join); };
+    // which store's version starts: first, so that "More..." names it. Joining with another game is rarer
+    if (!g.addon && g.copies) rows.push({ key: 'copies', kind: 'nav', label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g), run: toCopies(false) });
     if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (g.installDir && !g.away) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
     if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', mark: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-    if (!g.addon) rows.push({ key: 'copies', kind: 'nav', ...(g.copies ? { label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g) } : { label: t('cp.join'), desc: t('cp.joinHint') }), run: () => { resume = holder('copies'); openCopies(!g.copies); } });
+    if (!g.addon && !g.copies) rows.push({ key: 'copies', kind: 'nav', label: t('cp.join'), desc: t('cp.joinHint'), run: toCopies(true) });
     if (own(g) && canCut(g)) rows.push(cutRow(g));   // the others have it among the launch options
     if (!g.addon) rows.push(...pinRows(g));
     // (the demo leaves rows out by their key, and knows a game with a file of its own by this one)

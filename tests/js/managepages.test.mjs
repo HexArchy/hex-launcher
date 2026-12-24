@@ -108,3 +108,12 @@ test('launch arguments are cleared where they are typed', async () => {
   await type('');
   assert.equal(manage.text('args', '.st-v'), t('lo.none'));
 });
+
+test('a game with two versions says so in "More...", and the menu starts there', async () => {
+  await manage.open(state.games.find((g) => g.copies && g.installed).id, 300);
+  assert.ok(manage.text('more', '.st-d').startsWith(t('cp.row')));
+  manage.row('more').click();
+  assert.equal(item().textContent, t('cp.row'));
+  await manage.open(steam.id, 300);
+  assert.ok(!manage.text('more', '.st-d').startsWith(t('cp.join').slice(0, 5)));
+});
