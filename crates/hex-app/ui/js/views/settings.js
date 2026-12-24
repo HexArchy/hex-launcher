@@ -46,6 +46,7 @@ import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
 import { applyAddonTheme } from '../addontheme.js';
 import { named } from '../settingsindex.js';
+import { PARENT, arrive } from '../ways.js';
 import { askDisplays, fullScreenChoice } from '../displays.js';
 import { loadAddons, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
@@ -93,9 +94,6 @@ const sectioned = (rows) => SECTIONS.flatMap(([sec, ids]) => {
   const own = ids.map((k) => rows.find((r) => pageOf(r) === k)).filter(Boolean);
   return own.length ? [{ key: 'sec-' + sec, kind: 'head', label: t('set.sec.' + sec) }, ...own] : [];
 });
-/** Pages that became rows of another page: links to them still arrive. */
-const MOVED = { library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'], extras: ['accounts', 'ach'] };
-
 /** The rows of a page: named from the index, without those this system or a child profile does not have, and no title over nothing. */
 const shownRows = (rows, page = 'root') => {
   const left = named(page, rows).map((r) => (page !== 'root' || !isChild() ? r : ['nav-home', 'nav-pictures', 'nav-window'].includes(r.key) ? { ...r, desc: '' } : r));
@@ -112,7 +110,7 @@ export function mountSettings(root) {
   let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
-  const PARENT = { restore: 'data', restoreone: 'restore', sync: 'data', signins: 'accounts', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', addons: 'links', mcp: 'links', phone: 'links', stream: 'links' }, parentFi = {};   // pages below another page, and the row Back returns to
+  const parentFi = {};   // page below another page -> the row Back returns to
   const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || PARENT[page]) render(); } };
   const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below), retro = retroRow(rl, below.rerender);
   const away = createStreamPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
@@ -648,19 +646,17 @@ export function mountSettings(root) {
       root.hidden = !on;
       if (on) {
         const at = takeOverlayAt();   // back from the screen a row opened: the same page and row
-        const asked = at ? at.page : state.settingsPage, moved = MOVED[asked], want = moved ? moved[0] : asked; state.settingsPage = null;
+        const { page: want, key: row } = at ? arrive(at.page, at.key) : arrive(state.settingsPage); state.settingsPage = null;
         fresh.clear();
-        cameFrom = !at ? null : at.out ? { page: at.page, ...at.out } : at.from ? { page: at.page, overlay: 'search', at: at.from } : cameFrom;   // `at` without them: back from a screen of this page
+        cameFrom = !at ? null : at.out ? { page: want, ...at.out } : at.from ? { page: want, overlay: 'search', at: at.from } : cameFrom;   // `at` without them: back from a screen of this page
         page = null; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); lost.clear(); parts.clear(); if (!isChild()) loadAccounts(); read('profiles'); render(true);
         if (want && pages[want]) {
           const way = [want];   // every page on the way there: Back walks the same way out
           while (PARENT[way[0]]) way.unshift(PARENT[way[0]]);
           for (const p of way) { rl.focusKey('nav-' + p); open(p); }
-          if (moved) wantKey = moved[1];
-          render();
         }
         else if (want) rl.focusKey(rl.el(want) ? want : 'nav-' + want);   // back from a screen of its own
-        if (at && at.key) { if (rl.el(at.key)) rl.focusKey(at.key); else wantKey = at.key; }
+        if (row) { if (rl.el(row)) rl.focusKey(row); else wantKey = row; }
         requestAnimationFrame(() => root.classList.add('shown'));
       } else root.classList.remove('shown');
     } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('launcherSetup') || keys.has('launcherOffers') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('updCheck') || keys.has('addonVer') || keys.has('family') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty') || keys.has('streaming'))) render();

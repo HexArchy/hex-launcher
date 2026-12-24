@@ -8,6 +8,7 @@ import { swapLayout } from './searchindex.js';
 import { WORDS, FILLER } from './searchwords.js';
 import { PLACES, ACTIONS } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
+import { wayTo } from './ways.js';
 import { shopSources } from './shop.js';
 import { askDisplays, fullScreenChoice } from './displays.js';
 import { askPadMouse, padMouseUsable, lightBarPad, readPads } from './pads.js';
@@ -174,7 +175,7 @@ const asked = (query) => taken(query).filter((x) => !/^\d+$/.test(x.w));
 const meant = (q) => { const m = q.filter((x) => !FILLER.has(x.w)); return m.length ? m : q; };
 
 const result = (l, g, named = false) => {
-  if (l.kind === 'row') return { page: l.page, key: l.row, label: l.name, where: t(l.page === 'root' ? 'set.title' : 'set.cat.' + l.page) };
+  if (l.kind === 'row') return { page: l.page, key: l.row, label: l.name, where: l.page === 'root' ? t('set.title') : wayTo(l.page) };
   if (l.kind === 'act') return { page: 'game:' + g.id, key: l.id, label: l.name, where: g.title, run: (at) => l.a[1](g, at), named };
   const [, go, , on] = l.p, where = t(on || 'hint.menu');
   return typeof go === 'function' ? { page: 'place', key: l.id, label: l.name, where, run: go } : { ...go, label: l.name, where };
