@@ -216,14 +216,14 @@ function candidates(game, square, wide) {
 }
 
 // Pictures arrive while a list moves. Each one asks for the shape of its tile and then changes the page, which made every picture pay for a layout
-// of its own; together they pay for one, that of the frame.
+// of its own; together they pay for one, that of the frame. The work after it stays one task per picture.
 let arrived = [];
 function withBox(face, fn) {
   if (!arrived.length) requestAnimationFrame(() => {
     const all = arrived;
     arrived = [];
     const boxes = all.map(([f]) => f.getBoundingClientRect());
-    all.forEach(([, run], i) => run(boxes[i]));
+    all.forEach(([, run], i) => setTimeout(run, 0, boxes[i]));
   });
   arrived.push([face, fn]);
 }
