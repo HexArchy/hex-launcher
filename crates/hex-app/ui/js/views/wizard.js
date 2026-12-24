@@ -1,6 +1,6 @@
 // Setup wizard. One decision per screen; every step can be skipped. Three ways through the same steps:
-// first start = only what the first game needs (language, launchers, preparing); "more" = the rest, offered later by one row of the menu
-// (parts/places.js); again from Settings = all of them.
+// first start = only what the first game needs (language, launchers, preparing); "more" = accounts and friends, offered later by one row of the menu
+// (parts/places.js) until the second page was seen; again from Settings = all of them.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
@@ -51,11 +51,15 @@ export function mountWizard(root) {
   let fromSettings = false;
   let mode = 'all';                              // first | more | all, see the top of the file
   const optional = () => [...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window'];
-  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, ...(onlyOne() && step !== 'launchers' ? [] : ['launchers']), 'prepare'] : mode === 'more' ? optional() : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
+  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, ...(onlyOne() && step !== 'launchers' ? [] : ['launchers']), 'prepare'] : mode === 'more' ? ['accounts', 'friends'] : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
   /** One launcher with games: there is nothing to choose, so its step is left out of the first start (it is a switch in Settings). */
   const onlyOne = () => { const l = (det || []).filter(isHere); return !detBusy && l.length === 1 && !l[0].error && l[0].gameCount > 0; };
   const idx = () => order.indexOf(step);
-  const go = (to, animate = true) => { step = to; render(animate); if (to === 'prepare') startPrepare(); };
+  const go = (to, animate = true) => {
+    step = to; render(animate);
+    if (mode === 'more' && to === 'friends') { loadFriendsCfg(); patchSettings({ setupOffer: '' }); }   // the last page: the row in the menu has done its work
+    if (to === 'prepare') startPrepare();
+  };
   const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
   const toMenu = () => set({ overlay: 'settings', settingsPage: null });
   const prev = () => { if (idx() > 0) go(order[idx() - 1]); else if (mode === 'more') toMenu(); else if (canBack()) set(fromSettings ? { overlay: 'settings', settingsPage: 'setup' } : { overlay: null }); };
@@ -168,8 +172,9 @@ export function mountWizard(root) {
         body: [
           list.length ? h('div', { class: 'wz-accs' }, list.map(card)) : note(t(state.accLost === null ? 'store.loading' : 'acc.none'), 'quiet'),
           state.accLost ? h('div', { class: 'wz-keyhow' }, btn(t('cat.retry'), { on: loadAccounts, k: 'again', r: 'again', cls: 'quiet' })) : null,
+          mode === 'more' && playnite && playnite.found ? h('div', { class: 'wz-rows' }, goRow({ k: 'pn', label: t('wz.p.title'), hintText: pnText(), action: pn.phase === 'fail' ? t('wz.p.retry') : pn.phase === 'idle' ? t('wz.p.do') : '', busy: pn.phase === 'busy', on: () => { if (pn.phase !== 'done') doImport(); } })) : null,
           h('p', { class: 'wz-priv' }, ico('lock'), t('acc.privacy') + (list.some((a) => a.source === 'itch') ? ' ' + t('acc.itchPlain') : ''))],
-        foot: [backBtn(), btn(t('wz.skip'), { on: next, k: 'skip', cls: 'quiet' }), nextBtn()],
+        foot: [backBtn(), nextBtn()],
       };
     },
 
@@ -184,6 +189,14 @@ export function mountWizard(root) {
         fd.off = new Set(plats.filter((p) => !p.on).map((p) => p.platform));
       }
       fd.seen = true;
+      if (mode === 'more') {   // one switch, as it is set now; platforms are rows of Settings > Friends, the Steam key of Settings > Accounts
+        const can = plats.some((p) => p.connected);
+        return {
+          title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
+          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : 'wz.f.need'), on: can && fd.enabled, disabled: !can, onToggle: (v) => { fd.enabled = v; } })), note(t('wz.f.short'), 'quiet')],
+          foot: [backBtn(), nextBtn()],
+        };
+      }
       const list = c ? friendPlatforms(c) : [];
       // the same list as Settings > Друзья: the master switch, then one row per platform (icon, name, status, "Войти" or a switch)
       const rows = [
@@ -216,12 +229,11 @@ export function mountWizard(root) {
 
     playnite() {
       const done = pn.phase === 'done', busy = pn.phase === 'busy', fail = pn.phase === 'fail';
-      const info = done ? t('wz.p.done', { n: pn.n }) : busy ? t('wz.p.busy') : fail ? t('wz.p.fail') : t('wz.p.safe');
       return {
         title: t('wz.p.title'), text: t('wz.p.text'),
         body: [
           h('ul', { class: 'wz-ul' }, ['wz.p.games', 'wz.p.time', 'wz.p.covers'].map((k) => h('li', null, ico('check'), t(k)))),
-          note(info, fail ? 'warn' : ''),
+          note(pnText(), fail ? 'warn' : ''),
           busy ? bar('pn', 0, true) : null,
         ],
         foot: done ? [backBtn(), nextBtn()]
@@ -347,31 +359,33 @@ export function mountWizard(root) {
     else if (step === 'welcome') render(false);   // the number of steps
   }
 
+  const pnText = () => (pn.phase === 'done' ? t('wz.p.done', { n: pn.n }) : t({ busy: 'wz.p.busy', fail: 'wz.p.fail' }[pn.phase] || 'wz.p.safe'));
   async function doImport() {
     if (pn.phase === 'busy') return;
     pn = { phase: 'busy', n: 0 }; render(false);
     try { const r = await api.importPlaynite(); pn = { phase: 'done', n: (r && r.imported) || 0 }; }
     catch (e) { console.error(e); pn = { phase: 'fail', n: 0 }; }
-    if (step === 'playnite') render(false);
+    if (state.overlay === 'wizard') render(false);
   }
 
   async function commit() {
     const c = comp();
-    const patchObj = {
+    const patchObj = mode === 'more' ? {} : {   // two pages about accounts and friends change nothing else
       setupDone: true, downloadArt: draft.downloadArt, autostart: draft.autostart,
       disabledSources: [...draft.disabled], aiUpscale: !!(draft.ai && c && c.state === 'ready'),
     };
     if (draft.winPicked) patchObj.startFullscreen = draft.fullscreen;   // big-screen mode is fullscreen too: that alone is no choice
     if (draft.language) patchObj.language = draft.language;
     if (mode === 'first') patchObj.setupOffer = 'new';
-    await patchSettings(patchObj);
+    else if (mode === 'all' && fd.seen) patchObj.setupOffer = '';   // the whole setup was walked: nothing is left to offer
+    if (Object.keys(patchObj).length) await patchSettings(patchObj);
     if (fd.seen) {   // the friends step was visited: its choices are applied now (nothing is read before this)
       const cfg = state.friendsCfg;
       const on = fd.enabled && !!cfg && cfg.platforms.some((p) => p.connected);
       for (const p of cfg ? cfg.platforms : []) if (p.connected && p.on === fd.off.has(p.platform)) await setFriendsCfg({ platform: p.platform, on: !fd.off.has(p.platform) });
       if (!cfg || cfg.enabled !== on) await setFriendsCfg({ enabled: on });
     }
-    if (draft.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
+    if (patchObj.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
     if (draft.winPicked && draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
   }
 
@@ -385,7 +399,7 @@ export function mountWizard(root) {
   }
 
   async function finishMore() {
-    toMenu();
+    set({ overlay: null, screen: 'home' });
     await commit();
   }
 

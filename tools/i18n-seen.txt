@@ -2032,10 +2032,10 @@ ui:top.menu 46a3c1
 ui:pl.shots 067348
 ui:set.cat.friendsSetHint 422e7f
 ui:wz.w.short f5ed29
-ui:wz.r.later 91dbd7
+ui:wz.r.later 3ed4b6 de=91dbd7 es=91dbd7 fr=91dbd7 ja=91dbd7 ko=91dbd7 pl=91dbd7 pt-BR=91dbd7 tr=91dbd7 uk=91dbd7 zh-CN=91dbd7
 ui:wz.finish 11a676
 ui:so.title bc01ae
-ui:so.hint fd1d93
+ui:so.hint 000b05 de=fd1d93 es=fd1d93 fr=fd1d93 ja=fd1d93 ko=fd1d93 pl=fd1d93 pt-BR=fd1d93 tr=fd1d93 uk=fd1d93 zh-CN=fd1d93
 ui:so.never 7887d9
 ui:my.rating 4f7e83
 ui:my.of 58a8f6

@@ -110,6 +110,24 @@ test('full screen is asked only of a person with a gamepad, and is on', async ()
   assert.equal(state.overlay, null);
 });
 
+test('"Finish setup": two pages, one way on, ends on Home; its row stays until the last page was seen', async () => {
+  const saved = [];
+  api.setSettings = async (s) => { saved.push(s); return { ...state.settings, ...s }; };
+  const more = () => start([launcher('steam')], { wizardMore: true, screen: 'library', settings: { ...state.settings, setupDone: true, setupOffer: 'seen' } });
+  await more();
+  await until('Playnite was looked for', () => root.querySelector('.wz-step').textContent.includes('2'));
+  assert.ok(keys().includes('next') && !keys().includes('skip'));
+  wizard.command('back');
+  assert.equal(state.overlay, 'settings');
+  assert.equal(state.settings.setupOffer, 'seen');
+  await more();
+  wizard.command('accept');
+  await until('the row is used up', () => state.settings.setupOffer === '');
+  assert.deepEqual(keys().filter((k) => k !== 'back'), ['f-master', 'next']);
+  wizard.command('accept');
+  assert.deepEqual([state.overlay, state.screen], [null, 'home']);
+});
+
 test('the offered launchers: only what is not here, Steam on top, the rare ones apart', async () => {
   const { main, rest } = await launcherOffers();
   assert.equal(main[0].source, 'steam');
