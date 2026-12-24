@@ -47,6 +47,7 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 
 | store | hosts | used for |
 |---|---|---|
+| RetroAchievements, only with your own key, entered in Accounts | `retroachievements.org`, pictures from `media.retroachievements.org` | your name there and the key, the console and the number of the game; the checksum of a game file is compared on this PC and not sent |
 | Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com`, `steamcdn-a.akamaihd.net` | owned games, play time, trophies; friends if switched on; which games a friend has if "Invitations and playing together" is on |
 | Epic Games | `www.epicgames.com`, `account-public-service-prod03`, `catalog-public-service-prod06`, `friends-public-service-prod` (`.ol.epicgames.com`), `library-service.live.use1a.on.epicgames.com` | owned games, play time, friends if switched on |
 | GOG | `login.gog.com`, `auth.gog.com`, `embed.gog.com`, `users.gog.com`, `api.gog.com`, `galaxy-library.gog.com`, `gameplay.gog.com` | owned games, play time |
@@ -99,7 +100,7 @@ installed games, because that is what a fault in finding them is about. Account 
 
 Everything is in the data folder (see the [README](../README.md#-faq)).
 
-* Access keys of the stores and the optional Steam Web API key: `accounts.dat`, encrypted with Windows DPAPI, or with a key in the macOS Keychain or the Linux Secret Service.
+* Access keys of the stores and the optional keys of the Steam Web API and of RetroAchievements: `accounts.dat`, encrypted with Windows DPAPI, or with a key in the macOS Keychain or the Linux Secret Service.
   The sign-in windows keep the cookies of the store's site in their own browser profile (`webview/accounts/<store>`) until you sign out.
 * **Exception: itch.io.** Its tool butler keeps the access key itself, **unencrypted**, in `itch/butler.db`. Hex closes that folder to other users of the
   computer and overwrites the key when you sign out. A program running as you can read it.

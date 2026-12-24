@@ -10,6 +10,8 @@ pub const STATUSES: [&str; 4] = ["playing", "done", "planned", "dropped"];
 pub const RATING_MAX: u8 = 5;
 /// Longest private note, in characters.
 pub const NOTE_MAX: usize = 1000;
+/// Marked trophies of one game.
+pub const TROPHY_PINS_MAX: usize = 5;
 /// Games the "Play next" list takes. Two PCs that sync may bring more together; nothing is dropped then.
 pub const PLAY_NEXT_MAX: usize = 10;
 /// Places in that list stay within what a JavaScript number holds.
@@ -23,6 +25,23 @@ fn lenient_rating<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, 
 fn lenient_note<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     Ok(v.as_str().filter(|s| !s.trim().is_empty()).map(str::to_string))
+}
+
+/// Trophies the user marked: at most [`TROPHY_PINS_MAX`] ids, whatever a file or another PC says.
+fn lenient_pins<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    let mut out: Vec<String> = Vec::new();
+    for id in v.as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter(|x| trophy_id_ok(x)) {
+        if out.len() < TROPHY_PINS_MAX && !out.iter().any(|o| o == id) {
+            out.push(id.to_string());
+        }
+    }
+    Ok(out)
+}
+
+/// The id of a trophy, as its source gives it (a Steam api name, a number).
+pub fn trophy_id_ok(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 300 && !id.chars().any(char::is_control)
 }
 
 fn lenient_place<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
@@ -138,6 +157,9 @@ pub struct UserState {
     /// that reorder at the same time merge game by game.
     #[serde(default, deserialize_with = "lenient_place", skip_serializing_if = "Option::is_none")]
     pub play_next: Option<i64>,
+    /// Trophies the user marked in this game, in that order. Not part of [`Game`]: only the trophy screens ask.
+    #[serde(default, deserialize_with = "lenient_pins", skip_serializing_if = "Vec::is_empty")]
+    pub trophy_pins: Vec<String>,
     /// Playtime tracked by Hex Launcher itself (sum of sessions plus imported).
     #[serde(default)]
     pub playtime_secs: u64,
@@ -399,6 +421,17 @@ mod tests {
         assert_eq!(g.playtime_secs, 300);
         assert_eq!(g.last_played, Some(50));
         assert!(g.favorite && !g.hidden);
+    }
+
+    #[test]
+    fn marked_trophies_load_leniently() {
+        for (text, n) in
+            [("[\"a\",\"a\",3,\"\",\"b\"]", 2), ("\"a\"", 0), ("null", 0), ("[1,2]", 0), ("[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\"]", TROPHY_PINS_MAX)]
+        {
+            let u: UserState = serde_json::from_str(&format!("{{\"trophyPins\":{text}}}")).unwrap();
+            assert_eq!(u.trophy_pins.len(), n, "{text}");
+        }
+        assert!(!serde_json::to_string(&UserState::default()).unwrap().contains("trophyPins"));
     }
 
     #[test]

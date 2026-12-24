@@ -10,6 +10,8 @@ use std::time::Duration;
 pub struct Resp {
     pub status: u16,
     pub body: String,
+    /// `Location` of a redirect. Nobody follows one by itself: see `trophypage::hop`.
+    pub location: Option<String>,
 }
 
 /// Blocking HTTP seen by the store clients. Tests plug a mock in; production uses [`UreqHttp`].
@@ -80,9 +82,14 @@ impl UreqHttp {
             Err(ureq::Error::Transport(t)) => return Err(AccError::Network(format!("{} ({:?})", redact_url(url), t.kind()))),
         };
         let status = resp.status();
+        let location = resp.header("location").map(str::to_string);
         let mut body = String::new();
+        if (300..400).contains(&status) {
+            // nobody needs it, and Steam sends it compressed without being asked
+            return Ok(Resp { status, body, location });
+        }
         resp.into_reader().take(32 * 1024 * 1024).read_to_string(&mut body).map_err(|e| AccError::Network(e.kind().to_string()))?;
-        Ok(Resp { status, body })
+        Ok(Resp { status, body, location })
     }
 }
 
@@ -134,7 +141,9 @@ pub mod mock {
             match best {
                 Some((_, v)) => {
                     let (s, b) = if v.len() > 1 { v.remove(0) } else { v[0].clone() };
-                    Ok(Resp { status: s, body: b })
+                    // the "body" of a redirect is where it leads
+                    let location = (300..400).contains(&s).then(|| b.clone());
+                    Ok(Resp { status: s, body: b, location })
                 }
                 None => Err(AccError::Network(format!("mock: no route for {}", redact_url(url)))),
             }

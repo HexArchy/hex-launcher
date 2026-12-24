@@ -1809,12 +1809,14 @@ dependencies = [
  "hex-platform",
  "hex-sources",
  "hpke",
+ "md-5",
  "native-tls",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "ureq",
  "url",
+ "zip",
 ]
 
 [[package]]
@@ -2826,6 +2828,16 @@ dependencies = [
  "log",
  "tendril",
  "web_atoms",
+]
+
+[[package]]
+name = "md-5"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
+dependencies = [
+ "cfg-if",
+ "digest 0.10.7",
 ]
 
 [[package]]

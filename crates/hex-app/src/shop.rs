@@ -289,6 +289,8 @@ pub async fn shop_refresh(app: AppHandle, force: Option<bool>) -> CmdResult<()> 
 
 /// Hosts whose pages the Store may open in the browser (https only, no credentials / ports).
 const EXTERNAL_HOSTS: [&str; 5] = ["store.epicgames.com", "store.steampowered.com", "www.gog.com", "plati.market", "plati.io"];
+/// Where the user's own keys are given out, these pages only.
+const KEY_PAGES: [&str; 2] = ["https://steamcommunity.com/dev/apikey", "https://retroachievements.org/settings"];
 
 pub fn external_allowed(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
@@ -297,7 +299,7 @@ pub fn external_allowed(url: &str) -> bool {
     }
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let host = rest[..end].to_ascii_lowercase();
-    EXTERNAL_HOSTS.contains(&host.as_str())
+    EXTERNAL_HOSTS.contains(&host.as_str()) || KEY_PAGES.contains(&url)
 }
 
 #[tauri::command]
@@ -401,6 +403,8 @@ mod tests {
         assert!(ok("https://plati.market/itm/123"));
         assert!(ok("https://store.steampowered.com/app/1245620/"));
         assert!(ok("https://www.gog.com/en/game/x"));
+        assert!(ok("https://steamcommunity.com/dev/apikey") && ok("https://retroachievements.org/settings"));
+        assert!(!ok("https://steamcommunity.com/linkfilter/?u=x") && !ok("https://retroachievements.org/settings?x=1"));
         assert!(!ok("http://plati.market/itm/1"));
         assert!(!ok("https://plati.market@evil.com/x"));
         assert!(!ok("https://plati.market.evil.com/"));

@@ -94,7 +94,7 @@ export function mountTrophies(root) {
       tools.append(action(t('tro.rescan'), () => load('rescan'), 'tro-refresh'));
       if (data.scanning) tools.append(h('span', { class: 'tro-scan' }, t('tro.scan', { d: data.scanDone, n: data.scanTotal })));
       if (!data.games.length && !data.scanning) body.append(h('p', { class: 'stt-none big' }, t('tro.none')), h('p', { class: 'stt-none flush' }, t('tro.noneHint')));
-      else body.append(content(data));
+      else body.append(...(data.publicGone ? [h('p', { class: 'stt-none tro-gone' }, t('tro.gone'))] : []), content(data));
     }
     fi = Math.max(0, Math.min(fi, items.length - 1));
     paint(false);

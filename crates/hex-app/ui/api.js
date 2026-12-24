@@ -40,7 +40,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 // design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock, the library and settings stay real.
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
-  friends: (c) => c.startsWith('friends_') || c.startsWith('social_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview',
+  friends: (c) => c.startsWith('friends_') || c.startsWith('social_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview' || c === 'get_trophy_pins' || c === 'set_trophy_pins',
   media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), phone: (c) => c.startsWith('phone_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
@@ -55,7 +55,7 @@ const call = (cmd, args) => within(ask(cmd, args), waitFor(cmd), cmd);
 const ask = async (cmd, args) => {
   if (isTauri && mockGroups().some((g) => MOCK_GROUPS[g](cmd))) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && smock() && cmd.startsWith('steam_')) return (await import('./mock.js')).mockInvoke(cmd, args);
-  if (isTauri && TMOCK && (cmd === 'get_trophies' || cmd === 'trophies_overview')) return (await import('./mock.js')).mockInvoke(cmd, args);
+  if (isTauri && TMOCK && ['get_trophies', 'trophies_overview', 'get_trophy_pins', 'set_trophy_pins'].includes(cmd)) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && FMOCK && (cmd.startsWith('friends_') || cmd.startsWith('social_'))) return (await import('./mock.js')).mockInvoke(cmd, args);
   const r = await (await getBackend()).invoke(cmd, args);
   return cmd.startsWith('shop_') ? stripMarks(r) : r;
@@ -343,6 +343,10 @@ export const api = {
   steamEntryStatus: () => call('steam_entry_status'),
   steamEntrySet: (on) => call('steam_entry_set', { on }),
   getTrophies: (id, lang) => call('get_trophies', { id, lang }),
+  getTrophyPins: (id) => call('get_trophy_pins', { id }),
+  setTrophyPins: (id, pins) => call('set_trophy_pins', { id, pins }),
+  retroAccount: () => call('retro_account'),
+  setRetroAccount: (user, key) => call('set_retro_account', { user, key }),
   trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
   getFriends: (id) => call('get_friends', { id }),
   friendsGet: (refresh) => call('friends_get', { refreshNow: !!refresh }),
