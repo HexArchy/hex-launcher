@@ -23,6 +23,21 @@ export function pickSource(m, probe = document.createElement('video')) {
   return null;
 }
 
+/** A picture in full: its small copy in the same place at once, the full one when it can be drawn, so nothing is empty or half there. `next`: read ahead. */
+function picture(it, next) {
+  const img = h('img', { class: 'vimg' + (it.thumb && it.full ? ' small' : ''), alt: '', draggable: 'false', src: it.thumb || it.full });
+  const read = (src) => { const x = new Image(); x.src = src; return x.decode().then(() => x); };
+  if (it.thumb && it.full) {
+    read(it.full).then((x) => {
+      if (!img.isConnected) return;
+      x.className = 'vimg'; x.alt = ''; x.draggable = false;
+      img.replaceWith(x);
+      if (next && next.full) new Image().src = next.full;
+    }, () => {});   // the small one stays
+  }
+  return img;
+}
+
 export function createViewer() {
   const stage = h('div', { class: 'vstage' });
   const bPrev = h('button', { class: 'vbtn ringable', type: 'button', 'aria-label': t('md.prev') }, ico('back'));
@@ -41,7 +56,7 @@ export function createViewer() {
   const el = h('div', { class: 'pview', role: 'dialog' }, stage, prog, bar);
   el.hidden = true;
   bWeb.hidden = prog.hidden = true;
-  let kind = null, list = [], idx = 0, video = null, dash = null, gen = 0, _fi = 0, failed = null, frame = false;
+  let kind = null, list = [], idx = 0, video = null, dash = null, ac = null, gen = 0, _fi = 0, failed = null, frame = false;
 
   const buttons = () => [bPrev, bPlay, bMute, bVol, bNext, bClose, bWeb].filter((b) => !b.hidden);
   const setFocus = (b) => { const bs = buttons(); _fi = Math.max(0, bs.indexOf(b)); bs.forEach((x) => x.classList.toggle('is-focus', x === b)); };
@@ -77,7 +92,9 @@ export function createViewer() {
 
   function stopVideo() {
     gen++;
+    if (ac) { ac.abort(); ac = null; }   // also one that is still being fetched
     if (dash) { dash.destroy(); dash = null; }
+    stage.querySelectorAll('img').forEach((x) => x.removeAttribute('src'));   // a picture of 4K does not wait for the collector
     if (video) { video.pause(); video.removeAttribute('src'); video.load(); video = null; }
     frame = false;
     failed = null;
@@ -104,7 +121,7 @@ export function createViewer() {
     bPrev.hidden = bNext.hidden = list.length < 2;
 
     if (kind === 'image') {
-      stage.append(h('img', { class: 'vimg', alt: '', draggable: 'false', src: it.full || it.thumb }));
+      stage.append(picture(it, list[idx + 1]));
       layout();
       return;
     }
@@ -138,11 +155,9 @@ export function createViewer() {
       // the stage is min(1125u, 78vh) high (gamepage.css); computed, not measured, so opening forces no layout
       const maxHeight = Math.min(1080, Math.max(360, Math.round(Math.min(1125 * unitPx(), innerHeight * 0.78) * (window.devicePixelRatio || 1)) || 720));
       // start after the viewer is painted: the decoder's one-off start (about 80 ms in the GPU process, first trailer of a
-      // session) must not land on the frame that opens it; the poster shows meanwhile
-      setTimeout(() => {
-        if (mine !== gen) return;
-        playDash(video, src.url, { maxHeight }).then((p) => { if (mine === gen) dash = p; else p.destroy(); }, (e) => { if (mine === gen) { console.warn('trailer:', e.message); fail(it); } });
-      }, 350);
+      // session) must not land on the frame that opens it; the poster shows and the first pieces come meanwhile
+      ac = new AbortController();
+      playDash(video, src.url, { maxHeight, signal: ac.signal, after: new Promise((r) => { setTimeout(r, 350); }) }).then((p) => { if (mine === gen) dash = p; else p.destroy(); }, (e) => { if (mine === gen) { console.warn('trailer:', e.message); fail(it); } });
     }
   }
 

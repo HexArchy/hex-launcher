@@ -10,7 +10,7 @@ import { t, locale, plural } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems, calm } from '../parts/menu.js';
-import { createDetails, storeLang } from './details.js';
+import { createDetails, prefetchDetails, storeLang } from './details.js';
 import { askFit, updateFact, downloadOf, failedInstall, describe, openDownloads } from '../downloads.js';
 import { fitWarning } from '../parts/willrun.js';
 import { dateText } from '../parts/priceline.js';
@@ -50,8 +50,8 @@ export function mountPage(root) {
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
   const sec = h('div', { class: 'psec', role: 'group', 'aria-label': t('info.details') },
     h('div', { class: 'cols' },
-      colTime, colLast, colSize, colHltb,
-      colFrom));
+      colTime, colLast, colSize, colFrom,
+      colHltb));   // what comes last stands last: nothing is pushed aside
   // one compact trophy line: cup, "23/50 · 46%" and a thin bar; hidden when the account has no trophies for the game
   const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
@@ -87,10 +87,11 @@ export function mountPage(root) {
   /** The line above or below; null past either end. */
   const seen = (l) => !l.hidden && !l.classList.contains('over');
   const nextLine = (d) => { const on = lines.filter(seen); return on[(line ? on.indexOf(line) : -1) + d] || null; };
-  /** Shows or hides a line. There is room for two: the others wait (`over`), and View / F2 still opens the note. */
+  /** Shows or hides a line. There is room for two: the others wait (`over`), and View / F2 still opens the note. The one with the focus keeps its place. */
   function showLine(l, on) {
     l.hidden = !on;
-    under.filter((x) => !x.hidden).forEach((x, i) => x.classList.toggle('over', i > 1));
+    const all = under.filter((x) => !x.hidden), two = line && all.indexOf(line) > 1 ? [all[0], line] : all.slice(0, 2);
+    all.forEach((x) => x.classList.toggle('over', !two.includes(x)));
     if (line && !seen(line)) setFocus(fi);
   }
   lines.forEach((l) => l.addEventListener('pointerenter', () => !inDetails && setLine(l)));
@@ -167,44 +168,46 @@ export function mountPage(root) {
 
   // an installed Steam game that was updated since it was last played: one quiet line under that date, from Steam's own file
   // or what was captured the last time it was played, until it is looked at
+  // what was learned about a game the last time its page was open: there at once, and put right when the answers come
+  const known = new Map();   // id -> { upd, ran, tro, hltb }
+  const kept = (id) => known.get(id) || {};
+  const learn = (id, what) => { const now = { ...kept(id), ...what }; known.delete(id); known.set(id, now); if (known.size > 60) known.delete(known.keys().next().value); };
+
   let updFor = null;
   async function newShots(g) {
     if (!g.lastPlayed || Date.now() / 1000 - g.lastPlayed > 14 * 86400) return 0;
     try { return (await api.mediaGame(g.id)).fresh || 0; } catch { return 0; }
   }
+  function paintUpdated({ n = 0, at = null } = {}) {
+    updNote.textContent = n ? t('md.new', { n, w: plural('md.newW', n) }) : at ? t('news.updated', { date: dateText(at) }) : '';
+    updNote.hidden = !n && !at;
+  }
   async function fillUpdated(g) {
-    if (updFor !== g.id) updNote.hidden = true;
+    if (updFor !== g.id) paintUpdated(kept(g.id).upd);
     updFor = g.id;
     const n = await newShots(g);
-    if (updFor !== g.id) return;
-    if (n) { updNote.textContent = t('md.new', { n, w: plural('md.newW', n) }); updNote.hidden = false; return; }
-    if (g.source !== 'steam' || !g.installed || !g.lastPlayed) { updNote.hidden = true; return; }
-    api.updatedSincePlayed(g.id).then((at) => {
-      if (updFor !== g.id) return;
-      updNote.textContent = at ? t('news.updated', { date: dateText(at) }) : '';
-      updNote.hidden = !at;
-    }).catch(() => { if (updFor === g.id) updNote.hidden = true; });
+    const at = !n && g.source === 'steam' && g.installed && g.lastPlayed ? await api.updatedSincePlayed(g.id).catch(() => null) : null;
+    learn(g.id, { upd: { n, at } });
+    if (updFor === g.id) paintUpdated({ n, at });
   }
 
   let ranFor = null;
+  function paintRan(r) {
+    ran = r;
+    if (r) fillLine(sline, r);
+    showLine(sline, !!r);
+  }
   function fillRan(g) {
-    if (ranFor !== g.id) showLine(sline, false);
+    const on = feature('frames') && !isChild();
+    if (ranFor !== g.id || !on) paintRan(on && kept(g.id).ran || null);
     ranFor = g.id;
-    if (!feature('frames') || isChild()) { showLine(sline, false); return; }
-    api.framesLast(g.id).then((r) => {
-      if (ranFor !== g.id) return;
-      ran = r;
-      if (r) fillLine(sline, r);
-      showLine(sline, !!r);
-    }).catch((e) => { console.error(e); if (ranFor === g.id) showLine(sline, false); });
+    if (!on) return undefined;
+    return api.framesLast(g.id).then((r) => { learn(g.id, { ran: r }); if (ranFor === g.id) paintRan(r); }).catch((e) => { console.error(e); if (ranFor === g.id) showLine(sline, false); });
   }
 
   let troFor = null;
   function fillTro(g) {
-    if (troFor !== g.id) showLine(tline, false);
-    troFor = g.id;
-    Promise.all([trophiesOf(g.id), pinsOf(g.id)]).then(([r, pins]) => {
-      if (troFor !== g.id) return;
+    const paint = (r, pins = []) => {
       tline.replaceChildren();
       showLine(tline, !!r && !!r.total);
       if (tline.hidden) return;
@@ -212,32 +215,37 @@ export function mountPage(root) {
         h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(r.unlocked ? 3 : 0, r.percent)}%` })), ...(r.platinum ? [h('em', null, t('tro.platinum'))] : []));
       const next = pinnedOf(r, pins).find((x) => x.name);   // a secret one is not named
       if (next) tline.append(h('span', { class: 'ptro-next' }, t('tro.next', { n: next.name })));
-    });
+    };
+    if (troFor !== g.id) paint(...(kept(g.id).tro || []));
+    troFor = g.id;
+    return Promise.all([trophiesOf(g.id), pinsOf(g.id)]).then((got) => { learn(g.id, { tro: got }); if (troFor === g.id) paint(...got); });
   }
 
   // HowLongToBeat, story to completionist ("12–40 h"); hidden while unknown
   let hltbFor = null;
   function fillHltb(g) {
-    if (hltbFor !== g.id) colHltb.hidden = true;
-    hltbFor = g.id;
-    if (g.addon || isChild()) return;
-    api.getHltb(g.id, g.title).then((r) => {
-      if (hltbFor !== g.id || !r) return;
+    const on = !g.addon && !isChild(), paint = (r) => {
+      colHltb.hidden = true;
+      if (!r) return;
       const nf = (n) => new Intl.NumberFormat(locale()).format(n);
       const lo = r.main || r.plus || r.full, hi = r.full || r.plus;
       if (!lo) return;
       v.hltb.textContent = t('hltb.hours', { h: hi && hi > lo ? `${nf(lo)}–${nf(hi)}` : nf(lo) });
       v.hltb.title = [['hltb.main', r.main], ['hltb.plus', r.plus], ['hltb.full', r.full]].filter(([, x]) => x).map(([k, x]) => `${t(k)}: ${t('hltb.hours', { h: nf(x) })}`).join('\n');
       colHltb.hidden = false;
-    }).catch(() => {});
+    };
+    if (hltbFor !== g.id || !on) paint(on && kept(g.id).hltb);
+    hltbFor = g.id;
+    if (!on) return undefined;
+    return api.getHltb(g.id, g.title).then((r) => { learn(g.id, { hltb: r }); if (hltbFor === g.id) paint(r); }).catch(() => {});
   }
 
   let frFor = null;
   function fillFriends(g) {
     if (frFor !== g.id) showLine(fline, false);
     frFor = g.id;
-    if (!state.friends || !state.friends.enabled || !state.friends.inGame) { showLine(fline, false); return; }
-    api.friendsGet(false).then((view) => {
+    if (!state.friends || !state.friends.enabled || !state.friends.inGame) { showLine(fline, false); return undefined; }
+    return api.friendsGet(false).then((view) => {
       if (frFor !== g.id) return;
       const here = (view && view.people || []).filter((p) => p.game && (ownedGameFor(p.game) || {}).id === g.id);
       showLine(fline, here.length > 0);
@@ -271,44 +279,60 @@ export function mountPage(root) {
     });
   }
 
-  let shown = null;
+  /** What goes with a start and an end of the game: the buttons, and nothing that has to be asked for. */
+  function paintRun(g) {
+    quit.hidden = !isStarting(g.id) && (!state.running[g.id] || state.running[g.id] === 'closing' || isQuitting(g.id) || isOutside(g.id));
+    const does = quit.hidden ? '' : t(isStarting(g.id) ? 'launch.stopWaiting' : 'play.quit');
+    if (does && quit.textContent && quit.textContent !== does && shown === g.id) turned = calm();
+    quit.textContent = does;
+    if (quit.hidden && fi > 1) setFocus(0);
+  }
+
+  // the store's words are asked for while the first screen is looked at, so the second one has them; not for a page one only passes
+  let soon = 0;
+  function askAhead(id) {
+    clearTimeout(soon);
+    if (!isChild()) soon = setTimeout(() => { if (state.screen === 'page' && state.pageId === id && !inDetails) prefetchDetails(id).catch(() => {}); }, 300);
+  }
+
+  let shown = null, opening = 0;
   function fill() {
     const g = gameById(state.pageId);
     // the game left the library while its page was open (source switched off, add-on removed): go back
     if (!g) { if (shown && state.screen === 'page') { shown = null; set({ screen: state.pageFrom || 'home' }); } return; }
     const animate = g.id !== shown && state.screen === 'page';
-    if (g.id !== shown) closeDetails();
+    if (g.id !== shown) { closeDetails(); quit.textContent = ''; }
     shown = g.id;
     title.textContent = g.title;
     tile.textContent = '';
     tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));
     block.update(g, { animate });
-    quit.hidden = !isStarting(g.id) && (!state.running[g.id] || state.running[g.id] === 'closing' || isQuitting(g.id) || isOutside(g.id));
-    const does = quit.hidden ? '' : t(isStarting(g.id) ? 'launch.stopWaiting' : 'play.quit');
-    if (does && quit.textContent && quit.textContent !== does && !animate) turned = calm();
-    quit.textContent = does;
-    if (quit.hidden && fi > 1) setFocus(0);
+    paintRun(g);
     const pt = playtimeInfo(g);
     colTime.firstChild.textContent = pt.label;
     v.time.textContent = pt.text;
     colTime.hidden = !pt.text;
     v.last.textContent = fmtLast(g);
     colLast.hidden = !v.last.textContent;
-    fillUpdated(g);
     fillSize(g);
     colFrom.firstChild.textContent = t(g.system ? 'emu.system' : 'info.launcher');
     colSize.hidden = !!g.system && g.sizeBytes == null;   // the files belong to the emulator's own folders
-    note.fill(g);
-    fillTro(g);
-    fillRan(g);
     fillOwner(g);
-    fillHltb(g);
-    fillFriends(g);
-    if (animate) enter([sec], 0);
+    const asked = [note.fill(g), fillUpdated(g), fillTro(g), fillRan(g), fillHltb(g), fillFriends(g)];
+    if (!animate) return;
+    // what is known within a moment comes in together with the rest, not after it
+    const my = ++opening;
+    sec.classList.add('wait');
+    Promise.race([Promise.allSettled(asked), new Promise((r) => { setTimeout(r, 100); })]).then(() => { if (my === opening) { sec.classList.remove('wait'); enter([sec], 0); } });
   }
   subscribe((keys) => {
     if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
-    if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
+    // a page that opens is filled below, once; one that nobody sees is filled when it opens
+    if (state.screen === 'page' && !keys.has('screen')) {
+      if (keys.has('pageId') || keys.has('libVer')) fill();
+      else if (keys.has('running')) { const cg = gameById(state.pageId); if (cg) { block.update(cg); paintRun(cg); } }
+      if (keys.has('pageId')) askAhead(state.pageId);
+    }
     if ((keys.has('downloads') || keys.has('addonDownloads') || keys.has('launcherSetup')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { block.update(cg); paintSize(cg); fillWarn(cg); } }
     if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { note.fill(cg); fillUpdated(cg); } }   // back from "Manage game", where the note can change, or from its pictures
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
@@ -319,7 +343,7 @@ export function mountPage(root) {
       direct = false;
       if (state.screen === 'page') {
         setDirect(!!state.pageInfo);   // the class stays while the page fades out again
-        closeDetails(); setFocus(0); fill();
+        closeDetails(); setFocus(0); fill(); askAhead(state.pageId);
         if (direct) openDetails();
       } else { closeDetails(); if (state.screen !== 'storepage' && !(state.pageOver && state.pageOver.on === state.screen)) state.pageOver = null; }
       if (state.pageInfo) set({ pageInfo: false });

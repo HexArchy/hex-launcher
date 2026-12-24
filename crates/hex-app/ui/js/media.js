@@ -46,12 +46,19 @@ const tell = (p, ok, bad) => p.then(() => { if (ok) toast(t(ok)); }, (e) => { co
 
 const copy = (it) => tell(api.mediaCopy(it.path), 'md.copied', 'md.copyFail');
 
+// a long row reads only the pictures near the visible part (`scrollMargin`: also to the side, in the row itself)
+const near = typeof IntersectionObserver === 'function' && new IntersectionObserver((list) => {
+  for (const x of list) if (x.isIntersecting) { near.unobserve(x.target); const f = due.get(x.target); due.delete(x.target); if (f) f(); }
+}, { rootMargin: '50%', scrollMargin: '50%' });
+const due = new WeakMap();
+const whenNear = (el, fn) => { if (near) { due.set(el, fn); near.observe(el); } else requestAnimationFrame(fn); };
+
 /** A card of the game page's row "My screenshots". `card` builds the page's own kind of card. */
 export function mediaCard(x, card) {
   const kind = kindOf(nameOf(x.path)), img = h('img', { alt: '', draggable: 'false', decoding: 'async' });
   const el = card('pshot', img, kind.clip ? h('span', { class: 'mclip' }, ico('play')) : null);
   el.setAttribute('aria-label', x.takenAt ? whenText(x.takenAt) : nameOf(x.path).slice(0, 80));
-  requestAnimationFrame(() => showThumb(img, { path: x.path, ...kind }, 640));   // in the page by then: stills are drawn for visible cards only
+  whenNear(el, () => showThumb(img, { path: x.path, ...kind }, 640));   // in the page by then: stills are drawn for visible cards only
   return el;
 }
 
