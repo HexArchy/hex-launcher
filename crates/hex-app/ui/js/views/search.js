@@ -108,8 +108,8 @@ export function mountSearch(root) {
   function renderSets() {
     sets.replaceChildren(...setList.map((s) => h('button', { class: 'st-row ringable s-set', type: 'button', tabindex: '-1', dataset: { id: setId(s) }, onclick: () => { rememberQ(); openSetting(s); } },
       h('span', { class: 'st-tx' }, h('span', { class: 'st-l' }, s.label), s.where ? h('span', { class: 'st-d' }, s.where) : null), h('span', { class: 'st-go' }, ico('chevron')))));
-    sets.hidden = !setList.length;
-    setHead.hidden = !setList.some((s) => !s.run);
+    sets.hidden = setHead.hidden = !setList.length;
+    setHead.textContent = t(setList.length && setList[0].run ? 'rk.head' : 'search.inSettings');
   }
   let told = '';
   function renderShop() {
