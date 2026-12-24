@@ -4,7 +4,7 @@
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
-import { t, plural, locale } from '../i18n.js';
+import { t, plural, locale, cap } from '../i18n.js';
 import { fmtDur } from '../util.js';
 import { gameIcon, heroSrc } from '../parts/art.js';
 import { reveal } from '../nav.js';
@@ -18,7 +18,6 @@ export const openStats = (origin = null) => { from = origin; set({ overlay: 'sta
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const dayText = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }); };
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const monthName = (ym) => { const [y, m] = ym.split('-').map(Number); return cap(new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long' })) + ' ' + y; };   // "Декабрь 2026" / "December 2026"
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
@@ -195,8 +194,8 @@ export function mountStats(root) {
     if (!hist) return [h('p', { class: 'stt-none big' }, t('store.loading'))];
     days = historyDays(hist, gameOf, (el, x) => {
       const s = { copy: x.copy, title: x.title, start: x.session, secs: x.now, full: x.full };
-      const run = () => openGame(x), menu = (at) => sessionMenu(el, s, { at, align: 'right', open: gameOf(x) ? run : null, done: corrected });
-      return reach(el, run, menu);
+      const page = gameOf(x) ? () => openGame(x) : null, menu = (at) => sessionMenu(el, s, { at, align: 'right', open: page, done: corrected });
+      return reach(el, page || (() => menu()), menu);   // a game that left the library has no page
     }, (el) => { const run = () => removedMenu(el, hist.removed, { align: 'right', done: corrected }); return reach(el, run, run); });
     while (fi >= segs.length + games.length && days.more()) { /* back from a game far down */ }
     return [days.el];

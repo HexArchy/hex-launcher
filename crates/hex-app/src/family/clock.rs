@@ -212,7 +212,7 @@ impl Ledger {
         let (left, why) = self.left(l).filter(|x| x.0 > 0 || self.late_now)?;
         let step = match left {
             0 => 3,
-            0..=60 => 2,
+            1..=60 => 2,
             61..=600 => 1,
             _ => return None,
         };

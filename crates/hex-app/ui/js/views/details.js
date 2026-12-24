@@ -24,8 +24,8 @@ import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
 
 export const storeLang = steamLang;
-/** An English text on a page in another language: Russian shows it by the letters, the others by the small words. */
-const isForeign = (s) => (lang() === 'ru' ? !/[Ѐ-ӿ]/.test(s) : lang() !== 'en' && (s.match(/\b(the|and|of|with|your|you|is)\b/gi) || []).length > Math.max(2, s.split(' ').length / 20));
+/** An English text on a page in another language: Russian and Ukrainian show it by the letters, the others by the small words. */
+const isForeign = (s) => (/^(ru|uk)$/.test(lang()) ? !/[Ѐ-ӿ]/.test(s) : lang() !== 'en' && (s.match(/\b(the|and|of|with|your|you|is)\b/gi) || []).length > Math.max(2, s.split(' ').length / 20));
 
 const U = unitPx;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
