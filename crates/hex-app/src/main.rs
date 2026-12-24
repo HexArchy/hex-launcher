@@ -739,6 +739,7 @@ fn main() {
             launchopts::set_launch_options,
             launchopts::game_verify,
             launchopts::game_uninstall,
+            launchopts::steam_properties,
             storage::storage_overview,
             storage::storage_measure,
             storage::storage_cancel,

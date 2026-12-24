@@ -292,6 +292,8 @@ export const api = {
   setLaunchOptions: (id, args, exe, skip) => call('set_launch_options', { id, args, exe: exe || null, skip: !!skip }),
   gameVerify: (id) => call('game_verify', { id }),
   gameUninstall: (id) => call('game_uninstall', { id }),
+  /** Steam's own window of an installed Steam game: branch, language, add-ons. */
+  steamProperties: (id) => call('steam_properties', { id }),
   // disk space (src/storage.rs)
   storageOverview: () => call('storage_overview'),
   storageMeasure: (force) => call('storage_measure', { force: !!force }),

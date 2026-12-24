@@ -452,6 +452,20 @@ fn manage(app: &tauri::AppHandle, state: &AppState, id: &str, what: Manage) -> C
     state.launch.run_untracked(&cmd).map_err(|e| e.to_string())
 }
 
+/// Steam's own window for one game: its branch, language and add-ons. The page name is in Steam's program, the link is not documented.
+fn properties_uri(g: &Game) -> Option<String> {
+    let id = g.native_id();
+    (g.source == Source::Steam && (1..=10).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())).then(|| format!("steam://gameproperties/{id}"))
+}
+
+#[tauri::command(async)]
+pub fn steam_properties(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let g = game_of(&state, &id)?;
+    let uri = properties_uri(&g).filter(|_| g.is_ready()).ok_or("not an installed Steam game")?;
+    crate::prompts::expect(&app, g.source, Some(&id), crate::prompts::watch::Why::Open);
+    state.launch.run_untracked(&LaunchCmd::uri(uri)).map_err(|e| e.to_string())
+}
+
 /// Asks the game's launcher to verify the game files.
 #[tauri::command(async)]
 pub fn game_verify(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
@@ -600,6 +614,15 @@ mod tests {
         assert_eq!(manage_uri(Source::Epic, "Sugar", Manage::Verify), None);
         assert_eq!(manage_cmd(&game(Source::Ubisoft, "5059", None), Manage::Uninstall), Some(LaunchCmd::uri("uplay://uninstall/5059")));
         assert_eq!(manage_cmd(&game(Source::Ubisoft, "5059", None), Manage::Verify), None);
+    }
+
+    #[test]
+    fn steams_window_opens_for_steam_games_only() {
+        assert_eq!(properties_uri(&game(Source::Steam, "730", None)).as_deref(), Some("steam://gameproperties/730"));
+        for bad in ["", "73a", "730/x", "12345678901"] {
+            assert_eq!(properties_uri(&game(Source::Steam, bad, None)), None, "{bad}");
+        }
+        assert_eq!(properties_uri(&game(Source::Gog, "730", None)), None);
     }
 
     #[test]

@@ -375,6 +375,7 @@ mod tests {
         "mods_names",
         "game_verify",
         "game_uninstall",
+        "steam_properties",
         "storage_overview",
         "storage_measure",
         "storage_cancel",

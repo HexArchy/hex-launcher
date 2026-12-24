@@ -104,6 +104,7 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       if (/[\r\n]/.test(args) || args.length > 1000) throw 'bad arguments';
       opts[id] = { args: args.trim(), exe: exe || null, skip: !!skip };
     },
+    steam_properties: async ({ id }) => { const g = find(id); if (!g || !g.installed || g.source !== 'steam') throw 'not an installed Steam game'; },
     game_verify: async ({ id }) => { const g = find(id); if (!g || !g.installed || !['steam', 'gog'].includes(g.source)) throw 'this launcher has no such link'; },
     game_uninstall: async ({ id }) => { const g = find(id); if (!g || !g.installed || !UNINSTALLS.includes(g.source)) throw 'this launcher has no such link'; },
     get_stats: async ({ month }) => { await sleep(150); return stats(month); },

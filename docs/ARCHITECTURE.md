@@ -153,6 +153,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `proton_open` | `{id}` | the game's properties in Steam |
 | `set_launch_options` | `{id, args, exe: string\|null, skip?}` | `null` |
 | `game_verify` / `game_uninstall` | `{id}` | `null`: the store's launcher is asked and does it. Only an itch.io game Hex installed is deleted by Hex (butler) |
+| `steam_properties` | `{id}` | `null`: Steam's window for this installed game (`steam://gameproperties/<appid>`, an undocumented link): branch, language, add-ons |
 | `open_external` | `{url}` | `null`; https on a Steam host only |
 | `path_list` / `path_picked` | `{dir: string\|null}` / `{path: string\|null}` | `{path, parent, folders[{name, path}], files[{name, path}]}` / `null`: the file list in the page when the system has no dialog; works only while a `pick-path` question is open |
 | `platform_capabilities` | none | `{os, capabilities[{capability, support}], features}`, see `docs/platform.md` |

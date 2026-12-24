@@ -119,6 +119,10 @@ export function mountManage(root) {
   const canCut = (g) => feature('shortcuts') && isReady(g) && !g.addon && !g.hidden && /^[\w:.!+{}-]{3,160}$/.test(g.id);
   const cutRow = (g) => ({ key: 'cut', kind: 'action', label: t('cut.row'), desc: t('cut.hint'), run: () => makeShortcut(g) });
 
+  async function steamProps(g) {
+    try { await api.steamProperties(g.id); } catch (e) { console.error(e); toast(t('mg.steamPropsFail')); }
+  }
+
   /** What Hex passes to the game when it starts it. */
   function launchRows(g) {
     const rows = [];
@@ -131,6 +135,7 @@ export function mountManage(root) {
           on: !!info.skipLauncher, run: () => saveLaunch(g, { ...info, skipLauncher: !info.skipLauncher }) });
       }
       rows.push(...proton.rows());
+      if (/^steam:\d+$/.test(g.id)) rows.push({ key: 'sprops', kind: 'action', lead: 'steam', label: t('mg.steamProps'), desc: t('mg.steamPropsHint'), run: () => steamProps(g) });
       if (info.args || info.exe || info.skipLauncher) rows.push({ key: 'reset', kind: 'action', label: t('lo.reset'), run: () => saveLaunch(g, { ...info, args: '', exe: null, skipLauncher: false }) });
     } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
     else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });
