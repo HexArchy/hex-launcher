@@ -56,6 +56,8 @@ static WAS_WINDOWED: Mutex<bool> = Mutex::new(false);
 static PENDING_GAME: AtomicIsize = AtomicIsize::new(0);
 /// The window above the launch screen now, for `stage_show` (0: none, -1: the system's permission prompt).
 static ABOVE: AtomicIsize = AtomicIsize::new(0);
+/// The page that opened this launch screen is gone (`webcrash.rs`): the next one knows nothing of it and will not end it.
+static LOST: AtomicBool = AtomicBool::new(false);
 /// How long the watcher waits for the page's fade to black before it steps down by itself.
 const HANDOFF_FALLBACK: Duration = Duration::from_millis(900);
 /// The game's window is up behind a store window that keeps the foreground this long: hand over below the game anyway.
@@ -685,6 +687,7 @@ pub fn stage_begin(app: AppHandle, id: String, away: Option<bool>) -> CmdResult<
     let my = GEN.fetch_add(1, Ordering::SeqCst) + 1;
     BEGUN.fetch_add(1, Ordering::SeqCst);
     SHOWING.store(true, Ordering::SeqCst);
+    LOST.store(false, Ordering::SeqCst);
     // Play on a phone can press it on a page that is hidden behind another game
     crate::background::page_asked(&app);
     crate::background::page_seen(&app, true);
@@ -708,16 +711,30 @@ pub fn stage_begin(app: AppHandle, id: String, away: Option<bool>) -> CmdResult<
 /// back to windowed if it was, stop the watcher.
 #[tauri::command]
 pub fn stage_end(app: AppHandle) -> CmdResult<()> {
-    GEN.fetch_add(1, Ordering::SeqCst);
     // left before the store was asked for the game: then it is not asked
     crate::wakeup::cancel();
+    end(&app);
+    Ok(())
+}
+
+fn end(app: &AppHandle) {
+    GEN.fetch_add(1, Ordering::SeqCst);
     PENDING_GAME.store(0, Ordering::SeqCst);
     ABOVE.store(0, Ordering::SeqCst);
-    crate::background::page_seen(&app, true);
-    step_down(&app, None);
-    restore_window(&app);
+    crate::background::page_seen(app, true);
+    step_down(app, None);
+    restore_window(app);
     SHOWING.store(false, Ordering::SeqCst);
-    Ok(())
+}
+
+/// The page is gone. A launch screen is taken down, or it would stay black on top of everything; the start of the game goes on. Beside a
+/// running game the watcher stays, for the way back.
+pub fn page_lost(app: &AppHandle) {
+    if is_showing() {
+        end(app);
+    } else {
+        LOST.store(true, Ordering::SeqCst);
+    }
 }
 
 /// The user looks for the window that waits for them: to the front again.
@@ -1293,6 +1310,9 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     restore_window(&app);
                     crate::diag::note(&format!("stage {id}: back ({reason})"));
                     emit(&app, &id, "back", reason);
+                    if LOST.load(Ordering::SeqCst) {
+                        SHOWING.store(false, Ordering::SeqCst);
+                    }
                     // the store may put its own window in front now
                     if reason == "exit" && !away {
                         crate::prompts::after_play(&app, &id, &eyes.known);
@@ -1302,6 +1322,10 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             }
         };
         if !recover {
+            return;
+        }
+        if LOST.load(Ordering::SeqCst) {
+            // no page to cover with
             return;
         }
         // the window handed to closed while the game runs (a bootstrap or splash window made way for the game's own): the
