@@ -34,7 +34,7 @@ html.kbd .stt-game.on::after { opacity: .9 !important; }
 .stt-bar i { display: block; height: 100%; background: #fff; border-radius: calc(4 * var(--u)); }
 .stt-none { font-size: var(--fs-text); font-weight: 400; color: var(--text-quiet); padding: calc(10 * var(--u)) calc(30 * var(--u)); }
 .pdim { font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); margin-top: calc(8 * var(--u)); text-shadow: var(--shadow-text); }
-.stt-body > .empty, .stt-idle > .empty, .hist > .empty { margin-top: calc(86 * var(--u)); }   /* as high as on a page without tabs */
+.stt-body > .empty, .stt-idle > .empty, .hist > .empty { margin: calc(86 * var(--u)) calc(-12 * var(--u)) 0 0; }   /* as high as on a page without tabs, and in the middle of the window */
 .stt-retry { margin-top: calc(20 * var(--u)); }
 .stt-retry.on { background: #fff; color: #0a0a0a; transform: scale(1.03); }
 .stt-tab .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin-left: calc(12 * var(--u)); vertical-align: middle; }
