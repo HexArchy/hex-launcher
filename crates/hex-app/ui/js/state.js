@@ -17,7 +17,7 @@ export const state = {
   libVer: 0,           // bumped whenever games change
   settings: {
     view: 'home', segment: 'installed', sort: 'recent', launcher: null, coverSize: 250,
-    showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
+    startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true, artByTitle: true,
     autostart: false, disabledSources: [], uiScale: 100, textSize: 'auto', contrast: 'auto',
     tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', uiSounds: false, padConfirm: 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, fullScreenOn: null, screenEdges: 0, idleShots: false, idleFavs: false, noticeOutside: true, notifyUpdates: false, gogGalaxy: false,
@@ -234,7 +234,7 @@ export const SORTS = {
   size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0) || cmpName(a, b),
 };
 
-const shown = (g) => launcherOn(g.source) && (!g.hidden || state.settings.showHidden);
+const shown = (g) => launcherOn(g.source) && !g.hidden;   // hidden games are in the tab "Hidden" of the library and nowhere else
 
 /** Launchers that have games (the library "Source" chip), in launcher-bar order. */
 export function tabLaunchers() {
@@ -378,7 +378,7 @@ export function libraryGames(f = state.libFilter, launcher = state.launcher) {
   return state.games
     .filter((g) => {
       if (!launcherOn(g.source) || (launcher && g.source !== launcher)) return false;
-      if (segment === 'hidden') { if (!g.hidden) return false; } else if (g.hidden && !state.settings.showHidden) return false;
+      if (!!g.hidden !== (segment === 'hidden')) return false;
       if ((segment === 'installed' && !g.installed) || (segment === 'favorites' && !g.favorite)) return false;
       if (saved && (g.hidden || !saved(g))) return false;
       return own(g);

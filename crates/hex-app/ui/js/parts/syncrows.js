@@ -94,7 +94,7 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
 
   return {
     load,
-    dataRow: () => ({ key: 'bk-sync', kind: 'nav', label: t('set.cat.sync'), desc: t('sync.rowHint'), value: s ? t(s.enabled ? 'sync.on' : 'sync.off') : lost ? t('set.partFail') : '', run: () => show('sync') }),
+    row: () => ({ key: 'nav-sync', kind: 'nav', label: t('set.cat.sync'), desc: t('sync.rowHint'), value: s ? t(s.enabled ? 'sync.on' : 'sync.off') : lost ? t('set.partFail') : '', run: () => show('sync') }),
     page: () => {
       const bad = lost ? lostRows(t('sync.lost'), load, reading) : [];
       if (!s) return lost ? bad : [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];

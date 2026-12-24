@@ -36,7 +36,7 @@ const GRID = [
   { sel: '.fs-panel, .fr-panel', w: 960, r: 0 },
   { sel: '.fs-title, .fr-title', fs: 60, fw: 400 },
   { sel: '.ask-box h2', fs: 48, fw: 600 },
-  { sel: '.sempty, .lib-empty', centre: 0 },
+  { sel: '#app > :not(.friends, .storepage) :not(.dsk-games) > .empty', centre: 0 },
 ];
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged|mock failure/;   // failures that a route asks for
 const FONTS = [28, 30, 34, 38, 48, 60, 64];   // under 70: everything above is a number or a name that is a picture
@@ -56,7 +56,7 @@ const TOLERATED = [
 
 // after a change of css: one route of every kind of screen
 const QUICK = ['home/0', 'home/0&manage', 'home/0&system=output', 'home/0&prompt=agreement&pad', 'page/0', 'library/all', 'library/all&sheet', 'store/catalog/grid', 'store/catalog/grid&catmany', 'store/wishlist/ask',
-  'settings', 'settings/data', 'settings/addons', 'downloads', 'stats', 'storage', 'trophies&tmock', 'whatplay', 'friends&fmock', 'arrange&colls'];
+  'settings', 'settings/data', 'settings/screen', 'settings/devices&sm', 'settings/addons', 'downloads', 'stats', 'storage', 'trophies&tmock', 'whatplay', 'friends&fmock', 'arrange&colls'];
 
 /* eslint-disable no-undef -- browser globals */
 function compare(grid, fonts) {

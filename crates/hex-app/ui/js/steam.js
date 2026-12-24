@@ -110,7 +110,7 @@ export async function steamPlayGate(g, anchor) {
       { label: t('ask.cancel'), run: () => resolve('cancel') },
       { label: t('sw.askDo'), run: () => resolve('switch') },
       { label: t('sw.askHere'), run: () => resolve('here') },
-    ], { title: t('sw.ask', { name: o.name }), index: 1, onclose: () => setTimeout(() => resolve('cancel'), 0) });
+    ], { title: t('sw.ask', { name: o.name }), index: 1, byItself: true, onclose: () => setTimeout(() => resolve('cancel'), 0) });
   });
   if (choice === 'here') return true;
   if (choice === 'switch') await switchSteam(acc, { play: g.id });

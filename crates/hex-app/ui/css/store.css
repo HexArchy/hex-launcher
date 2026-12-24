@@ -76,13 +76,10 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .ringable.focus::after { opacity: 1; }
 .play.focus { transform: scale(1.03); }
 
-/* ---- empty states */
-.sempty { grid-column: 1 / -1; margin: calc(60 * var(--u)) 0 0; align-items: center; text-align: center; display: flex; flex-direction: column; gap: calc(16 * var(--u)); text-shadow: var(--shadow-text); }
-.sempty + .crow { margin-top: calc(70 * var(--u)); }
-.sempty b { font-size: var(--fs-head); font-weight: 600; }
-.sempty span { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
-.sempty-act { display: flex; gap: calc(36 * var(--u)); margin-top: calc(30 * var(--u)); }
-.sempty-btn { width: auto; min-width: calc(440 * var(--u)); padding: 0 calc(48 * var(--u)); }
+/* ---- empty states: in the middle of the window, however many tiles stand in a row */
+.sbody > .empty { grid-column: 1 / -1; margin-top: calc(60 * var(--u)); width: calc(100vw - 2 * var(--ex) - 420 * var(--u)); }
+.sbody > .empty + .crow { margin-top: calc(70 * var(--u)); }
+.spright .empty { padding-top: calc(286 * var(--u)); }
 
 /* ---- search sections */
 .s-head { font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); margin: calc(10 * var(--u)) calc(230 * var(--u)) calc(6 * var(--u)); }
@@ -149,7 +146,6 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; transition: background-color 160ms ease, color 160ms ease, transform var(--dur-fast) var(--ease-spring); }
 .cgenre.focus { background: #fff; color: #0a0a0a; transform: scale(1.04); }
 
-.sempty { width: calc(100vw - 2 * var(--ex) - 420 * var(--u)); }   /* in the middle of the window, however many tiles stand in a row */
 .ctool { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: calc(18 * var(--u)) calc(24 * var(--u)); min-width: 0; padding: 0 calc(20 * var(--u)) calc(18 * var(--u)); }
 .cbtn { display: inline-flex; align-items: center; gap: calc(14 * var(--u)); flex: none; height: var(--h-btn); padding: 0 calc(38 * var(--u)); border-radius: calc(42 * var(--u));
   background: rgba(255, 255, 255, .14); font-size: var(--fs-ctl); font-weight: 600; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, transform var(--dur-fast) var(--ease-spring); }
@@ -311,8 +307,6 @@ html.reduce-motion .scard.skel * { animation: none; }
 /* add-on, demo and similar tiles on the second screen: no scale (the text would shift) */
 .pcard.pstore:hover, html.kbd .pcard.pstore:focus-visible, .pcard.pstore.is-focus { transform: none; }
 .pcard.pstore::after { inset: calc(-14 * var(--u)) calc(-14 * var(--u)) calc(-20 * var(--u)) calc(-14 * var(--u)); border-radius: var(--r-box); }
-/* the first action of an empty state is the white pill, the others grey */
-.sempty-btn.alt { background: rgba(255, 255, 255, .16); color: #fff; }
 /* dialog buttons: the primary one is the white pill, the other grey */
 .ask-btns .cbtn.ask-ok { background: #f2f2f2; color: #0a0a0a; }
 .ask-btns .cbtn.focus, .ask-btns .cbtn:hover { background: #fff; color: #0a0a0a; box-shadow: 0 0 0 calc(4 * var(--u)) #1e2025, 0 0 0 calc(8 * var(--u)) rgba(255, 255, 255, .94); }

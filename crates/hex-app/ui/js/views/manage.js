@@ -167,7 +167,7 @@ export function mountManage(root) {
   function openMore(key = null) {
     const list = game() ? rareRows(game()) : [];
     if (list.length < 2) return;
-    openMenu(rl.el('more'), list.map((r) => ({ label: r.label, run: r.run })), { align: 'right', index: Math.max(0, list.findIndex((r) => r.key === key)) });
+    openMenu(rl.el('more'), list.map((r) => ({ label: r.label, run: r.run })), { align: 'right', byItself: !!key, index: Math.max(0, list.findIndex((r) => r.key === key)) });
   }
 
   function rowsOf(g) {

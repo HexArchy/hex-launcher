@@ -47,7 +47,7 @@ export async function askLauncher(source, wanted = null) {
     close(t('ask.cancel')),
     ...(o.bytes ? [{ label: t('gl.go'), run: () => start(source, o.app) }] : []),
     { label: t(o.bytes ? 'gl.page' : 'gl.openPage'), run: () => openPage(source, o.app) },
-  ], { title: t(!o.bytes ? 'gl.needPage' : wanted ? 'gl.need' : 'gl.ask', { app: o.app }), note: text, index: 1 });
+  ], { title: t(!o.bytes ? 'gl.needPage' : wanted ? 'gl.need' : 'gl.ask', { app: o.app }), note: text, index: 1, byItself: true });
 }
 
 async function start(source, app) {
@@ -62,12 +62,24 @@ async function openPage(source, app) {
 }
 
 async function openSetup() {
+  const v = state.launcherSetup;
+  try {
+    // it came another way while its setup was waiting for a press: nothing is left to open
+    if (v && (await api.launcherSetupInfo(v.source))?.here) return void came(v.source, v.app);
+  } catch (e) { console.error(e); }
   try { await api.launcherSetupOpen(); } catch (e) { console.error(e); toast(t('gl.i.other')); }
 }
 
 export async function cancelSetup() {
   want = null;
   try { await api.launcherSetupCancel(); } catch (e) { console.error(e); }
+}
+
+/** The launcher is there, and not through the setup Hex holds: that one goes, or its row and its Play button would wait for ever. */
+function came(source, app) {
+  const v = state.launcherSetup;
+  arrived(source, app);   // takes the game that waits before the setup is forgotten
+  if (v && v.source === source && v.phase === 'ready') api.launcherSetupCancel().catch((e) => console.error(e));
 }
 
 /** The launcher is there: the library is read again, then one press goes on with the game. */
@@ -84,13 +96,13 @@ async function arrived(source, app) {
     { label: t(w.act === 'play' ? 'gl.playNow' : 'gl.installNow', { t: name }), run: async () => { const m = await actions(); return w.act === 'play' ? m.play(g.id, null, w.copy) : m.install(g.id); } },
     { label: t('launch.openApp', { app }), run: async () => (await actions()).openLauncher(source) },
     close(t('gl.later')),
-  ], { title: t('gl.done', { app }), note: t('gl.signIn') });
+  ], { title: t('gl.done', { app }), note: t('gl.signIn'), byItself: true });
 }
 
 /** What went wrong, with the way out. In the way of something else it is only said: the row in the downloads keeps the same actions. */
 function trouble(v, el = null) {
   if (!el && (busyHere() || playing())) return void toast(issueText(v), 5000);
-  openMenu(el, ownActions(v), { title: issueText(v), align: el ? 'right' : undefined });
+  openMenu(el, ownActions(v), { title: issueText(v), align: el ? 'right' : undefined, byItself: !el });
 }
 
 function changed(v) {
@@ -169,6 +181,6 @@ export function bindLauncherSetup() {
   addEventListener('focus', async () => {
     const p = page;
     if (!p) return;
-    try { if ((await api.launcherSetupInfo(p.source))?.here && page === p) arrived(p.source, p.app); } catch (e) { console.error(e); }
+    try { if ((await api.launcherSetupInfo(p.source))?.here && page === p) came(p.source, p.app); } catch (e) { console.error(e); }
   });
 }

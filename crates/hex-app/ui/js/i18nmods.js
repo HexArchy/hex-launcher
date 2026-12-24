@@ -1,7 +1,7 @@
 // Strings of "Моды" of a game (js/views/mods.js); i18n.js adds them to its two dictionaries.
 export const ru = {
   'mods.title': 'Моды', 'u.mod': 'мод|мода|модов', 'mods.searching': 'Ищу моды...', 'mods.loadFail': 'Не удалось прочитать моды',
-  'mods.paused': 'Идёт игра. Моды появятся здесь, когда вы её закроете', 'mods.nothing': 'Модов у этой игры больше нет',
+  'mods.paused': 'Закройте игру, чтобы увидеть моды', 'mods.nothing': 'Модов у этой игры больше нет', 'mods.nothingHint': 'Поставьте моды снова, и они появятся здесь',
   'mods.with': 'С модами', 'mods.without': 'Без модов', 'mods.play': 'Играть с модами', 'mods.playVia': 'Через {name}. Файлы игры не меняются',
   'mods.start': 'Как запускать', 'mods.startHint': 'Hex запомнит выбор для этой игры. Файлы игры не меняются',
   'mods.redmodHint': 'REDmod. После установки новых модов один раз запустите игру через её лаунчер',
@@ -16,7 +16,7 @@ export const ru = {
 };
 export const en = {
   'mods.title': 'Mods', 'u.mod': 'mod|mods', 'mods.searching': 'Looking for mods...', 'mods.loadFail': 'Could not read the mods',
-  'mods.paused': 'A game is running. The mods appear here once you close it', 'mods.nothing': 'This game has no mods any more',
+  'mods.paused': 'Close the game to see its mods', 'mods.nothing': 'This game has no mods any more', 'mods.nothingHint': 'Install mods again and they show up here',
   'mods.with': 'With mods', 'mods.without': 'Without mods', 'mods.play': 'Play with mods', 'mods.playVia': 'Through {name}. The game\'s files stay as they are',
   'mods.start': 'How to start', 'mods.startHint': 'Hex remembers this for the game. The game\'s files stay as they are',
   'mods.redmodHint': 'REDmod. After installing new mods, start the game once from its own launcher',

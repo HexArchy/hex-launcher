@@ -4,6 +4,7 @@ import { h, ico } from '../dom.js';
 import { t, plural, locale, cap } from '../i18n.js';
 import { clockText, fmtDur } from '../util.js';
 import { gameIcon } from '../parts/art.js';
+import { emptyState } from '../parts/empty.js';
 
 const time = (ts) => clockText(new Date(ts * 1000));
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -59,6 +60,6 @@ export function historyDays(data, gameOf, add, tail, from = 0) {
     return true;
   }
   if (data.days.length) more();
-  else { el.append(h('p', { class: 'stt-none big' }, t('sf.none'))); end(); }
+  else { el.append(emptyState({ title: t('sf.none') }).el); end(); }
   return { el, more, newer };
 }

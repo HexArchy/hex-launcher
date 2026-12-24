@@ -364,7 +364,6 @@ pub fn media_list(app: AppHandle, rescan: bool, game: Option<String>) -> CmdResu
     let m = app.state::<Media>();
     let k = look(&app);
     let l = &k.of;
-    let hidden_too = app.state::<AppState>().store.lock().is_ok_and(|s| s.settings().show_hidden);
     let marks = m.marks();
     let mut names: Vec<String> = Vec::new();
     let mut at: HashMap<i32, i32> = HashMap::new();
@@ -374,7 +373,7 @@ pub fn media_list(app: AppHandle, rescan: bool, game: Option<String>) -> CmdResu
         let g = k.game(i);
         let show = match (&game, g) {
             (Some(want), g) => g.is_some_and(|g| g.id == *want),
-            (None, Some(g)) => g.sight == Sight::Shown || hidden_too,
+            (None, Some(g)) => g.sight == Sight::Shown,
             (None, None) => k.at[i] == OTHER,
         };
         if !show {

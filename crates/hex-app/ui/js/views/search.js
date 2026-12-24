@@ -6,6 +6,7 @@ import { onNetworkBack } from '../offline.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, pageFromOverlay, takeOverlayAt, searchGames, warmSearch, gameById, recentlyPlayed, isChild } from '../state.js';
 import { play } from '../actions.js';
+import { emptyState } from '../parts/empty.js';
 import { t } from '../i18n.js';
 import { debounce } from '../util.js';
 import { say } from '../parts/a11y.js';
@@ -35,7 +36,7 @@ export function mountSearch(root) {
   const storeHead = h('h2', { class: 's-head', hidden: true }, t('search.inStore'));
   const sgrid = h('div', { class: 'sgrid s-sgrid' });
   const storeNote = h('div', { class: 's-note', hidden: true });
-  const note = h('div', { class: 'lib-empty' });
+  const note = h('div', { class: 's-none' });
   const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, qrow, libHead, grid, setHead, sets, storeHead, sgrid, storeNote, note);
   root.append(h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => set({ overlay: null }) }, ico('back')), bar, scroll);
   // one letter matches most of a big library: only the rows in view are built
@@ -128,9 +129,10 @@ export function mountSearch(root) {
     const term2 = input.value.trim();
     const none = !!term2 && !(holdsKey(term2) && !isChild()) && !libList.length && !setList.length && !shopList.length && shopState !== 'loading';
     const shop = !isChild() && !state.offline;   // a child has no store, and without network it has no answer
-    noneBtn = none && shop ? h('button', { class: 'play ringable s-none-btn', type: 'button', tabindex: '-1', onclick: openCatalog }, t('search.openCatalog')) : null;
+    const e = none ? emptyState({ title: t('search.none'), hint: t(shop ? 'search.noneHint' : isChild() ? 'search.noneChild' : 'search.noneOffline'), acts: shop ? [{ label: t('search.openCatalog'), run: openCatalog }] : [] }) : null;
+    noneBtn = e && e.btns[0] || null;
     if (noneBtn) noneBtn.addEventListener('pointerenter', () => { fi = 0; paint(false); });
-    note.replaceChildren(...(none ? [h('b', { role: 'heading', 'aria-level': '2' }, t('search.none')), h('span', null, t(shop ? 'search.noneHint' : isChild() ? 'search.noneChild' : 'search.noneOffline')), noneBtn].filter(Boolean) : []));   // same look as the other empty states, plus the one way on
+    note.replaceChildren(...(e ? [e.el] : []));
     if (none) storeNote.hidden = true, storeHead.hidden = true;
     // the focus stays in the field: a reader is told what Enter opens, or that there is nothing
     const word = none ? t('search.none') : term2 && libList.length ? t('search.inLibrary') + ': ' + libList[0].title : term2 && setList.length ? (isKey(setList[0]) ? '' : t('search.inSettings') + ': ') + setList[0].label + (setList[0].named ? ', ' + setList[0].where : '') : '';
@@ -218,8 +220,8 @@ export function mountSearch(root) {
     const at = { q: input.value, id: setId(s) };
     left = s.run ? { screen: state.screen, pageId: state.pageId, at, gone: false } : null;
     if (s.run) { s.run({ ...at, pasteKey }); return; }
-    const page = s.page !== 'root' ? s.page : s.key.startsWith('nav-') && s.key !== 'nav-home' ? s.key.slice(4) : null;   // a page opens itself, a row is shown on its page
-    set({ overlay: 'settings', overlayAt: { page, key: page && s.page === 'root' ? null : s.key, from: at } });
+    const own = s.key.startsWith('nav-') && s.key !== 'nav-home';   // a page opens itself, a row is shown on its page
+    set({ overlay: 'settings', overlayAt: { page: own ? s.key.slice(4) : s.page === 'root' ? null : s.page, key: own ? null : s.key, from: at } });
   }
   function openItem(x) {
     if (x.kind === 'q') { useQ(x.id); return; }

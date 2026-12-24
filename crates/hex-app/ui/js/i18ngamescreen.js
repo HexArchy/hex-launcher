@@ -17,7 +17,7 @@ export const ru = {
   'gs.ask': 'Через {n} секунд всё вернётся. Видно картинку?', 'gs.askOn': 'Через {n} секунд всё вернётся. Видно картинку на «{d}»?', 'gs.keep': 'Да, выбрать этот режим', 'gs.revert': 'Вернуть как было',
   'gs.back': 'Режим не выбран, экран вернулся как был', 'gs.saved': 'Сохранено', 'gs.off': 'Экран и звук не будут меняться',
   'gs.e.busy': 'Сейчас экраном пользуется игра. Попробуйте после неё', 'gs.e.streaming': 'Сейчас идёт трансляция на другое устройство', 'gs.e.gone': 'Дисплей сейчас этого не предлагает', 'gs.e.failed': 'Этот режим не включился',
-  'gs.loadFail': 'Не удалось узнать, что умеет этот компьютер', 'gs.none': 'Выбирать здесь пока нечего',
+  'gs.loadFail': 'Не удалось узнать, что умеет этот компьютер', 'gs.none': 'Выбирать здесь пока нечего', 'gs.noneHint': 'Подключите другой экран или колонки и обновите',
 };
 export const en = {
   'gs.title': 'Screen and sound', 'gs.rowHint': 'Only while this game runs', 'gs.asis': 'Leave as is', 'gs.hz': 'Hz',
@@ -37,5 +37,5 @@ export const en = {
   'gs.ask': 'It goes back in {n} seconds. Can you see the picture?', 'gs.askOn': 'It goes back in {n} seconds. Can you see the picture on {d}?', 'gs.keep': 'Yes, use this mode', 'gs.revert': 'Go back',
   'gs.back': 'The mode was not chosen, the screen is as it was', 'gs.saved': 'Saved', 'gs.off': 'The screen and sound will not be changed',
   'gs.e.busy': 'A game is using the screen. Try again after it', 'gs.e.streaming': 'This PC is streaming to another device now', 'gs.e.gone': 'The display does not offer this now', 'gs.e.failed': 'This mode could not be turned on',
-  'gs.loadFail': 'Could not read what this PC can do', 'gs.none': 'There is nothing to choose here yet',
+  'gs.loadFail': 'Could not read what this PC can do', 'gs.none': 'There is nothing to choose here yet', 'gs.noneHint': 'Connect another display or speakers and refresh',
 };

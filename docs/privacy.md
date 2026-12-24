@@ -39,7 +39,7 @@ is on; and when you open the game's page.
 | AI pictures, when you download the component (about 45 MB) | `github.com` | nothing about you |
 | The setup of a launcher, only when you press Install in Hex's question | the company's own address, listed in [launchers.md](launchers.md) | nothing about you |
 | Windows: WebView2 is missing or does not start | `go.microsoft.com`, `msedge.sf.dl.delivery.mp.microsoft.com` | nothing about you |
-| New versions of add-ons: at most once a day, only for signed add-ons that are on and name an address, and when you press "Check now". Off in Settings > Connections and add-ons > Add-ons > Updates | the one address the add-on names for its updates (its page there shows the host) | nothing about you: a plain request, the same from everybody. No list of your add-ons, no version, no id. The host sees that a Hex asked for this add-on, and your IP address |
+| New versions of add-ons: at most once a day, only for signed add-ons that are on and name an address, and when you press "Check now". Off in Settings > Add-ons > Updates | the one address the add-on names for its updates (its page there shows the host) | nothing about you: a plain request, the same from everybody. No list of your add-ons, no version, no id. The host sees that a Hex asked for this add-on, and your IP address |
 | "Report a bug", when you press Send | `hexlauncher.hexarch.me` (the developer) | your text and the diagnostics report, see below |
 
 ## With a sign-in
@@ -111,7 +111,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   played by day). They stay on this computer and are in no backup, sync file or diagnostics. A PIN guards the screen of Hex, not the files.
   A backup made in a profile with a PIN asks for that PIN before Hex shows or restores it on this computer. The file itself is not encrypted: whoever can open the folder can read it with
   another program, or change it so that Hex no longer asks. To know it again, a backup carries a random number of its profile (kept in `profiles.json`). On another computer, and after the PINs were reset, no PIN is asked.
-* Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted unless you set a password (Settings, Data and backup, Sync between PCs, "Protect with a password"): without one whoever can open the shared folder can read your games (hidden ones too), play time,
+* Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted unless you set a password (Settings, Phone and other PCs, Sync between PCs, "Protect with a password"): without one whoever can open the shared folder can read your games (hidden ones too), play time,
   collections, ratings, notes, wishlist, the names and pictures you gave to games, your Hex settings and the names of your computers. With one the cloud provider still sees how many files there are, how large they are
   and when they change ([SYNC.md](SYNC.md#the-password-of-the-folder)). The password itself is kept nowhere; the key made from it is in the secret store of your system. The full list of what is shared: [SYNC.md](SYNC.md).
 * "Continue on another PC" (off by default) puts copies of the saves of those games into your shared folder, with the name of this computer and how long you played since the last copy. Without a password on that folder they are not encrypted: whoever can open it
@@ -141,10 +141,10 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Uninstall a game | Hex deletes files itself only for itch.io games it installed; otherwise it asks the launcher, opens the game's own uninstaller or the settings of Windows |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
 | Shortcut on the desktop (Manage game) | one file on your desktop per game you choose; its picture in Hex's own folder |
-| Show Hex in your Steam library (Settings, Connections and add-ons) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
+| Show Hex in your Steam library (Settings, Add-ons) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
 | Restore a game's saves | the save files; the current ones are backed up first |
 | Press Play on a game whose saves go on from another PC (off by default) | the save files; the current ones are backed up first |
-| Show Hex, or single games, on other screens (Settings, Connections and add-ons, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
+| Show Hex, or single games, on other screens (Settings, Phone and other PCs, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
 
 Before a launcher's record is changed, Hex keeps a copy, writes the new file in one step and reads it back; a failure or a crash is rolled back. A file Hex does not
 recognise is left alone and the store's own window is offered. Purchases, sign-ins and licence agreements stay with you. Hex never opens or changes a game's process.

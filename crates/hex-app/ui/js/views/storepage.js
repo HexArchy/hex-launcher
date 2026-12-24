@@ -11,6 +11,7 @@ import { priceLine, plainPrice, moneyText, ageText, dateYearText, dateText } fro
 import { releaseWords } from '../parts/release.js';
 import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, storeUrl, isSteamKey, onBought } from '../shop.js';
 import { openMenu } from '../parts/menu.js';
+import { emptyState } from '../parts/empty.js';
 import { ignoreItem } from '../catalog.js';
 import { onNetworkBack } from '../offline.js';
 import { toast } from '../parts/toast.js';
@@ -197,9 +198,9 @@ export function mountStorePage(root) {
     rows = [];
     const kids = [];
     if (!page) {
-      kids.push(info(loadingFailed ? t('store.pageFail') : t('store.loading'), loadingFailed ? 'sdim' : 'sdim wait'));
-      if (loadingFailed) kids.push(rowBtn('', h('b', null, t('cat.retry')), load));
-      blocks.replaceChildren(...kids);
+      const e = emptyState(loadingFailed ? { title: t('store.pageFail'), hint: t('store.offlineHint'), acts: [{ label: t('cat.retry'), run: load }] } : { title: t('store.loading'), wait: true });
+      for (const el of e.btns) { rows.push({ el, activate: load }); el.addEventListener('pointerenter', () => focusRow(0, false)); }
+      blocks.replaceChildren(e.el);
       return;
     }
     const owned = page.ownership && page.ownership.owned;

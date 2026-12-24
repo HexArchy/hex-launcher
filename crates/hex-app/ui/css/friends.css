@@ -69,13 +69,10 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-art-ph .lmark { width: calc(64 * var(--u)); height: calc(64 * var(--u)); background: rgba(255, 255, 255, .14); }
 
 .fr-off { display: flex; flex-direction: column; gap: calc(32 * var(--u)); }
-.fr-off .fr-msg { padding-inline: calc(24 * var(--u)); }
+.fr-panel .empty { padding: calc(110 * var(--u)) calc(24 * var(--u)) 0; }
 .fr-msg { padding: calc(110 * var(--u)) calc(40 * var(--u)) 0; display: flex; flex-direction: column; align-items: flex-start; gap: calc(22 * var(--u)); }
 .fr-mh { font-size: var(--fs-head); font-weight: 600; line-height: 1.2; }
 .fr-mt { font-size: var(--fs-text); font-weight: 400; line-height: 1.4; color: var(--text-dim); max-width: calc(780 * var(--u)); }
-.fr-act { margin-top: calc(18 * var(--u)); background: rgba(255, 255, 255, .12); font-weight: 600; }
-.fr-act::after { display: none; }
-.fr-act.on, .fr-act:hover { background: #fff; color: #0a0a0a; }
 
 /* the pages behind a friend: the person, the game, the invitation */
 .fr-back .ico { transform: none; }

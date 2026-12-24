@@ -8,7 +8,9 @@ import { swapLayout } from './searchindex.js';
 import { WORDS, FILLER } from './searchwords.js';
 import { PLACES, ACTIONS } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
+import { wayTo } from './ways.js';
 import { shopSources } from './shop.js';
+import { streamUsed } from './stream.js';
 import { askDisplays, fullScreenChoice } from './displays.js';
 import { askPadMouse, padMouseUsable, lightBarPad, readPads } from './pads.js';
 
@@ -17,7 +19,7 @@ const shop = () => state.shopSettings || { region: 'RU' };
 const catalogue = (k) => (shop().sources || {})[k] !== false;
 
 /**
- * page -> row -> [label, condition]; words of its own may stand between the two. The rows of `root` that start with "nav-" are the pages. `condition`: whether this system has the row
+ * page -> row -> [label, condition]; words of its own may stand between the two. The rows that start with "nav-" are the pages. `condition`: whether this system has the row
  * right now.
  */
 export const ROWS = {
@@ -26,23 +28,31 @@ export const ROWS = {
     'nav-accounts': ['set.cat.accounts'],
     'nav-friends': ['set.cat.friends'],
     'nav-shop': ['set.cat.shop'],
+    'nav-devices': ['set.cat.devices'],
     'nav-addons': ['set.cat.addons'],
-    'nav-mcp': ['set.cat.mcp', () => feature('mcp')],
-    'nav-phone': ['set.cat.phone', () => feature('phone')],
     'nav-home': ['set.cat.home'],
     'nav-pictures': ['set.cat.pictures'],
     'nav-language': ['set.cat.language'],
-    'nav-window': ['set.cat.window'],
+    'nav-screen': ['set.cat.screen'],
+    'nav-window': ['set.cat.window', () => feature('windowed') || feature('tray')],
     'nav-gamepad': ['set.cat.gamepad'],
     'nav-profiles': ['set.cat.profiles'],
     'nav-data': ['set.cat.data'],
     update: ['upd.check', () => state.updCheck.phase !== 'none'],
     quit: ['set.cat.quit'],
   },
+  devices: {
+    'nav-phone': ['set.cat.phone', () => feature('phone')],
+    'nav-stream': ['set.cat.stream', streamUsed],
+    'nav-sync': ['set.cat.sync'],
+    'nav-signins': ['set.cat.signins'],
+  },
+  addons: {
+    'nav-mcp': ['set.cat.mcp', () => feature('mcp')],
+  },
   launchers: {
     'lib-now': ['set.lib.now'],
     'lib-start': ['set.lib.rescan'],
-    hidden: ['set.lib.hidden', () => !(state.family && state.family.hidden)],
     outside: ['set.d.outside'],
     hltb: ['set.x.hltb'],
     report: ['set.l.report'],
@@ -80,12 +90,14 @@ export const ROWS = {
     auto: ['set.w.autostart', () => feature('windowed')],
     start: ['set.w.start', () => feature('windowed')],
     tray: ['set.w.tray', () => feature('tray')],
+  },
+  screen: {
     scale: ['set.w.scale'],
-    edges: ['set.w.edges'],
     text: ['set.w.text'],
     contrast: ['set.w.contrast'],
-    read: ['set.w.read'],
     motion: ['set.w.motion'],
+    read: ['set.w.read'],
+    edges: ['set.w.edges'],
   },
   gamepad: {
     try: ['ctl.try'],
@@ -107,7 +119,6 @@ export const ROWS = {
   data: {
     'bk-make': ['bk.make'],
     'bk-restore': ['set.cat.restore'],
-    'bk-sync': ['set.cat.sync'],
     saves: ['set.d.saves'],
     'nav-setup': ['set.setup.run'],
     cache: ['set.d.clear'],
@@ -115,7 +126,7 @@ export const ROWS = {
   },
 };
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
-const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
+const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-screen', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
 const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'screen'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
 const childKeeps = (page, key) => (page === 'root' ? CHILD_KEEPS.has(key) : !(CHILD_HAS_NOT[page] || []).includes(key));
 
@@ -157,7 +168,7 @@ let table = null, tableOf = '';
 /** Every line there is, in the language of the interface; whether it exists right now is asked when it is found. */
 function lines() {
   if (table && tableOf === lang()) return table;
-  const line = (kind, id, key, x) => { const own = taken(t(key)); return { kind, id, name: t(key), own, core: own.filter((w) => !FILLER.has(w.w)), more: taken(WORDS[key] || ''), ...x }; };
+  const line = (kind, id, key, x) => { const own = taken(t(key)); return { kind, id, name: t(key), own, core: own.filter((w) => !FILLER.has(w.w)), alias: ((WORDS[key] || '').match(/=\S+/g) || []).flatMap(taken), more: taken(WORDS[key] || ''), ...x }; };
   table = [
     ...Object.entries(ROWS).flatMap(([page, rows]) => leftRows(Object.keys(rows).map((key) => ({ key }))).map(({ key }) => line('row', page + '/' + key, rows[key][0], { page, row: key, ...(typeof rows[key][1] === 'string' ? { more: taken(rows[key][1]) } : {}) }))),
     ...Object.entries(PLACES).map(([id, p]) => line('place', id, p[0], { p })),
@@ -174,7 +185,7 @@ const asked = (query) => taken(query).filter((x) => !/^\d+$/.test(x.w));
 const meant = (q) => { const m = q.filter((x) => !FILLER.has(x.w)); return m.length ? m : q; };
 
 const result = (l, g, named = false) => {
-  if (l.kind === 'row') return { page: l.page, key: l.row, label: l.name, where: t(l.page === 'root' ? 'set.title' : 'set.cat.' + l.page) };
+  if (l.kind === 'row') return { page: l.page, key: l.row, label: l.name, where: l.page === 'root' ? t('set.title') : wayTo(l.page) };
   if (l.kind === 'act') return { page: 'game:' + g.id, key: l.id, label: l.name, where: g.title, run: (at) => l.a[1](g, at), named };
   const [, go, , on] = l.p, where = t(on || 'hint.menu');
   return typeof go === 'function' ? { page: 'place', key: l.id, label: l.name, where, run: go } : { ...go, label: l.name, where };
@@ -193,7 +204,7 @@ function find(query, max) {
   const q = meant(asked(query)).map((x, i, all) => ({ ...x, next: i < all.length - 1, last: i > 0 && i === all.length - 1 })), whole = q.map((x) => x.w).join(' ');
   if (!q.length || (whole.length < 3 && !(CJK.test(whole) && whole.length > 1) && !/^(?:ии|ai|тв|tv|pc|пк)$/.test(whole))) return [];
   const all = lines(), hits = [], named = new Map();
-  const fits = all.map((l) => q.map((x) => Math.max(best(x, l.own), 0.85 * best(x, l.more))));
+  const fits = all.map((l) => q.map((x) => Math.max(best(x, l.own), best(x, l.alias), 0.85 * best(x, l.more))));
   // a word that many lines know says less
   const weight = q.map((_, i) => { const n = fits.filter((f) => f[i]).length; return n ? 1 / (1 + Math.log(n)) : 0; });
   const sum = weight.reduce((a, b) => a + b, 0);
@@ -208,9 +219,10 @@ function find(query, max) {
   all.forEach((l, i) => {
     const f = fits[i], n = f.filter(Boolean).length;
     if (!n) return;
-    const starts = q.length <= l.own.length && q.every((x, k) => same(x, l.own[k]) > (k < q.length - 1 ? 0.8 : 0.7));
+    const second = q.length === 1 && best(q[0], l.alias) > 0.7;
+    const starts = second || q.length <= l.own.length && q.every((x, k) => same(x, l.own[k]) > (k < q.length - 1 ? 0.8 : 0.7));
     const rank = (starts ? (l.kind === 'place' ? 0.33 : 0.3) : 0) + (n === q.length ? 0.2 : 0)
-      + 0.3 * l.core.filter((w) => q.some((x) => same(x, w))).length / (l.core.length || 1);   // "профиль" is Profiles before Steam profile
+      + 0.3 * (second ? 1 : l.core.filter((w) => q.some((x) => same(x, w))).length / (l.core.length || 1));   // "профиль" is Profiles before Steam profile
     const score = sum && f.reduce((a, x, k) => a + x * weight[k], 0) / sum + rank;
     if (l.kind !== 'act') { if (known && there(l)) hits.push({ score, make: () => result(l) }); return; }
     const rest = asked(query).filter((x) => !FILLER.has(x.w) && !best(x, l.own) && !best(x, l.more)), g = currentGame();

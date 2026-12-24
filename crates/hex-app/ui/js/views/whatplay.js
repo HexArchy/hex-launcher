@@ -7,6 +7,7 @@ import { state, set, subscribe, gameById } from '../state.js';
 import { t, steamLang, locale, midSentence } from '../i18n.js';
 import { play, install } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
+import { emptyState } from '../parts/empty.js';
 import { fillFace, heroSrc, devW, analyze, brightness, CORS } from '../parts/art.js';
 import { fmtDur, fmtLastPlayed } from '../util.js';
 import { nextGames } from '../playnext.js';
@@ -191,10 +192,11 @@ export function mountWhatPlay(root) {
       if (zone === 'empty') zone = 'card';
     } else if (data || failed) {
       const [text, label, run] = empty();
-      emptyBtn = h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: run }, label);
-      row.replaceChildren(h('div', { class: 'wp-empty' }, h('p', null, text), emptyBtn));
+      const e = emptyState({ title: text, acts: [{ label, run }] });
+      emptyBtn = e.btns[0];
+      row.replaceChildren(e.el);
       if (zone !== 'ask' && zone !== 'tab') zone = 'empty';
-    } else row.replaceChildren(h('p', { class: 'wp-wait' }, t('store.loading')));
+    } else row.replaceChildren(emptyState({ title: t('store.loading'), wait: true }).el);
     paint();
     if (animate) enter(cards.map((c) => c.el), 0);
   }
@@ -233,7 +235,7 @@ export function mountWhatPlay(root) {
       c.art.classList.toggle('focus', zone === 'card' && i === cur);
       c.btns.forEach((x, j) => x.classList.toggle('is-focus', zone === 'btn' && i === cur && j === b));
     });
-    if (emptyBtn) emptyBtn.classList.toggle('on', zone === 'empty');
+    if (emptyBtn) emptyBtn.classList.toggle('is-focus', zone === 'empty');
     backdrop(cards[cur] && cards[cur].game);
   }
 

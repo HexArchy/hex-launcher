@@ -27,7 +27,6 @@
   background: linear-gradient(transparent, rgba(0, 0, 0, .74) calc(80 * var(--u)), rgba(0, 0, 0, .86)); }
 .mcap > span { display: block; }
 .mcell:hover .mcap, .mcell.is-focus .mcap { opacity: 1; }
-.mg-empty { position: absolute; left: 0; right: 0; top: calc(196 * var(--u)); }
 
 /* opened from a game page straight into the viewer */
 .media.direct { background: #000; }

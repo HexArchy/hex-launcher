@@ -6,6 +6,7 @@ import { state, set, subscribe, gameById } from '../state.js';
 import { t, midSentence } from '../i18n.js';
 import { saveSize as size, saveAmount as amount, saveWhen as when } from '../parts/savetext.js';
 import { createRows } from '../parts/rows.js';
+import { emptyPage } from '../parts/empty.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 
@@ -30,7 +31,7 @@ export function mountSaves(root) {
   const title = h('h1', { class: 'st-title' }), sub = h('p', { class: 'st-sub' });
   const list = h('div', { class: 'st-list', role: 'list' });
   root.append(back, title, sub, list);
-  const rl = createRows(list);
+  const rl = createRows(list), empty = emptyPage(root, list);
 
   let first = false;
   let info = null, failed = false, busy = '', seq = 0;
@@ -109,13 +110,16 @@ export function mountSaves(root) {
 
   const copyRow = (id, b) => ({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b), run: () => backupMenu(id, b) });
 
+  /** What the page says when there is nothing to list. */
+  function nothing(g) {
+    if (!info) return failed ? { title: t('sv.loadFail'), acts: [{ label: t('cat.retry'), run: () => { failed = false; render(); load(); } }, { label: t('sv.add'), run: () => pick(g.id) }] } : { title: t('sv.searching'), wait: true };
+    if (info.places.length || info.backups.length || info.interrupted || info.travel && !info.travel.no) return null;
+    return { title: t(info.expected ? 'svt.none' : 'sv.none'), hint: t(info.registry ? 'sv.registry' : 'sv.noneHint'), acts: [{ label: t('sv.add'), run: () => pick(g.id) }] };
+  }
+
   function rowsOf(g) {
     const rows = [], id = g.id;
     const add = { key: 'add', kind: 'action', chev: true, label: t('sv.add'), desc: t('sv.addHint'), run: () => pick(id) };
-    if (!info) {
-      if (failed) return [{ key: 'fail', kind: 'info', label: t('sv.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => { failed = false; render(); load(); } }];
-      return [{ key: 'wait', kind: 'info', quiet: true, label: t('sv.searching') }, add];
-    }
     const work = busy || info.busy, last = info.backups.find((b) => ['manual', 'auto'].includes(b.kind));
     if (info.interrupted) rows.push({ key: 'half', kind: 'info', label: t('sv.interrupted') });
     if (info.places.some((p) => !p.excluded && p.files)) {
@@ -154,6 +158,9 @@ export function mountSaves(root) {
     if (all && !(info && info.backups.length)) { all = false; rl.fi = 0; }   // the last one was deleted
     title.textContent = t(all ? 'sv.all' : 'sv.title');
     sub.textContent = g.title;
+    const none = nothing(g);
+    empty.show(none);
+    if (none) return;
     rl.render(all ? info.backups.map((b) => copyRow(g.id, b)) : rowsOf(g), { scope: g.id + (all ? ' all' : ''), animate });
     if (first) first = false;
     else if (cur && !animate) rl.focusKey(cur.key);   // rows appear and go above the focus
@@ -173,7 +180,7 @@ export function mountSaves(root) {
 
   return {
     command(cmd) {
-      if (rl.command(cmd)) return true;
+      if (empty.command(cmd) || rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },

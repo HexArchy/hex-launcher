@@ -180,3 +180,14 @@ html.lite *, html.lite *::before, html.lite *::after { backdrop-filter: none !im
 #home, #page, #storepage, .pscroll, .pscroll .drag-x { touch-action: none; }
 .drag-x { touch-action: pan-y; }
 
+/* ---- a page with nothing on it: nothing to show, not read, still loading (js/parts/empty.js). One look, one place */
+.empty { display: flex; flex-direction: column; align-items: center; gap: calc(18 * var(--u)); text-align: center; text-shadow: var(--shadow-text); }
+.empty-page { position: absolute; left: var(--side); right: var(--side); top: calc(396 * var(--u)); }
+.empty b { font-size: var(--fs-head); font-weight: 600; line-height: 1.2; text-wrap: balance; }
+.empty span { max-width: calc(1500 * var(--u)); font-size: var(--fs-text); font-weight: 400; line-height: 1.4; color: var(--text-dim); text-wrap: balance; }
+.empty-act { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(36 * var(--u)); margin-top: calc(28 * var(--u)); text-shadow: none; }
+.play.empty-btn { width: auto; min-width: calc(440 * var(--u)); padding: 0 calc(48 * var(--u)); white-space: nowrap; }
+.play.empty-btn.alt { background: rgba(255, 255, 255, .16); color: #fff; }
+.empty-btn:is(.on, .focus) { transform: scale(1.03); }
+html.kbd .empty-btn:is(.on, .focus)::after { opacity: 1; }
+.empty.wait b { font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); animation: fadein 300ms ease 500ms backwards; }   /* only when it takes long */

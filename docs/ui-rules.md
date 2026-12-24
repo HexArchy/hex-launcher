@@ -7,7 +7,7 @@ The owner's rules for every screen. The e2e checks (`docs/testing.md`) enforce s
 - One primary row of controls per screen at most. Filters live in one sheet opened by one control (Select/View on the gamepad); the screen shows only a short summary of active filters ("Экшен · до 500 ₽ · ×") with one way to reset.
 - Secondary actions go into the existing "…" menu, not into new buttons. Keep that menu to about five short items; longer lists become a calm full screen with sections (like "Управление игрой"), never submenus.
 - Data-heavy extras (PCGamingWiki, stats, price history, similar games) go on a second screen reached by "down", like the game details screen.
-- Empty, loading and error states have one clear action.
+- Empty, loading and error states have one clear action. A whole page that is empty, was not read or still loads looks the same everywhere: `emptyState()` or, in place of a list, `emptyPage()` (`js/parts/empty.js`): a title, at most one line that says what to do, one button with the focus, in the middle. A second button only where both really help.
 
 ## Look
 
@@ -65,7 +65,7 @@ what may differ is in `TOLERATED` with its reason. `tests/js/grid.test.mjs` (in 
 
 ## Larger text and higher contrast
 
-Settings > Window has a text size (100, 112, 125 %) and a higher contrast mode. A screen follows both when:
+Settings > Screen and text has a text size (100, 112, 125 %) and a higher contrast mode. A screen follows both when:
 
 - `font-size` under 60u comes from the table above (they follow `--ut`), a number of its own is `calc(N * var(--ut))`, not `--u`; the same for a `line-height` or `height` given in units that has to follow the text. Titles of 60u and more, tiles, icons and margins stay in `--u`.
 - A box that holds text has `min-height` or room for 125 %; a row of text and controls may wrap or shorten its longest part with an ellipsis. A list scrolls, a screen without a scroll area leaves about 15 % of its height free.
@@ -97,11 +97,12 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 - Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game". That has twelve rows at most: the game on the disk (saves, mods, moving) first, then the launch, then the library, one row "More..." for what is rare, and what removes the game last (`tests/js/managerows.test.mjs`). A new action goes behind "More..."; the search opens that menu on it.
 - A switch that holds for all games is in Settings once. A game's page answers it with "As for all games", "Yes" or "No" and shows what "all" is now.
-- The first page of Settings is for what a player changes; connections, add-ons and tools go below "Connections and add-ons". Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
+- The first page of Settings is for what a player changes; what has to do with another device goes below "Phone and other PCs", add-ons and the other programs Hex is open to below "Add-ons". At most seven rows of its own on a page, and a second line only where the name of the row is not enough. Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
 - X and every "..." button are called "Действия" / "Actions" (`hint.actions`), Start is "Меню" / "Menu". Only a button that does one thing at once is called by that thing.
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.
 - Back goes exactly one step back. A page of Settings that is opened from outside the menu (the bell, a panel, an empty screen) is opened with `settingsFrom()` (`js/state.js`), and Back returns there.
 - What takes something away stands last on its page, under a heading of its own, and its row names what goes: `awayRows()` (`js/parts/rows.js`). In a menu that asks, "Cancel" is the first item; when another item is the usual way on, only the focus starts there (`index`). Check: `tests/js/awayrows.test.mjs`.
+- What comes by itself takes no press for its first 0.6 s (`calm()` in `js/parts/menu.js`), so a thumb on its way to something else answers nothing. A menu that opens after an event of the backend or after a wait, not in the press that asked for it, is opened with `byItself: true`; the cards of `js/parts/prompt.js` and the question of an update follow the same rule without a word. No screen has a time of its own for this. Check: `tests/js/calm.test.mjs`.
 - LB/RB (Ctrl+Left/Right) switch the sections of the screen one is on, and nothing else (`js/sections.js`): Home its top tabs (Games, Store), the Library, the Store, Statistics, a game's trophies, "What to play?" their row of tabs, Media its months. They stop at the first and the last section and never lead to another screen, except from Home to the Store; Back leads from there to Home. A screen without sections ignores them, and nothing moves behind a viewer, a sheet or a menu. The focus goes to the first item of the section, or to where one was in it. The hint bar calls it "Tabs" everywhere, and only where it works (Home has its five hints already). Fingers tap the section; the phone remote has only arrows, OK and Back.
 - LT/RT page (from letter to letter in the library by name), Select/View opens filters, the right stick scrolls and its click (R3, F10, the clock) opens the system menu over any screen. The hint bar at the bottom follows the last input device and covers no text: a list that runs to the edge of the window ends its mask at `var(--strip)`, and `legible.mjs --fit` reports what still lies under the bar.
 
@@ -118,6 +119,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 ## Text and data
 
 - One word for one thing (`tests/js/words.test.mjs`). A backup is a "копия", the same game from two stores is a "версия". What is not chosen: Авто / Automatic, Как в Windows / Same as Windows, Не менять / Leave as is. No is Отмена / Cancel (nothing happens), Позже / Later (Hex asks again) or Закрыть / Close (nothing to decide); "Не сейчас" / "Not now" only on a countdown. The title of a question ends with the question, its button says what it does. A toast stays 3 to 7 s after its length: give a time only for a reason.
+- A page or a row of the settings that moves leaves its old name in `MOVED` of `ui/js/ways.js`; a link, a search result and an old text still arrive. A text names the page only, never the way to it: where the way is needed, `wayTo(page)` builds it.
 - A settings row gets its name and condition in `ui/js/settingsindex.js` and the everyday words for it, Russian and English, in `ui/js/searchwords.js`. A layer that fills the screen is checked with `&edges=50` (mock): words inside the border, ground and pictures up to the edge of the window.
 - Every string in Russian and English in `ui/js/i18n.js` or `i18n<area>.js`; `i18nGaps()` must be empty. Other languages are translated from these ([languages.md](languages.md)): leave room, German is about a third longer.
 - A box with words of the interface has no fixed width that they must fit into: it grows, the row wraps, or the list scrolls, and it stays 56u away from the edge of the window. Such a word never ends in "…" (only names from outside may). Check: `node tools/legible.mjs --fit --routes=<your route>` (German, Russian, Portuguese, two sizes, standard and largest text).

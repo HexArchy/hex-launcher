@@ -8,6 +8,7 @@ import { createStoreCard, fillStoreFace, storeArt, ownedText, spokenPrice } from
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
 import { soonText, releaseRank } from '../parts/release.js';
 import { openMenu } from '../parts/menu.js';
+import { emptyState } from '../parts/empty.js';
 import { toast } from '../parts/toast.js';
 import { GENRE_COLS, STORE_COLS } from './grid.js';
 import { cat, loadFront, openGrid, backToFront, loadMore, setSort, resetFilters, applyQuery, filtersCount, summary, ignoreItem, loadMeta, defaultQuery, SORTS, refillCatalog } from '../catalog.js';
@@ -129,10 +130,10 @@ export function mountStore(root) {
       menu: () => (g.url && !owned ? [{ label: t('store.menu.epic'), run: () => openExternal(g.url) }] : null) };
   }
 
+  const toCatalog = { label: t('search.openCatalog'), run: () => set({ storeTab: 'catalog' }) };
   function emptyBlock(text, hint, buttons) {
-    const btns = buttons.map((b, i) => h('button', { class: 'play sempty-btn ringable' + (i ? ' alt' : ''), type: 'button', tabindex: '-1' }, b.label));
-    const el = h('div', { class: 'sempty' }, h('b', null, text), hint ? h('span', null, hint) : null, btns.length ? h('div', { class: 'sempty-act' }, btns) : null);
-    return { el, row: btns.map((el2, i) => ({ el: el2, activate: buttons[i].run })) };
+    const { el, btns } = emptyState({ title: text, hint, acts: buttons.map((b) => ({ label: b.label, run: () => {} })) });   // a press comes through the cell
+    return { el, row: Object.assign(btns.map((el2, i) => ({ el: el2, activate: buttons[i].run })), { nothing: true }) };
   }
 
   function catCell(item) {
@@ -237,7 +238,7 @@ export function mountStore(root) {
     const items = home.free || [];
     const keep = (home.deals || []).filter((d) => d.discountPercent >= 100);
     if (!items.length && !keep.length) {
-      const e = emptyBlock(t(home.offline ? 'cat.offline' : 'store.noFree'), home.offline ? t('store.offlineHint') : null, home.offline ? [{ label: t('cat.retry'), run: retry }] : []);
+      const e = emptyBlock(t(home.offline ? 'cat.offline' : 'store.noFree'), home.offline ? t('store.offlineHint') : null, [home.offline ? { label: t('cat.retry'), run: retry } : toCatalog]);
       list.append(e.el); cells = [e.row];
     } else {
       // "this week" holds what is free now; announced games get their own section
@@ -271,7 +272,7 @@ export function mountStore(root) {
   function renderDeals(home) {
     const all = home.deals || [];
     if (!all.length) {
-      const e = emptyBlock(t(home.offline ? 'cat.offline' : 'store.noDeals'), home.offline ? t('store.offlineHint') : null, home.offline ? [{ label: t('cat.retry'), run: retry }] : []);
+      const e = emptyBlock(t(home.offline ? 'cat.offline' : 'store.noDeals'), home.offline ? t('store.offlineHint') : null, [home.offline ? { label: t('cat.retry'), run: retry } : toCatalog]);
       list.append(e.el); cells = [e.row]; renderSales(); return;
     }
     const sortBtn = pill('cbtn', t('cat.sortBy', { s: t('store.dsort.' + dealsView.sort) }), ico('chevron', 'down'));
@@ -290,7 +291,7 @@ export function mountStore(root) {
     cells.push(toolRow);
     const shown = sortDeals(all);
     if (!shown.length) {
-      const e = emptyBlock(t('cat.empty'), t('store.dealsNone'), [{ label: t('cat.reset'), run: () => { dealsView.min = 0; render(); } }]);
+      const e = emptyBlock(t('store.dealsNone'), null, [{ label: t('cat.reset'), run: () => { dealsView.min = 0; render(); } }]);
       list.append(e.el); cells.push(e.row);
     } else {
       const cs = shown.filter((d, i) => shown.findIndex((x) => x.item.key === d.item.key) === i).map(dealCell);
@@ -399,11 +400,15 @@ export function mountStore(root) {
         const e = emptyBlock(t('cat.offline'), t('store.offlineHint'), [{ label: t('cat.retry'), run: retry }]);
         list.append(e.el); cells = [e.row];
       } else if (!items.length) {
-        const buttons = [];
-        if (home.steamSignedIn) buttons.push({ label: t('store.importSteam'), run: () => importSteamWishlist() });
-        buttons.push({ label: t('store.importLink'), run: importProfileLink });
-        buttons.push({ label: t('store.addSearch'), run: () => set({ overlay: 'search' }) });
-        const e = emptyBlock(t('store.emptyWish'), t('store.emptyWishHint'), buttons);
+        const byLink = { label: t('store.importLink'), run: importProfileLink }, byName = { label: t('store.addSearch'), run: () => set({ overlay: 'search' }) };
+        const e = emptyBlock(t('store.emptyWish'), t('store.emptyWishHint'), home.steamSignedIn ? [{ label: t('store.importSteam'), run: () => importSteamWishlist() }] : [byLink, byName]);
+        if (home.steamSignedIn) {   // the other two ways wait behind the dots
+          const dots = h('button', { class: 'more ringable', type: 'button', tabindex: '-1', 'aria-label': t('hint.actions'), 'aria-haspopup': 'menu' }, ico('dots'));
+          const more = () => openMenu(dots, [byLink, byName], { title: t('store.emptyWish') });
+          e.row[0].el.after(dots);
+          e.row[0].menu = () => [byLink, byName];
+          e.row.push({ el: dots, activate: more, menu: () => [byLink, byName] });
+        }
         list.append(e.el); cells = [e.row]; renderSales();   // the empty space shows the coming sales
       } else {
         // the choice of an order is there only while a wished game is still to come: without one there is nothing to choose
@@ -438,8 +443,9 @@ export function mountStore(root) {
     let found = false;
     if (focusKey) cells.forEach((row, r) => row.forEach((c, i) => { if (!found && c.item && c.item.key === focusKey) { fr = r; fc = i; found = true; } }));
     if (!found) {
-      const sig = tab + (tab === 'catalog' ? cat.mode : '');
+      const sig = viewSig();
       if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place
+      else if (cells.some((r) => r.nothing)) { fr = cells.findIndex((r) => r.nothing); fc = 0; }   // an empty page: its button
       else { fr = (tab === 'deals' || tab === 'wishlist') && !(cells[0] && cells[0][0] && cells[0][0].item) && cells[1] && cells[1][0] && cells[1][0].item ? 1 : 0; fc = 0; }   // open on the first game, not on the sorting
     }
   }
@@ -465,11 +471,14 @@ export function mountStore(root) {
     moveStabLine();
   }
 
+  /** The view as it stands: with another one the focus starts anew. */
+  const viewSig = () => state.storeTab + (state.storeTab === 'catalog' ? cat.mode : '') + (cells.some((r) => r.nothing) ? ':none' : '');
+
   function render(animate = false) {
     renderHero();
     renderBody();
     paint(false);
-    const sig = state.storeTab + (state.storeTab === 'catalog' ? cat.mode : '');
+    const sig = viewSig();
     if (animate || sig !== shownSig) enter([...list.children].slice(0, 12), 0);
     shownSig = sig;
   }

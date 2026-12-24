@@ -6,6 +6,7 @@ import { state, set, subscribe, gameById, searchGames, isReady } from '../state.
 import { t } from '../i18n.js';
 import { sourceName, sourceShort, fmtSize, fmtPlaytime, normalize } from '../util.js';
 import { createRows } from '../parts/rows.js';
+import { emptyPage } from '../parts/empty.js';
 import { openMenu } from '../parts/menu.js';
 import { askText } from '../parts/ask.js';
 import { toast } from '../parts/toast.js';
@@ -33,7 +34,7 @@ export function mountCopies(root) {
   const sub = h('p', { class: 'st-sub' });
   const list = h('div', { class: 'st-list', role: 'list' });
   root.append(back, title, sub, list);
-  const rl = createRows(list);
+  const rl = createRows(list), empty = emptyPage(root, list);
 
   let mode = 'list', copies = null, failed = false, query = '', busy = false, seq = 0, listed = false;
   const game = () => gameById(state.manageId);
@@ -86,9 +87,7 @@ export function mountCopies(root) {
   }
 
   function listRows(g) {
-    if (failed) return [{ key: 'fail', kind: 'info', quiet: true, label: t('cp.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: load }];
     const join = { key: 'join', kind: 'nav', icon: 'grid', label: t('cp.join'), desc: t('cp.joinHint'), run: () => show('join') };
-    if (!copies) return [{ key: 'intro', kind: 'info', label: t('store.loading') }, join];
     return [{ key: 'intro', kind: 'info', label: t('cp.intro') }, ...copies.map((c) => copyRow(c, g)), join];
   }
 
@@ -121,6 +120,9 @@ export function mountCopies(root) {
     const had = listed && mode === 'list' && rl.current();
     if (!had && mode === 'list') rl.fi = 0;
     listed = mode === 'list' && !!copies;
+    const none = mode === 'join' ? null : failed ? { title: t('cp.loadFail'), acts: [{ label: t('cat.retry'), run: load }] } : copies ? null : { title: t('store.loading'), wait: true };
+    empty.show(none);
+    if (none) return;
     rl.render(mode === 'join' ? joinRows(g) : listRows(g), { scope: mode, animate });
     if (had) rl.focusKey(had.key);
   }
@@ -145,7 +147,7 @@ export function mountCopies(root) {
 
   return {
     command(cmd) {
-      if (rl.command(cmd)) return true;
+      if (empty.command(cmd) || rl.command(cmd)) return true;
       if (cmd === 'back' || cmd === 'settings') leave();
       return true;
     },

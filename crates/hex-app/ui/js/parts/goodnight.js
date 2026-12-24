@@ -29,7 +29,7 @@ function askNight() {
   openMenu(null, [
     { label: t('night.no'), run: () => {} },
     { label: t('couch.sleep'), run: () => { yes = true; api.couchLater(null).then(() => api.couchPower('sleep', true)).catch((e) => { console.error(e); toast(t('couch.powerFail')); }); } },
-  ], { title: t('night.game'), full: true, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 },
+  ], { byItself: true, title: t('night.game'), full: true, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 },
     onclose: () => setTimeout(() => { if (asking !== mine) return; asking = null; if (!yes) off('sleep'); }) });
   asking = mine;
 }

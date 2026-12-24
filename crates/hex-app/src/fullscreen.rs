@@ -1,4 +1,4 @@
-//! The display Hex goes full screen on (Settings, "Window and start"). Hex moves its own window and nothing else: no display is switched
+//! The display Hex goes full screen on (Settings, "Window and startup"). Hex moves its own window and nothing else: no display is switched
 //! on or made the main one. When the chosen display is away, Hex opens where its window is and says nothing.
 //!
 //! Not offered where a program has no say: in Steam's Game Mode, and under Wayland, where a window does not learn where it is and the

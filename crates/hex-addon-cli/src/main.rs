@@ -213,7 +213,7 @@ fn new(dir: &Path, a: &Args) -> Result<bool, String> {
     let name = a.get("name").unwrap_or(&from_dir);
     let id = a.get("id").map_or_else(|| author::id_for(name), str::to_string);
     author::create_project(dir, name, &id, a.get("author"), a.has("theme"))?;
-    println!("{id} is in {}\nNext: Hex > Settings > Connections and add-ons > Add-ons > For developers > Run from a folder", dir.display());
+    println!("{id} is in {}\nNext: Hex > Settings > Add-ons > For developers > Run from a folder", dir.display());
     if id.starts_with("dev.example.") {
         println!("Choose your own \"id\" in hexaddon.json before you publish it: dev.example is a placeholder.");
     }

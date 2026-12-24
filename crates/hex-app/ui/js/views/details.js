@@ -22,6 +22,7 @@ import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 import { withCloud } from '../stream.js';
 import { onNetworkBack } from '../offline.js';
 import { isAway } from '../parts/noteline.js';
+import { emptyState } from '../parts/empty.js';
 import { askNote } from '../usernote.js';
 import { leftParts, sessionLine, noteCard } from '../parts/leftoff.js';
 
@@ -52,12 +53,11 @@ function once(kind, id, fn) {
 onNetworkBack(() => memo.clear());   // an empty answer without a network says nothing
 
 export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
-  const note = h('div', { class: 'pnote' });
   const secs = ['fix', 'price', 'left', 'about', 'fit', 'trailers', 'shots', 'news', 'sess', 'reviews', 'pcgw', 'hltb', 'mine', 'tro', 'friends', 'dlc', 'demo', 'similar', 'dev'].map((key) => ({ key, el: h('section', { class: 'psect ' + key }), btns: [] }));
   const by = Object.fromEntries(secs.map((s) => [s.key, s]));
   const extraNote = h('div', { class: 'pnote small' });
   extraNote.hidden = true;
-  const content = h('div', { class: 'pcontent' }, note, ...secs.map((s) => s.el), extraNote);
+  const content = h('div', { class: 'pcontent' }, ...secs.map((s) => s.el), extraNote);
   const scroller = h('div', { class: 'pscroll' }, content);
   const viewer = createViewer();
   const el = h('div', { class: 'pdet' }, scroller, viewer.el);
@@ -432,12 +432,12 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   }
   /** The line above the sections; `hint` and `act` ({ label, run }) make it a state with one way on, so the focus always has a place. */
   const setNote = (txt, hint = '', act = null) => {
-    note.classList.toggle('wait', txt === t('det.loading'));
-    note.replaceChildren(...(txt ? [h('span', null, txt), hint ? h('small', null, hint) : null].filter(Boolean) : []));
-    note.hidden = !txt;
     by.fix.btns = [];
     by.fix.el.replaceChildren();
-    if (act) by.fix.el.append(register(by.fix, h('button', { class: 'play ringable pfix', type: 'button' }, act.label), act.run));
+    if (!txt) return;
+    const e = emptyState({ title: txt, hint, acts: act ? [{ label: act.label, run: () => {} }] : [], wait: txt === t('det.loading') });
+    by.fix.el.append(e.el);
+    if (act) register(by.fix, e.btns[0], act.run);
   };
 
   // after the rows were (re)built, keep the focus where it was or take the first row

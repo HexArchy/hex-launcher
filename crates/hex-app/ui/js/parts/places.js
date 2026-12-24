@@ -25,7 +25,7 @@ export function placeTiles(openNotes) {
   ];
 }
 
-// ---- the steps the first start left out: one quiet row, until their last page was seen or it is turned down. settings.setupOffer: '' | 'new' | 'seen'
+// ---- the steps the first start left out: one quiet row, until all their pages were seen or it is turned down. settings.setupOffer: '' | 'new' | 'seen'
 /** The dot on the gear: only from the next start on, and only until the menu was opened once. */
 let dot = false;
 export const offerAtStart = () => { dot = state.settings.setupOffer === 'new' && !isChild(); };
