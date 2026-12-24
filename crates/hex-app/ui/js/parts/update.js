@@ -12,10 +12,15 @@ import { isSheetOpen } from './filtersheet.js';
 import { isAskOpen } from './ask.js';
 import { isPromptOpen } from './prompt.js';
 import { isStageOpen } from './stage.js';
+import { isOskOpen } from './osk.js';
+import { isPinOpen } from './pinpad.js';
+import { isCouchOpen } from './couch.js';
 import { toast } from './toast.js';
 
 let upd = null, news = null;   // the backend's State; the Outcome of the last update until it was read
 let root = null, card = null, f = 0;   // card: { key, btns, back, list? }
+const ARM_MS = 700;   // the question comes by itself: a press meant for what was there before is not its "yes"
+let armedAt = 0, field = null;   // field: what was typed into before the card came
 let full = null, bar = null, line = null, pieces = [], away = false, retry = 0;
 /** "Try again" is a yes to the next question, but not to one that comes hours later because this check found no network. */
 const AGAIN = 120000;
@@ -37,8 +42,10 @@ function openCard(key, title, body, btns, back) {
     root.addEventListener('pointerdown', (e) => { if (e.target === root && card) card.back(); });
     document.getElementById('app').append(root);
   }
+  if (!card) field = document.activeElement && document.activeElement.matches('input, textarea') ? document.activeElement : null;
   card = { key, btns, back, list: body.find((x) => x && x.classList.contains('upd-news')) || null };
   f = 0;
+  armedAt = performance.now() + ARM_MS;
   root.setAttribute('aria-label', title);
   root.replaceChildren(h('div', { class: 'ask-box' }, h('h2', null, title), ...body.filter(Boolean), h('div', { class: 'ask-btns' }, btns)));
   root.hidden = false;
@@ -54,6 +61,8 @@ function closeCard() {
   document.documentElement.classList.remove('ask-open');
   setTimeout(() => { if (!card) root.hidden = true; }, 180);
   set({ card: null });
+  if (field && field.isConnected && field.offsetParent) field.focus({ preventScroll: true });
+  field = null;
 }
 
 const MOST = 6;
@@ -134,7 +143,7 @@ function sync() {
   const want = running ? null : upd || news;
   if (!want) { closeCard(); return; }
   // a dialog, the first setup or the launch screen has its own say first
-  if (isStageOpen() || state.overlay === 'wizard' || (!card && (isMenuOpen() || isSheetOpen() || isAskOpen() || isPromptOpen()))) {
+  if (isStageOpen() || state.overlay === 'wizard' || (!card && (isMenuOpen() || isSheetOpen() || isAskOpen() || isPromptOpen() || isOskOpen() || isPinOpen() || isCouchOpen()))) {
     if (isStageOpen()) closeCard();
     // the menu or dialog in the way has no event of its own when it closes
     if (!card && !blocked) blocked = setTimeout(() => { blocked = 0; if (!card) sync(); }, 700);
@@ -152,7 +161,7 @@ export function updateCommand(cmd) {
   if (cmd === 'left') f = Math.max(0, f - 1);
   else if (cmd === 'right') f = Math.min(card.btns.length - 1, f + 1);
   else if (cmd === 'up' || cmd === 'down') updateScroll((cmd === 'up' ? -90 : 90) * unitPx());
-  else if (cmd === 'accept') { card.btns[f].click(); return true; }
+  else if (cmd === 'accept') { if (performance.now() >= armedAt) card.btns[f].click(); return true; }
   paint();
   return true;
 }
