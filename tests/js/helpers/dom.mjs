@@ -14,6 +14,7 @@ class Node {
   removeEventListener(k, f) { this.on[k] = (this.on[k] || []).filter((x) => x !== f); }
   click() { for (const f of this.on.click || []) f({ target: this, preventDefault() {}, stopPropagation() {} }); }
   append(...els) { for (const e of els.flat()) { const n = e instanceof Node ? e : Object.assign(new Node('#text'), { text: String(e) }); n.parentElement = this; this.children.push(n); } }
+  prepend(...els) { const old = this.children; this.children = []; this.append(...els); this.children.push(...old); }
   appendChild(e) { this.append(e); return e; }
   replaceChildren(...els) { this.children = []; this.append(...els); }
   remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((x) => x !== this); this.parentElement = null; }

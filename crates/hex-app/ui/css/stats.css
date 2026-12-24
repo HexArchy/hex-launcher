@@ -46,6 +46,10 @@ html.kbd .stt-game.on::after { opacity: .9 !important; }
 .stt-monthname { align-self: center; min-width: calc(330 * var(--u)); text-align: center; font-size: calc(36 * var(--ut)); font-weight: 600; white-space: nowrap; }
 .stt-tab.stt-pick.first { margin-left: calc(40 * var(--u)); }
 
+/* the word for waiting comes only when it takes long */
+.stt-none.wait { animation: stt-wait 1ms linear 600ms both; }
+@keyframes stt-wait { from { opacity: 0; } to { opacity: 1; } }
+
 /* one stretch of time (the last 30 days, a month): one big number, a bar per day, the games played most */
 .stt-art { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 400ms ease; }
 .stt-art.lit { opacity: 1; }
@@ -60,6 +64,17 @@ html.hc .stt-art { display: none; }
 .stt-huge small { font-size: calc(70 * var(--u)); font-weight: 300; margin-right: calc(20 * var(--u)); }
 .stt-line { font-size: calc(34 * var(--ut)); font-weight: 400; line-height: 1.35; color: var(--text-dim); }
 .stt-sum .stt-chart { margin-top: calc(56 * var(--u)); padding: 0; background: none; border-radius: 0; }
+/* the days as one stop for keys and the pad: the day under the focus stands on a light column, the others step back. The mouse goes through to the bars */
+.stt-chart { position: relative; }
+.stt-days { position: absolute; left: .8%; right: .8%; top: calc(-14 * var(--u)); height: calc(328 * var(--u)); display: flex; pointer-events: none; }
+.stt-day { flex: 1 1 0; min-width: 0; border-radius: calc(12 * var(--u)); }
+.stt-day.on { background: rgba(255, 255, 255, .16); }
+html.kbd .stt-chart.picking rect.on { fill: rgba(255, 255, 255, .46); }
+html.kbd .stt-chart.picking rect.on.here { fill: #fff; }
+.stt-day:focus-visible { outline: none; }
+html.hc .stt-day.on { outline: calc(4 * var(--u)) solid #fff; }
+.stt-idle { padding-top: calc(20 * var(--u)); }
+.stt-idle .stt-line { margin-bottom: calc(36 * var(--u)); }
 .stt-ways { display: flex; flex-wrap: wrap; gap: calc(20 * var(--u)); margin: calc(44 * var(--u)) 0 0 calc(-34 * var(--u)); }
 .stt-lead { display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(84 * var(--u)); padding: calc(10 * var(--u)) calc(34 * var(--u)); border-radius: calc(42 * var(--u)); font-size: calc(36 * var(--ut)); font-weight: 400; transition: background-color 140ms ease; }
 .stt-lead .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); transform: rotate(-90deg); opacity: .8; }

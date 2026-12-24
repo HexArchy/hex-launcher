@@ -339,6 +339,23 @@ steps = [
   { wait = "#page.active", screen = "page" },
 ]
 
+# The days are one stop: a bar opens the history at its day, Back returns to the bar.
+[[flow]]
+name = "stats-day-to-history"
+route = "stats&month=2026-03"
+variants = ["&kbd", "&pad"]
+steps = [
+  { wait = "#stats .stt-sum" },
+  { key = "ArrowDown" },
+  { expect = "#stats .stt-day.on" },
+  { key = "Enter" },
+  { wait = "#stats .hist-row.on" },
+  { key = "Escape" },
+  { expect = "#stats .stt-day.on" },
+  { key = "ArrowRight" },
+  { expect = "#stats .stt-day.on" },
+]
+
 # Trophy pictures: every card shows its icon (an <img> that failed to load removes itself, so a visible one is a loaded one).
 [[flow]]
 name = "trophy-icons-present"

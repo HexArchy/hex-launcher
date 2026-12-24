@@ -7,7 +7,7 @@ use crate::state::AppState;
 use hex_core::Session;
 use hex_store::playlog::{self, GameSessions, PlayHistory};
 use hex_store::wrapup;
-use hex_store::zone::{civil, date_text, first_day, month_after, parse_month, Zone};
+use hex_store::zone::{civil, date_text, first_day, month_after, parse_date, parse_month, Zone};
 use hex_store::PlayLog;
 use serde::Serialize;
 use std::collections::{BTreeSet, HashMap};
@@ -213,18 +213,18 @@ pub async fn get_stats(app: AppHandle, tz_offset_min: i32, zones: Option<Vec<(i6
     .map_err(|e| e.to_string())?
 }
 
-/// Days the history screen shows; older ones are in the month view.
+/// Days the history screen gets at a time.
 const HISTORY_DAYS: usize = 60;
 /// Sessions taken out that can be brought back from the history; a game's own screen has the rest.
 const REMOVED: usize = 20;
 /// Sessions a game's second screen shows.
 const GAME_SESSIONS: usize = 20;
 
-/// What was played, day by day, newest first.
+/// What was played, day by day, newest first. `to` (`YYYY-MM-DD`): all days down to that one and as many before it as usual.
 #[tauri::command]
-pub async fn play_history(app: AppHandle, tz_offset_min: i32, zones: Option<Vec<(i64, i32)>>) -> Result<PlayHistory, String> {
+pub async fn play_history(app: AppHandle, tz_offset_min: i32, zones: Option<Vec<(i64, i32)>>, to: Option<String>) -> Result<PlayHistory, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut h = playlog::history(&log_of(&app)?, &Zone::new(zones.unwrap_or_default(), tz_offset_min), HISTORY_DAYS);
+        let mut h = playlog::history(&log_of(&app)?, &Zone::new(zones.unwrap_or_default(), tz_offset_min), HISTORY_DAYS, to.as_deref().and_then(parse_date));
         h.removed = app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.sessions_of(None).1;
         h.removed.truncate(REMOVED);
         Ok(h)

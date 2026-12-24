@@ -1,5 +1,6 @@
 // Mock of the play log and "What to play" (crates/hex-app/src/{stats,suggest}.rs, crates/hex-store/src/{playlog,suggest}.rs).
 // Design-time: #stats&histp (the history page), #...&nostats (empty play log), #whatplay[/<minutes>[/continue|new]],
+// #stats&lastplay=<days> (nothing played for that long),
 // #whatplay&next[=<n>] (n games in "Play next"), #page/<n>&away (last played two months earlier),
 // #whatplay&wpalone (no games for several), #whatplay&wpnone (nothing fits), &wpempty (empty library), &wpfew (two games only).
 import { playLog } from './mockextras.js';
@@ -69,7 +70,7 @@ export function makePlayCommands({ games, emit, library }) {
       r.secs = Math.min(secs, r.full);
       emit('library-changed', library());
     },
-    play_history: async () => {
+    play_history: async ({ to } = {}) => {
       await sleep(150);
       const by = new Map();
       const put = (r, start, secs, continued) => { const k = ymd(new Date(start * 1000)); if (!by.has(k)) by.set(k, []); by.get(k).push({ id: r.id, title: r.title, start, secs, continued, copy: r.id, session: r.start, now: r.secs, full: r.full || r.secs }); };
@@ -78,7 +79,8 @@ export function makePlayCommands({ games, emit, library }) {
         if (r.start + r.secs > mid) { put(r, r.start, mid - r.start, false); put(r, mid, r.start + r.secs - mid, true); } else put(r, r.start, r.secs, false);
       }
       const days = [...by.keys()].sort().reverse();
-      return { removed: removed().slice(0, 20), more: days.length > 60, days: days.slice(0, 60).map((date) => { const items = by.get(date).sort((a, b) => b.start - a.start); return { date, secs: items.reduce((a, x) => a + x.secs, 0), items }; }) };
+      const upTo = 60 + (to ? days.filter((d) => d >= to).length : 0);
+      return { removed: removed().slice(0, 20), more: days.length > upTo, days: days.slice(0, upTo).map((date) => { const items = by.get(date).sort((a, b) => b.start - a.start); return { date, secs: items.reduce((a, x) => a + x.secs, 0), items }; }) };
     },
     game_sessions: async ({ id }) => {
       await sleep(200);
