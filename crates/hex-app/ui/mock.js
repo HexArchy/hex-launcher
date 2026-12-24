@@ -333,7 +333,7 @@ const commands = {
   ...makePromptCommands({ find, emit }),
   ...makeUpdateCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),
-  ...makePhoneCommands({ emit, NOW }),
+  ...makePhoneCommands({ emit, NOW, notes }),
   ...makeCouchCommands(),
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero, child: () => { const l = library().games; return l.length < everything().games.length ? l.map((g) => g.id) : null; } }),
