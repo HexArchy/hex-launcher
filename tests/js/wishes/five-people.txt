@@ -73,8 +73,8 @@ dualsence -> root/nav-gamepad | gamepad/pair
 иксбокс геймпад -> root/nav-gamepad | gamepad/pair
 стики дрифтят -> gamepad/dead
 поменять x и o местами -> gamepad/confirm
-стримить с компа на телек -> devices/nav-stream
-играть с телефона -> devices/nav-phone | devices/nav-stream
+стримить с компа на телек -> devices/nav-stream | root/nav-devices
+играть с телефона -> devices/nav-phone | devices/nav-stream | root/nav-devices
 позвать друга в игру -> friends/social | place/friends | root/nav-friends
 кто в сети -> place/friends
 хранилище -> place/storage
