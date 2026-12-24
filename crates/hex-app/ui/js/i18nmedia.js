@@ -2,7 +2,7 @@
 export const ru = {
   'md.title': 'Скриншоты и клипы',
   'md.count': 'Всего: {n}', 'md.scanning': 'Ищу новые...', 'md.first': 'Ищу скриншоты и клипы...', 'md.truncated': 'показаны первые 50 000',
-  'md.byMonth': 'По месяцам', 'md.byGame': 'По играм', 'md.more': 'Ещё', 'md.other': 'Другое',
+  'md.byMonth': 'По месяцам', 'md.byGame': 'По играм', 'md.other': 'Другое',
   'md.empty': 'Пока ничего нет', 'md.emptyHint': 'Сделайте снимок в игре кнопками Steam, Xbox Game Bar или видеокарты: он появится здесь сам', 'md.emptyGame': 'В этой игре снимков пока нет', 'md.all': 'Показать все', 'md.allN': 'Все: {n}',
   'md.fail': 'Не удалось открыть галерею', 'md.rescan': 'Обновить',
   'md.useBg': 'Сделать фоном игры', 'md.reveal': 'Показать в папке', 'md.copy': 'Скопировать',
@@ -20,7 +20,7 @@ export const ru = {
 export const en = {
   'md.title': 'Screenshots and clips',
   'md.count': 'Total: {n}', 'md.scanning': 'Looking for new ones...', 'md.first': 'Looking for screenshots and clips...', 'md.truncated': 'the first 50,000 are shown',
-  'md.byMonth': 'By month', 'md.byGame': 'By game', 'md.more': 'More', 'md.other': 'Other',
+  'md.byMonth': 'By month', 'md.byGame': 'By game', 'md.other': 'Other',
   'md.empty': 'Nothing here yet', 'md.emptyHint': 'Take a screenshot in a game with the keys of Steam, Xbox Game Bar or your graphics card. It shows up here by itself', 'md.emptyGame': 'No captures of this game yet', 'md.all': 'Show all', 'md.allN': 'All: {n}',
   'md.fail': 'Could not open the gallery', 'md.rescan': 'Refresh',
   'md.useBg': 'Use as game background', 'md.reveal': 'Show in folder', 'md.copy': 'Copy',

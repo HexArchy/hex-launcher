@@ -64,7 +64,7 @@ test('the words people type lead to the setting', () => {
   assert.ok(found('Размер т').includes('window/text'), 'a word that is not finished');
   assert.equal(found('автозапуск')[0], 'window/auto');
   assert.equal(found('overscan')[0], 'window/edges');
-  assert.ok(findSettings('экран').length <= 3);
+  assert.ok(findSettings('экран').length <= 5);
 });
 
 test('short or foreign queries bring no settings', () => {

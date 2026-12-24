@@ -161,6 +161,11 @@ export function retryAction(d) {
   return { label: t('dl.retry'), run: () => send(d, again, d.folder) };
 }
 
+/** Sleep or shut down when everything is downloaded: the actions of the screen. */
+export const whenDone = (el) => import('./parts/whendone.js').then((m) => m.whenDone(el)).catch((e) => { console.error(e); toast(t('couch.powerFail')); });
+/** Something downloads right now: only then there is an "after". */
+export const downloading = () => state.downloads.active.some(isBusy);
+
 export function downloadMenu(d, el) {
   if (d.own) return d.own.menu(el);
   // cancelling is never the first thing under the focus when there is anything else
@@ -171,6 +176,7 @@ export function downloadMenu(d, el) {
   // a download that could be paused at another moment: say why not now, the store's own window is in the list
   const noPause = d.state === 'downloading' && !d.actions.some((a) => a.action === 'pause') && storeInfo(d.source)?.actions.some((a) => a.action === 'pause');
   const note = has('clientStops') ? 'dl.pauseNote' : has('clientRestart') ? 'dl.restartNote' : noPause ? 'dl.noPause' : null;
+  if (isBusy(d) && !d.store) list.push({ label: t('dl.after') + '…', sep: true, run: () => whenDone(el) });
   openMenu(el, list, { title: note ? t(note, { app }) : d.title });
 }
 

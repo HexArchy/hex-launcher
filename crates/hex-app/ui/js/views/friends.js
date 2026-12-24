@@ -20,7 +20,7 @@ export function mountFriends(root) {
   const scrim = h('div', { class: 'fr-scrim', onclick: () => close() });
   const title = h('h1', { class: 'fr-title' }, t('fr.title'));
   const sub = h('p', { class: 'fr-sub' });
-  const more = h('button', { class: 'fr-more ringable', type: 'button', 'aria-label': t('fr.more'), onclick: () => moreMenu() }, ico('dots'));
+  const more = h('button', { class: 'fr-more ringable', type: 'button', 'aria-label': t('hint.actions'), onclick: () => moreMenu() }, ico('dots'));
   const head = h('div', { class: 'fr-head' }, h('div', { class: 'fr-ht' }, title, sub), more);
   const lines = h('div', { class: 'fr-lines' });
   const list = h('div', { class: 'fr-scroll', role: 'list' });

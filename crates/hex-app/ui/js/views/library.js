@@ -39,7 +39,7 @@ export function mountLibrary(root) {
   const dropReset = h('button', { class: 'cbtn ghost cchip', type: 'button', 'aria-label': t('lib.reset'), title: t('lib.reset'), onclick: () => resetAll() }, chipT, h('b', null, '×'));
   const sortLbl = h('span');
   const dropSort = h('button', { class: 'cbtn', type: 'button', onclick: (e) => openSort(e.currentTarget) }, sortLbl, ico('chevron', 'down'));
-  const dropMore = h('button', { class: 'cbtn cbtn-more', type: 'button', 'aria-label': t('lib.more'), title: t('lib.more'), onclick: (e) => openMore(e.currentTarget) }, ico('dots'));
+  const dropMore = h('button', { class: 'cbtn cbtn-more', type: 'button', 'aria-label': t('hint.actions'), title: t('hint.actions'), onclick: (e) => openMore(e.currentTarget) }, ico('dots'));
   const normal = [h('nav', { class: 'lsegs', 'aria-label': t('lib.title') }, segBtns), h('div', { class: 'ldrops' }, dropFilt, dropReset, dropSort, dropMore)];
   // while several games are being chosen the header shows only that: how many, what to do with them, the way out
   const selN = h('div', { class: 'lsel-n', role: 'status' });
@@ -104,7 +104,7 @@ export function mountLibrary(root) {
       ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
       ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
       ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
-      ...(isChild() ? [] : [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => import('./folderscan.js').then((m) => m.openFolderScan()) }]), { label: t('lib.rescan'), run: () => refresh() }], { title: t('lib.more') });
+      ...(isChild() ? [] : [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => import('./folderscan.js').then((m) => m.openFolderScan()) }]), { label: t('lib.rescan'), run: () => refresh() }], { title: t('hint.actions') });
   }
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);

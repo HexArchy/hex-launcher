@@ -1,6 +1,7 @@
 // Strings of "install the launcher", "sleep when the downloads are done", the sleep timer, "download finished", the way back to a running game, an update before the game
 // and the shortcut on the desktop; i18n.js adds them to its two dictionaries.
 export const ru = {
+  'dl.after': 'Когда всё скачается', 'dl.after.nothing': 'Ничего не делать', 'dl.after.sleep': 'Уснуть', 'dl.after.shutdown': 'Выключить компьютер', 'dl.after.none': 'Сейчас ничего не скачивается', 'dl.after.set.sleep': 'Компьютер уснёт, когда всё скачается', 'dl.after.set.shutdown': 'Компьютер выключится, когда всё скачается',
   'couch.later.sleep': 'Уснуть после загрузок', 'couch.later.shutdown': 'Выключить после загрузок', 'couch.later.off.sleep': 'Не засыпать после них', 'couch.later.off.shutdown': 'Не выключать после них', 'couch.later.on': 'после загрузок',
   'couch.timer': 'Уснуть через', 'couch.timer.at': 'в {t}', 'couch.timer.off': 'Отменить таймер сна', 'night.timer': 'Таймер сна', 'night.no': 'Не сейчас', 'night.game': 'Пора спать, но идёт игра',
   'note.stayed.sleep': 'Компьютер не уснул: {why}', 'note.stayed.shutdown': 'Компьютер не выключился: {why}', 'note.why.game': 'была запущена игра', 'note.why.step': 'загрузка так и не закончила установку', 'note.why.writing': 'Hex Launcher ещё записывал файлы', 'note.why.refused': 'система не разрешила',
@@ -28,6 +29,7 @@ export const ru = {
   'gl.done': '{app} готов', 'gl.signIn': 'Если он попросит войти, сначала войдите в нём', 'gl.playNow': 'Играть в {t}', 'gl.installNow': 'Установить {t}', 'gl.later': 'Позже',
 };
 export const en = {
+  'dl.after': 'When everything is downloaded', 'dl.after.nothing': 'Do nothing', 'dl.after.sleep': 'Sleep', 'dl.after.shutdown': 'Shut down the computer', 'dl.after.none': 'Nothing is downloading now', 'dl.after.set.sleep': 'The computer sleeps when everything is downloaded', 'dl.after.set.shutdown': 'The computer shuts down when everything is downloaded',
   'couch.later.sleep': 'Sleep when downloads are done', 'couch.later.shutdown': 'Shut down when downloads are done', 'couch.later.off.sleep': 'Do not sleep afterwards', 'couch.later.off.shutdown': 'Do not shut down afterwards', 'couch.later.on': 'after downloads',
   'couch.timer': 'Sleep in', 'couch.timer.at': 'at {t}', 'couch.timer.off': 'Turn off the sleep timer', 'night.timer': 'Sleep timer', 'night.no': 'Not now', 'night.game': 'Time to sleep, but a game is running',
   'note.stayed.sleep': 'The PC stayed awake because {why}', 'note.stayed.shutdown': 'The PC stayed on because {why}', 'note.why.game': 'a game was running', 'note.why.step': 'a download never finished installing', 'note.why.writing': 'Hex Launcher was still writing files', 'note.why.refused': 'the system did not allow it',

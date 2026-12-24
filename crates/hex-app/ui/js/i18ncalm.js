@@ -15,7 +15,7 @@ export const ru = {
   'set.w.where.n': 'Экран {n}', 'set.w.where.other': 'Другой экран', 'set.w.where.away': '{name} (не подключён)',
   'set.w.edges': 'Края экрана', 'set.w.edgesHint': 'Если телевизор обрезает края картинки', 'set.w.edges.off': 'Без отступа',
   'ed.text': 'Сдвиньте углы внутрь, если телевизор их обрезает. Все четыре должны быть видны целиком.', 'ed.in': 'Углы внутрь', 'ed.out': 'Углы наружу',
-  'ed.move': 'Сдвинуть углы', 'search.inSettings': 'В настройках',
+  'ed.move': 'Сдвинуть углы', 'search.inSettings': 'Настройки и действия',
 };
 export const en = {
   'set.cat.links': 'Connections and add-ons',
@@ -33,5 +33,5 @@ export const en = {
   'set.w.where.n': 'Screen {n}', 'set.w.where.other': 'Another screen', 'set.w.where.away': '{name} (not connected)',
   'set.w.edges': 'Screen edges', 'set.w.edgesHint': 'If the TV cuts off the border of the picture', 'set.w.edges.off': 'No margin',
   'ed.text': 'Move the corners in if the TV cuts them off. All four should be fully visible.', 'ed.in': 'Corners in', 'ed.out': 'Corners out',
-  'ed.move': 'Move the corners', 'search.inSettings': 'In settings',
+  'ed.move': 'Move the corners', 'search.inSettings': 'Settings and actions',
 };
