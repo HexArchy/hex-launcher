@@ -214,6 +214,15 @@ pub async fn shop_get_settings(app: AppHandle) -> CmdResult<ShopSettings> {
     blocking(move || shop(&app).settings()).await
 }
 
+/// Sync changed the wishlist or its settings.
+pub(crate) fn synced(app: &AppHandle, region: bool) {
+    if region {
+        refresh_in_background(app);
+    }
+    emit_changed(app, "home");
+    emit_changed(app, "wishlist");
+}
+
 #[tauri::command]
 pub async fn shop_set_settings(app: AppHandle, settings: ShopSettings) -> CmdResult<ShopSettings> {
     let a = app.clone();

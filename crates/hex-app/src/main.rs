@@ -60,6 +60,7 @@ mod stream;
 mod suggest;
 mod sync;
 mod syncfolder;
+mod syncrest;
 mod sysmod;
 mod trophies;
 mod updater;

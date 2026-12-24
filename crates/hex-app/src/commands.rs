@@ -511,22 +511,28 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
         (before, after)
     };
     after.autostart = crate::setup::autostart_enabled();
-    crate::haptics::configure(&after);
+    settings_changed(&app, &before, &after);
+    Ok(after)
+}
+
+/// What follows from new settings, whether the user or sync changed them.
+pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Settings) {
+    let state = app.state::<AppState>();
+    crate::haptics::configure(after);
     if before.tray != after.tray {
-        crate::sysmod::sync_tray(&app, after.tray);
+        crate::sysmod::sync_tray(app, after.tray);
     }
     if before.ai_upscale != after.ai_upscale {
         state.art.kick(); // the enhancer re-reads the setting before every job
     }
     if !before.setup_done && after.setup_done {
         // the wizard finished: scan and fetch art now (idempotent with `start_preparation`)
-        crate::prepare::start(&app);
+        crate::prepare::start(app);
     } else if !before.download_art && after.download_art && after.setup_done {
-        crate::state::start_art_pass(&app); // switched on later in settings: fetch now
+        crate::state::start_art_pass(app); // switched on later in settings: fetch now
     } else if !before.art_by_title && after.art_by_title && after.setup_done {
-        crate::state::rerun_art_passes(&app);
+        crate::state::rerun_art_passes(app);
     }
-    Ok(after)
 }
 
 #[tauri::command]

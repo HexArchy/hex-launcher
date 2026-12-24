@@ -571,6 +571,11 @@ export async function onSigninShareChanged(fn) {
   return (await getBackend()).listen('signin-share-changed', () => fn());
 }
 
+/** Subscribe to `settings-changed` (payload: Settings): another PC changed them, through sync. */
+export async function onSettingsChanged(fn) {
+  return (await getBackend()).listen('settings-changed', (e) => fn(e.payload));
+}
+
 /** Subscribe to `sync-changed`: a sync between PCs started or ended. */
 export async function onSyncChanged(fn) {
   return (await getBackend()).listen('sync-changed', () => fn());

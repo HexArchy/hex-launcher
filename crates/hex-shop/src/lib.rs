@@ -17,6 +17,7 @@ pub mod offers;
 pub mod pricebook;
 pub mod providers;
 pub mod service;
+pub mod share;
 pub mod titleart;
 pub mod types;
 pub mod wishlist;

@@ -89,7 +89,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
 * PINs of profiles and the rules of a child's profile: `pins.json` (only a salted hash, never the PIN), `family.json` (chosen games and limits) and `family-time.json` (minutes
   played by day). They stay on this computer and are in no backup, sync file or diagnostics. A PIN guards the screen of Hex, not the files.
 * Backups, sync files and diagnostics hold no sign-ins or keys. Sync files are not encrypted: whoever can open the shared folder can read your games (hidden ones too), play time,
-  collections, ratings, notes and the names of your computers.
+  collections, ratings, notes, wishlist, the names and pictures you gave to games, your Hex settings and the names of your computers. The full list of what is shared: [SYNC.md](SYNC.md).
 * "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.
 * "Tell my other PCs what is installed here" (off by default) adds the ids of your installed games to this computer's sync file. No folders, files or sizes, and
   no hidden games: a game you hide later leaves the list the next time the file is written. Games you added yourself are in it, by their id. (The library data in the same file still

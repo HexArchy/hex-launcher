@@ -58,7 +58,9 @@ fn count_once(rows: &mut Vec<(usize, LogRow)>) {
 impl Store {
     pub fn play_log(&self) -> PlayLog {
         let played: Vec<_> = self.lib.user.iter().filter(|(id, u)| !u.sessions.is_empty() && self.in_view(id)).collect();
-        let key = |id: &str| self.strongest(id).map(|g| fold_key(id, &g.title));
+        // a copy only another PC has counts for the tile of its title here
+        let far = |id: &str| self.lib.elsewhere.get(id).filter(|_| !self.lib.copy_rules.is_split(id)).map(|t| fold_key(id, t));
+        let key = |id: &str| self.strongest(id).map(|g| fold_key(id, &g.title)).or_else(|| far(id));
         let keys: Vec<Option<String>> = played.iter().map(|(id, _)| key(id)).collect();
         // only the tiles that were played are put together, not the whole library
         let tiles: Vec<Vec<Game>> = if self.lib.copy_rules.shapes_tiles() {
