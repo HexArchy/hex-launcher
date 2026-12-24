@@ -109,7 +109,6 @@ impl Notes {
         NoteList { unread: f.items.iter().filter(|n| !n.read).count() as u32, items: f.items.clone() }
     }
 
-    /// One note, or all of them when `id` is None.
     /// One, or all that `seen` lets through: a message this profile is not shown is not read by opening the list.
     pub fn mark_read(&self, id: Option<u64>, seen: impl Fn(&str) -> bool) {
         let mut f = self.lock();

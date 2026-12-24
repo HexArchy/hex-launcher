@@ -7,8 +7,9 @@ use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
-    IsWindowVisible, SetForegroundWindow, ShowWindowAsync, GWL_EXSTYLE, SW_RESTORE, WINDOWPLACEMENT, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    EnumWindows, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsHungAppWindow, IsIconic, IsWindow,
+    IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE, HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE,
+    WINDOWPLACEMENT, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 pub struct WinClientWindows;
@@ -104,15 +105,18 @@ impl ClientWindows for WinClientWindows {
     fn raise(&self, id: u64) -> Raised {
         let w = id as usize as HWND;
         // SAFETY: activation only, of a window the caller identified as a store client's; a stale handle is refused by the calls.
-        // ShowWindowAsync does not wait for the other program, so one that hangs cannot stop Hex.
+        // Nothing here waits for the other program, so one that hangs cannot stop Hex.
         unsafe {
             if IsWindow(w) == 0 || IsWindowVisible(w) == 0 {
                 return Raised::Gone;
             }
+            if IsHungAppWindow(w) != 0 {
+                return Raised::Refused;
+            }
             if IsIconic(w) != 0 {
                 ShowWindowAsync(w, SW_RESTORE);
             }
-            BringWindowToTop(w);
+            SetWindowPos(w, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS);
             if SetForegroundWindow(w) != 0 || GetForegroundWindow() == w {
                 Raised::Front
             } else {
