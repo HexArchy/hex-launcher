@@ -184,7 +184,7 @@ export async function openStage(game, { phase = () => 'start', from = '' } = {})
 
   const paintHint = () => {
     const mode = state.input === 'pad' ? 'pad' : 'kbd';
-    hint.replaceChildren(hintNode('back', 'stage.back', mode, state.padKind));
+    hint.replaceChildren(hintNode('back', 'hint.back', mode, state.padKind));
     asks.hidden = !s.pre;
     padNote.hidden = mode !== 'pad';
     if (s.pre) padNote.textContent = padText(s.pre);
