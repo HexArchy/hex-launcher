@@ -87,7 +87,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
     save.textContent = t('tr.saving');
     save.setAttribute('aria-disabled', 'true');
     let made = null;
-    try { made = await api.mediaTrim(it.path, from(), to); } catch (e) { console.error(e); if (!gone) toast(t({ full: 'tr.full', folder: 'tr.folder' }[e] || 'tr.fail'), 5000); }
+    try { made = await api.mediaTrim(it.path, from(), to); } catch (e) { const why = { full: 'tr.full', folder: 'tr.folder' }[e]; if (!why) console.error(e); if (!gone) toast(t(why || 'tr.fail'), 5000); }
     saving = false;
     if (made) toast(t('tr.saved'));
     if (gone) return;
