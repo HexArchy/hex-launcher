@@ -1,7 +1,7 @@
 // Strings of writing to a friend, invitations and joining; i18n.js adds them to its two dictionaries. {n} is a friend's name: no word about them may depend on gender.
 export const ru = {
   'soc.invite': 'Пригласить в игру', 'soc.plays': 'Играет в {g}',
-  'soc.writeIn': 'Написать в {p}', 'soc.appOf': 'Открыть {p}', 'soc.appHint': 'Чат внутри приложения',
+  'soc.writeIn': 'Написать в {p}', 'soc.appOf': 'Открыть {p}', 'soc.appChat': 'Чат внутри приложения',
   'soc.noWrite': 'Написать отсюда нельзя: нет приложения {p}', 'soc.profileIn': 'Профиль в {p}',
   'soc.join': 'Присоединиться', 'soc.can': 'Можно присоединиться · {g}',
   'soc.mute': 'Не говорить, когда можно присоединиться',
@@ -31,7 +31,7 @@ export const ru = {
 };
 export const en = {
   'soc.invite': 'Invite to a game', 'soc.plays': 'Playing {g}',
-  'soc.writeIn': 'Message on {p}', 'soc.appOf': 'Open {p}', 'soc.appHint': 'The chat is inside the app',
+  'soc.writeIn': 'Message on {p}', 'soc.appOf': 'Open {p}', 'soc.appChat': 'The chat is inside the app',
   'soc.noWrite': 'No way to write from here: there is no {p} app', 'soc.profileIn': 'Profile on {p}',
   'soc.join': 'Join', 'soc.can': 'You can join · {g}',
   'soc.mute': 'Do not tell me when I can join',

@@ -218,7 +218,7 @@ export function mountFriends(root) {
   }
 
   /** The line under the title: nothing while all is well. */
-  const topLine = () => (note || !data || !data.enabled ? note : state.offline ? t('fr.line.offline', { when: midSentence(fmtLastPlayed(data.updatedAt || Date.now() / 1000)) }) : '');
+  const topLine = () => (note || !data || !data.enabled ? note : state.offline ? t('fr.line.offlineAt', { when: midSentence(fmtLastPlayed(data.updatedAt || Date.now() / 1000)) }) : '');
   /** What is wrong with a platform: `say` to read, `again` the ones that need a sign-in. */
   function platformLines(v) {
     const say = [], again = [];

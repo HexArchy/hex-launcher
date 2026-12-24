@@ -55,7 +55,7 @@ export function makeFriendPages(ui) {
     const chats = p.accounts.filter((a) => a.canChat), ways = chats.length ? chats : p.accounts.filter((a) => a.canClient);
     for (const a of ways) {
       const n = platformName(a.platform), key = 'w-' + a.platform + a.id;
-      kids.push(a.canChat ? ui.row(t('soc.writeIn', { p: n }), other(p, a), () => ui.open(a, 'chat'), { key }) : ui.row(t('soc.appOf', { p: n }), t('soc.appHint', { p: n }), () => ui.open(a, 'client'), { key }));
+      kids.push(a.canChat ? ui.row(t('soc.writeIn', { p: n }), other(p, a), () => ui.open(a, 'chat'), { key }) : ui.row(t('soc.appOf', { p: n }), t('soc.appChat'), () => ui.open(a, 'client'), { key }));
     }
     const mine = g ? ownedGameFor(g) : null;
     if (mine) kids.push(ui.row(t('fr.openGame'), '', () => pageFromOverlay(mine.id, { friend: p.key }), { key: 'game', chev: true }));
@@ -90,7 +90,7 @@ export function makeFriendPages(ui) {
       { label: t('ask.cancel'), run: () => {} },
       { label: t('fr.sameDo'), run: async () => { if (await change(() => api.friendsLink(p.key, x.key), t('fr.linked', { a: p.name, b: x.name }))) ui.back('same'); } },
     ], { title: t('fr.sameAsk', { a: p.name, b: x.name }) });
-    return { title: t('fr.same.title', { name: p.name }), sub: t('soc.for', { n: p.name }), kids: likeliest(ui.people(), p).map((x) => ui.friend(x, (el) => merge(x, el))) };
+    return { title: t('fr.same.who'), sub: t('soc.for', { n: p.name }), kids: likeliest(ui.people(), p).map((x) => ui.friend(x, (el) => merge(x, el))) };
   }
 
   function invite(p) {
