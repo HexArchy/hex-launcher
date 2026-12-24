@@ -192,6 +192,11 @@ export function mountSettings(root) {
   }
   const keepTop = () => { const r = rl.current(); if (r) topKey[top] = r.key; };
   const goBack = () => {
+    if (cameFrom && page === cameFrom.page && cameFrom.below) {
+      const { below, before } = cameFrom;
+      cameFrom = before; page = below.page; rl.fi = 0; render(true); rl.focusKey(below.key);
+      return;
+    }
     if (cameFrom && page === cameFrom.page) { set({ overlay: cameFrom.overlay, overlayAt: cameFrom.at }); return; }
     if (!page) { set({ overlay: null }); return; }
     if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); return; }
@@ -200,6 +205,13 @@ export function mountSettings(root) {
     if (TOPS.includes(up)) { showTop(up); return; }
     page = up; rl.fi = 0; render(true);
     if (cameBy[from]) { if (rl.el(cameBy[from])) rl.focusKey(cameBy[from]); else wantKey = cameBy[from]; }
+  };
+  /** A short way to a row of a page that hangs elsewhere: Back returns here, not to the page above it. */
+  const jump = (p, key) => {
+    const r = rl.current(), below = { page, key: r && r.key };
+    cameFrom = { page: p, below, before: cameFrom };
+    open(p);
+    if (rl.el(key)) rl.focusKey(key); else wantKey = key;
   };
   const open = (p) => {
     if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; }
@@ -447,7 +459,8 @@ export function mountSettings(root) {
     // the messages first, the newest in focus; what the page can be told to do stands behind them
     notifications: () => {
       const n = state.notes, toastOn = !!(state.shopSettings && state.shopSettings.notifyToast);
-      const tell = [
+      // the choice itself is on the page about the start of Hex, with the other things Hex does while nobody looks
+      const tell = pages.start ? (isChild() || !feature('notifications') ? [] : [{ key: 'nav-notices', kind: 'nav', label: t('set.n.toast'), run: () => jump('start', 'notices') }]) : [
         { key: 'toast', kind: 'toggle', desc: t('set.n.toastHint'), on: toastOn, run: () => saveShopSettings({ notifyToast: !toastOn }) },
         { key: 'updates', kind: 'toggle', desc: t('set.n.updatesHint'), on: !!state.settings.notifyUpdates, run: () => patchSettings({ notifyUpdates: !state.settings.notifyUpdates }) },
       ];
@@ -455,8 +468,7 @@ export function mountSettings(root) {
       seen(n.items);
       return [
         ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x) })),
-        { key: 'h-tell', kind: 'head', label: t('set.title') },
-        ...tell,
+        ...(tell.length ? [{ key: 'h-tell', kind: 'head', label: t('set.title') }, ...tell] : []),
         ...awayRows([{ key: 'clear', label: t('set.n.clearIt'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) }]),
       ];
     },
