@@ -4,16 +4,21 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { t, locale } from '../i18n.js';
-import { state, gameById } from '../state.js';
-import { clockText, percent } from '../util.js';
+import { state, gameById, isChild } from '../state.js';
+import { clockText, fmtDur, percent } from '../util.js';
 import { closeMenu } from './menu.js';
 import { isStageOpen } from './stage.js';
 import { toast } from './toast.js';
 import { everySeen } from './quiet.js';
+import { gameNow, canReturn, returnToGame, lookForWindows } from '../gamereturn.js';
+import { isOutside } from '../copies.js';
+import { openGameHelp } from '../open.js';
+import { leftText, readLeft } from './timeleft.js';
 
 const STEP = 5;
 const ARM_MS = 700;      // the question takes no "yes" for this long: a double press or double click never answers it
 const REFRESH_MS = 15000;
+const TIMER = [30, 60, 120];   // minutes
 const ICON = { sleep: 'moon', restart: 'restart', shutdown: 'power' };
 
 let rows = [];
@@ -23,7 +28,10 @@ const root = document.documentElement;
 
 export const isCouchOpen = () => open;
 /** What the main button does right now, for the hint bar. */
-export const couchHints = () => [['accept', rows[idx] && rows[idx].key === 'volume' ? 'hint.mute' : 'hint.select'], ['back', view === 'main' ? 'hint.close' : 'hint.back']];
+export function couchHints() {
+  const r = rows[idx] || {};
+  return [...(r.key === 'timer' ? [['move', 'hint.change']] : []), ['accept', r.key === 'volume' ? 'hint.mute' : r.key === 'game' && canReturn(gameId) ? 'play.back' : 'hint.select'], ...(r.more ? [['menu', 'hint.more']] : []), ['back', view === 'main' ? 'hint.close' : 'hint.back']];
+}
 
 const games = () => Object.keys(state.running || {});
 const gameNames = () => games().map((id) => (gameById(id) || {}).title).filter(Boolean).join(', ');
@@ -82,7 +90,49 @@ async function power(action) {
 async function later(action) {
   if (performance.now() < armedAt) return;
   const from = view;
-  try { await api.couchLater(action); if (status) status.later = { ...status.later, action }; show('main', from); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
+  try { await api.couchLater(action); if (status) status.later = { ...status.later, action, at: null }; show('main', from); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
+}
+
+// ---- the running game: its name on top leads back to it, what else can be done with it is behind that row
+
+let gameId = null, minutes = TIMER[0];
+
+const leaveTo = (run) => () => { const id = gameId; closeCouch(); run(id); };
+function gameRows() {
+  return [
+    ...(canReturn(gameId) ? [row('back', 'play', t('play.back'), leaveTo(returnToGame))] : []),
+    ...(isChild() ? [] : [row('help', 'search', t('help.title'), leaveTo(openGameHelp))]),   // it leads to the open web
+    ...(isOutside(gameId) ? [] : [row('quit', 'close', t('play.quit'), leaveTo((id) => import('../actions.js').then((m) => m.quitGame(id))))]),
+  ];
+}
+function gameRow() {
+  gameId = gameNow();
+  if (!gameId) return [];
+  const there = canReturn(gameId), behind = gameRows().filter((r) => r.key !== 'back').length > 0, title = gameById(gameId).title;
+  if (!there && !behind) return [];
+  const more = () => show('game');
+  const go = behind ? h('span', { class: 'cm-go', onclick: (e) => { e.stopPropagation(); more(); } }, ico('chevron')) : null;
+  const r = row('game', 'pad', title, there ? leaveTo(returnToGame) : more, go);
+  if (there) r.el.setAttribute('aria-label', t('play.back') + ': ' + title);
+  return [{ ...r, ...(behind ? { more, side: (d) => { if (d > 0) more(); } } : {}) }];
+}
+
+/** Sleep after a time: left and right choose it, pressing sets it. */
+function timerRow() {
+  const val = h('span', { class: 'cm-v' }), step = (d) => () => { minutes = TIMER[Math.max(0, Math.min(TIMER.length - 1, TIMER.indexOf(minutes) + d))]; paint(); };
+  const arrow = (d) => h('span', { class: 'cm-step', dataset: { d }, 'aria-hidden': 'true', onclick: (e) => { e.stopPropagation(); step(d)(); } }, ico('chevron'));
+  const paint = () => {
+    val.textContent = fmtDur(minutes * 60);
+    r.el.setAttribute('aria-label', t('couch.timer') + ' ' + val.textContent);
+    r.el.querySelectorAll('.cm-step').forEach((a, i) => a.classList.toggle('end', minutes === TIMER[i ? TIMER.length - 1 : 0]));
+  };
+  const r = row('timer', 'clock', t('couch.timer'), setTimer, h('span', { class: 'cm-pick' }, arrow(-1), val, arrow(1)));
+  paint();
+  return { ...r, side: (d) => step(d)() };
+}
+async function setTimer() {
+  if (performance.now() < armedAt) return;
+  try { await api.couchTimer(minutes); if (status) status.later = { ...status.later, action: 'sleep', at: Date.now() / 1000 + minutes * 60 }; show('main', 'sleep'); } catch (e) { console.error(e); toast(t('couch.powerFail')); }
 }
 
 // ---- rows
@@ -92,6 +142,7 @@ const row = (key, icon, label, run, extra) => ({ key, run, el: h('button', { cla
 function mainRows() {
   const s = status, rows = [];
   if (!s) return rows;   // the answer is on its way: a hurried press must not land on Exit
+  rows.push(...gameRow());
   if (s.audio) {
     const track = h('span', { class: 'cm-track' }, h('i', { class: 'cm-fill' }));
     const v = h('button', { class: 'cm-row cm-vol', type: 'button', tabindex: '-1', role: 'slider', 'aria-label': t('couch.volume'), 'aria-valuemin': '0', 'aria-valuemax': '100', dataset: { key: 'volume' } }, ico('volume'), track, h('span', { class: 'cm-v' }));
@@ -106,7 +157,7 @@ function mainRows() {
   }
   const p = s.power || {};
   // Sleep keeps its distance from what ends the session
-  const plan = (a) => (s.later && s.later.action === a ? h('span', { class: 'cm-when' }, t('couch.later.on')) : null);
+  const plan = (a) => (s.later && s.later.action === a ? h('span', { class: 'cm-when' }, s.later.at ? t('couch.timer.at', { t: clockText(new Date(s.later.at * 1000)) }) : t('couch.later.on')) : null);
   if (p.sleep) rows.push(row('sleep', 'moon', t('couch.sleep'), () => show('sleep'), plan('sleep')));
   rows.push(row('exit', 'exit', t('couch.exit'), () => { closeCouch(); api.quitApp().catch(() => {}); }));
   if (p.restart) rows.push(row('restart', 'restart', t('couch.restart'), () => show('restart')));
@@ -117,9 +168,9 @@ const outputRows = () => status.audio.outputs.map((o) => row(o.id, o.current ? '
 function askRows() {
   const l = (view !== 'restart' && status && status.later) || {}, a = view;
   const out = [row('cancel', null, t('ask.cancel'), () => show('main', a)), row('yes', ICON[a], t('couch.' + a), () => power(a))];
-  // only while something downloads
-  if (l.action === a) out.push(row('later', null, t('couch.later.off.' + a), () => later(null)));
-  else if (l.available) out.push(row('later', 'download', t('couch.later.' + a), () => later(a)));
+  if (l.action === a) out.push(row('later', null, t(l.at ? 'couch.timer.off' : 'couch.later.off.' + a), () => later(null)));
+  else if (l.available) out.push(row('later', 'download', t('couch.later.' + a), () => later(a)));   // only while something downloads
+  if (a === 'sleep' && !l.action) out.push(timerRow());
   return out;
 }
 
@@ -127,12 +178,14 @@ function facts() {
   const s = status, out = [];
   if (!s) return out;
   const add = (icon, text) => out.push(h('span', { class: 'cm-fact' }, ico(icon), text));
+
   if (s.network) {
     const n = s.network;
     add(n.kind === 'offline' ? 'netoff' : n.kind === 'wifi' ? 'wifi' : 'wired', n.kind === 'offline' ? t('couch.net.offline') : !n.internet ? t('couch.net.local') : t('couch.net.' + n.kind));
   }
   if (s.battery) add('battery', percent(s.battery.percent) + (s.battery.charging ? ' · ' + t('couch.charging') : ''));
   for (const p of s.pads || []) add('pad', p.name + '  ' + (p.percent != null ? percent(p.percent) : t('couch.level.' + p.level)) + (p.charging ? ' · ' + t('couch.charging') : ''));
+  if (leftText()) add('clock', leftText());
   return out;
 }
 
@@ -141,11 +194,11 @@ function facts() {
 function paint(focusKey) {
   if (!open) return;
   const asking = view in ICON;
-  rows = view === 'main' ? mainRows() : view === 'output' ? outputRows() : askRows();
+  rows = view === 'main' ? mainRows() : view === 'output' ? outputRows() : view === 'game' ? gameRows() : askRows();
   const now = new Date();
   const head = view === 'main'
     ? [h('div', { class: 'cm-clock' }, clockText(now)), h('div', { class: 'cm-date' }, now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })), h('div', { class: 'cm-facts' }, facts())]
-    : [h('h2', { class: 'cm-title' }, view === 'output' ? t('couch.output') : t('couch.ask.' + view))];
+    : [h('h2', { class: 'cm-title' }, view === 'output' ? t('couch.output') : view === 'game' ? (gameById(gameId) || {}).title : t('couch.ask.' + view))];
   if (asking && games().length) {
     const g = gameNames();
     head.push(h('p', { class: 'cm-warn' }, (g ? t('couch.game', { g }) : t('couch.gameUnknown')) + ' ' + t(view === 'sleep' ? 'couch.gameSleep' : 'couch.gameLost')));
@@ -173,7 +226,7 @@ function show(v, focusKey) {
 
 async function refresh() {
   try {
-    const s = await api.couchStatus();
+    const [s] = await Promise.all([api.couchStatus(), lookForWindows(), readLeft()]);
     if (!open) return;
     // a value on its way to the system is newer than this answer
     if (status && status.audio && s.audio && (sending || wanted)) Object.assign(s.audio, { volume: status.audio.volume, muted: status.audio.muted });
@@ -227,6 +280,7 @@ export function couchCommand(cmd, repeat) {
   if (cmd === 'up' || cmd === 'down') { focusRow(idx + (cmd === 'up' ? -1 : 1)); return true; }
   const r = rows[idx];
   if (!r) return true;
+  if (cmd === 'menu') { if (r.more && !repeat) r.more(); return true; }
   if (cmd === 'left' || cmd === 'right') { if (r.side) r.side(cmd === 'left' ? -1 : 1); return true; }
   if (cmd === 'accept' && !repeat && (state.input !== 'pad' || document.hasFocus())) r.run();
   return true;

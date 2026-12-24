@@ -1,5 +1,5 @@
 // Mock of the system menu commands, see crates/hex-app/src/couch.rs. Nothing real is ever changed.
-// Design-time: #nosound, #onesound (one output, nothing to switch), #laptop (battery), #lowbattery, #offline, #nopad, #xpad, #nosleep, #powerfail, #gamerun (a game is running), #dlnow (something downloads: sleep can wait for it), #dlnight / #dloff (the countdown to sleep / shut down after a moment).
+// Design-time: #nosound, #onesound (one output, nothing to switch), #laptop (battery), #lowbattery, #offline, #nopad, #xpad, #nosleep, #powerfail, #gamerun (a game is running), #timerset (the sleep timer runs), #timernight / #timergame (its last minute / its question over a game after a moment), #dlnow (something downloads: sleep can wait for it), #dlnight / #dloff (the countdown to sleep / shut down after a moment).
 
 const flag = (f) => location.hash.includes(f);
 
@@ -8,7 +8,9 @@ export function makeCouchCommands({ emit } = {}) {
   let muted = false;
   const cur = () => outs.find((o) => o.current);
   const audio = () => (flag('nosound') ? null : { volume: cur().volume, muted, outputs: (flag('onesound') ? outs.slice(0, 1) : outs).map(({ id, name, current }) => ({ id, name, current })) });
-  let plan = null;
+  let plan = flag('timerset') ? 'sleep' : null, at = plan && Date.now() / 1000 + 3600;
+  if (emit && flag('timernight')) setTimeout(() => emit('couch-later', { action: 'sleep', left: 60, timer: true }), 1500);
+  if (emit && flag('timergame')) setTimeout(() => emit('couch-later', { action: 'sleep', left: 0, ask: true }), 1500);
   if (emit && (flag('dlnight') || flag('dloff'))) setTimeout(() => emit('couch-later', { action: flag('dloff') ? 'shutdown' : 'sleep', left: 60 }), 1500);
   const log = (...a) => { (window.__couch = window.__couch || []).push(a); };
   return {
@@ -24,9 +26,10 @@ export function makeCouchCommands({ emit } = {}) {
       network: flag('offline') ? { kind: 'offline', internet: false } : { kind: 'wifi', internet: true },
       pads: flag('nopad') ? [] : flag('xpad') ? [{ name: 'Xbox', percent: null, level: 'low', charging: false }] : [{ name: 'DualSense', percent: 45, level: null, charging: false }],
       power: { sleep: !flag('nosleep'), restart: true, shutdown: true },
-      later: { available: flag('dlnow'), action: plan },
+      later: { available: flag('dlnow'), action: plan, at },
     }),
-    couch_later: async ({ action }) => { plan = action; log('later', action); },
+    couch_later: async ({ action }) => { plan = action; at = null; log('later', action); },
+    couch_timer: async ({ minutes }) => { plan = 'sleep'; at = Date.now() / 1000 + minutes * 60; log('timer', minutes); },
     couch_volume: async ({ volume, muted: m }) => { if (volume != null) cur().volume = volume; if (m != null) muted = m; log('volume', volume, m); },
     couch_output: async ({ id }) => { outs.forEach((o) => { o.current = o.id === id; }); log('output', id); return audio(); },
     couch_power: async ({ action, withGame }) => { log('power', action, withGame); if (flag('powerfail')) throw 'access denied'; },

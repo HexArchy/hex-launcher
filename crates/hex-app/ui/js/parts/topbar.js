@@ -10,6 +10,7 @@ import { openDownloads, topDownloads } from '../downloads.js';
 import { openCouch } from './couch.js';
 import { offerDot } from './places.js';
 import { everySeen } from './quiet.js';
+import { leftSign } from './timeleft.js';
 
 export function toggleFullscreen(force) {
   const f = typeof force === 'boolean' ? force : !state.fullscreen;
@@ -31,6 +32,7 @@ export function mountTopbar(root) {
   const gear = h('button', { class: 'round-btn bell', type: 'button', 'aria-label': t('top.menu'), title: t('top.menu'), onclick: () => set({ overlay: 'settings' }) }, ico('settings'), h('i', { class: 'dot', hidden: true, 'aria-hidden': 'true' }));
   const offSign = h('span', { class: 'net-off', role: 'img', 'aria-label': t('couch.net.offline'), title: t('couch.net.offline'), hidden: true }, ico('netoff'));
   const right = h('div', { class: 'top-right' },
+    leftSign(),
     dl,
     fr,
     bell,

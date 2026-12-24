@@ -3,6 +3,7 @@
    Only the places where larger text would not fit otherwise. */
 .big-text .sname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .big-text .lname, .big-text .sname { overflow-wrap: anywhere; }
+.big-text .gactions .play:not(.busy) { width: auto; min-width: calc(424 * var(--u)); }
 .big-text .cgenre { padding: 0 calc(10 * var(--u)); }
 /* the Library header: tighter, so that one line is enough more often */
 .big-text .lsegs { gap: calc(28 * var(--u)); }

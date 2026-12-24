@@ -8,6 +8,7 @@ import { launchPhase } from '../actions.js';
 import { downloadOf, downloadLabel } from '../downloads.js';
 import { sourceShort } from '../util.js';
 import { promptOfGame } from '../prompts.js';
+import { canReturn } from '../gamereturn.js';
 
 export function playLabel(game) {
   if (promptOfGame(game.id)) return t('pr.play');
@@ -18,7 +19,7 @@ export function playLabel(game) {
     if (ph === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(game.source)) return t('play.waitFor', { app: sourceShort(game.source) });
     return t('play.launching');
   }
-  if (r === 'running') return t('play.running');
+  if (r === 'running') return t(canReturn(game.id) ? 'play.back' : 'play.running');
   if (isAway(game)) return t('emu.away');
   if (game.installed) return t('play.play');
   const d = downloadOf(game);
@@ -79,7 +80,7 @@ export function createGameBlock({ onPlay, onMore }) {
     play.classList.toggle('busy', busy);
     play.classList.toggle('stuck', ph === 'stuck');
     // the stuck state stays pressable: it opens the help menu
-    play.setAttribute('aria-disabled', !asks && state.running[game.id] && state.running[game.id] !== 'closing' && ph !== 'stuck' ? 'true' : 'false');
+    play.setAttribute('aria-disabled', !asks && state.running[game.id] && state.running[game.id] !== 'closing' && ph !== 'stuck' && !canReturn(game.id) ? 'true' : 'false');
     if (changed && animate) enter([art, actions], 0);
   }
   window.addEventListener('resize', () => { shownKey = ''; cur && paintArt(cur); });

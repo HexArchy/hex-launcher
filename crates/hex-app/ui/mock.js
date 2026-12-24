@@ -411,6 +411,9 @@ const commands = {
     if (force || !location.hash.includes('stuck')) setTimeout(() => runs.stop[id](), 600);
     return 1;
   },
+  // design-time: &nowindow = the running game has no window to go back to, &noreturn = the system does not switch to it
+  game_window: async () => !location.hash.includes('nowindow'),
+  game_return: async ({ id }) => { (window.__return = window.__return || []).push(id); return !/nowindow|noreturn/.test(location.hash); },
   game_process_count: async ({ id }) => (runs.has(id) ? 1 : 0),
   // design-time: &outside = the second game was started elsewhere before the page was there
   games_running: async () => (/[&#]outside/.test(location.hash) ? [{ id: library().games.filter((g) => g.installed)[1].id, state: 'running', outside: true }] : []),

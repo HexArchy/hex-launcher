@@ -156,6 +156,8 @@ export const api = {
   getStoreSize: (id, lang) => call('get_store_size', { id, lang }),
   openExternal: (url) => call('open_external', { url }),
   quitGame: (id, force) => call('quit_game', { id, force: !!force }),
+  gameWindow: (id) => call('game_window', { id }),
+  gameReturn: (id) => call('game_return', { id }),
   gameProcessCount: (id) => call('game_process_count', { id }),
   // store: answers come from the cache, or empty, when the network is down
   shopHome: () => call('shop_home'),
@@ -251,6 +253,7 @@ export const api = {
   couchVolume: ({ volume = null, muted = null }) => call('couch_volume', { volume, muted }),
   couchOutput: (id) => call('couch_output', { id }),
   /** Sleep or shut down when the downloads are done; null forgets it. */
+  couchTimer: (minutes) => call('couch_timer', { minutes }),
   couchLater: (action) => call('couch_later', { action }),
   /** A shortcut to a game on the desktop; answers its name. */
   shortcutMake: (id) => call('shortcut_make', { id }),

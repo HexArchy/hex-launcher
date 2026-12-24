@@ -19,6 +19,9 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
     item('steam:1145360', 'Hades', { external: false, wait: 'gameRunning', bytesTotal: 15 * GB, actions: [act('cancel', 'quiet')] }),
     item('riot:valorant', 'VALORANT', { kind: 'update', wait: 'storeQueue', folder: null, drive: null, actions: [act('update', 'quiet'), OPEN] }),
   ];
+  // &updwait, &updnow, &updbare: Baldur's Gate 3 has to be updated first, is being updated, or needs an update of unknown size
+  const upd = /upd(wait|now|bare)/.exec(H);
+  if (upd) active.push(item('steam:1086940', "Baldur's Gate 3", { kind: 'update', ...{ wait: { wait: 'storeQueue', bytesTotal: 4.2 * GB }, bare: { wait: 'storeQueue' }, now: { state: 'downloading', bytesDone: 2.1 * GB, bytesTotal: 6 * GB, speedBps: 5.5 * 1024 ** 2, etaSecs: 740 } }[upd[1]] }));
   let recent = !full ? [] : [
     item('steam:1245620', 'ELDEN RING', { kind: 'move', state: 'failed', issue: 'noSpace', finishedAt: NOW - 300 }),
     item('epic:Sugar', 'Alan Wake 2', { state: 'done', bytesTotal: 90 * GB, drive: 'E:', actions: [], finishedAt: NOW - 4000 }),

@@ -22,6 +22,7 @@ html.kbd .tab:focus-visible::after { opacity: 1; }
 [data-top="library"] .tabs, [data-top]:not([data-top="library"]) .heading { position: absolute; opacity: 0; pointer-events: none; transition: opacity 90ms ease-out; }
 
 .top-right { margin-left: auto; display: flex; align-items: center; gap: calc(30 * var(--u)); }
+.tleft { font-size: calc(32 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.86, var(--dim))); text-shadow: var(--shadow-text); white-space: nowrap; }
 .round-btn { width: calc(96 * var(--u)); height: calc(96 * var(--u)); border-radius: 50%; display: grid; place-items: center; position: relative;
   transition: background-color 160ms ease; filter: drop-shadow(0 1px 6px rgba(0, 0, 0, .45)); }
 .round-btn .ico { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }

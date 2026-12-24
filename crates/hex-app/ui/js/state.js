@@ -65,6 +65,7 @@ export const state = {
   homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
   pageInfo: false,     // the game page opens straight on its second screen (Down on Home); Up from its top goes back where it came from
   running: {},         // id -> launching | running
+  gameWindows: {},     // id -> true: a running game with a window Hex can go back to (gamereturn.js)
   stage: null,         // launch screen (parts/stage.js): null | 'cover' (the game is starting) | 'play' (the game is in front) | 'return' (coming back)
   loading: true,
   refreshing: false,

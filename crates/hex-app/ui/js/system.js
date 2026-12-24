@@ -8,6 +8,7 @@ import { toast } from './parts/toast.js';
 import { openStorePage } from './shop.js';
 import { fmtLastPlayed } from './util.js';
 import { t } from './i18n.js';
+import { bindGameReturn } from './gamereturn.js';
 
 // ---- notification centre
 
@@ -24,6 +25,7 @@ export function noteText(n) {
     case 'found': return n.body ? t('note.foundMore', { title: n.title, n: n.body }) : t('note.found', { title: n.title });
     case 'folder': return n.body ? t('note.folderMore', { title: n.title, n: n.body }) : t('note.folder', { title: n.title });
     case 'done': return doneText(n.title, n.body);
+    case 'stayed': return t('note.stayed.' + n.title, { why: t('note.why.' + n.body) });
     case 'update': return t('note.update', { v: n.title });
     case 'time': return n.title === '0' ? t('note.time.over') : t(n.body === 'evening' ? 'note.time.evening' : 'note.time.day', { n: n.title });
     default: return n.title;
@@ -37,6 +39,7 @@ function doneText(title, more) {
 export const noteAge = (n) => fmtLastPlayed(n.at);
 
 export function bindSystemEvents() {
+  bindGameReturn();
   onNotesChanged(async (unread) => {
     const before = state.notes.unread;
     await loadNotes();

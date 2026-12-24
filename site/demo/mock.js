@@ -281,6 +281,8 @@ export const own = {
   },
   quit_game: async ({ id }) => { if (!host.isRunning(id)) return 0; host.quit(); return 1; },
   itch_games: async () => [],
+  game_window: async () => false,
+  game_return: async () => false,
   game_process_count: async ({ id }) => (host.isRunning(id) ? 1 : 0),
   games_running: async () => [],
   get_launch_options: async (a) => { const o = await extras.get_launch_options(a); return { ...o, exes: [], skipArg: null }; },

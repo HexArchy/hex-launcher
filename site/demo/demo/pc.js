@@ -52,6 +52,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     couch_output: async ({ id }) => { cur = outs.find((o) => o.id === id) || cur; return audio(); },
     couch_power: async () => { say('power'); },
     couch_later: async () => { say('power'); },
+    couch_timer: async () => { say('power'); },
     quit_app: async () => { say('quit'); },
     ...saves,
     media_list: async () => { const r = shots(); return { ...r, favourites: r.items.flatMap((it, i) => (favs.has(r.dirs[it[0]] + r.sep + it[1]) ? [i] : [])) }; },
