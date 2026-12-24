@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 import { state, subscribe, gameById } from '../state.js';
 
 const MARKED = ':is(.is-focus, .focus, .on):not(.sw, i, svg *)';
-const ZONES = '#topbar, #lib-head, #store-tabs, #store-hero';   // they take the browser's focus by themselves (input.js)
+const ZONES = '#topbar, #lib-head, #store-tabs';   // they take the browser's focus by themselves (input.js)
 /** What can lie over a screen, in the order the keys ask them (input.js). The keyboard on the screen is no layer: it types into a field of the one below. */
 const LAYERS = ['goodnight', 'stage', 'couch', 'update', 'ask', 'menu', 'fsheet', 'pin', 'prompt'];
 const FIND = { update: '.upd-full.shown, .upd.ask.shown', prompt: '.ask.prompt.shown', ask: '.ask.shown:not(.prompt, .upd, .pin)', pin: '.ask.pin.shown' };

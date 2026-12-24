@@ -4,7 +4,7 @@ import { t, plural } from '../i18n.js';
 import { api } from '../ipc.js';
 import { state, set, isChild, launcherFound, launcherGameCount, launcherInfo } from '../state.js';
 import { sourceName, sourceApp, byLauncherOrder, gamesCountText, NOT_A_STORE } from '../util.js';
-import { setLauncherEnabled, loadAccounts, loadThirdParty, openThirdParty, openLauncher, refresh } from '../actions.js';
+import { setLauncherEnabled, loadAccounts, loadThirdParty, openThirdParty, openLauncher, rescanLaunchers } from '../actions.js';
 import { loadFriendsCfg, setFriendsCfg, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { loadSteamAccounts } from '../steam.js';
 import { askLauncher, offerLabel, offerOf, lacksLauncher, setupRow } from '../getlauncher.js';
@@ -63,8 +63,8 @@ export function createStorePages(s) {
   async function rescan() {
     if (scanning || state.refreshing) return;
     scanning = true; rerender();
-    try { await api.detectLaunchers(); await loadEmulators(); await loadGroups(); await refresh(); } catch (e) { console.error(e); toast(t('set.l.scanFail')); }
-    scanning = false; rerender();
+    try { if (!await rescanLaunchers()) return; toast(t(state.games.length ? 'toast.refreshed' : 'home.empty')); await Promise.all([loadEmulators(), loadGroups()]); } catch (e) { console.error(e); toast(t('set.l.scanFail')); }
+    finally { scanning = false; rerender(); }
   }
 
   const showRow = (p, label, desc, key = 'show') => ({ key, kind: 'toggle', label, desc: isOff(p) ? t('st.off') : desc, on: !isOff(p), run: () => setLauncherEnabled(p, isOff(p)) });

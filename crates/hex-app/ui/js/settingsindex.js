@@ -1,7 +1,8 @@
 // The settings by name: the one place that says what a row is called, where it stands and when this system has it. What else people type for
 // it is in js/searchwords.js, the screens and games beside the settings in js/searchplaces.js. The pages (views/settings.js) take the label and the condition of their rows from here, the search (views/search.js) finds them here.
 // A row that is added to a page needs its line here: tests/js/settingsindex.test.mjs compares the two.
-import { state, feature, isChild, gameById, searchGames } from './state.js';
+import { state, feature, isChild, gameById } from './state.js';
+import { searchGames } from './libsearch.js';
 import { t, lang } from './i18n.js';
 import { normalize } from './util.js';
 import { swapLayout } from './searchindex.js';
