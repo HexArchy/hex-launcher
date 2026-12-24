@@ -1,6 +1,6 @@
 // Settings > Controller, the page to try a pad, and the pad as a mouse in a store's window.
 export const ru = {
-  'set.cat.gamepadHint': 'Кнопки, стики и вибрация',
+  'set.cat.gamepadHint': 'Подключить, проверить, вибрация',
   'ctl.try': 'Проверить геймпад', 'ctl.tryHint': 'Кнопки, стики, вибрация и заряд',
   'ctl.confirm': 'Кнопка подтверждения',
   'ctl.c.auto': 'Авто', 'ctl.c.bottom': 'Нижняя', 'ctl.c.right': 'Правая', 'ctl.c.autoWhat': 'Авто: правая на Nintendo, нижняя на остальных',
@@ -14,7 +14,7 @@ export const ru = {
   'pr.padMouse': 'Правый стик двигает указатель, триггер нажимает, {b} закрывает, {x} открывает клавиатуру.',
 };
 export const en = {
-  'set.cat.gamepadHint': 'Buttons, sticks and vibration',
+  'set.cat.gamepadHint': 'Connect, test, vibration',
   'ctl.try': 'Try the controller', 'ctl.tryHint': 'Buttons, sticks, vibration and charge',
   'ctl.confirm': 'Confirm button',
   'ctl.c.auto': 'Automatic', 'ctl.c.bottom': 'Bottom', 'ctl.c.right': 'Right', 'ctl.c.autoWhat': 'Automatic: right on Nintendo, bottom on others',

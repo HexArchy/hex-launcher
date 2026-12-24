@@ -26,13 +26,13 @@ mountSettings(root);
 const shown = () => root.querySelectorAll('.st-row').map((r) => ({ key: r.dataset.key, kind: r.dataset.kind, label: r.querySelector('.st-l').textContent }));
 async function rowsOf(page) {
   set({ overlay: null }); await wait(5);
-  set({ overlay: 'settings', settingsPage: page === 'root' ? null : page }); await wait(300);
+  set({ overlay: 'settings', settingsPage: page }); await wait(300);
   return shown();
 }
 
 /** Rows that are no setting with a name of its own: what a PC happens to have, or a step that only makes sense on the page. */
 const ELSEWHERE = {
-  root: /^(nav-(whatplay|stats|notifications|downloads|media|trophies|library|storage|friends-list)|offer.*|about|sandbox|tile-.*)$/,
+  system: /^(about|sandbox)$/,
   launchers: /^(l-.*|tp.*)$/, friends: /^(p-.*|open|social-muted)$/, accounts: /^(plat-.*|retro)$/, shop: /^src-/, profiles: /./,
   addons: /^(ad-.*|bad-.*|int-.*|upd|cat|install|steamentry|dev|none)$/,
 };

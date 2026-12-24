@@ -30,7 +30,7 @@ export const PLACES = {
   media: ['pl.shots', () => openMedia({ from: null })],
   downloads: ['dl.title', () => openDownloads(), adult],
   storage: ['dsk.title', () => openStorage(), adult],
-  notifications: ['set.cat.notifications', { page: 'root', key: 'nav-notifications' }],
+  notifications: ['set.cat.notifications', { page: 'menu', key: 'nav-notifications' }, null, 'hint.menu'],
   installed: ['lib.installed', tab('installed'), null, 'lib.title'],
   owned: ['lib.all', tab('all'), () => state.games.some((g) => !g.installed), 'lib.title'],
   favorites: ['lib.favorites', tab('favorites'), null, 'lib.title'],
@@ -45,10 +45,11 @@ export const PLACES = {
   sleep: ['couch.sleep', () => openCouch('sleep'), null, 'couch.title'],
   shutdown: ['couch.shutdown', () => openCouch('shutdown'), null, 'couch.title'],
   restart: ['couch.restart', () => openCouch('restart'), null, 'couch.title'],
+  quit: ['set.cat.quit', () => openCouch(), null, 'couch.title'],
   volume: ['couch.volume', () => openCouch(), null, 'couch.title'],
   output: ['couch.output', () => openCouch(), null, 'couch.title'],
   // a build that updates itself has a row for it
-  update: ['upd.place', { page: 'root', key: 'about' }, () => adult() && state.updCheck.phase === 'none', 'set.title'],
+  update: ['upd.place', { page: 'system', key: 'about' }, () => adult() && state.updCheck.phase === 'none', 'set.cat.system'],
 };
 
 const managed = (key) => (g) => openManage(g.id, key);

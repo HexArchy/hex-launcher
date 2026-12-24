@@ -8,7 +8,7 @@ import { swapLayout } from './searchindex.js';
 import { WORDS, FILLER } from './searchwords.js';
 import { PLACES, ACTIONS } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
-import { wayTo } from './ways.js';
+import { wayTo, parentOf, TOPS } from './ways.js';
 import { shopSources } from './shop.js';
 import { streamUsed } from './stream.js';
 import { askDisplays, fullScreenChoice } from './displays.js';
@@ -24,22 +24,26 @@ const catalogue = (k) => (shop().sources || {})[k] !== false;
  */
 export const ROWS = {
   root: {
-    'nav-launchers': ['set.cat.launchers'],
-    'nav-accounts': ['set.cat.accounts'],
-    'nav-friends': ['set.cat.friends'],
-    'nav-shop': ['set.cat.shop'],
+    'nav-stores': ['set.cat.stores'],
+    'nav-profiles': ['set.cat.profiles'],
+    'nav-pictures': ['set.cat.pictures'],
+    'nav-screen': ['set.cat.screen'],
+    'nav-gamepad': ['set.cat.gamepad'],
     'nav-devices': ['set.cat.devices'],
     'nav-addons': ['set.cat.addons'],
-    'nav-home': ['set.cat.home'],
-    'nav-pictures': ['set.cat.pictures'],
+    'nav-system': ['set.cat.system'],
+  },
+  stores: {
+    'nav-launchers': ['set.cat.launchers'],
+    'nav-accounts': ['set.cat.accounts'],
+  },
+  system: {
     'nav-language': ['set.cat.language'],
-    'nav-screen': ['set.cat.screen'],
+    'nav-shop': ['set.cat.shop'],
     'nav-window': ['set.cat.window', () => feature('windowed') || feature('tray')],
-    'nav-gamepad': ['set.cat.gamepad'],
-    'nav-profiles': ['set.cat.profiles'],
+    'nav-friends': ['set.cat.friends'],
     'nav-data': ['set.cat.data'],
     update: ['upd.check', () => state.updCheck.phase !== 'none'],
-    quit: ['set.cat.quit'],
   },
   devices: {
     'nav-phone': ['set.cat.phone', () => feature('phone')],
@@ -68,6 +72,7 @@ export const ROWS = {
     'steam-key': ['wz.f.key'],
   },
   pictures: {
+    'nav-home': ['set.cat.home'],
     theme: ['set.p.theme'],
     accent: ['set.p.accent'],
     wall: ['set.p.wall'],
@@ -126,9 +131,14 @@ export const ROWS = {
   },
 };
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
-const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-screen', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
+const CHILD_KEEPS = {
+  root: ['nav-profiles', 'nav-pictures', 'nav-screen', 'nav-gamepad', 'nav-system'],
+  system: ['nav-language', 'nav-window', 'about'],
+  // nothing of these pages is a child's; a page that comes from one of them has to say here what a child keeps of it
+  stores: [], store: [], region: ['nav-language', 'language'], start: ['start'], backups: [], net: [],
+};
 const CHILD_HAS_NOT = { profiles: ['addchild'], pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'screen'], gamepad: ['mouse', 'pair'], notifications: ['toast', 'updates', 'about'] };
-const childKeeps = (page, key) => (page === 'root' ? CHILD_KEEPS.has(key) : !(CHILD_HAS_NOT[page] || []).includes(key));
+const childKeeps = (page, key) => (CHILD_KEEPS[page] ? CHILD_KEEPS[page].includes(key) : !(CHILD_HAS_NOT[page] || []).includes(key));
 
 const entry = (page, key) => (ROWS[page] || {})[key];
 /** Whether this system and this profile have the row. A row nobody listed is its page's own business. */
@@ -177,7 +187,9 @@ function lines() {
   tableOf = lang();
   return table;
 }
-const there = (l) => (l.kind === 'row' ? has(l.page, l.row) && (l.page === 'root' || has('root', 'nav-' + l.page)) : l.kind === 'place' ? !l.p[2] || !!l.p[2]() : true);
+/** Whether one can get to a page: its row is on the page above it, and so on. */
+const open = (page) => TOPS.includes(page) || (has(parentOf(page), 'nav-' + page) && open(parentOf(page)));
+const there = (l) => (l.kind === 'row' ? has(l.page, l.row) && open(l.page) : l.kind === 'place' ? !l.p[2] || !!l.p[2]() : true);
 
 /** The game the search was opened over: its page, or the one in focus. */
 const currentGame = () => gameById(state.screen === 'page' ? state.pageId : state.screen === 'library' ? state.libFocusId : state.focusId);

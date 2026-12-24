@@ -8,7 +8,6 @@ import { accountRows, accountDetailRows, platformAccounts } from '../parts/accpl
 import { lacksRow } from '../getlauncher.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
-import { updateRows } from '../parts/update.js';
 import { lostRows } from '../parts/lost.js';
 import { awayRows, createRows } from '../parts/rows.js';
 import { saveShopSettings, loadRates, shopSources } from '../shop.js';
@@ -45,7 +44,9 @@ import { createPhonePage } from '../parts/phonerows.js';
 import { createDevPages } from '../parts/addondevpages.js';
 import { applyAddonTheme } from '../addontheme.js';
 import { named } from '../settingsindex.js';
-import { PARENT, arrive } from '../ways.js';
+import { TOPS, parentOf, split, arrive } from '../ways.js';
+import { createStorePages } from '../parts/storepages.js';
+import { createSystemPages } from '../parts/systempages.js';
 import { askDisplays, fullScreenChoice } from '../displays.js';
 import { loadAddons, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
@@ -81,20 +82,9 @@ function pickSearch(anchor, { title, first, all, name, current, pick }) {
   openMenu(anchor, [{ label: t('set.shop.find') + '…', run: find }, ...first.map((v, i) => ({ ...item(v), sep: i === 0 })), ...rest.map((v, i) => ({ ...item(v), sep: i === 0 }))], { title, align: 'right' });
 }
 
-/** The settings of the first page in groups, under the tiles of the other screens (parts/places.js). A page that is not listed here is a row of another page (PARENT in js/ways.js). */
-const SECTIONS = [
-  ['games', ['launchers', 'accounts', 'shop', 'friends']],
-  ['look', ['home', 'pictures', 'screen', 'language', 'window', 'gamepad']],
-  ['app', ['profiles', 'devices', 'addons', 'data', 'update', 'quit', 'sandbox', 'about']],
-];
-const pageOf = (r) => r.key.replace(/^nav-/, '');
-const sectioned = (rows) => SECTIONS.flatMap(([sec, ids]) => {
-  const own = ids.map((k) => rows.find((r) => pageOf(r) === k)).filter(Boolean);
-  return own.length ? [{ key: 'sec-' + sec, kind: 'head', label: t('set.sec.' + sec) }, ...own] : [];
-});
 /** The rows of a page: named from the index, without those this system or a child profile does not have, and no title over nothing. */
-const shownRows = (rows, page = 'root') => {
-  const left = named(page, rows).map((r) => (page !== 'root' || !isChild() ? r : ['nav-home', 'nav-pictures', 'nav-window'].includes(r.key) ? { ...r, desc: '' } : r));
+const shownRows = (rows, page) => {
+  const left = named(page, rows).map((r) => (isChild() && ['nav-home', 'nav-pictures', 'nav-window', 'nav-system'].includes(r.key) ? { ...r, desc: '' } : r));
   return isChild() ? left.filter((r, i) => r.kind !== 'head' || (left[i + 1] && left[i + 1].kind !== 'head')) : left;
 };
 
@@ -103,13 +93,17 @@ export function mountSettings(root) {
   const title = h('h1', { class: 'st-title' }, t('set.title'));
   const over = h('p', { class: 'st-over', hidden: true });
   const list = h('div', { class: 'st-list', role: 'group' });
-  root.append(back, over, title, list);
+  const tabBtn = (id, label) => h('button', { class: 'st-tab', type: 'button', onclick: () => showTop(id) }, label);
+  const tabs = { menu: tabBtn('menu', t('hint.menu')), root: tabBtn('root', t('set.title')) };
+  const tabBar = h('nav', { class: 'st-tabs', 'aria-label': t('hint.tabs') }, tabs.menu, tabs.root);
+  root.append(back, tabBar, over, title, list);
 
-  let page = null, rootFi = 0, scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null, accFi = 0;   // accDetail = { p, id }: the screen of one account
+  let page = null, top = 'menu', scanning = false, accOpen = null, tpOpen = false, tpGroup = null, accDetail = null;   // page: null on the first screen, `top` is its section; accDetail = { p, id }: the screen of one account
   const rl = createRows(list);
   let addonsFi = 0;
-  const parentFi = {};   // page below another page -> the row Back returns to
-  const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || page === 'devices' || PARENT[page]) render(); } };
+  const cameBy = {};   // page -> the row that opened it: Back returns there
+  const topKey = {};   // section of the first screen -> the entry used last, as long as Hex runs
+  const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'data' || page === 'accounts' || page === 'devices' || (page && !TOPS.includes(parentOf(page)))) render(); } };
   const bk = createBackupPages(below), sync = createSyncPage(below), signins = createSigninPage(below), retro = retroRow(rl, below.rerender);
   const away = createStreamPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
   const phone = createPhonePage({ rl, isPage: (p) => page === p, rerender: () => { if (page === 'phone') render(); } });
@@ -169,10 +163,11 @@ export function mountSettings(root) {
   };
   const lost = new Set(), reading = new Set();
   async function read(p) {
-    if (!load[p] || reading.has(p)) return;
+    const [id, one] = split(p);
+    if (!load[id] || reading.has(p)) return;
     reading.add(p);
     if (lost.has(p) || parts.size) render();   // tried again: the row says so
-    const ok = await load[p]();
+    const ok = await load[id](one);
     reading.delete(p);
     if (ok === false) lost.add(p); else lost.delete(p);
     if (state.overlay === 'settings' && page === p) render();
@@ -189,8 +184,31 @@ export function mountSettings(root) {
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
-  const goBack = () => { if (cameFrom && page === cameFrom.page) set({ overlay: cameFrom.overlay, overlayAt: cameFrom.at }); else if (page === 'account') { page = 'accounts'; accDetail = null; rl.fi = accFi; render(true); } else if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); } else if (PARENT[page]) { const from = page; page = PARENT[from]; rl.fi = parentFi[from] || 0; render(true); } else if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); } else if (page) { page = null; rl.fi = rootFi; render(true); } else set({ overlay: null }); };
-  const open = (p) => { if (PARENT[p]) { if (page === PARENT[p]) parentFi[p] = rl.fi; page = p; rl.fi = 0; lost.delete(p); read(p); render(true); if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); if (p === 'signins') signins.load(); return; } if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; } rootFi = rl.fi; page = p; rl.fi = 0; lost.delete(p); read(p); render(true); };
+  /** The first screen, on the section and the entry used last. */
+  function showTop(id, animate = true) {
+    if (!page) keepTop();
+    top = id; page = null; rl.fi = 0; render(animate);
+    if (topKey[top]) rl.focusKey(topKey[top]);
+  }
+  const keepTop = () => { const r = rl.current(); if (r) topKey[top] = r.key; };
+  const goBack = () => {
+    if (cameFrom && page === cameFrom.page) { set({ overlay: cameFrom.overlay, overlayAt: cameFrom.at }); return; }
+    if (!page) { set({ overlay: null }); return; }
+    if (page === 'addon') { page = 'addons'; rl.fi = addonsFi; render(true); return; }
+    if (DEV_UP[page]) { page = DEV_UP[page]; rl.fi = devFi[page] || 0; render(true); return; }
+    const from = page, up = parentOf(page);
+    if (TOPS.includes(up)) { showTop(up); return; }
+    page = up; rl.fi = 0; render(true);
+    if (cameBy[from]) { if (rl.el(cameBy[from])) rl.focusKey(cameBy[from]); else wantKey = cameBy[from]; }
+  };
+  const open = (p) => {
+    if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; }
+    const up = parentOf(p), r = rl.current();
+    if (!page && up === top) keepTop();
+    else if (page === up && r) cameBy[p] = r.key;
+    page = p; rl.fi = 0; lost.delete(p); read(p); render(true);
+    if (p === 'restore') bk.load(); if (p === 'sync') sync.load(); if (p === 'signins') signins.load();
+  };
 
   // a feature this OS lacks is hidden; until the platform answer arrives (or when it fails) everything shows
 
@@ -225,32 +243,25 @@ export function mountSettings(root) {
   };
   const loadEmulators = async () => { data.emu = await api.emulatorsInfo().catch(() => null); };
 
-  /** Every row that leads to settings, before the first page sorts them (SECTIONS). */
-  function settingsRows() {
-    return named('root', [
-      nav('launchers', 'set.cat.launchers', 'set.cat.launchersHint'),
-      nav('accounts', 'set.cat.accounts', 'set.cat.accountsHint'),
-      nav('friends', 'set.cat.friends', 'set.cat.friendsSetHint'),
-      nav('shop', 'set.cat.shop', 'set.cat.shopHint'),
-      nav('addons', 'set.cat.addons', 'set.cat.addonsHint', state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : ''),
-      nav('devices', 'set.cat.devices', 'set.cat.devicesHint'),
-      { key: 'nav-home', kind: 'nav', desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
-      nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint'),
-      nav('language', 'set.cat.language', 'set.cat.languageHint', langName(state.settings.language || 'auto')),
-      nav('screen', 'set.cat.screen', 'set.cat.screenHint'),
-      nav('window', 'set.cat.window', 'set.cat.windowHint'),
-      nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint'),
-      nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', fp.name()),
-      nav('data', 'set.cat.data', 'set.cat.dataHint'),
-      { key: 'quit', kind: 'action', run: () => api.quitApp().catch(() => {}) },
-      ...(state.env && state.env.sandboxOff ? [{ key: 'sandbox', kind: 'info', label: t('set.sandboxOff') }] : []),
-      ...updateRows(),
-    ]);
-  }
+  /** What the pages in files of their own work with: parts/storepages.js says what it is. */
+  const shared = { rl, nav, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
+  const modules = [createStorePages(shared), createSystemPages(shared)];
+  for (const m of modules) { Object.assign(load, m.load); Object.assign(blank, m.blank); }
 
   // ---- page definitions
   const pages = {
-    root: () => shownRows([...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer')), ...sectioned(settingsRows())]),
+    // the two sections of the first screen: the places to go, and the settings, eight entries that are seen at once
+    menu: () => [...placeTiles(() => open('notifications')), ...offerRows(() => rl.el('offer'))],
+    root: () => [
+      nav('stores', 'set.cat.stores', 'set.cat.storesHint', { icon: 'bag' }),
+      nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', { icon: 'friends', value: fp.name() }),
+      nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint', { icon: 'picture' }),
+      nav('screen', 'set.cat.screen', 'set.cat.screenHint', { icon: 'fullscreen' }),
+      nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', { icon: 'pad' }),
+      nav('devices', 'set.cat.devices', 'set.cat.devicesHint', { icon: 'phone' }),
+      nav('addons', 'set.cat.addons', 'set.cat.addonsHint', { icon: 'puzzle', value: state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : '' }),
+      nav('system', 'set.cat.system', 'set.cat.systemHint', { icon: 'settings' }),
+    ],
 
     // what has to do with another device; the sign-ins come first while another computer waits for an answer
     devices: () => {
@@ -287,7 +298,7 @@ export function mountSettings(root) {
     accounts: () => [...accountRows(accOpen, {
       toggle: (p) => { accOpen = accOpen === p ? null : p; render(); rl.focusKey('plat-' + p); },
       anchor: (k) => rl.el(k),
-      account: (p, acc) => { accFi = rl.fi; accDetail = { p, id: acc.id }; page = 'account'; rl.fi = 0; render(true); },
+      account: (p, acc) => { accDetail = { p, id: acc.id }; open('account'); },
     }), ...achievementRows()],
 
     account: () => {
@@ -325,6 +336,7 @@ export function mountSettings(root) {
       const noVulkan = !!(state.env && state.env.vulkan === false);
       const wp = s.wallpaper ? (data.walls.find((w) => w.path === s.wallpaper) || { name: s.wallpaper.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') }).name : t('set.p.wallNone');
       const rows = [
+        { key: 'nav-home', kind: 'nav', desc: t('set.cat.homeHint'), run: () => openArrange('settings') },
         { key: 'theme', kind: 'action', chev: true, desc: t('set.p.themeHint'), value: data.activeTheme ? loc(data.activeTheme.name) : t('theme.' + (s.theme || 'dark')),
           run: () => openMenu(rl.el('theme'), [...THEMES.map((x) => ({ check: !data.activeTheme && (s.theme || 'dark') === x, label: t('theme.' + x), run: () => pickTheme(x) })),
             ...data.themes.map((th) => ({ check: !!data.activeTheme && data.activeTheme.addon === th.addon && data.activeTheme.id === th.id, label: loc(th.addonName) + '  ·  ' + loc(th.name), run: () => pickAddonTheme(th) }))], { title: t('set.p.theme') }) },
@@ -511,8 +523,12 @@ export function mountSettings(root) {
       if (data.mcpLog.length) rows.push(...awayRows([{ key: 'clear', label: t('set.mcp.logClear'), run: () => confirm(rl.el('clear'), t('set.mcp.logClearAsk'), t('set.mcp.logClear'), async () => { try { await api.mcpAuditClear(); data.mcpLog = []; } catch (e) { console.error(e); } render(); }) }]));
       return rows;
     },
+
+    // the pages that have a file of their own; they go before an old page of the same name
+    ...modules[0].pages,
+    ...modules[1].pages,
   };
-  function nav(p, label, hintKey, value) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: t(hintKey), value, run: () => open(p) }; }
+  function nav(p, label, hintKey, more) { return { key: 'nav-' + p, kind: 'nav', label: t(label), desc: hintKey ? t(hintKey) : '', run: () => open(p), ...more }; }
 
   // ---- optional data: the achievements of the Steam account (Accounts) and the time to beat (Launchers and library)
   const loadExtras = async () => { data.extras = await api.getExtrasSettings(); set({ steamKeySet: !!data.extras.hasKey }); };
@@ -622,20 +638,24 @@ export function mountSettings(root) {
     data.busy = ''; render();
   }
   // ---- rendering
-  const titleOf = (p) => (p === 'addon' ? ap.title() : ap.pages[p] ? ap.title(p) : DEV_UP[p] ? dev.title(p) : p === 'account' ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id).name : p === 'restoreone' ? bk.title() : p === 'profile' ? fp.title() : p ? t('set.cat.' + p) : t('top.menu'));
+  const titleOf = (p) => { const [id, one] = split(p), m = modules.find((x) => x.pages[id] && x.title); return (m && m.title(id, one)) || nameOf(p); };
+  const nameOf = (p) => (p === 'addon' ? ap.title() : ap.pages[p] ? ap.title(p) : DEV_UP[p] ? dev.title(p) : p === 'account' ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id).name : p === 'restoreone' ? bk.title() : p === 'profile' ? fp.title() : t('set.cat.' + p));
   function render(animate = false) {
     if ((page === 'addon' || page === 'addonmore') && ap.isGone()) { page = 'addons'; rl.fi = addonsFi; }
     const accNow = page === 'account' && accDetail ? platformAccounts(accDetail.p).find((a) => a.id === accDetail.id) : null;
-    if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = accFi; }   // the account was removed or signed out
+    if (page === 'account' && !accNow) { page = 'accounts'; accDetail = null; rl.fi = 0; wantKey = cameBy.account; }   // the account was removed or signed out
     if (page === 'profile' && fp.loaded() && fp.gone()) page = 'profiles';
-    const key = page || 'root';
-    title.textContent = titleOf(page);
-    const up = page && (page === 'account' ? 'accounts' : page === 'addon' ? 'addons' : PARENT[page] || DEV_UP[page]);
-    over.hidden = !up;   // a page below a page says whose it is
+    const [id, one] = split(page || top);
+    for (const m of modules) if (page && m.pages[id] && m.gone && m.gone(id, one)) { goBack(); return; }
+    tabBar.hidden = !!page; title.hidden = !page;
+    for (const x of TOPS) { tabs[x].classList.toggle('active', x === top); tabs[x].setAttribute('aria-current', String(x === top)); }
+    title.textContent = page ? titleOf(page) : '';
+    const up = page && (page === 'addon' ? 'addons' : DEV_UP[page] || parentOf(page));
+    over.hidden = !up || TOPS.includes(up);   // a page below a page says whose it is
     over.textContent = over.hidden ? '' : titleOf(up);
     if (!page) offerSeen();
-    const rows = blank[page] && blank[page]() ? blankRows(page) : pages[key]();
-    rl.render(page ? shownRows(rows, page) : rows, { scope: key, animate });
+    const rows = blank[id] && blank[id](one) ? blankRows(page) : pages[id](one);
+    rl.render(id === 'menu' ? rows : shownRows(rows, id), { scope: page || top, animate });
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
   }
 
@@ -648,16 +668,15 @@ export function mountSettings(root) {
         const { page: want, key: row } = at ? arrive(at.page, at.key) : arrive(state.settingsPage); state.settingsPage = null;
         fresh.clear();
         cameFrom = !at ? null : at.out ? { page: want, ...at.out } : at.from ? { page: want, overlay: 'search', at: at.from } : cameFrom;   // `at` without them: back from a screen of this page
-        page = null; accOpen = null; tpOpen = false; tpGroup = null; rl.fi = 0; rl.reset(); lost.clear(); parts.clear(); if (!isChild()) loadAccounts(); read('profiles'); render(true);
-        if (want && pages[want]) {
-          const way = [want];   // every page on the way there: Back walks the same way out
-          while (PARENT[way[0]]) way.unshift(PARENT[way[0]]);
-          for (const p of way) { rl.focusKey('nav-' + p); open(p); }
-        }
-        else if (want) rl.focusKey(rl.el(want) ? want : 'nav-' + want);   // back from a screen of its own
+        accOpen = null; tpOpen = false; tpGroup = null; rl.reset(); lost.clear(); parts.clear(); if (!isChild()) loadAccounts(); read('profiles');
+        const known = !!pages[split(want)[0]], way = known ? [want] : ['menu'];   // every page on the way there: Back walks the same way out
+        while (parentOf(way[0])) way.unshift(parentOf(way[0]));
+        page = way[0]; showTop(way[0]);
+        for (const p of way.slice(1)) { rl.focusKey('nav-' + p); open(p); }
+        if (!known) rl.focusKey('nav-' + want);   // back from a screen of its own: its tile
         if (row) { if (rl.el(row)) rl.focusKey(row); else wantKey = row; }
         requestAnimationFrame(() => root.classList.add('shown'));
-      } else root.classList.remove('shown');
+      } else { if (!page && root.classList.contains('shown')) keepTop(); root.classList.remove('shown'); }
     } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('launcherSetup') || keys.has('launcherOffers') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('updCheck') || keys.has('addonVer') || keys.has('family') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty') || keys.has('streaming'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
@@ -666,6 +685,7 @@ export function mountSettings(root) {
     command(cmd) {
       wantKey = null;
       if (rl.command(cmd)) return true;
+      if ((cmd === 'prevTab' || cmd === 'nextTab') && !page) { showTop(top === 'menu' ? 'root' : 'menu'); return true; }
       if (cmd === 'back') goBack();
       else if (cmd === 'settings') set({ overlay: null });
       return true;

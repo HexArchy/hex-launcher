@@ -124,7 +124,7 @@ const ru = {
   'set.cat.launchers': 'Лаунчеры и библиотека', 'set.cat.pictures': 'Оформление', 'set.cat.language': 'Язык', 'set.cat.window': 'Окно и запуск',
   'set.cat.library': 'Библиотека', 'set.cat.quit': 'Выйти из Hex Launcher',
   'set.sec.games': 'Игры и магазины', 'set.sec.look': 'Вид и управление', 'set.sec.app': 'Hex Launcher',
-  'set.cat.launchersHint': 'Что показывать и как обновлять', 'set.cat.picturesHint': 'Тема, обои, обложки и нейросеть',
+  'set.cat.launchersHint': 'Что показывать и как обновлять', 'set.cat.picturesHint': 'Тема, обои, главная, звуки меню',
   'set.cat.languageHint': 'Язык интерфейса', 'set.cat.windowHint': 'Полный экран и автозапуск',
   'set.l.intro': 'Выключенный лаунчер скрывается из Hex Launcher. Игры и сами лаунчеры не затрагиваются.',
   'set.l.games': '{n} {w}', 'set.l.noGames': 'Игр нет', 'set.l.missing': 'Не найдены на этом компьютере',
@@ -311,7 +311,7 @@ const ru = {
   // system: notification centre, look, startup, data, profiles, display per game
   'top.notes': 'Уведомления: {n}', 'exit.toTray': 'Закрыть в трей', 'exit.quit': 'Выйти из Hex Launcher',
   'set.cat.notifications': 'Уведомления',
-  'set.cat.profiles': 'Кто играет', 'set.cat.profilesHint': 'Несколько человек на одном ПК, родительский контроль',
+  'set.cat.profiles': 'Кто играет', 'set.cat.profilesHint': 'Профили и дети',
   'set.cat.data': 'Данные и резервные копии', 'set.cat.dataHint': 'Резервная копия, кэш, повторная настройка',
   'set.n.toast': 'Уведомления Windows', 'set.n.toastHint': 'Всплывающее окно, когда Hex Launcher не на переднем плане',
   'set.n.readAll': 'Отметить всё прочитанным', 'set.n.clearAsk': 'Очистить все уведомления?', 'set.n.clearDo': 'Очистить',
@@ -534,7 +534,7 @@ const ru = {
   'acc.removeAsk': 'Игры останутся в библиотеке. Выйти из {name}?', 'acc.removeSteamAsk': 'Убрать {name} из списка Steam на этом ПК?',
   'acc.replaceAsk': 'Заменить аккаунт {name} в {app}?', 'acc.replaceDo': 'Войти другим аккаунтом',
   // addons (docs/addons.md)
-  'set.cat.addons': 'Дополнения', 'set.cat.addonsHint': 'Расширения для Hex Launcher',
+  'set.cat.addons': 'Дополнения', 'set.cat.addonsHint': 'Расширения, ИИ-ассистенты, Hex в Steam',
   'addon.none': 'Дополнений пока нет.', 'addon.noneHint': 'Установите дополнение из файла .hexaddon или из папки.',
   'addon.install': 'Установить из файла или папки…', 'addon.installHint': 'Файл .hexaddon или папка дополнения',
   'addon.folder': 'Открыть папку дополнений', 'addon.folderHint': 'Папка, которую Hex просматривает сам',
@@ -722,7 +722,7 @@ const en = {
   'set.cat.launchers': 'Launchers and library', 'set.cat.pictures': 'Look and pictures', 'set.cat.language': 'Language', 'set.cat.window': 'Window and startup',
   'set.cat.library': 'Library', 'set.cat.quit': 'Exit Hex Launcher',
   'set.sec.games': 'Games and stores', 'set.sec.look': 'Look and controls', 'set.sec.app': 'Hex Launcher',
-  'set.cat.launchersHint': 'What to show and how to refresh it', 'set.cat.picturesHint': 'Theme, wallpaper, covers and the neural network',
+  'set.cat.launchersHint': 'What to show and how to refresh it', 'set.cat.picturesHint': 'Theme, wallpaper, home, menu sounds',
   'set.cat.languageHint': 'Interface language', 'set.cat.windowHint': 'Full screen and autostart',
   'set.l.intro': 'A launcher that is switched off is hidden in Hex Launcher. Your games and the launchers themselves are not touched.',
   'set.l.games': '{n} {w}', 'set.l.noGames': 'No games', 'set.l.missing': 'Not found on this computer',
@@ -906,7 +906,7 @@ const en = {
   // system: notification centre, look, startup, data, profiles, display per game
   'top.notes': 'Notifications: {n}', 'exit.toTray': 'Close to tray', 'exit.quit': 'Exit Hex Launcher',
   'set.cat.notifications': 'Notifications',
-  'set.cat.profiles': 'Who is playing', 'set.cat.profilesHint': 'Several people on one PC, parental controls',
+  'set.cat.profiles': 'Who is playing', 'set.cat.profilesHint': 'Profiles and children',
   'set.cat.data': 'Data and backup', 'set.cat.dataHint': 'Backup, cache, running the setup again',
   'set.n.toast': 'Windows notifications', 'set.n.toastHint': 'A pop-up when Hex Launcher is not in front',
   'set.n.readAll': 'Mark all as read', 'set.n.clearAsk': 'Clear all notifications?', 'set.n.clearDo': 'Clear',
@@ -1129,7 +1129,7 @@ const en = {
   'acc.removeAsk': 'The games stay in the library. Sign out of {name}?', 'acc.removeSteamAsk': 'Remove {name} from the Steam list on this PC?',
   'acc.replaceAsk': 'Replace the account {name} in {app}?', 'acc.replaceDo': 'Sign in with another account',
   // addons (docs/addons.md)
-  'set.cat.addons': 'Add-ons', 'set.cat.addonsHint': 'Extensions for Hex Launcher',
+  'set.cat.addons': 'Add-ons', 'set.cat.addonsHint': 'Extensions, AI assistants, Hex in Steam',
   'addon.none': 'No add-ons yet.', 'addon.noneHint': 'Install one from a .hexaddon file or a folder.',
   'addon.install': 'Install from a file or folder…', 'addon.installHint': 'A .hexaddon file or an add-on folder',
   'addon.folder': 'Open the add-ons folder', 'addon.folderHint': 'Hex looks in this folder by itself',

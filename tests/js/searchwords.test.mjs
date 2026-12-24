@@ -24,21 +24,21 @@ const TASKS = `
 установить hades -> hades/install
 как удалить игру ~> place/storage
 перенести игру на другой диск ~> place/storage
-выключить лаунчер ~> root/nav-launchers
+выключить лаунчер ~> stores/nav-launchers
 подключить геймпад ~> root/nav-gamepad
 ограничить ребёнка -> root/nav-profiles
 крупный текст -> screen/text
 скрытые игры -> place/hidden
 сохранения cyberpunk -> cyberpunk/saves
 обложка elden ring -> elden/look
-войти в epic -> root/nav-accounts
+войти в epic -> stores/nav-accounts
 подключить телефон ~> devices/nav-phone
 два компьютера ~> devices/nav-sync
 трофеи -> place/trophies
 освободить место -> place/storage
 параметры запуска cyberpunk -> cyberpunk/opts
 выключить после загрузки -> place/shutdown
-обновить ~> root/update
+обновить ~> system/update
 активировать ключ -> place/redeem
 где скриншоты -> place/media
 `;
@@ -59,8 +59,8 @@ const RU = `
 обои -> pictures/wall
 сменить фон ~> pictures/wall
 заставка ~> pictures/idle
-язык -> root/nav-language
-английский язык -> root/nav-language
+язык -> system/nav-language
+английский язык -> system/nav-language
 джойстик ~> root/nav-gamepad
 блютуз -> gamepad/pair
 bluetooth -> gamepad/pair
@@ -84,8 +84,8 @@ bluetooth -> gamepad/pair
 спящий режим -> place/sleep
 выключить компьютер -> place/shutdown
 перезагрузка -> place/restart
-обновление -> root/update
-версия -> root/update
+обновление -> system/update
+версия -> system/update
 промокод -> place/redeem
 ключ steam ~> place/redeem
 скриншот -> place/media
@@ -112,10 +112,10 @@ playnite -> data/nav-setup
 скидки -> place/deals
 бесплатные игры ~> place/free
 желаемое -> place/wishlist
-уведомления -> root/nav-notifications
+уведомления -> menu/nav-notifications
 телефон -> devices/nav-phone
-аккаунты -> root/nav-accounts
-войти в steam -> root/nav-accounts
+аккаунты -> stores/nav-accounts
+войти в steam -> stores/nav-accounts
 валюта -> shop/currency
 удалить hades -> hades/uninstall
 удали elden ring -> elden/uninstall
@@ -141,7 +141,7 @@ narrator -> screen/read
 dark theme -> pictures/theme
 wallpaper -> pictures/wall
 screensaver ~> pictures/idle
-language -> root/nav-language
+language -> system/nav-language
 controller -> root/nav-gamepad
 pair controller -> gamepad/pair
 rumble -> gamepad/vib
@@ -154,8 +154,8 @@ report a bug -> data/bug
 sleep -> place/sleep
 shut down -> place/shutdown
 reboot -> place/restart
-check for updates -> root/update
-update -> root/update
+check for updates -> system/update
+update -> system/update
 redeem code -> place/redeem
 screenshots -> place/media
 downloads -> place/downloads
@@ -168,8 +168,8 @@ favorites -> place/favorites
 hidden games -> place/hidden
 wishlist -> place/wishlist
 add a game -> place/add
-sign in to epic -> root/nav-accounts
-turn off steam ~> root/nav-launchers
+sign in to epic -> stores/nav-accounts
+turn off steam ~> stores/nav-launchers
 headphones -> place/output
 currency -> shop/currency
 uninstall hades -> hades/uninstall
@@ -258,5 +258,5 @@ test('a child finds what it may open', () => {
 test('a build without updates leads to its version line', () => {
   const was = state.updCheck;
   state.updCheck = { ...was, phase: 'none' };
-  try { assert.equal(ids('check for updates')[0], 'root/about'); assert.ok(!ids('check for updates').includes('root/update')); } finally { state.updCheck = was; }
+  try { assert.equal(ids('check for updates')[0], 'system/about'); assert.ok(!ids('check for updates').includes('system/update')); } finally { state.updCheck = was; }
 });
