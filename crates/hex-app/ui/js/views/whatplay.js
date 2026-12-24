@@ -1,4 +1,5 @@
-// "What to play" (overlay): three games you own with one plain reason each, Play and "another one". Two answers narrow it:
+// "What to play" (overlay). With games in "Play next" that list is the first page (playnext.js) and two tabs stand in the title line; without
+// them there is only this: three games you own with one plain reason each, Play and "another one". Two answers narrow it:
 // how much time there is, and whether to go on with something or start something new. The picking is in the backend (hex-store/src/suggest.rs).
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
@@ -8,6 +9,10 @@ import { play, install } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { fillFace, heroSrc, devW } from '../parts/art.js';
 import { fmtDur, fmtLastPlayed } from '../util.js';
+import { nextGames } from '../playnext.js';
+import { undoLast } from '../undo.js';
+import { toast } from '../parts/toast.js';
+import { createNextPage } from './playnext.js';
 
 const SHOWN = 3;
 const TIMES = [null, 30, 120, 240], MODES = ['any', 'continue', 'new'];
@@ -28,6 +33,7 @@ function why(p) {
     playing: () => t('wp.why.playing'),
     story: () => t('wp.why.story', { h: about(r.hours) }),
     planned: () => t('wp.why.planned'),
+    added: () => t('wp.why.added'),
     likeGame: () => t('wp.why.like', { g: r.genre, t: r.title }),
     neverStarted: () => t(!r.sure ? 'wp.why.neverHex' : p.installed ? 'wp.why.neverInst' : 'wp.why.never'),
   }[r.kind];
@@ -39,15 +45,40 @@ export function mountWhatPlay(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const bg = h('div', { class: 'wp-bg', 'aria-hidden': 'true' });
   const title = h('h1', { class: 'st-title' });
+  const tabEls = ['next', 'picks'].map((id, i) => h('button', { class: 'wp-tab ringable', type: 'button', role: 'tab', onclick: () => { zone = 'tab'; openTab(id); k = i; paint(); } }, t(i ? 'wp.title' : 'nx.title')));
+  const tabs = h('div', { class: 'wp-tabs', role: 'tablist', hidden: true }, tabEls);
   const asks = h('div', { class: 'wp-asks' });
   const row = h('div', { class: 'wp-row' });
-  root.append(bg, h('i', { class: 'wp-scrim' }), back, title, asks, row);
+  root.append(bg, h('i', { class: 'wp-scrim' }), back, title, tabs, asks, row);
 
   let data = null, failed = false, seq = 0;
   let shown = [];                        // the picks on screen
   const gone = new Set();                // turned down since the screen was opened
-  let zone = 'card', k = 0, b = 0;       // zone: ask | card | btn (Play / another one) | empty
+  let tab = 'picks';                     // next | picks
+  let zone = 'card', k = 0, b = 0;       // zone: tab | ask | card | btn (Play / another one) | empty
   let askEls = [], cards = [], emptyBtn = null, bgSrc = null;
+
+  const next = createNextPage({ start: (id) => start({ id }), changed: () => { if (tab === 'next') { mark(); backdrop(next.game); } }, on: () => state.overlay === 'whatplay' && tab === 'next' });
+  root.append(next.el);
+  const two = () => nextGames().length > 0;
+
+  /** What the page is, for the styles and the hint bar. */
+  function mark() {
+    const has = two();
+    root.classList.toggle('next', tab === 'next');
+    root.classList.toggle('two', has);
+    root.classList.toggle('moving', next.moving);
+    title.hidden = has; tabs.hidden = !has;
+    asks.hidden = row.hidden = tab === 'next'; next.el.hidden = tab !== 'next';
+    tabEls.forEach((e, i) => { const on = (i === 0) === (tab === 'next'); e.classList.toggle('active', on); e.setAttribute('aria-selected', String(on)); e.classList.toggle('is-focus', zone === 'tab' && on); });
+  }
+  function openTab(id) {
+    if (tab === id || (id === 'next' && !two())) return;
+    tab = id;
+    if (zone !== 'tab') { zone = 'card'; k = b = 0; }
+    if (id === 'next') { next.render(); next.focus(zone !== 'tab'); } else if (!data && !failed) { render(); load(); } else render(true);
+    mark();
+  }
 
   const leave = () => set(from ? { overlay: from, settingsPage: 'whatplay' } : { overlay: null });
   const usable = (p) => { const g = gameById(p.id); return !!g && !g.hidden && !gone.has(p.id); };
@@ -60,9 +91,9 @@ export function mountWhatPlay(root) {
     if (my !== seq || state.overlay !== 'whatplay') return;
     data = d;
     shown = d ? d.picks.filter(usable).slice(0, SHOWN) : [];
-    k = 0; b = 0;
-    if (zone !== 'ask') zone = 'card';
-    render(true);
+    if (zone !== 'tab') { k = 0; b = 0; }
+    if (zone !== 'ask' && zone !== 'tab') zone = 'card';
+    if (tab === 'picks') render(true);
   }
 
   function choose(patch) {
@@ -74,7 +105,8 @@ export function mountWhatPlay(root) {
   function askMenu(i, el) {
     const list = i === 0
       ? TIMES.map((m) => ({ label: t('wp.time.' + (m || 'any')), check: data.minutes === m, run: () => choose({ minutes: m }) }))
-      : MODES.map((m) => ({ label: t('wp.mode.' + m), check: data.mode === m, run: () => choose({ mode: m }) }));
+      : [...MODES.map((m) => ({ label: t('wp.mode.' + m), check: data.mode === m, run: () => choose({ mode: m }) })),
+        ...(data.learned ? [{ label: t('wp.forget'), sep: true, run: () => forget().then(() => toast(t('wp.forgot'))) }] : [])];
     openMenu(el, list);
   }
 
@@ -112,7 +144,7 @@ export function mountWhatPlay(root) {
   async function forget() {
     try { await api.suggestReset(); } catch (e) { console.error(e); }
     gone.clear();
-    load();
+    await load();
   }
 
   // ---- pieces
@@ -159,7 +191,7 @@ export function mountWhatPlay(root) {
       const [text, label, run] = empty();
       emptyBtn = h('button', { class: 'cbtn ringable stt-retry', type: 'button', onclick: run }, label);
       row.replaceChildren(h('div', { class: 'wp-empty' }, h('p', null, text), emptyBtn));
-      if (zone !== 'ask') zone = 'empty';
+      if (zone !== 'ask' && zone !== 'tab') zone = 'empty';
     } else row.replaceChildren(h('p', { class: 'wp-wait' }, t('store.loading')));
     paint();
     if (animate) enter(cards.map((c) => c.el), 0);
@@ -180,9 +212,12 @@ export function mountWhatPlay(root) {
   }
 
   function paint() {
+    mark();
+    if (tab === 'next') return;
     askEls.forEach((e, i) => e.classList.toggle('on', zone === 'ask' && i === k));
-    if (zone !== 'ask') paint.cur = k;
-    const cur = Math.max(0, Math.min(cards.length - 1, zone === 'ask' ? paint.cur || 0 : k));
+    const above = zone === 'ask' || zone === 'tab';
+    if (!above) paint.cur = k;
+    const cur = Math.max(0, Math.min(cards.length - 1, above ? paint.cur || 0 : k));
     cards.forEach((c, i) => {
       c.el.classList.toggle('cur', i === cur);
       c.art.classList.toggle('focus', zone === 'card' && i === cur);
@@ -198,15 +233,21 @@ export function mountWhatPlay(root) {
       if (on === !root.hidden) return;
       root.hidden = !on;
       if (on) {
-        data = null; shown = []; gone.clear(); zone = 'card'; k = 0; b = 0;
-        render(); load();
+        data = null; failed = false; shown = []; gone.clear(); zone = 'card'; k = 0; b = 0; paint.cur = 0;
+        tab = two() ? 'next' : 'picks';
+        next.reset();
+        if (tab === 'next') next.render(); else { render(); load(); }
         requestAnimationFrame(() => root.classList.add('shown'));
-      } else { root.classList.remove('shown'); seq++; }
+      } else { root.classList.remove('shown'); seq++; next.close(); }
+    } else if ((keys.has('libVer') || keys.has('downloads')) && state.overlay === 'whatplay' && tab === 'next') {
+      if (two()) next.render();
+      else { zone = 'card'; openTab('picks'); }   // the last one was finished or removed
     } else if (keys.has('libVer') && state.overlay === 'whatplay' && data) {   // installed, hidden or marked done meanwhile
       const left = shown.filter(usable);
       left.forEach((p) => { p.installed = gameById(p.id).installed; });
       shown = left;
-      if (zone !== 'ask') k = Math.max(0, Math.min(k, shown.length - 1));
+      if (zone !== 'ask' && zone !== 'tab') k = Math.max(0, Math.min(k, shown.length - 1));
+      if (zone === 'tab' && !two()) { zone = 'card'; k = 0; }
       render();
     }
   });
@@ -214,6 +255,16 @@ export function mountWhatPlay(root) {
   const go = (z, i) => { zone = z; k = i; paint(); return true; };
   return {
     command(cmd) {
+      if (cmd === 'undo') { undoLast(); return true; }
+      if (next.moving) return next.command(cmd);
+      if (cmd === 'prevTab' || cmd === 'nextTab') { openTab(cmd === 'prevTab' ? 'next' : 'picks'); return true; }
+      if (['back', 'filters', 'settings'].includes(cmd)) { leave(); return true; }
+      if (zone === 'tab') {
+        if (cmd === 'left' || cmd === 'right') openTab(cmd === 'left' ? 'next' : 'picks');
+        else if (cmd === 'down' || cmd === 'accept') { if (tab === 'next') { zone = 'card'; next.focus(true); mark(); } else go(cmd === 'down' && askEls.length ? 'ask' : cards.length ? 'card' : 'empty', 0); }
+        return true;
+      }
+      if (tab === 'next') { if (!next.command(cmd)) { zone = 'tab'; next.focus(false); mark(); } return true; }
       const last = cards.length - 1;
       switch (cmd) {
         case 'left': if (zone === 'btn' && b > 0) { b = 0; paint(); } else if (zone === 'btn' && k > 0) { b = 1; go('btn', k - 1); } else if (zone !== 'btn' && k > 0) go(zone, k - 1); return true;
@@ -221,6 +272,7 @@ export function mountWhatPlay(root) {
         case 'up':
           if (zone === 'btn') return go('card', k);
           if (zone !== 'ask' && askEls.length) return go('ask', 0);
+          if (two()) return go('tab', 1);
           return true;
         case 'down':
           if (zone === 'ask') return cards.length ? go('card', Math.min(last, paint.cur || 0)) : go('empty', 0);
@@ -232,7 +284,6 @@ export function mountWhatPlay(root) {
           else if (shown[k]) { if (zone === 'btn' && b === 1) another(k); else start(shown[k]); }
           return true;
         case 'menu': if (zone === 'card' || zone === 'btn') another(k); return true;
-        case 'back': case 'filters': case 'settings': leave(); return true;
         default: return true;
       }
     },

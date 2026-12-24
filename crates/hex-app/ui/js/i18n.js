@@ -14,12 +14,15 @@ import * as social from './i18nsocial.js';
 import * as edits from './i18nedit.js';
 import * as mac from './i18nmac.js';
 import * as linux from './i18nlinux.js';
+import * as ambient from './i18nambient.js';
+import * as stores from './i18nstores.js';
 import * as stream from './i18nstream.js';
 import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
 import { langInfo, langOfTag } from './langs.js';
+import * as next from './i18nnext.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -290,7 +293,7 @@ const ru = {
   'set.w.contrast': 'Выше контраст', 'set.w.contrastHint': 'Ярче второстепенный текст, плотнее фон под надписями, заметнее рамка выбора', 'set.w.contrast.auto': 'Как в системе', 'set.w.contrast.on': 'Включён', 'set.w.contrast.off': 'Выключен',
   'store.targetCustom': 'Своя цена…', 'store.priceTitle': 'Ждать цену не выше', 'store.priceHint': 'Число в {cur}. Скажу, когда цена упадёт до неё или ниже.', 'store.priceOk': 'Поставить цель', 'store.priceBad': 'Нужна цена цифрами',
   'store.histOne': 'Hex следит за ценой с {date}: сравнивать пока не с чем', 'store.histGoal': 'Ваша цель: {price}', 'store.histSpan': 'Hex видел: {from} – {to}',
-  'store.usualPrice': 'Обычная цена', 'store.left': 'осталось {n} {u}', 'store.ownedIn': 'Уже есть в {store}', 'store.takeFree': 'Забрать бесплатно ↗',
+  'store.usualPrice': 'Обычная цена', 'store.left': 'осталось {n}\u00A0{u}', 'store.ownedIn': 'Уже есть в {store}', 'store.takeFree': 'Забрать бесплатно ↗',
   'store.heroTarget': 'Ваша цена: {title}', 'store.wishFree': '{title} из желаемого сейчас бесплатно',
   'store.oneFailed': '{store} не отвечает: показаны сохранённые данные', 'store.dsort.best': 'Лучшие для вас',
   'store.why.target': 'Цель достигнута', 'store.why.wishlist': 'В желаемом', 'store.why.low': 'Минимум', 'store.why.taste': 'Похоже на ваши игры',
@@ -1282,6 +1285,7 @@ if (OS_TEXT[OS]) { Object.assign(ru, OS_TEXT[OS].ru); Object.assign(en, OS_TEXT[
 
 Object.assign(ru, media.ru, signin.ru); Object.assign(en, media.en, signin.en);
 Object.assign(ru, places.ru); Object.assign(en, places.en);
+Object.assign(ru, stores.ru); Object.assign(en, stores.en);
 Object.assign(ru, patchnotes.ru); Object.assign(en, patchnotes.en);
 Object.assign(ru, social.ru); Object.assign(en, social.en);
 Object.assign(ru, prompts.ru); Object.assign(en, prompts.en);
@@ -1291,8 +1295,10 @@ Object.assign(ru, mods.ru); Object.assign(en, mods.en);
 Object.assign(ru, phone.ru); Object.assign(en, phone.en);
 Object.assign(ru, addons.ru); Object.assign(en, addons.en);
 Object.assign(ru, edits.ru); Object.assign(en, edits.en);
+Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
+Object.assign(ru, next.ru); Object.assign(en, next.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

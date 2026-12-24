@@ -1,6 +1,6 @@
 // What the user says about a game: a rating of one to five (or none) and one private note. Rows of the "Manage game" screen, next to
-// hiding and the place on Home. The rating travels with the game (state.games); the note does not: it is read here, for this screen only,
-// so nothing that lists games (search, add-ons, assistants) can carry it along.
+// hiding and the place on Home. The rating travels with the game (state.games); the note does not: it is read for this screen
+// and for the line on the game page (parts/noteline.js), so nothing that lists games (search, add-ons, assistants) can carry it along.
 import { t } from './i18n.js';
 import { set, pinnedGames } from './state.js';
 import { api } from './ipc.js';
@@ -23,11 +23,18 @@ async function load(id, done) {
   if (note === mine) done();
 }
 
+/** Asks for the note of `g` and saves it; resolves with the new text, or null when nothing changed. */
+export async function askNote(g, old) {
+  const text = await askText({ title: t('my.noteAsk'), hint: t('my.noteHint'), okLabel: t('lo.save'), maxLength: NOTE_MAX, value: old || '', lines: 4, empty: true, oneStep: true });
+  if (text == null || text === (old || '')) return null;
+  try { await api.setGameNote(g.id, text); toast(t(text ? 'my.noteSaved' : 'my.noteGone')); return text; }
+  catch (e) { console.error('note', e); toast(t('my.fail')); return null; }
+}
+
 async function editNote(g, done) {
-  const text = await askText({ title: t('my.noteAsk'), hint: t('my.noteHint'), okLabel: t('lo.save'), maxLength: NOTE_MAX, value: note.text || '', lines: 4, empty: true });
-  if (text == null || text === note.text) return;
-  try { await api.setGameNote(g.id, text); if (note.id === g.id) note.text = text; toast(t(text ? 'my.noteSaved' : 'my.noteGone')); }
-  catch (e) { console.error('note', e); toast(t('my.fail')); }
+  const text = await askNote(g, note.text);
+  if (text == null) return;
+  if (note.id === g.id) note.text = text;
   done();
 }
 

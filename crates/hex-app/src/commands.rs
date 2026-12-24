@@ -367,6 +367,14 @@ pub fn set_status(app: AppHandle, state: State<'_, AppState>, id: String, status
     emit_library_changed(&app)
 }
 
+/// Puts a game into the "Play next" list (before the game `before`, or last) or takes it out. A game that is there already moves.
+/// Rejects with `full` when the list has its ten games.
+#[tauri::command(async)]
+pub fn set_play_next(app: AppHandle, state: State<'_, AppState>, id: String, on: bool, before: Option<String>) -> CmdResult<()> {
+    state.store.lock().map_err(err)?.set_play_next(&id, on, before.as_deref()).map_err(err)?;
+    emit_library_changed(&app)
+}
+
 /// The user's own rating of a game, 1 to 5; null clears it.
 #[tauri::command(async)]
 pub fn set_rating(app: AppHandle, state: State<'_, AppState>, id: String, rating: Option<u8>) -> CmdResult<()> {

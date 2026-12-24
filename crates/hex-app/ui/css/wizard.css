@@ -156,6 +156,6 @@
 .wz-chip .lmark svg { width: 62%; height: 62%; }
 .wz-chip.more { padding: 0 calc(26 * var(--u)); color: rgba(255, 255, 255, max(.8, var(--dim))); }
 /* the code of the sign-in transfer: read from one screen, typed on another */
-.wz-code, .st-row[data-key="code"] .st-l { font-variant-numeric: tabular-nums; letter-spacing: .08em; font-weight: 600; user-select: text; }
+.wz-code, .st-row[data-key="code"] .st-l { font-variant-numeric: tabular-nums; letter-spacing: .08em; font-weight: 600; -webkit-user-select: text; user-select: text; }
 .wz-code { margin-top: calc(48 * var(--u)); font-size: calc(112 * var(--ut)); line-height: 1.1; color: #fff; }
 .st-row[data-key="code"] .st-l { font-size: calc(60 * var(--ut)); }

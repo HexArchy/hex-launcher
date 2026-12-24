@@ -103,6 +103,7 @@ export const api = {
   setRating: (id, rating) => call('set_rating', { id, rating: rating || null }),
   gameNote: (id) => call('game_note', { id }),
   setGameNote: (id, note) => call('set_game_note', { id, note }),
+  setPlayNext: (id, on, before) => call('set_play_next', { id, on, before: before || null }),
   setStatus: (id, status) => call('set_status', { id, status: status || null }),
   createCollection: (name) => call('create_collection', { name }),
   deleteCollection: (name) => call('delete_collection', { name }),

@@ -239,6 +239,15 @@ fn run_rule(p: &dyn Probe, r: &Rule) -> Option<Hit> {
             let f = expand(p, t)?;
             p.is_file(&f).then(|| file_cmd(p, &f))
         }
+        Rule::With(t, args) => {
+            let f = expand(p, t).filter(|f| p.is_file(f))?;
+            let cwd = f.parent().map(s);
+            Some(Ok(LaunchCmd::Exe { exe: s(&f), args: args.iter().map(|a| a.to_string()).collect(), cwd }))
+        }
+        Rule::Handler { scheme, exe } => {
+            let f = p.handler(scheme).filter(|f| p.os() == Os::Windows && p.is_file(f))?;
+            s(&f).rsplit(['\\', '/']).next().is_some_and(|n| n.eq_ignore_ascii_case(exe)).then(|| file_cmd(p, &f))
+        }
         Rule::Glob(t) => {
             let (dir, pat) = t.rsplit_once('/')?;
             let dir = expand(p, dir)?;
@@ -327,6 +336,12 @@ pub fn detect_in(p: &dyn Probe, groups: &'static [GroupDef]) -> Vec<Detected> {
 /// [`detect_in`] on this PC with the built-in table.
 pub fn detect() -> Vec<Detected> {
     detect_in(&RealProbe, GROUPS)
+}
+
+/// How one launcher of a group starts, when it is here.
+pub fn launcher_cmd(group: &str, launcher: &str) -> Option<LaunchCmd> {
+    let d = GROUPS.iter().find(|g| g.id == group)?.launchers.iter().find(|l| l.id == launcher)?;
+    find(&RealProbe, d)?.cmd
 }
 
 // ---- the user's choice -----------------------------------------------------------------------------------------------------------

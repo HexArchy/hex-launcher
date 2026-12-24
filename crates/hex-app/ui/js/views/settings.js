@@ -18,6 +18,7 @@ import { THEMES, ACCENTS, CONTRASTS } from '../theme.js';
 import { placeTiles, offerRows, offerSeen } from '../parts/places.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
 import { UI_SCALES, TEXT_SIZES } from '../scale.js';
+import { loadMedia } from '../media.js';
 import { openPadTest } from '../open.js';
 import { readPads, askPadMouse } from '../pads.js';
 import { openArrange } from './arrange.js';
@@ -126,6 +127,7 @@ export function mountSettings(root) {
       await Promise.all([each('pads', readPads), each('padMouse', askPadMouse)]);
     },
     stream: () => away.load(),
+    window: async () => { try { data.hasShots = (await loadMedia()).items.some((x) => !x.clip); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     data: async () => {
       sync.load();
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
@@ -370,6 +372,9 @@ export function mountSettings(root) {
       ...(feature('windowed') ? [{ key: 'mini', kind: 'toggle', label: t('set.w.mini'), desc: t(feature('tray') ? 'set.w.miniHint' : 'set.w.miniHintBar'), on: !!state.settings.startMinimized, run: () => patchSettings(state.settings.startMinimized ? { startMinimized: false } : { startMinimized: true, bigScreen: false }) },
         { key: 'big', kind: 'toggle', label: t('set.w.big'), desc: t('set.w.bigHint'), on: !!state.settings.bigScreen, run: () => patchSettings(state.settings.bigScreen ? { bigScreen: false } : { bigScreen: true, startMinimized: false }) }] : []),
       ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
+      { key: 'idle', kind: 'action', chev: true, label: t('set.w.idle'), desc: t('set.w.idleHint'), value: idleText(state.settings.idleScreen || 0),
+        run: () => openMenu(rl.el('idle'), [0, 3, 5, 10].map((n) => ({ label: mark((state.settings.idleScreen || 0) === n, idleText(n)), run: () => patchSettings({ idleScreen: n }) })), { title: t('set.w.idle') }) },
+      ...(state.settings.idleScreen && data.hasShots ? [{ key: 'idleshots', kind: 'toggle', label: t('set.w.idleShots'), desc: t('set.w.idleShotsHint'), on: !!state.settings.idleShots, run: () => patchSettings({ idleShots: !state.settings.idleShots }) }] : []),
       { key: 'motion', kind: 'toggle', label: t('set.w.motion'), desc: t('set.w.motionHint'), on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
     ],
 
@@ -532,6 +537,7 @@ export function mountSettings(root) {
   }
 
   // ---- system helpers
+  const idleText = (n) => (n ? t('set.w.idle.n', { n }) : t('set.w.idle.0'));
   const mark = (on, label) => (on ? '✓  ' : '   ') + label;
   const profileName = (p) => p.name || t('prof.main');
   function activeProfileName() { const a = data.profiles.find((p) => p.active); return a && data.profiles.length > 1 ? profileName(a) : ''; }
