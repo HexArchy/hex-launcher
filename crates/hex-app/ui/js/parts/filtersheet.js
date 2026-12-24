@@ -8,7 +8,9 @@ import { moneyText } from './priceline.js';
 import { defaultQuery, DISCOUNTS, RATINGS } from '../catalog.js';
 import { state } from '../state.js';
 import { toast } from './toast.js';
+import { openMenu } from './menu.js';
 import { reveal } from '../nav.js';
+import { unitPx } from '../scale.js';
 
 let el = null, open = false, openedAt = 0;
 // A sheet sliding in under a resting mouse pointer must not move the focus.
@@ -32,8 +34,11 @@ const releaseOf = (q) => (q.comingSoon ? 'soon' : q.releasedOnly ? 'released' : 
 const RU = [['any', 'sheet.ruAny'], ['interface', 'sheet.ruInterface'], ['voice', 'sheet.ruVoice'], ['subtitles', 'sheet.ruSubs']];
 const DECK = [['any', 'sheet.deckAny'], ['playable', 'sheet.deckPlayable'], ['verified', 'sheet.deckVerified']];
 
+const STEPS = 5;   // more values than this are shown as a list: stepping through them would be blind
+const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);   // like .fs-val
 const choice = (id, label, list, get, set, text) => ({ id, label, kind: 'choice',
-  value: () => text(get()), step: (d) => set(cycle(list, get(), d)) });
+  value: () => text(get()), step: (d) => set(cycle(list, get(), d)),
+  pick: list.length > STEPS ? ({ right, bottom }, done) => openMenu(null, list.map((v) => ({ label: upper(text(v)), check: same(v, get()), run: () => { set(v); done(); } })), { at: { x: right, y: bottom + 10 * unitPx(), right: true }, index: Math.max(0, list.findIndex((v) => same(v, get()))) }) : null });
 const toggle = (id, label, key) => ({ id, label, kind: 'toggle', value: () => t(draft[key] ? 'sheet.on' : 'sheet.off'), on: () => draft[key], flip: () => { draft[key] = !draft[key]; } });
 
 function buildRows() {
@@ -83,7 +88,7 @@ function drawMain() {
       const val = r.kind === 'toggle' ? h('span', { class: 'sw', 'aria-hidden': 'true' }, h('i')) : h('span', { class: 'fs-val' });
       const prev = h('span', { class: 'fs-arrow', onclick: (e) => { e.stopPropagation(); f = i; r.step(-1); refresh(); } }, ico('chevron'));
       const next = h('span', { class: 'fs-arrow right', onclick: (e) => { e.stopPropagation(); f = i; r.step(1); refresh(); } }, ico('chevron'));
-      node = h('button', { class: 'fs-row ' + r.kind, type: 'button', tabindex: '-1', dataset: { id: r.id }, onclick: () => { f = i; activate(); } },
+      node = h('button', { class: 'fs-row ' + r.kind, type: 'button', tabindex: '-1', dataset: { id: r.id }, 'aria-haspopup': r.pick ? 'menu' : null, onclick: () => { f = i; paintMain(); activate(); } },
         h('span', { class: 'fs-label' }, r.label),
         h('span', { class: 'fs-right' }, r.kind === 'choice' ? prev : r.kind === 'text' ? h('span', { class: 'fs-arrow', style: 'visibility:hidden', 'aria-hidden': 'true' }) : null, val, r.kind === 'choice' ? next : null, (r.kind === 'tags' || r.kind === 'text') ? ico('chevron', 'go') : null));
       r.val = val;
@@ -120,7 +125,8 @@ function paintMain() {
 function activate() {
   const r = rows[f];
   if (!r) return;
-  if (r.kind === 'choice') { r.step(1); refresh(); }
+  if (r.pick) r.pick(r.node.getBoundingClientRect(), refresh);
+  else if (r.kind === 'choice') { r.step(1); refresh(); }
   else if (r.kind === 'toggle') { r.flip(); refresh(); }
   else if (r.kind === 'tags') drawTags();
   else if (r.kind === 'text') r.edit(refresh);

@@ -1,7 +1,8 @@
-/* "Папка с играми": nothing is looked up online before a game is added, so a letter stands in for the picture. */
+/* a letter in place of a picture (parts/rows.js) */
 .st-thumb.ph { display: grid; place-items: center; font-size: var(--fs-ctl); font-weight: 400; color: var(--text-quiet); }
 .folderscan .st-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folderscan .st-row .st-v { min-width: calc(210 * var(--u)); text-align: right; font-size: var(--fs-note); }
+/* the sign of a row's own menu only on the marked row; it stays in the page, for a finger and the hint bar look for it */
+.folderscan .st-row:not(.on) .st-more { opacity: 0; }
 .folderscan .st-d { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .folderscan .st-d[hidden] { display: none; }
 .folderscan .st-row[data-key="stop"] { padding-bottom: calc(34 * var(--u)); }

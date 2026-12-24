@@ -293,6 +293,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fs-rows, .fs-tags { padding-bottom: calc(44 * var(--u)); scroll-padding-bottom: calc(44 * var(--u)); -webkit-mask-image: linear-gradient(#000 calc(100% - 44 * var(--u)), transparent); mask-image: linear-gradient(#000 calc(100% - 44 * var(--u)), transparent); }
 .fs-hint { margin-top: 0; margin-bottom: calc(8 * var(--u)); }
 .fs-hint.top { margin: 0 calc(24 * var(--u)) calc(18 * var(--u)); }
+.fs-hint:empty { display: none; }
 .fs-more { flex: none; display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: calc(10 * var(--u)); padding: 0 calc(30 * var(--u)); text-align: left; font-weight: 400; }
 .fs-more .go { width: calc(30 * var(--u)); height: calc(30 * var(--u)); transform: rotate(-90deg); }
 .fs-more.focus { background: #fff; color: #0a0a0a; }

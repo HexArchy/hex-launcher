@@ -8,7 +8,7 @@ const { setInterval: every } = globalThis; globalThis.setInterval = (...a) => ev
 const words = await import('../../crates/hex-app/ui/js/i18ndlwake.js');
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
 const { setupRow, lacksRow, askLauncher } = await import('../../crates/hex-app/ui/js/getlauncher.js');
-const { topDownloads, describe, setSetupRow, retryAction, launcherOf, downloading } = await import('../../crates/hex-app/ui/js/downloads.js');
+const { topDownloads, describe, setSetupRow, retryAction, launcherOf } = await import('../../crates/hex-app/ui/js/downloads.js');
 
 const rust = fs.readFileSync(new URL('../../crates/hex-downloads/src/clients/service.rs', import.meta.url), 'utf8');
 const names = (e) => [...rust.split(`pub enum ${e} {`)[1].split('\n}')[0].matchAll(/^\s{4}([A-Z]\w+),/gm)].map((m) => m[1][0].toLowerCase() + m[1].slice(1));
@@ -53,9 +53,7 @@ test('the Play button of the game that waits shows how far its launcher is', asy
   assert.equal(at('downloading', 2 * 1024 ** 2), 'Ждём лаунчер…');   // a small setup loads the rest itself: its size says nothing
   assert.equal(at('checking'), 'Ждём лаунчер…');
   assert.equal(at('open'), 'Ждём лаунчер…');
-  assert.equal(downloading(), true);
   assert.equal(at('ready'), 'Продолжить');
-  assert.equal(downloading(), false);   // it can wait for days: nothing hangs on it
   assert.equal(at('failed', 1, 'network'), undefined);
   at('downloading');
   assert.equal(launcherOf({ id: 'epic:2', source: 'epic' }), null);

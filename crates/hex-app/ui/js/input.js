@@ -141,8 +141,8 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isUpdateOpen()) return updateCommand(cmd);
     if (isOskOpen()) return oskCommand(cmd);
     if (isAskOpen()) return askCommand(cmd);
+    if (isMenuOpen()) return menuCommand(cmd);   // before the sheet: a long choice of the sheet is a menu
     if (isSheetOpen()) return sheetCommand(cmd);
-    if (isMenuOpen()) return menuCommand(cmd);
     if (isPinOpen()) return pinCommand(cmd);
     if (isJoinFocused()) return joinCardCommand(cmd);
     if (cmd === 'undo' && !state.undo && isJoinCard()) return focusJoinCard();

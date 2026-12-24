@@ -35,3 +35,13 @@ test('a shared folder frees nothing, an unknown drive is not named', () => {
   askUninstall(game.id, { how: 'hex', run() {}, disk: { title: 'X', source: 'itch', drive: '', bytes: 5e9, shared: 'Y' } });
   assert.match(shown().title, /^Папка общая с «Y».* Удалить «ELDEN RING»\? Файлы игры не вернуть\.$/);
 });
+
+test('a store that removes the game itself is opened, and nothing is promised', () => {
+  let went = 0;
+  const ask = (how, source) => askUninstall('none:1', { how, run: () => went++, disk: { title: 'X', source, drive: 'D:', bytes: 5e9, shared: null } });
+  ask('page', 'gog');
+  assert.deepEqual(shown(), { title: 'Удалить «X» в GOG Galaxy? Удаление там: в меню игры', items: ['Отмена', 'Открыть GOG Galaxy'] });
+  ask('windows', 'xbox');
+  assert.deepEqual(shown(), { title: 'Удалить «X» в параметрах Windows? Там нажмите «Удалить»', items: ['Отмена', 'Открыть параметры Windows'] });
+  assert.equal(went, 0);
+});
