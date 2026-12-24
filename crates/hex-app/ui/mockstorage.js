@@ -32,7 +32,7 @@ export function makeStorageCommands({ games, find, emit, library, NOW }) {
       return { id, name, label, kind, ready, total: ready ? total * GB : 0, free: ready ? Math.max(4 * GB, total * GB - used) : 0, games: bytes, count: mine.length };
     };
     const usb = drive('F:\\', 'F:', '', 'removable', 0, 0, false);
-    return { drives: [drive('D:\\', 'D:', 'Games', 'fixed', games.some((g) => g.system) ? 1300 : 1130, 60), drive('C:\\', 'C:', 'Windows', 'fixed', 476, 188), ...(usb.count ? [usb] : [])], games: list, small: games.some((g) => g.system) ? [{ drive: 'D:\\', count: 412, bytes: 1.7 * GB }] : [], measure: { ...measure } };
+    return { drives: [drive('D:\\', 'D:', 'Games', 'fixed', games.some((g) => g.system) ? 1300 : 1210, 60), drive('C:\\', 'C:', 'Windows', 'fixed', 476, 188), ...(usb.count ? [usb] : [])], games: list, small: games.some((g) => g.system) ? [{ drive: 'D:\\', count: 412, bytes: 1.7 * GB }] : [], measure: { ...measure } };
   }
 
   return {

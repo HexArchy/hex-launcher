@@ -1,0 +1,108 @@
+// What a row of Downloads says, where a game can go, and what stopping a download asks. Run: npm test (node only, no browser).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { app } from './helpers/dom.mjs';
+
+const { setInterval: every } = globalThis;
+globalThis.setInterval = (...a) => every(...a).unref();
+const ui = '../../crates/hex-app/ui/js/';
+const { state } = await import(ui + 'state.js');
+const { api } = await import(ui + 'ipc.js');
+const { setLang } = await import(ui + 'i18n.js');
+const { describe, progressText, targetRows, downloadMenu, retryAction, failedInstall, moveOf, shortState, openDownloads } = await import(ui + 'downloads.js');
+const { menuCommand } = await import(ui + 'parts/menu.js');
+Object.getPrototypeOf(app).animate = () => ({});
+const layer = Object.assign(document.createElement('div'), { after() {} });
+document.getElementById = (id) => (id === 'menu' ? layer : null);
+setLang('ru');
+
+const GB = 1024 ** 3;
+const row = (x) => ({ id: 'steam:1', source: 'steam', title: 'X', kind: 'install', state: 'downloading', bytesDone: null, bytesTotal: null, etaSecs: null, actions: [], ...x });
+const plain = (s) => s.replace(/\s+/g, ' ');
+const shown = () => ({ title: layer.querySelector('.menu-title')?.textContent, note: layer.querySelector('.menu-note')?.textContent, items: layer.querySelectorAll('.menu-item').map((x) => x.textContent) });
+
+test('state and size in the line, the time or the part at the right', () => {
+  const d = row({ bytesDone: 31.4 * GB, bytesTotal: 105 * GB, estimated: true, etaSecs: 3060, speedBps: 2e7, drive: 'D:' });
+  assert.equal(plain(describe(d)), 'Скачивается · ≈ 31 из 105 ГБ');
+  assert.equal(progressText(d), 'осталось 51 мин');
+  assert.equal(progressText({ ...d, etaSecs: null }), '29%');
+  assert.equal(progressText({ ...d, etaSecs: null, bytesTotal: null }), '');
+  assert.equal(plain(describe(row({ bytesDone: 210 * 1024 ** 2, bytesTotal: 1.5 * GB }))), 'Скачивается · 210 МБ из 1,5 ГБ', 'two units are both said');
+});
+
+test('an update and a move are called so', () => {
+  assert.equal(plain(describe(row({ kind: 'update', state: 'downloading', bytesDone: 2.1 * GB, bytesTotal: 6 * GB }))), 'Обновление скачивается · 2,1 из 6,0 ГБ');
+  assert.equal(plain(describe(row({ kind: 'update', state: 'paused', bytesDone: 2.1 * GB, bytesTotal: 6 * GB }))), 'Обновление на паузе · 2,1 из 6,0 ГБ');
+  assert.equal(describe(row({ kind: 'update', state: 'queued', wait: 'storeQueue', source: 'riot' })), 'Обновление начнёт Riot Client');
+  assert.equal(describe(row({ kind: 'move', state: 'queued', wait: 'gameRunning' })), 'Перенос начнётся, когда вы закроете игру');
+  for (const kind of ['install', 'update', 'move']) for (const wait of [null, 'gameRunning', 'otherDownload', 'closeClient', 'storeQueue', 'closingClient', 'yourAnswer']) assert.doesNotMatch(describe(row({ kind, state: 'queued', wait })), /dl\.|[{}]/);
+});
+
+test('a failed row names what failed, once, and the drive', () => {
+  const bad = (x) => plain(describe(row({ state: 'failed', ...x })));
+  assert.equal(bad({ kind: 'move', issue: 'noSpace', drive: 'D:' }), 'Перенос не удался: на D: не хватает места');
+  assert.equal(bad({ issue: 'noSpace', drive: '/' }), 'Установка не удалась. Не хватает места на диске');
+  assert.equal(bad({ issue: 'signIn' }), 'Установка не удалась. Войдите в Steam снова');
+  assert.equal(bad({ kind: 'move', issue: 'moveFailed' }), 'Перенос не удался. Игра осталась на прежнем месте');
+  assert.equal(bad({ kind: 'update', issue: 'upToDate' }), 'Новой версии нет');
+});
+
+test('no space: Enter makes room, the same again is in the menu', () => {
+  const a = retryAction(row({ state: 'failed', kind: 'move', issue: 'noSpace', drive: 'D:' }));
+  assert.equal(a.label, 'Освободить место');
+  a.more(null);
+  assert.deepEqual(shown().items, ['Повторить']);
+  assert.equal(retryAction(row({ state: 'failed', issue: 'folderTaken' })).more, undefined, 'nothing else than Enter does');
+});
+
+test('a place is a drive; its folder only between two on one drive', () => {
+  const at = (path, drive, free = 41, fits = true) => ({ path, drive, freeBytes: free * GB, fits });
+  const names = (list) => targetRows(list, () => {}).map((r) => plain(r.label));
+  assert.deepEqual(names([at('C:\\Steam', 'C:'), at('E:\\SteamLibrary', 'E:')]), ['Диск C:', 'Диск E:']);
+  assert.deepEqual(names([at('D:\\Steam', 'D:'), at('D:\\Old\\Games\\', 'D:')]), ['Диск D: · Steam', 'Диск D: · Games']);
+  assert.deepEqual(names([at('D:\\A\\Steam', 'D:'), at('D:\\B\\Steam', 'D:')]), ['Диск D: · D:\\A\\Steam', 'Диск D: · D:\\B\\Steam']);
+  assert.deepEqual(names([at('/home/deck/Games', ''), at('/', '/')]), ['/home/deck/Games', 'Системный диск']);
+});
+
+test('a drive that is too small says so and leads to its games instead of the queue', () => {
+  const went = [];
+  const [small, big, unknown] = targetRows([{ path: 'C:\\S', drive: 'C:', freeBytes: 41 * GB, fits: false }, { path: 'E:\\S', drive: 'E:', freeBytes: 812 * GB, fits: true }, { path: 'F:\\S', drive: 'F:', freeBytes: null, fits: null }], (x) => went.push(x.path), (d) => went.push('room ' + d));
+  assert.deepEqual([small.desc, big.desc, unknown.desc], ['Мало места: свободно 41 ГБ', 'Свободно 812 ГБ', '']);
+  small.run(); big.run(); unknown.run();
+  assert.deepEqual(went, ['room C:', 'E:\\S', 'F:\\S']);
+});
+
+test('stopping what is half there is asked, stopping what has not begun is not', async () => {
+  const sent = [];
+  api.downloadsRequest = async (id, action) => { sent.push(action); return 'quiet'; };
+  const d = row({ id: 'itch:1', source: 'itch', bytesDone: 210 * 1024 ** 2, bytesTotal: GB, speedBps: 8 * 1024 ** 2, drive: 'D:', actions: [{ action: 'cancel', route: 'quiet' }] });
+  downloadMenu(d, null);
+  assert.equal(shown().title, 'X');
+  assert.equal(plain(shown().note), '8 МБ/с · D:');
+  menuCommand('accept');
+  assert.deepEqual(shown(), { title: 'Удалить скачанное (210 МБ)?', note: undefined, items: ['Отмена', 'Прекратить загрузку'] });
+  menuCommand('accept');
+  assert.deepEqual(sent, [], 'the first answer is No');
+  downloadMenu(d, null); menuCommand('accept'); menuCommand('down'); menuCommand('accept');
+  downloadMenu({ ...d, state: 'queued', bytesDone: null }, null); menuCommand('accept');
+  assert.deepEqual(sent, ['cancel', 'cancel']);
+});
+
+test('the game knows its failed install and its running move', () => {
+  const g = { id: 'steam:1', source: 'steam', installed: false };
+  state.downloads = { active: [row({ id: 'steam:2', kind: 'move', bytesDone: 4 * GB, bytesTotal: 10 * GB })], recent: [row({ state: 'failed', issue: 'noSpace' })] };
+  assert.equal(failedInstall(g).issue, 'noSpace');
+  assert.equal(failedInstall({ ...g, installed: true }), null);
+  assert.equal(shortState(moveOf('steam:2')), '40%');
+  assert.equal(moveOf('steam:1'), null);
+  state.downloads = { active: [row({ state: 'queued' })], recent: state.downloads.recent };
+  assert.equal(failedInstall(g), null, 'it is tried again');
+  state.downloads = { active: [], recent: [] };
+});
+
+test('Downloads goes back to the screen that opened it', () => {
+  state.overlay = 'storage'; openDownloads('steam:1', { id: 'steam:1' });
+  assert.deepEqual(state.downloadsFrom, { overlay: 'storage', at: { id: 'steam:1' } });
+  state.overlay = null; openDownloads();
+  assert.equal(state.downloadsFrom, null);
+});

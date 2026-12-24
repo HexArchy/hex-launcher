@@ -125,7 +125,7 @@ export function mountPage(root) {
   /** [text, what a press opens], or null when all is well: the failed install, no room, no internet, a PC that is too weak. */
   function warning(g) {
     const failed = !isChild() && failedInstall(g), waits = !g.installed && !isChild() && !downloadOf(g);
-    if (failed) return [describe(failed), () => openDownloads(failed.id)];
+    if (failed) return [describe(failed), () => (failed.issue === 'noSpace' ? openStorage(null, null, { drive: failed.drive }) : openDownloads(failed.id))];
     if (lack && roomFor === g.id && waits) return [shortageText(lack), () => openStorage()];
     // known to be played over the internet alone, or still to be downloaded
     if (state.offline && ((state.goodFor[g.id] || {}).offline === false || (waits && !g.system && !g.addon && !isAway(g)))) return [t('off.needs'), null];
