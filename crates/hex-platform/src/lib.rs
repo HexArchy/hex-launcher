@@ -74,6 +74,8 @@ pub mod streaming;
 pub mod unsupported;
 pub mod vdf;
 
+#[cfg(target_os = "macos")]
+mod imageio_macos;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod keyring_store;
 #[cfg(target_os = "linux")]

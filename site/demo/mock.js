@@ -246,7 +246,7 @@ const need = (id) => { const g = find(id); if (!g) throw 'unknown game'; return 
 const pc = makePc({ find, emit, NOW, ru, abs, playables: games.filter((g) => g.meta), log: () => log, setHero: edits.setHero });
 filterRows(visibleRows);
 const year = makeYear({ log: () => log, find });
-const phone = makePhone({ games, find, emit, running: () => now, note: (id) => edits.state().notes[id], commands: { set_play_next: (a) => own.set_play_next(a), couch_volume: (a) => own.couch_volume(a) } });
+const phone = makePhone({ games, find, emit, running: () => now, note: (id) => edits.state().notes[id], commands: { set_play_next: (a) => own.set_play_next(a), set_game_note: (a) => own.set_game_note(a), couch_volume: (a) => own.couch_volume(a) } });
 
 export const own = {
   ...extras, ...play, ...lib.commands, ...copies, ...disks, ...pc, ...edits.commands, ...year.commands, ...family.commands, ...phone.commands, ...makeExtras({ find, NOW, ru, onPhone: phone.send }),   // first: the commands below are the demo's own
@@ -371,7 +371,7 @@ export const HIDDEN = [
   'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
   'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
   // the pictures of the demo stay where they are, and there is no phone
-  'media_delete', 'media_send',
+  'media_delete', 'media_send', 'media_trim', 'media_trim_info',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
   'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'third_party_open', 'third_party_play',

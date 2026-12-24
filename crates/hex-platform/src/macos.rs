@@ -50,7 +50,7 @@ pub fn parts() -> Parts {
         dialogs: Arc::new(MacDialogs),
         clipboard: Arc::new(MacClipboard),
         trash: Arc::new(MacTrash),
-        hdr_pictures: Arc::new(Unsupported(Reason::NotImplemented)),
+        hdr_pictures: Arc::new(crate::imageio_macos::ImageIo),
         windows: Arc::new(crate::clientwin_macos::MacWindows),
         pads: Arc::new(crate::padread_macos::GcPads),
         pointer: Arc::new(crate::pointer_macos::MacPointer),

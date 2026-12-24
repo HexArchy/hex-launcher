@@ -88,6 +88,8 @@ export function openYear(root, period, onClose) {
   const el = h('div', { class: 'yr', role: 'dialog', 'aria-label': words.title }, bg, h('i', { class: 'yr-shade' }), stage, marks, prev, next,
     h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('yr.close'), onclick: () => close() }, ico('back')), h('p', { class: 'yr-name' }, words.title));
   let review = null, trophies = null, pages = [], at = -1, closed = false, layer = null, keep = null, artSeq = 0;
+  prev.hidden = next.hidden = true;   // nothing to turn yet
+  const slow = setTimeout(() => { if (!pages.length) stage.append(h('div', { class: 'yr-page' }, h('p', { class: 'yr-note' }, t('store.loading')))); }, 700);
   root.append(el);
   requestAnimationFrame(() => el.classList.add('shown'));
   const cover = setTimeout(() => root.classList.add('telling'), reducedMotion() ? 0 : 260);   // what lies under the pages is not drawn meanwhile
@@ -95,7 +97,7 @@ export function openYear(root, period, onClose) {
   function close() {
     if (closed) return;
     closed = true;
-    clearTimeout(cover);
+    clearTimeout(cover); clearTimeout(slow);
     root.classList.remove('telling');
     el.classList.remove('shown');
     setTimeout(() => el.remove(), reducedMotion() ? 0 : 260);
@@ -108,6 +110,7 @@ export function openYear(root, period, onClose) {
     if (!r) throw new Error('nothing to tell');
     review = r; trophies = tr;
     pages = [...withTrophies(r.pages, tr), ...(isChild() ? [] : [{ kind: 'keep', id: (r.top[0] || {}).id }])];   // a child's profile writes no files
+    clearTimeout(slow); stage.replaceChildren(); prev.hidden = next.hidden = false;
     marks.replaceChildren(...pages.map(() => h('i')));
     const m = /[&#]yp=(\d+)/.exec(location.hash);   // design-time only: #stats&year=2026&yp=3
     go(m ? Math.min(+m[1], pages.length - 1) : 0);

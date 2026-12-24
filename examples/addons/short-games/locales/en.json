@@ -1,0 +1,6 @@
+{
+  "played": "Played for {minutes} min",
+  "never": "Not played yet",
+  "empty": "No game was played for less than {hours} h",
+  "emptyHint": "Change the limit in the settings of the add-on"
+}

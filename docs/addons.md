@@ -183,6 +183,9 @@ The same files are in [`sdk/`](../sdk). Samples to copy from, in [`examples/addo
 | sample | shows |
 |---|---|
 | `forgotten-games` | a Home row from the library, a setting, an event |
+| `short-games` | a Home row with two settings and its texts in three languages |
+| `game-facts` | facts about a game from the web (Wikidata) in a panel: a slow or silent site, a cache, few requests |
+| `theme-paper` | a colour theme, all seven colours |
 | `theme-fjord`, `theme-dusk` | a theme, no code at all |
 | `mock-store` | a store backend with simulated downloads: install, drive choice, pause, cancel, move, update, uninstall |
 | `random-game` | a Home row written for API 1 |
@@ -380,7 +383,7 @@ characters, and so does the `name` of a wallpaper; the `name` of a theme or a st
 ## Permissions
 
 Declared in the manifest, **shown to the user before the add-on is switched on, granted one by one and revocable at any time** (Settings >
-Add-ons > the add-on > Permissions). The gate reads the grants on every call, so a revoked permission stops working at once. A call
+Connections and add-ons > Add-ons > the add-on > Permissions). The gate reads the grants on every call, so a revoked permission stops working at once. A call
 without a permission that is both declared and granted fails with `denied`.
 
 | permission | risk | gives |
@@ -409,6 +412,21 @@ without a permission that is both declared and granted fails with `denied`.
 | `background` | medium | scheduled background tasks (at most one run per 15 minutes) |
 
 ## Extension points
+
+Which one do you need?
+
+| you want to | take | |
+|---|---|---|
+| show a row of games or tiles on Home | `homeSections` | the script picks them, Hex draws them |
+| tell something about one game | `gamePanels` | any facts, as short rows of text; shown in "Manage game" |
+| fill in developer, publisher, release, genres, description | `metadata` | exactly these fields. Anything else (series, engine, scores) is a panel |
+| do something with one game | `gameActions` | an item in "Manage game" |
+| bring games that Hex does not find | `librarySources` | a list, each with its start link or program |
+| install, pause and update games | `stores` | see [A store of your own](#a-store-of-your-own) |
+| change colours | `themes` | no script |
+
+The `id` of a game is its source, a colon and the source's own id. For Steam that is the app id: `steam:730`. For all others take it as it is and
+do not read anything out of it.
 
 ### Home sections
 
@@ -548,6 +566,19 @@ cut at 512 KB, the request may take 12 s. A url the rules do not allow fails wit
 `denied`, a wrong method, header or body with `bad_params`, a request that did not get through with `failed`. A status like 404 is an
 answer, not an error: look at `ok`.
 
+**Do not wait for the web inside a handler longer than 4 s.** A request may take 12 s, a handler has 5 s, and three timeouts within ten minutes
+switch the add-on off. Answer with what you have, let the request go on, and keep its result for the next time. `examples/addons/game-facts` does it:
+
+```js
+const late = new Promise((_, no) => setTimeout(() => no(new Error('too slow')), 4000));
+const facts = await Promise.race([lookUp(game), late]);   // lookUp stores what it found, also when nobody waits any more
+```
+
+Keep answers with `hex.storage`: one value may hold the facts of many games, and an id of a game is not always a valid key.
+
+Besides `hex` the script has what JavaScript itself has, and `setTimeout`, `setInterval`, `URL`, `URLSearchParams`, `TextEncoder`, `structuredClone`,
+`crypto` and `console`. There is no `fetch`, no page and no file.
+
 The parameters of one call may take up to 100,000 characters as JSON.
 
 Message protocol (for anyone building another host or a test harness): the host page talks to the sandbox frame with `postMessage`:
@@ -591,6 +622,19 @@ Values are validated by the host on every change; the add-on reads them with `he
 |---|---|
 | `--bg-base`, `--bg-layer`, `--bg-plain`, `--bg-settings` | a colour `#rgb` or `#rrggbb` |
 | `--accent`, `--accent-ink`, `--tint` | three channels `R G B`, 0-255 (for example `255 205 170`) |
+
+| variable | what it paints |
+|---|---|
+| `--bg-base` | the window behind everything |
+| `--bg-layer` | the background while there is no picture |
+| `--bg-plain` | the background of a game without a picture |
+| `--bg-settings` | Settings and the pages that look like it |
+| `--tint` | the shade over a picture that keeps the text on it readable |
+| `--accent` | switches, bars and the chosen item, when the user picked no other accent |
+| `--accent-ink` | text and signs on the accent |
+
+**Themes are dark.** Hex writes in white and a theme cannot change that, so a light background cannot be read; `check` warns. `hex-addon new
+<folder> --theme` starts one.
 
 A theme sets at least one of them; the channels are separated by one space. Anything else (other names, `url(...)`, `;`, `{}`, other
 formats) makes the manifest invalid. The user picks an add-on theme in Settings > Look and pictures (Оформление) > Theme; picking a built-in
@@ -657,7 +701,7 @@ reduced to plain data by the host.
 
 ### UI kit
 
-A panel answer is `{ ui: node }` where a node is one of (anything else is dropped; at most 60 nodes, stacks up to 3 deep). Text is cut:
+A panel answer is `{ ui: node }`, or `null` when there is nothing to say about this game (then there is no block). A node is one of (anything else is dropped; at most 60 nodes, stacks up to 3 deep). Text is cut:
 `text` at 200 characters, `heading` and the label of a `row` at 60, its value at 80, the labels of `progress` and `button` at 40, `badge` at
 24. The `id` of a button: letters, digits, `.`, `_`, `-`, up to 32.
 
@@ -675,8 +719,24 @@ action: id }` and the new tree replaces the old one.
 
 `contributes.locales` maps a language to a JSON file of flat `"key": "text"` pairs (up to 8 languages, 300 keys, 400 characters per text, 64
 KB per file; the file and its size are checked at install, what is beyond the other limits is left out). Up to 8 variables per call, 80
-characters each. `await hex.i18n.t('hello', { name })` fills `{name}` and returns the text for the UI language, else `en`, else any language
-that has the key, else the key. Manifest strings (`name`, `title`, ...) are `{ ru, en }` maps as before.
+characters each.
+
+Hex speaks `en`, `ru`, `de`, `fr`, `es`, `pt-BR` (`pt` counts for it as well), `pl`, `tr` and `uk`. An add-on has two kinds of texts:
+
+* **in the manifest** (`name`, `title`, `label`, `description`, `whatsNew`): a map instead of a text, `{ "en": "Hello", "de": "Hallo" }`;
+* **in the script**: `await hex.i18n.t('hello', { name })`, which fills `{name}`.
+
+```json
+"contributes": { "locales": { "en": "locales/en.json", "de": "locales/de.json" } }
+```
+
+**A missing text is never an error.** For both kinds Hex takes the language of the user, else English, else any language that has the text; for a
+key no file has it shows the key. So write English whole, and bring the other languages as far as you have them. An add-on with plain texts, or
+without `locales`, is shown to everybody as it is.
+
+`hex-addon check` (and "Check" in Hex) names what is missing: a language that lacks texts, a key of the script that no file has, `{name}` lost
+in a translation, no English, a language Hex does not speak. These are warnings, the add-on installs. A key put together in the script
+(`'state.' + x`) cannot be checked. Try a language with `hex-addon test <folder> --lang de`.
 
 ## Sandbox and limits
 
@@ -692,6 +752,7 @@ that has the key, else the key. Manifest strings (`name`, `title`, ...) are `{ r
   The UI sets text with `textContent`; an add-on cannot inject markup, styles or scripts.
 * **Rate limits** (token buckets, per add-on): 20 calls/s (burst 40), of them 5 writes/s (burst 20), notifications a burst of 3 then 1 per 10 s,
   `hex.refresh` the same, 1 fetch per 2 s (burst 5). Log lines count apart: 20/s (burst 60), what is above is lost.
+  So do texts (`hex.i18n.t`): 100/s (burst 400).
 * **Messages.** A sandbox that sends more than 1000 messages in one second, or one of more than 16 MB, is stopped like one that crashed. In
   developer mode at most 200 log lines a second leave it.
 * **Timeouts and the UI.** The worker is a separate thread, so a busy loop cannot freeze the launcher. Every host request has a timeout (5
@@ -714,7 +775,7 @@ that has the key, else the key. Manifest strings (`name`, `title`, ...) are `{ r
   storage or the settings of the add-on it replaces ([Signatures](#signatures)).
 * **Updates go up only**, are checked before they are offered and again when they are taken, and ask for every new permission.
 * **Known limits.** A signature does not prove who the author is, only that it is the same one as before; between unsigned packages of one
-  `id` Hex cannot tell any difference. Whoever controls the web space of an add-on can hold updates back, but not change them. There is no list of recalled keys. An add-on can use memory until its sandbox crashes.
+  `id` Hex cannot tell any difference. Whoever controls the web space of an add-on can hold updates back, but not change them. The [stop list](#the-stop-list) reaches only a Hex that has a catalogue and the net. An add-on can use memory until its sandbox crashes.
 * **Overrides are explicit and reversible**: a permission, a warning with a confirmation, a one-click way back, automatic fallback.
 * **Tokens stay in the host.** Add-ons never receive credentials, cookies or sessions of built-in integrations. Results from an addon
   provider are reduced to games, a link, pictures and store items.
@@ -808,8 +869,8 @@ What is signed is `hexaddon-handover/1\n<id>\n<old key>\n<new key>`: a handover 
 
 * **Lost:** nobody can update the add-on. Publish it again with a new key; users are told it is another add-on and start fresh.
 * **Stolen:** the thief can sign as you. They still need your web space (or a user who installs their file by hand), and every new permission still needs the
-  user's yes. Hand over to a new key **at once** and publish: everybody who takes that version is out of the thief's reach. Hex has no list of
-  recalled keys.
+  user's yes. Hand over to a new key **at once** and publish: everybody who takes that version is out of the thief's reach. Then tell the owner of
+  the catalogue both public keys: the [stop list](#the-stop-list) switches off everything the stolen key signed and lets only your new key follow.
 
 ## The update file
 
@@ -873,24 +934,60 @@ Debug and selftest builds take one from `HEX_ADDONS_REGISTRY` (its address) toge
 * **It has no power over what is installed.** For an installed add-on the author's key that Hex remembers counts, not the one in the list. An
   add-on without an `updateUrl` gets its updates from the catalogue, by the same rules as from an update file.
 
+### The stop list
+
+A part of the catalogue, under the same signature and the same `serial`. So it comes with the file Hex reads anyway: no other request, no other address.
+
+```json
+"stopped": [
+  { "key": "<stolen public key>", "newKey": "<the author's next key>", "reason": "stolen-key" },
+  { "id": "io.github.yourname.hello", "below": "1.2.0", "reason": "unsafe" }
+]
+```
+
+* An entry names an `id`, a `key` (of an author) or both, and may narrow an `id` with `below`: only versions under this one. All that is given has to
+  fit. `reason` is `stolen-key`, `harmful` or `unsafe`. The words the user reads are Hex's own: the list carries no text and no link.
+* `newKey`: the one key the stolen one may have handed over to. A package with any other handover from the stolen key is refused, because the thief can sign one too.
+* **It can only stop.** An add-on that is on is switched off, with one line that says which and why; it cannot be switched on, installed or updated to a
+  stopped version. Files, data and permissions stay, and the user can remove it. A repaired version is offered as always, and the user switches it on.
+  Lifting a stop switches nothing on either.
+* **It never goes back.** An older `serial`, a wrong signature or a broken file changes nothing. Without a net the last good list counts.
+* With a catalogue, Hex reads it once a day when any add-on is on, also for add-ons that are unsigned or have an `updateUrl`. The switch "Look for new versions" stops that too.
+* An add-on that runs from a folder in developer mode is not stopped: that is where its author repairs it.
+* Up to 1000 entries. One broken entry refuses the whole file, and the last good one stays.
+
+`hex-addon catalog stop catalog.json --id <id> --below 1.2.0 --reason unsafe` adds an entry and raises the `serial`; then `catalog sign`. To lift a stop, take
+the entry out, raise `serial` and sign. Whoever takes over the key of the catalogue could switch add-ons off, but not install, start or delete anything.
+
 ## The tool hex-addon
 
 The same rules as in Hex: it is the same code. `hex-addon --help` lists all of it.
 
 | command | |
 |---|---|
-| `new <folder> [--name] [--id] [--author]` | an add-on from the template |
+| `new <folder> [--name] [--id] [--author] [--theme]` | an add-on from the template: a row, or a theme |
 | `check <folder>` | the mistakes Hex would find, and how to repair them |
-| `test <folder>` | runs it in the sandbox script of Hex (Node.js 22 or newer) |
+| `test <folder> [--lang <language>] [--web <answers.json>]` | runs it in the sandbox script of Hex (Node.js 22 or newer), see below |
 | `key new`, `key show` | your key; its public part and short form |
 | `key handover <folder> --to <public key>` | see [Another key](#another-key) |
 | `pack <folder> [--out <folder>] [--unsigned]` | package, `.sha256` and update file, by default into `<folder>-release` |
 | `sign <file.hexaddon>` | signs a finished package |
 | `verify <file or folder>` | whose it is, and whether every file is as it was signed |
-| `catalog check`, `catalog sign` | for whoever runs a catalogue |
+| `catalog check`, `catalog stop`, `catalog sign` | for whoever runs a catalogue |
 
 The key is looked for in `--key <file>`, then in the variable `HEX_ADDON_KEY` (the text of the file), then in `.hex-addon/author.key` in your
 home folder. `pack` and `check` refuse a folder that holds a private key. It ends with 0 when all is well, 1 when it found something, 2 when it could not work.
+
+**What `test` does.** It asks once for everything the manifest promises, with a library of three games, prints what the script writes to
+`hex.log`, and refuses what Hex would refuse: a missing permission, a host that is not declared, too many calls. **The web is made up:** every
+page answers `{}`, so by itself it tries only "nothing found". Give it answers of your own, by a part of the address:
+
+```json
+{ "/search": { "hits": [1, 2] }, "/game/1": { "status": 404, "body": "" }, "/game/2": null }
+```
+
+`null` is a site that does not answer. An add-on with a `net:` permission is asked a second time without any network; if it fails then, that is a warning.
+`check` reads the script as text only: a mistake in the JavaScript itself is found by `test`, with its line. So run `test` before `pack`.
 
 ## Planned
 
@@ -910,18 +1007,27 @@ Not available yet. A manifest that asks for one of the first three is refused, n
 * Applying `provider.storeData` and the art of `metadata.get` inside the built-in store screens and game art (today neither
   `provider.storeData` nor sources of the kind `prices` are asked, and art from metadata providers is not applied).
 * **A catalogue in released builds.** The code is there and tested ([The catalogue](#the-catalogue)); it waits for an address and a key.
-* A list of recalled keys.
 * Persisting the scheduled-task clock across restarts (it restarts with the app), a notification-centre entry for `hex.notify`.
+
+### Decided: not for add-ons
+
+| | why not |
+|---|---|
+| Play next | its order comes from what was played and when, hidden games included. A row of your own with `games.activity` can suggest games already |
+| Guides | which guide is open tells what somebody plays right now. A panel can offer a link to a page |
+| "Will it run" | it would hand out the parts of the computer, and those recognise a person |
+| Gallery | pictures show names, chats and hidden games |
+| Screen and sound | a change would stay after the add-on is gone, and the names of screens and headphones recognise a person |
 
 ## Testing
 
 * `cargo test -p hex-addons`: manifest validation, permission gating, the message API (storage, notify, fetch rules), quotas, rate limits,
   strikes, themes, settings schema, package safety (zip-slip, native code, sizes), signatures, updates and the catalogue, and that the bundled
   examples are valid. `src/attacks.rs` holds one test per attack: rollback, swapped keys, zip tricks, odd names, two packages with one id, a
-  catalogue or an update host taken over, a stolen key. `cargo test -p hex-addon-cli` runs the tool. `src/sync.rs` compares this guide, `hexaddon.d.ts` and the schema with the code: names, permissions, codes, limits.
+  catalogue or an update host taken over, a stolen key, a stop list that is old, forged or gone. `cargo test -p hex-addon-cli` runs the tool. `src/sync.rs` compares this guide, `hexaddon.d.ts` and the schema with the code: names, permissions, codes, limits.
 * `npm test`: every sample and the template run in the real sandbox script (`tests/js/addonruntime.test.mjs`, without a browser) and answer
   what their manifest promises; the schema judges the same manifests as Hex (`tests/js/addonsdk.test.mjs`).
 * UI (in `crates/hex-app`): `ui/mock.js` mirrors the `addons_*` commands (`ui/mockaddons.js`) with four sample
   add-ons; design flags `#noaddons` (empty list), `#addonslow` (an add-on that never answers), `#addondev` (developer mode with the practice
   store) and `#addonbroken` (a folder Hex cannot read), `&aupd` (updates wait), `&acat` / `&acat=lost` (a catalogue, one that does not open), `&aother` / `&aolder` (the
-  questions before an install), `&akey` (an author's signature). Route `#settings/addons`.
+  questions before an install), `&akey` (an author's signature), `&astop` (a stopped add-on). Route `#settings/addons`.

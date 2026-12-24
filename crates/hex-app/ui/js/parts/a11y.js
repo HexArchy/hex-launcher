@@ -8,9 +8,9 @@ import { state, subscribe, gameById } from '../state.js';
 
 const MARKED = ':is(.is-focus, .focus, .on):not(.sw, i, svg *)';
 const ZONES = '#topbar, #lib-head, #store-tabs, #store-hero';   // they take the browser's focus by themselves (input.js)
-/** What can lie over a screen, the topmost first. The keyboard on the screen is no layer: it types into a field of the one below. */
-const LAYERS = ['stage', 'couch', 'update', 'prompt', 'ask', 'fsheet', 'menu'];
-const FIND = { update: '.upd-full.shown, .upd.ask.shown', prompt: '.ask.prompt.shown', ask: '.ask.shown:not(.prompt, .upd)' };
+/** What can lie over a screen, in the order the keys ask them (input.js). The keyboard on the screen is no layer: it types into a field of the one below. */
+const LAYERS = ['stage', 'couch', 'update', 'ask', 'fsheet', 'menu', 'pin', 'prompt'];
+const FIND = { update: '.upd-full.shown, .upd.ask.shown', prompt: '.ask.prompt.shown', ask: '.ask.shown:not(.prompt, .upd, .pin)', pin: '.ask.pin.shown' };
 const NESTED = '.mv:not([hidden]), .pview:not([hidden]), .yr.shown';   // the picture and video viewers and the year in games live inside their screen
 
 const isField = (e) => e.tagName === 'INPUT' || e.tagName === 'TEXTAREA';
@@ -34,7 +34,7 @@ function top() {
 /** The element that carries the visible focus in a layer. */
 function marked(layer) {
   for (const e of layer.querySelectorAll(MARKED)) {
-    if (e.closest('[inert], [hidden]') || !(e instanceof HTMLElement)) continue;
+    if (e.closest('[inert], [hidden], .no-games .row') || !(e instanceof HTMLElement)) continue;
     return e.matches('button, input') ? e : e.querySelector(':scope > .sel') || e;   // a row of two buttons marks the chosen one inside
   }
   return null;
