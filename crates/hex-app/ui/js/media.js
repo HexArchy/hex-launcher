@@ -19,6 +19,7 @@ export const openMedia = (opts = {}) => set({ mediaOpen: { from: state.overlay =
 
 /** What a file is, by its name. `rec`: a recording of Steam (a list of pieces, played by parts/dashplay.js); `hdr`: JPEG XR or HEIF, shown as an ordinary copy. */
 const kindOf = (name) => { const rec = name === 'session.mpd'; return { rec, clip: rec || /\.(mp4|m4v|webm|mov)$/i.test(name), hdr: /\.(jxr|wdp|heic|heif)$/i.test(name) }; };
+export const isClip = (path) => kindOf(nameOf(path)).clip;
 const nameOf = (path) => path.split(/[\\/#]/).pop();
 export const whenText = (at) => new Date(at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'long', year: 'numeric', ...clockOpts() });
 export const gameTitle = (it) => (it.game && gameById(it.game) || {}).title || '';

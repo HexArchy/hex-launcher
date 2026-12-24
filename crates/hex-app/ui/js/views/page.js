@@ -59,7 +59,7 @@ export function mountPage(root) {
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
   let direct = false;
-  const det = createDetails({ onUp: () => { if (direct) leavePage(); else closeDetails(); } });
+  const det = createDetails({ onUp: () => { if (direct) leavePage(); else closeDetails(); }, onNote: (g) => note.fill(g) });
   // a mouse needs a visible way back too
   const back = h('button', { class: 'st-back pback ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => self.command('back') }, ico('back'));
   root.append(ptop, block.el, sec, peek, det.el, back);

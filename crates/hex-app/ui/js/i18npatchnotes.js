@@ -6,6 +6,8 @@ export const ru = {
   'rd.today': 'сегодня', 'rd.tomorrow': 'завтра', 'rd.days': 'через {n} {u}', 'rd.year': 'в {y} году', 'rd.quarter': 'в {q} квартале {y}', 'rd.month': '{m} {y}',
   'rd.months': 'в январе|в феврале|в марте|в апреле|в мае|в июне|в июле|в августе|в сентябре|в октябре|в ноябре|в декабре',
   'store.wsort.best': 'сначала выгодные', 'store.wsort.release': 'по дате выхода',
+  'news.since': '{n} {u} с вашей последней игры', 'news.sinceMany': 'Больше {n} {u} с вашей последней игры', 'news.sinceU': 'обновление|обновления|обновлений', 'news.here': 'Здесь вы играли в последний раз, {date}',
+  'left.title': 'На чём вы остановились', 'left.last': 'Последняя сессия: {date}, {d}',
   'note.release': 'Вышла игра из желаемого: {title}',
 };
 export const en = {
@@ -15,5 +17,7 @@ export const en = {
   'rd.today': 'today', 'rd.tomorrow': 'tomorrow', 'rd.days': 'in {n} {u}', 'rd.year': 'in {y}', 'rd.quarter': 'in Q{q} {y}', 'rd.month': '{m} {y}',
   'rd.months': 'in January|in February|in March|in April|in May|in June|in July|in August|in September|in October|in November|in December',
   'store.wsort.best': 'best offers first', 'store.wsort.release': 'by release date',
+  'news.since': '{n} {u} since you last played', 'news.sinceMany': 'More than {n} {u} since you last played', 'news.sinceU': 'update|updates', 'news.here': 'You last played here, {date}',
+  'left.title': 'Where you left off', 'left.last': 'Last session: {date}, {d}',
   'note.release': 'A wished game is out: {title}',
 };
