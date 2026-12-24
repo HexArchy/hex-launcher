@@ -350,7 +350,7 @@ const commands = {
   ...makeAddonCommands(),
   ...makeFriendsCommands({ emit, games: () => library().games }),
   ...makeDownloadCommands({ find, emit, NOW, library: () => library() }),
-  ...makeGetLauncherCommands({ emit, NOW, came: (s) => { LAUNCHER_INSTALLED[s] = true; setAcc(s, { launcherInstalled: true }); emit('library-changed', library()); } }),
+  ...makeGetLauncherCommands({ emit, NOW, isHere: (s) => !!LAUNCHER_INSTALLED[s], came: (s) => { LAUNCHER_INSTALLED[s] = true; setAcc(s, { launcherInstalled: true }); emit('library-changed', library()); } }),
   ...makePromptCommands({ find, emit }),
   ...makeUpdateCommands({ emit }),
   ...makeMcpCommands({ emit, NOW }),

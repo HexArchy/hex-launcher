@@ -6,6 +6,8 @@
 //! **What counts** is progress, not a line in the list: a download whose bytes stand still for [`STALLED`] no longer keeps the computer
 //! awake; steps without bytes (checking, unpacking, moving) get [`SLOW_STEP`]. After [`LONGEST`] without a break it is over in any case,
 //! unless somebody waits for the end: a plan goes by the bytes alone, however long they take.
+//! The setup of a launcher (`getlauncher.rs`) counts while it is downloaded and checked, and as a slow step while its own window is open: a
+//! sleep or a power cut in the middle of an installation is no calm end. One that only waits to be opened is left out, it can wait for days.
 //! **On battery** nothing is held: a laptop in a bag or a handheld must not run itself empty for a download that can go on tomorrow.
 //! Only somebody who has asked for "sleep when done" gets it there too, down to [`LOW`] per cent, or the computer would never see the end.
 //!
@@ -14,6 +16,7 @@
 
 use crate::texts::T;
 use hex_core::{DownloadItem, DownloadState, DownloadWait, DownloadsView};
+use hex_downloads::clients::{Phase, View};
 use hex_platform::awake::{AwakeHold, FakeAwake, KeepAwake};
 use hex_platform::couch::PowerAction;
 use serde::Serialize;
@@ -54,6 +57,25 @@ fn under_way(v: &DownloadsView) -> Vec<Seen> {
         i.state == DownloadState::Queued && matches!(i.wait, None | Some(DownloadWait::OtherDownload | DownloadWait::ClosingClient | DownloadWait::StoreQueue))
     };
     v.active.iter().filter(|i| i.state.is_busy() || next(i)).map(|i| Seen { id: i.id.clone(), state: i.state, bytes: i.bytes_done }).collect()
+}
+
+/// The ids of launchers' setups; no store is called that.
+const LAUNCHER: &str = "launcher:";
+
+fn setup_seen(v: &View) -> Option<Seen> {
+    let (state, bytes) = match v.phase {
+        Phase::Downloading => (DownloadState::Downloading, Some(v.bytes_done)),
+        Phase::Checking => (DownloadState::Verifying, None),
+        Phase::Open => (DownloadState::Installing, None),
+        Phase::Ready | Phase::Done | Phase::Failed => return None,
+    };
+    Some(Seen { id: format!("{LAUNCHER}{}", v.app), state, bytes })
+}
+
+/// Puts the new lines of one side, launchers' setups or the downloads, in the place of its old ones.
+fn merge(seen: &mut Vec<Seen>, setups: bool, new: Vec<Seen>) {
+    seen.retain(|s| s.id.starts_with(LAUNCHER) != setups);
+    seen.extend(new);
 }
 
 /// A step that is not to be cut off, or a download nobody can tell the progress of.
@@ -291,11 +313,20 @@ fn with<T>(f: impl FnOnce(&mut Now) -> T) -> T {
 
 /// Called with every new list of downloads, while the service holds its lock: only takes note.
 pub fn seen(app: &AppHandle, view: &DownloadsView) {
-    let seen = under_way(view);
+    note(app, false, under_way(view));
+}
+
+/// The same for the setup of a launcher; `None`: there is none any more.
+pub fn setup(app: &AppHandle, view: Option<&View>) {
+    note(app, true, view.and_then(setup_seen).into_iter().collect());
+}
+
+fn note(app: &AppHandle, setups: bool, new: Vec<Seen>) {
     let changed = with(|n| {
-        let changed = n.seen.is_empty() != seen.is_empty();
-        n.works |= changed && !seen.is_empty();
-        n.seen = seen;
+        let before = n.seen.is_empty();
+        merge(&mut n.seen, setups, new);
+        let changed = before != n.seen.is_empty();
+        n.works |= changed && before;
         changed
     });
     if changed {
@@ -554,6 +585,43 @@ mod tests {
     const W: SystemTime = SystemTime::UNIX_EPOCH;
     fn one(state: DownloadState, bytes: Option<u64>) -> Vec<Seen> {
         vec![Seen { id: "steam:1".into(), state, bytes }]
+    }
+
+    #[test]
+    fn a_launchers_setup_counts_until_it_waits_for_the_person() {
+        let view = |phase| View {
+            source: hex_core::Source::Epic,
+            app: "Epic Games Launcher",
+            phase,
+            bytes_done: 5,
+            bytes_total: Some(9),
+            issue: None,
+            started_at: 1,
+            finished_at: None,
+        };
+        let mut seen = one(DownloadState::Downloading, Some(1));
+        for (phase, counts, step) in [
+            (Phase::Downloading, true, false),
+            (Phase::Checking, true, true),
+            (Phase::Ready, false, false),
+            (Phase::Open, true, true),
+            (Phase::Failed, false, false),
+            (Phase::Done, false, false),
+        ] {
+            merge(&mut seen, true, setup_seen(&view(phase)).into_iter().collect());
+            assert_eq!(seen.len(), 1 + usize::from(counts), "{phase:?}");
+            assert_eq!(seen.iter().any(mid_step), step, "{phase:?}");
+        }
+        // a new list of downloads leaves the setup alone, and the other way round
+        merge(&mut seen, true, setup_seen(&view(Phase::Open)).into_iter().collect());
+        merge(&mut seen, false, vec![]);
+        assert_eq!(seen.len(), 1);
+        // a window nobody finishes holds the computer for an hour, not for the night
+        let (mut p, t) = (Progress::default(), Instant::now());
+        assert!(p.works(t, &seen, true) && p.works(t + S(59 * 60), &seen, true));
+        assert!(!p.works(t + S(60 * 60), &seen, true));
+        merge(&mut seen, true, vec![]);
+        assert!(seen.is_empty());
     }
 
     #[test]

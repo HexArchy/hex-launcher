@@ -57,7 +57,7 @@ export function mountLibrary(root) {
 
   const vg = createVGrid({ scroll, grid, showSource: true, focusId: () => state.libFocusId, decorate: drawMark });
   let list = [];
-  let emptyAct = null;
+  let emptyBtns = [], emptyAt = 0;
   let lastIdx = 0;   // where the focus was, for when its game disappears
 
   /** The check mark of a tile; it exists only while games are being chosen. */
@@ -109,22 +109,30 @@ export function mountLibrary(root) {
 
   const idx = () => list.findIndex((g) => g.id === state.libFocusId);
 
-  /** What an empty list says and the one thing to do about it. */
+  const noLauncher = (act) => import('../parts/nolauncher.js').then((m) => m[act]()).catch((e) => console.error(e));
+  /** What an empty list says and what to do about it: one thing, or `more` beside it. */
   function emptyState() {
     if (libraryFiltersActive()) return { text: t('lib.emptyFiltered'), hint: t('lib.emptyFilteredHint'), act: { label: t('lib.reset'), run: resetAll } };
     if (state.segment === 'hidden') return { text: t('lib.emptyHidden'), hint: t('lib.emptyHiddenHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'favorites') return { text: t('lib.emptyFav'), hint: t('lib.emptyFavHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'installed' && hasAll()) return { text: t('lib.emptyInstalled'), hint: t('lib.emptyInstalledHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: 'all' }); persistView(); } } };
+    if (!state.games.length && !isChild()) return { text: t('home.empty'), hint: t('home.emptyHint'), act: { label: t('nl.install'), run: () => noLauncher('installLauncher') }, more: { label: t('cg.add'), run: () => noLauncher('addGame') } };
     return { text: t(state.segment === 'installed' ? 'lib.emptyInstalled' : 'lib.emptyAll'), hint: t('lib.emptyScanHint'), act: { label: t('lib.rescan'), run: () => refresh() } };
   }
 
   function drawEmpty() {
-    if (list.length || state.loading) { empty.hidden = true; emptyAct = null; empty.textContent = ''; return; }
+    if (list.length || state.loading) { empty.hidden = true; emptyBtns = []; empty.textContent = ''; return; }
     const e = emptyState();
-    emptyAct = e.act;
-    const b = h('button', { class: 'play sempty-btn ringable is-focus', type: 'button', tabindex: '-1', onclick: () => e.act.run() }, e.act.label);
-    empty.replaceChildren(h('b', null, e.text), h('span', null, e.hint), b);
+    const acts = [e.act, e.more].filter(Boolean);
+    if (acts.length !== emptyBtns.length) emptyAt = 0;
+    emptyBtns = acts.map((a, i) => h('button', { class: 'play sempty-btn ringable' + (i ? ' alt' : ''), type: 'button', tabindex: '-1', onclick: a.run }, a.label));
+    empty.replaceChildren(h('b', null, e.text), h('span', null, e.hint), h('div', { class: 'sempty-act' }, emptyBtns));
+    moveEmpty(0);
     empty.hidden = false;
+  }
+  function moveEmpty(d) {
+    emptyAt = Math.max(0, Math.min(emptyBtns.length - 1, emptyAt + d));
+    emptyBtns.forEach((b, i) => b.classList.toggle('is-focus', i === emptyAt));
   }
 
   function rebuild(top) {
@@ -269,7 +277,8 @@ export function mountLibrary(root) {
         if (cmd === 'back') { stopSelect(); return true; }
       }
       if (!list.length) {
-        if (cmd === 'accept' && emptyAct) { emptyAct.run(); return true; }
+        if (cmd === 'accept' && emptyBtns.length) { emptyBtns[emptyAt].click(); return true; }
+        if ((cmd === 'left' || cmd === 'right') && emptyBtns.length > 1) { moveEmpty(cmd === 'left' ? -1 : 1); return true; }
         if (cmd === 'filters') { openLibraryFilters(); return true; }
         if (cmd === 'menu') { openMore(dropMore); return true; }
         if (cmd === 'back') { set({ screen: 'home' }); return true; }

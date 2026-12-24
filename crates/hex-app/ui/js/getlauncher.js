@@ -8,7 +8,7 @@ import { openMenu, isMenuOpen } from './parts/menu.js';
 import { isAskOpen } from './parts/ask.js';
 import { isPromptOpen } from './parts/prompt.js';
 import { toast } from './parts/toast.js';
-import { setSetupRow, reloadStores } from './downloads.js';
+import { setSetupRow, reloadStores, openDownloads } from './downloads.js';
 
 /** A smaller setup only fetches the real one: its size says nothing. */
 const REAL = 20 * 1024 * 1024;
@@ -28,7 +28,8 @@ export async function askLauncher(source, wanted = null) {
   if (isChild()) return;
   const now = state.launcherSetup;
   if (now && now.source === source && now.phase !== 'done' && now.phase !== 'failed') {
-    want = wanted ? { source, ...wanted } : want;
+    // the Play button of this game shows it from now on
+    if (wanted) { want = { source, ...wanted }; set({ launcherSetup: { ...now } }); }
     if (now.phase === 'ready') return void openSetup();
     toast(progress(now));
     return;
@@ -40,12 +41,13 @@ export async function askLauncher(source, wanted = null) {
   want = wanted && { source, ...wanted };
   // it came in the meantime, without Hex
   if (o.here) return arrived(source, o.app);
+  if (state.offline) return void toast(t('ap.offline'));
   const text = o.bytes ? (o.bytes >= REAL ? t('gl.about', { s: fmtSize(o.bytes) }) : t('gl.small')) : o.via ? t('gl.via', { store: sourceName(source) }) : t(source === 'xbox' || state.platform?.os !== 'windows' ? 'gl.pageSystem' : 'gl.pageOnly');
   openMenu(null, [
+    close(t('ask.cancel')),
     ...(o.bytes ? [{ label: t('gl.go'), run: () => start(source, o.app) }] : []),
     { label: t(o.bytes ? 'gl.page' : 'gl.openPage'), run: () => openPage(source, o.app) },
-    close(t('ask.cancel')),
-  ], { title: t(wanted ? 'gl.need' : 'gl.ask', { app: o.app }), note: text });
+  ], { title: t(!o.bytes ? 'gl.needPage' : wanted ? 'gl.need' : 'gl.ask', { app: o.app }), note: text, index: 1 });
 }
 
 async function start(source, app) {
@@ -107,13 +109,24 @@ const progress = (v) => `${v.app}: ${t(v.phase === 'open' && onMac() ? 'gl.s.ope
 function ownActions(v) {
   const site = { label: t('gl.page'), run: () => openPage(v.source, v.app) };
   const stop = { label: t(v.phase === 'open' ? 'gl.wait' : 'gl.stop'), run: cancelSetup };
-  if (v.phase === 'failed') return [...(v.issue === 'address' ? [] : [{ label: t('err.retry'), run: () => start(v.source, v.app) }]), site, close()];
+  if (v.phase === 'failed') {
+    // the first one is what helps: the same again fails until there is room, and a file of somebody else is no reason to try again
+    const again = { label: t('err.retry'), run: () => start(v.source, v.app) };
+    const room = { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage(state.overlay === 'downloads' ? 'downloads' : undefined)) };
+    return { signature: [close(), site], address: [site, close()], space: [room, again, site, close()] }[v.issue] || [again, site, close()];
+  }
   if (v.phase === 'ready') return [{ label: t(v.issue ? 'gl.again' : 'gl.open'), run: openSetup }, site, stop];
   return [stop];
 }
 
 const STATE = { downloading: 'downloading', checking: 'verifying', ready: 'paused', open: 'installing', done: 'done', failed: 'failed' };
-/** The setup as a row of the downloads (`DownloadItem`); `own`: its words and its menu come from here. */
+/** The Play button of the game that waits for it: how far it is, and the way to its row. A setup that is ready is opened at once. */
+function onPlay(v) {
+  if (v.phase === 'ready') return { label: t('gl.playGo'), run: openSetup };
+  const part = v.phase === 'downloading' && v.bytesTotal >= REAL ? Math.min(99, Math.floor(v.bytesDone / v.bytesTotal * 100)) : null;
+  return { label: part == null ? t('gl.playWait') : t('gl.playPart', { p: part }), run: () => openDownloads('launcher:' + v.source) };
+}
+/** The setup as a row of the downloads (`DownloadItem`); `own`: its words and its menu come from here, `forGame`: who waits for it. */
 export function setupRow() {
   const v = state.launcherSetup;
   if (!v) return null;
@@ -121,24 +134,32 @@ export function setupRow() {
   const text = v.issue ? issueText(v) : [progress(v).slice(v.app.length + 2), load && t('dl.of', { a: fmtSize(v.bytesDone), b: fmtSize(v.bytesTotal) })].filter(Boolean).join('  ·  ');
   return { id: 'launcher:' + v.source, source: v.source, title: v.app, kind: 'launcher', state: STATE[v.phase], bytesDone: v.bytesDone, bytesTotal: v.phase === 'downloading' ? v.bytesTotal : null,
     actions: v.phase === 'done' ? [] : ['menu'], startedAt: v.startedAt, finishedAt: v.finishedAt,
-    own: { text, menu: (el) => (v.issue ? trouble(v, el) : openMenu(el, ownActions(v), { title: v.app })) } };
+    forGame: want && want.source === v.source ? want.id : null,
+    own: { text, open: { label: t('launch.openApp', { app: v.app }), run: async () => (await actions()).openLauncher(v.source) }, play: onPlay(v), first: v.issue && v.issue !== 'signature' ? ownActions(v)[0].label : '', menu: (el) => (v.issue ? trouble(v, el) : openMenu(el, ownActions(v), { title: v.app })) } };
 }
+
+/** What Hex can do for a store without its launcher (`launcher_setup_info`): `null` while it is asked, `false`: nothing on this system. */
+export function offerOf(source) {
+  if (state.launcherOffers[source] === undefined) {
+    state.launcherOffers[source] = null;
+    api.launcherSetupInfo(source).then((o) => set({ launcherOffers: { ...state.launcherOffers, [source]: o || false } })).catch((e) => console.error(e));
+  }
+  return state.launcherOffers[source];
+}
+/** "Install X", or "Open the X site" where Hex can do no more than that. */
+export const offerLabel = (o) => t(o.bytes ? 'gl.install' : 'gl.site', { app: o.app });
 
 /** The launcher is not here although its games are; Hex does not do the work itself (itch.io with butler) and there is something to get. */
 export function lacksLauncher(source) {
   const l = launcherInfo(source);
   if (isChild() || !l || l.installed || !l.gameCount || state.dlStores.some((s) => s.source === source && s.level === 'full')) return false;
-  if (state.launcherOffers[source] === undefined) {
-    state.launcherOffers[source] = false;
-    api.launcherSetupInfo(source).then((o) => set({ launcherOffers: { ...state.launcherOffers, [source]: o || false } })).catch((e) => console.error(e));
-  }
-  return !!state.launcherOffers[source];
+  return !!offerOf(source);
 }
-/** Its row in the settings, under the store. */
-export function lacksRow(source) {
+/** Its row in the settings, under the store. `said`: the row above says already that it is missing. */
+export function lacksRow(source, said = false) {
   if (!lacksLauncher(source)) return [];
   const v = state.launcherSetup, on = v && v.source === source && v.phase !== 'done' && v.phase !== 'failed';
-  return [{ key: 'get-' + source, kind: 'action', sub: true, label: t('gl.install', { app: state.launcherOffers[source].app }), desc: on ? setupRow().own.text : t('gl.missing'), run: () => askLauncher(source) }];
+  return [{ key: 'get-' + source, kind: 'action', sub: true, label: offerLabel(state.launcherOffers[source]), desc: on ? setupRow().own.text : said ? '' : t('gl.missing'), run: () => askLauncher(source) }];
 }
 
 export function bindLauncherSetup() {

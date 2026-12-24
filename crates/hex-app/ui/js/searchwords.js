@@ -43,7 +43,7 @@ export const WORDS = {
   'set.w.idle': 'заставка скринсейвер бездействие простой screensaver screen saver',
   'set.p.steam': 'картинки арт art images',
   'set.p.title': 'обложки арт скачать covers art download',
-  'set.p.ai': 'качество upscale ai',
+  'set.p.ai': 'качество картинки картинок quality pictures picture images upscale ai',
   'set.p.net': 'скачать download upscale ai',
   // store
   'set.shop.region': 'страна country',
@@ -79,7 +79,7 @@ export const WORDS = {
   'set.cat.restore': 'вернуть бэкап настройки восстановление backup recover settings',
   'set.cat.sync': 'облако синхронизировать два компьютера второй несколько ноутбук cloud onedrive icloud dropbox two computers second laptop',
   'set.d.saves': 'сейвы бэкап автоматически backup saves automatic',
-  'set.setup.run': 'мастер сначала первая повторить сбросить wizard first again reset',
+  'set.setup.run': 'мастер сначала первая повторить сбросить wizard first again reset playnite',
   'set.d.clear': 'место память временные удалить почистить space temporary files delete',
   'bug.report': 'баг поддержка отчёт проблема не работает жалоба support issue problem broken help feedback',
   // achievements
