@@ -59,7 +59,7 @@ Add-ons can reach only the hosts their manifest names, and only after you allow 
 Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it.
 The AI assistant server (MCP, Windows, off by default) opens no network port ([mcp.md](mcp.md)); what the assistant does with the answers is up to the assistant.
 Hex on the phone (off by default) opens a page for your home network and nothing beyond it: no cloud, no account, no other server. A paired phone gets titles, covers,
-play time, your notes and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
+play time, your notes, "Play next" and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
 and the name of the trophy. "Open on the phone" shows the link on the paired phone, whose own browser opens it when you tap it.
 

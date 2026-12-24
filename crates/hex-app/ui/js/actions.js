@@ -5,6 +5,7 @@ import { unitPx } from './scale.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild } from './state.js';
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
+import { nextGames } from './nextlist.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
@@ -408,10 +409,14 @@ export async function setStatus(id, status) {
   try {
     if (g.playNext != null && (status === 'done' || status === 'dropped')) {   // finished: it leaves "Play next" by itself, and one step brings both back
       const r = await api.updateGames([id], { kind: 'status', status });
-      offerUndo(t('nx.over', { t: g.title, s: t('st.' + status) }), { token: r.token });
+      const next = status === 'done' ? nextGames().find((x) => x.id !== id) : null;
+      offerUndo(next ? t('nx.then', { n: next.title, s: t('st.done') }) : t('nx.over', { t: g.title, s: t('st.' + status) }), { token: r.token }, next && next.id);
       return;
     }
-    await api.setStatus(id, status); toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title }));
+    await api.setStatus(id, status);
+    const next = status === 'done' ? nextGames()[0] : null;
+    if (next) offerUndo(t('nx.then', { n: next.title, s: t('st.done') }), null, next.id);
+    else toast(status ? t('toast.status', { t: g.title, s: t('st.' + status) }) : t('toast.statusOff', { t: g.title }));
   }
   catch (e) { console.error(e); toast(t('toast.collFail')); }
 }

@@ -9,6 +9,7 @@ Code: `crates/hex-phone` (server, protocol, page), `crates/hex-app/src/phone.rs`
 * Steers Hex: a touch pad (swipe = one step, tap = confirm), Back, volume.
 * Types into the text field that has the focus in Hex.
 * Shows the library with covers, starts an installed game, shows the user's own note of a game.
+* Shows "Play next" as a page of its own once there is a game in it: one up, one down, off; a game is added from its sheet in the library.
 * While a game runs: only looking (which game, for how long, the note), volume, and sleep / shut down after a question.
 
 It never sends keys to a game or to any other program: a step from the phone is an event for Hex's own page (`dispatch` in `input.js`), not a
@@ -77,11 +78,12 @@ No key, code, or typed text is ever logged.
 
 | Command | Allowed when |
 |---|---|
-| `wait` state of Hex, held open up to 25 s until something changes; with the link the user sent from "Guides and maps", if any | always; the link only shows (a tap opens it), is `https://` or left out, goes after 3 hours, and is gone at once if its game becomes hidden |
+| `wait` state of Hex (with the ids of "Play next"), held open up to 25 s until something changes; with the link the user sent from "Guides and maps", if any | always; the link only shows (a tap opens it), is `https://` or left out, goes after 3 hours, and is gone at once if its game becomes hidden |
 | `games`, `game`, `cover` | always; hidden games and switched-off stores do not exist here |
 | `nav` up, down, left, right, ok, back | Hex is in front, no game runs, the screen is on the list of open screens; elsewhere only `back` |
 | `text` into the focused field | Hex is in front, no game runs, the field is still the same one |
 | `play` an installed, visible game | no game runs |
+| `next` the "Play next" list; `place` puts one game into it, before another or last, or takes it off | always, a running game included: it changes only this order. Hidden games and switched-off stores are not in the list and cannot be named, not even as the neighbour (the same answer as for an unknown id); with ten games in it a new one is refused |
 | `volume`, `mute` | always |
 | `power` sleep, shutdown | in two steps: the first answer is a question with a one-time number valid for 20 s, the second sends it back |
 | `leave` | always: the phone forgets itself |

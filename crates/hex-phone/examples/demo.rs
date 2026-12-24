@@ -2,7 +2,7 @@
 //! Prints the address with a code; lines on stdin change what Hex "shows": `home`, `settings`, `ask`, `away`, `game`, `stop`, `link`, `code`, `kick`.
 //! Everything the phone does is printed. tools/phone-page.mjs drives it.
 #![allow(clippy::unwrap_used, clippy::print_stdout)]
-use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Refusal, Step, Ui, Volume};
 use hex_platform::lan::LanNet;
 use hex_platform::secret::{KeySealer, MemoryStore};
 use std::io::BufRead;
@@ -28,6 +28,7 @@ struct Demo {
     ui: Mutex<Ui>,
     game: Mutex<bool>,
     link: Mutex<Option<Link>>,
+    next: Mutex<Vec<String>>,
     volume: Mutex<Volume>,
     lang: String,
     pictures: Vec<PathBuf>,
@@ -80,6 +81,9 @@ impl Backend for Demo {
         let kind = if p.extension()? == "png" { "image/png" } else { "image/jpeg" };
         Some((kind, std::fs::read(p).ok()?))
     }
+    fn next(&self) -> Vec<GameCard> {
+        self.next.lock().unwrap().iter().filter_map(|id| self.game(id)).collect()
+    }
     fn link(&self) -> Option<Link> {
         self.link.lock().unwrap().clone()
     }
@@ -98,6 +102,19 @@ impl Backend for Demo {
     fn play(&self, id: &str) -> bool {
         println!("play {id}");
         true
+    }
+    fn place(&self, id: &str, on: bool, before: Option<&str>) -> Result<(), Refusal> {
+        println!("place {id} {on} {}", before.unwrap_or("last"));
+        let mut n = self.next.lock().unwrap();
+        if on && n.len() >= 10 && !n.iter().any(|x| x == id) {
+            return Err(Refusal::Full);
+        }
+        n.retain(|x| x != id);
+        if on {
+            let at = before.and_then(|b| n.iter().position(|x| x == b)).unwrap_or(n.len());
+            n.insert(at, id.into());
+        }
+        Ok(())
     }
     fn set_volume(&self, level: u8) -> bool {
         println!("volume {level}");
@@ -130,6 +147,7 @@ fn main() {
         ui: Mutex::default(),
         game: Mutex::new(false),
         link: Mutex::default(),
+        next: Mutex::default(),
         volume: Mutex::new(Volume { level: 46, muted: false }),
         lang: args.get(1).cloned().unwrap_or_else(|| "ru".into()),
         pictures,

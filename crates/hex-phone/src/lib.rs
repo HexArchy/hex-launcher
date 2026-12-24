@@ -82,6 +82,8 @@ pub trait Backend: Send + Sync {
     fn game(&self, id: &str) -> Option<GameCard>;
     /// (MIME type, picture)
     fn picture(&self, id: &str, wide: bool) -> Option<(&'static str, Vec<u8>)>;
+    /// The "Play next" list, in order.
+    fn next(&self) -> Vec<GameCard>;
     fn link(&self) -> Option<Link>;
     fn volume(&self) -> Option<Volume>;
     fn power(&self) -> PowerCan;
@@ -90,6 +92,8 @@ pub trait Backend: Send + Sync {
     fn step(&self, step: Step, at: &Ui);
     fn text(&self, field: u64, text: &str, done: bool);
     fn play(&self, id: &str) -> bool;
+    /// Changes "Play next". Both ids are games a phone may know of: the server has looked.
+    fn place(&self, id: &str, on: bool, before: Option<&str>) -> Result<(), Refusal>;
     fn set_volume(&self, level: u8) -> bool;
     fn set_muted(&self, muted: bool) -> bool;
     fn run_power(&self, action: Action, with_game: bool) -> bool;
