@@ -1,6 +1,6 @@
 # Hex Launcher architecture and contracts
 
-Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module, German, French, Spanish and Brazilian Portuguese in files of their own ([languages.md](languages.md)).
+Hex Launcher is a game launcher for Windows, macOS and Linux (Rust, Tauri 2, static HTML/CSS/ES-module UI). UI text: Russian and English through one i18n module, German, French, Spanish, Brazilian Portuguese and Polish in files of their own ([languages.md](languages.md)).
 This document holds the contracts between the crates, the backend and the UI. Build and test commands are in `AGENTS.md`.
 
 ## Workspace

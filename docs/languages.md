@@ -1,6 +1,6 @@
 # Languages
 
-Hex speaks English, Russian, German, French, Spanish and Brazilian Portuguese. Settings, Language: "same as the system" first, then every
+Hex speaks English, Russian, German, French, Spanish, Brazilian Portuguese and Polish. Settings, Language: "same as the system" first, then every
 language by its own name. The first start takes the language of the system; a system language Hex does not speak gives English.
 
 ## Where the texts are
@@ -55,6 +55,7 @@ which English a text was made, so a later change of the English shows up as open
 | French | vous | bibliothèque, boutique, liste de souhaits, trophées, manette, extension, sauvegardes |
 | Spanish | tú | biblioteca, tienda, deseados, trofeos, mando, complemento, partidas guardadas |
 | Portuguese (Brazil) | você | biblioteca, loja, lista de desejos, troféus, controle, complemento, saves |
+| Polish | ty, small letters; no form that tells man from woman ("nie udało się", "zapisano") | biblioteka, sklep, lista życzeń, trofea (Steam: osiągnięcia), kontroler, dodatek, zapisy, launcher, zwiastun, kafelek; "Hex" and names of stores do not decline |
 
 Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
 `node tools/legible.mjs --fit --langs=de --text=largest`. `--fit` compares every screen with the English one and names only what is new: cut texts,
@@ -73,7 +74,7 @@ buttons in two lines, rows that break. Shorten the wording before you touch the 
 
 What the next ones need beyond that:
 
-* **Polish, Ukrainian**: nothing but the texts and a keyboard row for ą ć ę ł ń ó ś ź ż, or і ї є ґ. Four plural forms (one, few, many, other). The fonts have
+* **Ukrainian**: nothing but the texts and a keyboard row for і ї є ґ. Four plural forms (one, few, many, other). The fonts have
   the letters. A Ukrainian or Belarusian system gets Russian today (`langOfTag`); that line goes when Ukrainian comes.
 * **Turkish**: `toUpperCase()` makes I from i; every place that changes case has to use `toLocaleUpperCase(locale())`, CSS `text-transform` follows
   `<html lang>`. Keyboard with ı ğ ş ç ö ü.

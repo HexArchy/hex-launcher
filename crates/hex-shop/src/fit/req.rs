@@ -31,6 +31,10 @@ const LABELS: [(Field, &[&str]); 8] = [
             "\u{432}\u{438}\u{434}\u{435}\u{43e}\u{43f}\u{430}\u{43c}\u{44f}\u{442}\u{44c}",
             "grafikspeicher",
             "dedicated video ram",
+            "pami\u{119}\u{107} wideo", // pamięć wideo
+            "ekran kart\u{131} belle\u{11f}i", // ekran kartı belleği
+            "\u{432}\u{456}\u{434}\u{435}\u{43e}\u{43f}\u{430}\u{43c}'\u{44f}\u{442}\u{44c}", // відеопам'ять
+            "\u{432}\u{456}\u{434}\u{435}\u{43e}\u{43f}\u{430}\u{43c}\u{2019}\u{44f}\u{442}\u{44c}", // відеопам’ять
         ],
     ),
     (
@@ -68,6 +72,13 @@ const LABELS: [(Field, &[&str]); 8] = [
             "spazio",
             "\u{5b58}\u{50a8}\u{7a7a}\u{95f4}",
             "\u{786c}\u{76d8}",
+            "przestrze\u{144} dyskowa", // przestrzeń dyskowa
+            "depolama",
+            "sabit disk",
+            "disk alan\u{131}", // disk alanı
+            "\u{43c}\u{456}\u{441}\u{446}\u{435} \u{43d}\u{430} \u{434}\u{438}\u{441}\u{43a}\u{443}", // місце на диску
+            "\u{436}\u{43e}\u{440}\u{441}\u{442}\u{43a}\u{438}\u{439} \u{434}\u{438}\u{441}\u{43a}", // жорсткий диск
+            "\u{432}\u{456}\u{43b}\u{44c}\u{43d}\u{435} \u{43c}\u{456}\u{441}\u{446}\u{435}", // вільне місце
         ],
     ),
     (
@@ -86,6 +97,12 @@ const LABELS: [(Field, &[&str]); 8] = [
             "mem\u{f3}ria",
             "pami\u{119}\u{107}",
             "\u{5185}\u{5b58}",
+            "bellek",
+            "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{442}\u{438}\u{432}\u{43d}\u{430} \u{43f}\u{430}\u{43c}'\u{44f}\u{442}\u{44c}", // оперативна пам'ять
+            "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{442}\u{438}\u{432}\u{43d}\u{430} \u{43f}\u{430}\u{43c}\u{2019}\u{44f}\u{442}\u{44c}", // оперативна пам’ять
+            "\u{43f}\u{430}\u{43c}'\u{44f}\u{442}\u{44c}", // пам'ять
+            "\u{43f}\u{430}\u{43c}\u{2019}\u{44f}\u{442}\u{44c}", // пам’ять
+            "\u{43e}\u{437}\u{43f}", // озп
         ],
     ),
     (
@@ -102,6 +119,9 @@ const LABELS: [(Field, &[&str]); 8] = [
             "procesor",
             "processore",
             "\u{5904}\u{7406}\u{5668}",
+            "i\u{307}\u{15f}lemci", // i̇şlemci
+            "i\u{15f}lemci", // işlemci
+            "\u{43f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{43e}\u{440}", // процесор
         ],
     ),
     (
@@ -128,6 +148,10 @@ const LABELS: [(Field, &[&str]); 8] = [
             "karta graficzna",
             "scheda video",
             "\u{663e}\u{5361}",
+            "ekran kart\u{131}", // ekran kartı
+            "\u{432}\u{456}\u{434}\u{435}\u{43e}\u{43a}\u{430}\u{440}\u{442}\u{430}", // відеокарта
+            "\u{433}\u{440}\u{430}\u{444}\u{456}\u{43a}\u{430}", // графіка
+            "\u{432}\u{456}\u{434}\u{435}\u{43e}", // відео
         ],
     ),
     (Field::DirectX, &["directx", "direct x", "dx version"]),
@@ -148,6 +172,9 @@ const LABELS: [(Field, &[&str]); 8] = [
             "windows",
             "macos",
             "mac os",
+            "i\u{307}\u{15f}letim sistemi", // i̇şletim sistemi
+            "i\u{15f}letim sistemi", // işletim sistemi
+            "\u{43e}\u{43f}\u{435}\u{440}\u{430}\u{446}\u{456}\u{439}\u{43d}\u{430} \u{441}\u{438}\u{441}\u{442}\u{435}\u{43c}\u{430}", // операційна система
         ],
     ),
     (
@@ -200,6 +227,19 @@ const LABELS: [(Field, &[&str]); 8] = [
             "sie\u{107}",
             "karta d\u{17a}wi\u{119}kowa",
             "dodatkowe",
+            "uwagi",
+            "minimalna",
+            "zalecana",
+            "a\u{11f}", // ağ
+            "ses kart\u{131}", // ses kartı
+            "ek notlar",
+            "\u{f6}nerilen", // önerilen
+            "\u{43c}\u{435}\u{440}\u{435}\u{436}\u{430}", // мережа
+            "\u{437}\u{432}\u{443}\u{43a}\u{43e}\u{432}\u{430}", // звукова
+            "\u{434}\u{43e}\u{434}\u{430}\u{442}\u{43a}", // додатк
+            "\u{43f}\u{456}\u{434}\u{442}\u{440}\u{438}\u{43c}\u{43a}\u{430}", // підтримка
+            "\u{43c}\u{456}\u{43d}\u{456}\u{43c}\u{430}\u{43b}\u{44c}\u{43d}\u{456}", // мінімальні
+            "\u{440}\u{435}\u{43a}\u{43e}\u{43c}\u{435}\u{43d}\u{434}\u{43e}\u{432}\u{430}\u{43d}\u{456}", // рекомендовані
         ],
     ),
 ];
@@ -483,6 +523,18 @@ mod tests {
         let fr = of(&["M\u{e9}moire vive : 8 GB de m\u{e9}moire", "Graphiques : GTX 960", "Espace disque : 50 GB d\u{2019}espace disque disponible"]);
         assert_eq!((fr.memory, fr.disk, fr.graphics.unwrap().cards.len()), (Some(8.0), Some(50.0), 1));
         assert_eq!(of(&["Speicherplatz: 40 GB verf\u{fc}gbarer Speicherplatz", "Arbeitsspeicher: 16 GB RAM"]).disk, Some(40.0));
+        let pl = of(&["System operacyjny: Windows 10", "Pami\u{119}\u{107}: 16 GB RAM", "Karta graficzna: GTX 1060", "Miejsce na dysku: 60 GB dost\u{119}pnej przestrzeni"]);
+        assert_eq!((pl.memory, pl.disk, pl.os, pl.graphics.unwrap().cards.len()), (Some(16.0), Some(60.0), Some((10, 0)), 1));
+        let tr = of(&["\u{130}\u{15f}letim Sistemi: Windows 10", "\u{130}\u{15f}lemci: Core i5-8400", "Bellek: 16 GB RAM", "Ekran Kart\u{131}: GTX 1060", "Depolama: 60 GB kullan\u{131}labilir alan"]);
+        assert_eq!((tr.memory, tr.disk, tr.os, tr.cpus.len(), tr.graphics.unwrap().cards.len()), (Some(16.0), Some(60.0), Some((10, 0)), 1, 1));
+        let uk = of(&[
+            "\u{41e}\u{421}: Windows 10",
+            "\u{41f}\u{440}\u{43e}\u{446}\u{435}\u{441}\u{43e}\u{440}: Core i5-8400",
+            "\u{41e}\u{43f}\u{435}\u{440}\u{430}\u{442}\u{438}\u{432}\u{43d}\u{430} \u{43f}\u{430}\u{43c}\u{2019}\u{44f}\u{442}\u{44c}: 16 GB \u{41e}\u{41f}",
+            "\u{412}\u{456}\u{434}\u{435}\u{43e}\u{43a}\u{430}\u{440}\u{442}\u{430}: GTX 1060",
+            "\u{41c}\u{456}\u{441}\u{446}\u{435} \u{43d}\u{430} \u{434}\u{438}\u{441}\u{43a}\u{443}: 60 GB \u{434}\u{43e}\u{441}\u{442}\u{443}\u{43f}\u{43d}\u{43e}\u{433}\u{43e} \u{43c}\u{456}\u{441}\u{446}\u{44f}",
+        ]);
+        assert_eq!((uk.memory, uk.disk, uk.os, uk.cpus.len(), uk.graphics.unwrap().cards.len()), (Some(16.0), Some(60.0), Some((10, 0)), 1, 1));
     }
 
     #[test]

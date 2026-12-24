@@ -21,6 +21,7 @@ test('plural forms follow the language', async () => {
   assert.equal(await words('en'), 'games game games games games games');
   assert.equal(await words('de'), 'Spiele Spiel Spiele Spiele Spiele Spiele');
   assert.equal(await words('fr'), 'jeu jeu jeux jeux jeux jeux', 'nought is singular in French');
+  assert.equal(await words('pl'), 'gier gra gry gier gier gier', '21 is "many" in Polish');
   assert.equal(await words('pt-BR'), 'jogo jogo jogos jogos jogos jogos');
 });
 
@@ -45,7 +46,7 @@ test('every language file is sound', async () => {
 
 test('on a Mac no text says "this PC"', async () => {
   const mac = await import(new URL('i18nmac.js', UI)), src = await tool.originals();
-  for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i]]) {
+  for (const [id, wrong] of [['de', /\b(diese[mr]?|[MmDd]ein) PC\b/], ['fr', /\bce PC\b/i], ['es', /\beste PC\b/i], ['pt-BR', /\b[nd]?este PC\b/i], ['pl', /\bt(en|ym|ego) PC\b/i]]) {
     const own = await tool.language(id), dict = { ...own.ui, ...own.mac };
     mac.fixKeys(dict, own.macFix);
     for (const [k, v] of Object.entries(dict)) assert.ok(!wrong.test(v), `${id} ${k}: ${v}`);

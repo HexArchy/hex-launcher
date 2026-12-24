@@ -13,10 +13,11 @@ pub enum Lang {
     Fr,
     Es,
     PtBr,
+    Pl,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 6] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr];
+    pub const ALL: [Lang; 7] = [Lang::En, Lang::Ru, Lang::De, Lang::Fr, Lang::Es, Lang::PtBr, Lang::Pl];
 
     /// The value of `settings.language` and `<html lang>`.
     pub fn code(self) -> &'static str {
@@ -27,6 +28,7 @@ impl Lang {
             Lang::Fr => "fr",
             Lang::Es => "es",
             Lang::PtBr => "pt-BR",
+            Lang::Pl => "pl",
         }
     }
 
@@ -44,6 +46,7 @@ impl Lang {
             Lang::Fr => "french",
             Lang::Es => "spanish",
             Lang::PtBr => "brazilian",
+            Lang::Pl => "polish",
         }
     }
 
@@ -72,6 +75,7 @@ impl Lang {
             0x0c => Lang::Fr,
             0x0a => Lang::Es,
             0x16 => Lang::PtBr,
+            0x15 => Lang::Pl,
             _ => return None,
         })
     }
@@ -145,12 +149,14 @@ macro_rules! lang_texts {
             static FR: Words = Words::new(include_str!("../lang/fr.txt"));
             static ES: Words = Words::new(include_str!("../lang/es.txt"));
             static PT_BR: Words = Words::new(include_str!("../lang/pt-BR.txt"));
+            static PL: Words = Words::new(include_str!("../lang/pl.txt"));
             let own = match lang {
                 Lang::Ru | Lang::En => None,
                 Lang::De => DE.get(key.key()),
                 Lang::Fr => FR.get(key.key()),
                 Lang::Es => ES.get(key.key()),
                 Lang::PtBr => PT_BR.get(key.key()),
+                Lang::Pl => PL.get(key.key()),
             };
             own.unwrap_or(match (key, lang == Lang::Ru) { $((T::$name, true) => $ru, (T::$name, false) => $en),* })
         }

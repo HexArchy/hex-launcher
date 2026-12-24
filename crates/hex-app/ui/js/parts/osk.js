@@ -13,6 +13,7 @@ const ROWS = {
   fr: ['azertyuiopéèëï', 'qsdfghjklmùàç\'', '^wxcvbnêâîôû<'],
   es: ['qwertyuiopáéí', 'asdfghjklñóúü', '^zxcvbnm¿¡<'],
   'pt-BR': ['qwertyuiopáâãà', 'asdfghjklçéêí', '^zxcvbnmóôõú<'],
+  pl: ['qwertyuiopęó', 'asdfghjklłąś', '^zxcvbnmżźćń<'],
   sym: ['1234567890', '-_.,:/@#&+', '?!%=()~*"\''],
   num: ['123', '456', '789', '.0<'],
 };
