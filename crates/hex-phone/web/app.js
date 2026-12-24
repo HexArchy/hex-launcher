@@ -60,6 +60,7 @@ const LONGEST = 10000; // for one try, whatever hangs
 let tries = 0;
 let again = 0;
 let going = ''; // the PC was sent to sleep or shut down from here: its silence is no fault
+let wentAt = 0;
 
 /** Nothing of Hex to be seen: why, and what helps. */
 function offPage(title, text, button) {
@@ -110,6 +111,8 @@ function wake() {
   if (document.hidden) return;
   // the code is being typed
   if (!$('pair').hidden && ($('code').value || document.activeElement === $('code'))) return;
+  // opened again later: "going to sleep" is no longer true, "no connection" is
+  if (Date.now() - wentAt > 60000) going = '';
   tries = 0;
   endWait();
   connect();
@@ -696,6 +699,7 @@ async function power(a) {
   question('ask' + what, r.game ? 'askGame' + what : '', 'do' + what, async () => {
     closeSheet();
     if ((await ask({ c: 'power', a, yes: r.ask })).e) return;
+    wentAt = Date.now();
     going = 'going' + what; // until the PC says something again
     offPage(going, '', false);
   });
