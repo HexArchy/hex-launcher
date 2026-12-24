@@ -214,6 +214,42 @@ fn brothers_and_sisters_can_have_a_pin_too() {
 }
 
 #[test]
+fn a_child_with_a_pin_of_its_own_cannot_try_out_a_parents_for_ever() {
+    let h = home("guess");
+    let f = h.open();
+    f.unlock("1234", h.clock).unwrap();
+    f.parent("1234", h.clock).unwrap();
+    f.set_pin(&h.kid, None, Some("2222"), h.clock).unwrap();
+    let kid = h.open_as(&h.kid);
+    kid.unlock("2222", h.clock).unwrap();
+    // four guesses at "more time", then the lock screen and the own PIN, and again: all in no time at all
+    let mut guesses = 0;
+    'all: for _ in 0..100 {
+        for _ in 0..4 {
+            match kid.give(None, 15, Some("0000"), NOON, h.clock) {
+                Err(e) if e.starts_with("family:wrong") => guesses += 1,
+                e => {
+                    assert!(e.unwrap_err().starts_with("family:wait"));
+                    break 'all;
+                }
+            }
+        }
+        assert!(kid.relock());
+        if kid.unlock("2222", h.clock).is_err() {
+            break;
+        }
+    }
+    assert!(guesses <= 60, "{guesses} guesses without a wait");
+    // its own PIN still opens after the pause, and a parent's forgets all of it
+    let t = h.at(3600);
+    assert_eq!(kid.unlock("2222", t), Ok(()));
+    kid.give(None, 15, Some("1234"), NOON, t).unwrap();
+    for _ in 0..4 {
+        assert_eq!(kid.give(None, 15, Some("0000"), NOON, t), Err("family:wrong:0".into()));
+    }
+}
+
+#[test]
 fn time_counts_only_play_and_survives_a_restart_and_the_clock() {
     let h = home("time");
     let f = h.open_as(&h.kid);

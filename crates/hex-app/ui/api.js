@@ -147,6 +147,8 @@ export const api = {
   getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
   getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
   getGameNews: (id) => call('get_game_news', { id }),
+  helpPlaces: (id, lang) => call('help_places', { id, lang }),
+  helpOpen: (id, kind, achievement, to, lang) => call('help_open', { id, kind, achievement, to, lang }),
   updatedSincePlayed: (id) => call('game_updated_since', { id }),
   getStoreSize: (id, lang) => call('get_store_size', { id, lang }),
   openExternal: (url) => call('open_external', { url }),
@@ -569,6 +571,11 @@ export async function onMcpConfirm(fn) {
 /** Subscribe to `signin-share-changed`: a request, an answer or a removal of the sign-in transfer. */
 export async function onSigninShareChanged(fn) {
   return (await getBackend()).listen('signin-share-changed', () => fn());
+}
+
+/** Subscribe to `settings-changed` (payload: Settings): another PC changed them, through sync. */
+export async function onSettingsChanged(fn) {
+  return (await getBackend()).listen('settings-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `sync-changed`: a sync between PCs started or ended. */

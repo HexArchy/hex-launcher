@@ -68,6 +68,8 @@ export function applyHash() {
     if (flag('saves') != null && g) setTimeout(() => import('./views/saves.js').then((m) => m.openSaves(g.id)), 1100);   // &saves
     if (flag('mods') != null && g) setTimeout(() => import('./views/mods.js').then((m) => m.openMods(g.id)), 1100);   // &mods[=<what>] (mockmods.js)
     if (flag('gamescreen') != null && g) setTimeout(() => import('./views/gamescreen.js').then((m) => m.openGameScreen(g.id)), 1100);   // &gamescreen (flags in mockscreen.js)
+    if (flag('help') != null && g) setTimeout(() => import('./views/gamehelp.js').then((m) => m.openGameHelp(g.id)), 1100);   // &help (mockgamehelp.js)
+    if (flag('trolist') != null && g) setTimeout(() => import('./views/gametro.js').then((m) => m.openGameTrophies(g.id)), 1100);   // &trolist: the game's trophies
     if (flag('copies') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/copies.js').then((m) => m.openCopies(flag('copies') === 'join')); }, 1100);   // &copies[=join], in #page/<index>
   } else if (view === 'store') {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
@@ -114,7 +116,7 @@ export function replayKeys() {
   const m = /keys=([^/&]+)/.exec(decodeURIComponent(location.hash));
   if (!m) return;
   const seq = m[1].split('.');
-  let t = /&(manage|gamescreen|saves|mods|artedit|copies|sm\w*(?=&|$))/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
+  let t = /&(manage|gamescreen|saves|mods|help|trolist|artedit|copies|sm\w*(?=&|$))/.test(location.hash) ? 1500 : 400;   // the manage screen opens at 1.1 s
   for (const k of seq) {
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), t);
     setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true })), t + 60);

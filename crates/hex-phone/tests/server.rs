@@ -3,7 +3,7 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use hex_phone::crypto::{client, code_key, Key, SessionKeys, PAIR_ID};
-use hex_phone::{Action, Backend, Field, GameCard, Limits, Phone, Playing, PowerCan, Step, Ui, Volume};
+use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Step, Ui, Volume};
 use hex_platform::lan::{LanKind, LanNet};
 use hex_platform::secret::{KeySealer, MemoryStore};
 use hex_platform::Sealer;
@@ -20,6 +20,7 @@ struct Fake {
     ui: Mutex<Ui>,
     game: AtomicBool,
     did: Mutex<Vec<String>>,
+    link: Mutex<Option<Link>>,
 }
 impl Fake {
     fn log(&self, s: String) -> bool {
@@ -55,6 +56,9 @@ impl Backend for Fake {
     }
     fn picture(&self, id: &str, _: bool) -> Option<(&'static str, Vec<u8>)> {
         self.game(id).map(|_| ("image/png", vec![5; 100_000]))
+    }
+    fn link(&self) -> Option<Link> {
+        self.link.lock().unwrap().clone()
     }
     fn volume(&self) -> Option<Volume> {
         Some(Volume { level: 40, muted: false })
@@ -223,6 +227,16 @@ fn a_phone_pairs_steers_and_comes_back() {
     assert_eq!((pic[0], pic.len()), (1, 100_001));
     let v = r.phone.view();
     assert_eq!((v.devices[0].name.as_str(), v.devices[0].here, v.code.is_none()), ("iPhone", true, true));
+
+    // a page sent from the TV: only https, whatever the app says
+    let link = |url: &str| Some(Link { n: 1, what: "wiki".into(), title: "One".into(), url: url.into() });
+    assert_eq!(s["link"], Value::Null);
+    *r.fake.link.lock().unwrap() = link("https://one.wiki.gg/");
+    assert_eq!(c.ask(r#"{"c":"wait"}"#)["link"], json!({"n":1,"what":"wiki","title":"One","url":"https://one.wiki.gg/"}));
+    for bad in ["http://one.wiki.gg/", "javascript:alert(1)", "intent://x"] {
+        *r.fake.link.lock().unwrap() = link(bad);
+        assert_eq!(c.ask(r#"{"c":"wait"}"#)["link"], Value::Null, "{bad}");
+    }
 
     // held open until something changes
     let known = c.ask(r#"{"c":"wait"}"#)["rev"].as_u64().unwrap();

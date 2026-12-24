@@ -105,6 +105,18 @@ try {
   await fits('playing');
   await b.sleep(500); await shot('playing');
 
+  // a page sent from the TV: shown over whatever is there, opened by nobody but the finger
+  await tap('#tabGames'); show('link');
+  check('a link from the TV shows on the first page', await until(() => seen('link')));
+  check('it is a plain link that says where it goes', await b.js(`(() => { const a = document.getElementById('linkOpen'); return a.href === 'https://eldenring.wiki.gg/' && a.rel === 'noopener noreferrer' && a.target === '_blank' && a.textContent.includes('eldenring.wiki.gg'); })()`));
+  check('and nothing opened by itself', (await b.js('location.origin')) === origin);
+  await fits('link'); await shot('link');
+  await tap('#linkClose');
+  check('it can be closed', !(await seen('link')));
+  show('link');
+  check('the next one shows again', await until(() => seen('link')));
+  await tap('#linkClose');
+
   await tap('#powerButton'); await tap('#sheetBody .plain');
   check('sleep asks, and says that a game runs', await until(() => b.js(`document.querySelectorAll('#sheetBody p').length === 1`)));
   await shot('sleep');

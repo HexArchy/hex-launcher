@@ -279,6 +279,9 @@ struct LibraryFile {
     /// Names and pictures the user gave games, by copy id (see `useredits`).
     #[serde(deserialize_with = "useredits::lenient", skip_serializing_if = "BTreeMap::is_empty")]
     user_edits: useredits::UserEdits,
+    /// Titles of games that only other PCs have (written by sync), by their ids there: what was played there belongs to the same tile.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    elsewhere: BTreeMap<String, String>,
     /// Top-level keys of a newer build, kept and written back so an older build never drops them.
     #[serde(flatten, deserialize_with = "newer_keys", skip_serializing_if = "BTreeMap::is_empty")]
     extra: BTreeMap<String, serde_json::Value>,
@@ -446,6 +449,8 @@ pub struct Store {
     rev: u64,
     /// The library holds user-state changes (favourite, hidden, status, collections) not yet written: [`Store::flush`] writes them.
     dirty: AtomicBool,
+    /// See [`Store::settings_doubtful`].
+    settings_doubtful: bool,
     /// See [`Store::take_unused_art`].
     unused_art: AtomicBool,
     /// See [`Store::change_count`].
@@ -460,6 +465,7 @@ impl Store {
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
         let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
+        let settings_doubtful = settings.is_none() || w2.is_some();
         let lib = lib.unwrap_or_default().with_later();
         let checks = persist::read_json::<CoverCheckFile>(&paths.cover_checks()).ok().flatten().unwrap_or_default();
         let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
@@ -484,6 +490,7 @@ impl Store {
             measured,
             rev: 0,
             dirty: AtomicBool::new(false),
+            settings_doubtful,
             unused_art: AtomicBool::new(false),
             changes: AtomicU64::new(0),
             view: View::All,
@@ -527,6 +534,15 @@ impl Store {
     /// Problems found while opening (a damaged file that was moved aside). Empty normally.
     pub fn open_warnings(&self) -> &[String] {
         &self.warnings
+    }
+
+    /// There was no settings file at the start, or a damaged one was replaced: what is not set was not taken back by the user.
+    pub fn settings_doubtful(&self) -> bool {
+        self.settings_doubtful
+    }
+
+    pub fn trust_settings(&mut self) {
+        self.settings_doubtful = false;
     }
 
     pub fn settings(&self) -> Settings {
@@ -802,7 +818,7 @@ impl Store {
     }
     /// Title of a known copy.
     pub fn title_of(&self, id: &str) -> Option<String> {
-        self.strongest(id).map(|g| g.title.clone())
+        self.strongest(id).map(|g| g.title.clone()).or_else(|| self.lib.elsewhere.get(id).cloned())
     }
 
     fn known(&self, id: &str) -> bool {
@@ -963,6 +979,7 @@ impl Store {
     /// borrowed from the others.
     pub fn games(&self) -> Vec<Game> {
         let mut tiles: Vec<Game> = self.groups().into_iter().map(into_tile).collect();
+        self.add_elsewhere(&mut tiles);
         tiles.sort_by(|a, b| a.id.cmp(&b.id));
         tiles
     }
@@ -986,7 +1003,35 @@ impl Store {
 
     /// The tile that contains `id` (same shape as an entry of [`Store::games`]).
     pub fn tile(&self, id: &str) -> Option<Game> {
-        self.group_of(id).map(|m| make_tile(&m))
+        let mut t = [self.group_of(id).map(|m| make_tile(&m))?];
+        self.add_elsewhere(&mut t);
+        let [t] = t;
+        Some(t)
+    }
+
+    /// Hex's own hours are one count whichever copy was started, also a copy only another PC has.
+    fn add_elsewhere(&self, tiles: &mut [Game]) {
+        let mut by_title: HashMap<String, (u64, Option<i64>)> = HashMap::new();
+        for (id, title) in &self.lib.elsewhere {
+            let Some(u) = self.lib.user.get(id).filter(|_| self.strongest(id).is_none() && !self.lib.copy_rules.is_split(id)) else { continue };
+            if u.last_played.is_none() && u.sessions.is_empty() {
+                continue;
+            }
+            let e = by_title.entry(fold_key(id, title)).or_default();
+            e.0 = u.sessions.iter().fold(e.0, |a, s| a.saturating_add(s.secs));
+            e.1 = e.1.max(u.last_played);
+        }
+        if by_title.is_empty() {
+            return;
+        }
+        let mut done: HashSet<String> = HashSet::new();
+        for t in tiles.iter_mut().filter(|t| !self.lib.copy_rules.is_split(&t.id)) {
+            let key = fold_key(&t.id, t.original_title.as_ref().unwrap_or(&t.title));
+            let Some((secs, last)) = by_title.get(&key).filter(|_| done.insert(key.clone())) else { continue };
+            t.hours.sessions = t.hours.sessions.saturating_add(*secs);
+            (t.playtime_secs, t.playtime_from) = t.hours.shown();
+            t.last_played = t.last_played.max(*last);
+        }
     }
 
     /// All copies of the game `id` belongs to, best first (the first one is the tile's id).
@@ -1006,6 +1051,7 @@ impl Store {
     /// The tiles as they are shown, with the user's own names and pictures (see `useredits`).
     pub fn shown_games(&self) -> Vec<Game> {
         let mut tiles: Vec<Game> = self.groups().iter().map(|m| self.shown_tile(m)).collect();
+        self.add_elsewhere(&mut tiles);
         tiles.sort_by(|a, b| a.id.cmp(&b.id));
         tiles
     }

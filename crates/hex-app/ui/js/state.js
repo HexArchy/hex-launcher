@@ -10,6 +10,7 @@ export const SPECIAL_LIB = '#lib';
 export const state = {
   games: [],
   launchers: [],
+  phoneHere: false,    // a phone has the page of Hex open (js/phone.js)
   streaming: null,     // other PCs to play from and the host program here (js/stream.js)
   thirdParty: [],      // launcher groups on this PC (Minecraft and its launchers): [{ id, name, launchers, current, chosen }]
   libVer: 0,           // bumped whenever games change

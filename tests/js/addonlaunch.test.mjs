@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
-const x = (globalThis.hexLaunch = { calls: [], toasts: [], played: [], games: new Map(), state: { addons: [{ id: 'a', name: 'Hex', enabled: true, permissions: [], contributes: {} }], addonSections: {} } });
+const x = (globalThis.hexLaunch = { calls: [], asked: [], toasts: [], played: [], games: new Map(), state: { addons: [{ id: 'a', name: 'Hex', enabled: true, permissions: [], contributes: {} }], addonSections: {} } });
 Object.assign(globalThis, { location: { protocol: 'http:' }, window: { addEventListener() {} } });
 const none = (...names) => names.map((n) => `export const ${n} = () => {};`).join('');
 const G = 'const x = globalThis.hexLaunch;';
@@ -19,10 +19,11 @@ const STUBS = {
   './addonevents.js': none('bindAddonEvents'),
   './addondev.js': none('bootDev'),
   './addonupdates.js': none('loadUpdates', 'bootUpdates'),
+  '../mockaddons.js': G + 'export const mockHandle = async (id, method) => { x.asked.push(method); return {}; };',
   './actions.js': G + 'export const play = (id) => x.played.push(id);',
 };
 registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && ctx.parentURL.endsWith('/js/addons.js') ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });
-const { openTarget, follow, activateAddonGame } = await import('../../crates/hex-app/ui/js/addons.js');
+const { openTarget, follow, activateAddonGame, runLaunchHooks, gamePanels, toGame } = await import('../../crates/hex-app/ui/js/addons.js');
 const tick = () => new Promise((r) => setTimeout(r, 5));
 test.beforeEach(() => { x.calls = []; x.toasts = []; x.played = []; });
 
@@ -52,4 +53,19 @@ test('play starts an installed game, never an install, and a message says it is 
   assert.deepEqual(x.toasts, ['addon.noGame', 'addon.noGame', 'addon.noGame']);
   await follow('a', { toast: 'Sign in' });
   assert.equal(x.toasts.pop(), 'addon.from(Hex) · Sign in');
+});
+
+test('a hidden game is not there for an add-on: no hook, no panel, no metadata, no tile of it', async () => {
+  const permissions = ['launch.hooks', 'game.panels', 'metadata', 'games.read'].map((name) => ({ name, granted: true }));
+  const contributes = { launchHooks: [{ id: 'k', when: 'before' }], gamePanels: [{ id: 'p', title: 'P' }], metadata: [{ id: 'm', title: 'M' }] };
+  const a = { id: 'h', name: 'H', enabled: true, hasEntry: true, permissions, contributes };
+  const was = x.state.addons;
+  x.state.addons = [a];
+  x.games = new Map([['s:1', { id: 's:1', title: 'Seen', installed: true }], ['s:3', { id: 's:3', title: 'Secret', installed: true, hidden: true }]]);
+  const ask = async (id) => { x.asked = []; await runLaunchHooks('before', x.games.get(id)); await gamePanels(x.games.get(id)); return x.asked; };
+  assert.deepEqual(await ask('s:1'), ['launch.before', 'game.panel', 'metadata.get']);
+  assert.deepEqual(await ask('s:3'), []);
+  assert.equal(toGame(a, 'home', 's', { id: 'i', title: 'T', game: 's:1' }).id, 's:1');
+  assert.equal(toGame(a, 'home', 's', { id: 'i', title: 'T', game: 's:3' }).id, 'addon:h:home:s:i', 'its own tile, as for a game that is not in the library');
+  x.state.addons = was;
 });

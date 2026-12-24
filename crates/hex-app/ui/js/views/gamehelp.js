@@ -1,0 +1,75 @@
+// "Гайды и карты": the places that can help in this game, best first, and a plain search as the last row. Opened from the "..." menu of the
+// game page. Asked for only when it opens; what exists is found by src/gamehelp.rs.
+import { h, ico } from '../dom.js';
+import { api } from '../ipc.js';
+import { state, set, subscribe, gameById } from '../state.js';
+import { t, plural, locale } from '../i18n.js';
+import { tlang } from '../trophies.js';
+import { createRows } from '../parts/rows.js';
+import { openPlace, SEARCH_HOST } from '../gamehelp.js';
+
+export const openGameHelp = (id) => set({ manageId: id, overlay: 'gamehelp' });
+
+const about = (p) => (p.count == null ? p.host : t(p.ru ? 'help.steamRu' : 'help.steamEn', { n: p.count.toLocaleString(locale()), w: plural('u.guide', p.count) }));
+
+export function mountGameHelp(root) {
+  const leave = () => set({ overlay: null });
+  const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: leave }, ico('back'));
+  const title = h('h1', { class: 'st-title' }, t('help.title'));
+  const sub = h('p', { class: 'st-sub' });
+  const list = h('div', { class: 'st-list', role: 'group' });
+  root.append(back, title, sub, list);
+  const rl = createRows(list);
+
+  let help = null, failed = false, seq = 0;
+  const shown = () => state.overlay === 'gamehelp';
+
+  async function load() {
+    const my = ++seq, id = state.manageId;
+    help = null; failed = false; render();
+    let r = null;
+    try { r = await api.helpPlaces(id, tlang()); } catch (e) { console.error(e); }
+    if (my !== seq || !shown()) return;
+    help = r || { places: [], partial: true };
+    failed = help.partial && !help.places.length;
+    rl.fi = 0;
+    render(true);
+  }
+
+  function rows(g) {
+    if (!help) return [{ key: 'wait', kind: 'info', quiet: true, label: t('help.wait') }];
+    const place = (kind, label, desc, host) => ({ key: kind || 'search', kind: 'action', chev: true, label, desc, run: () => openPlace(g.id, { kind, label, host }, rl.el(kind || 'search')) });
+    const out = help.places.map((p) => place(p.kind, t('help.' + p.kind), about(p), p.host));
+    if (failed) out.push({ key: 'fail', kind: 'info', label: t('help.fail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: load });
+    else if (!out.length) out.push({ key: 'none', kind: 'info', label: t('help.none') });
+    out.push(place(null, t('help.search'), SEARCH_HOST, SEARCH_HOST));
+    if (help.partial && !failed) out.push({ key: 'partial', kind: 'info', quiet: true, label: t('help.partial') });
+    return out;
+  }
+
+  function render(animate = false) {
+    const g = gameById(state.manageId);
+    if (!g) return;
+    sub.textContent = g.title;
+    rl.render(rows(g), { scope: g.id, animate });
+  }
+
+  subscribe((keys) => {
+    if (keys.has('overlay')) {
+      root.hidden = !shown();
+      if (shown() && gameById(state.manageId)) {
+        rl.fi = 0; rl.reset();
+        load();
+        requestAnimationFrame(() => root.classList.add('shown'));
+      } else { root.classList.remove('shown'); seq++; }
+    } else if (shown() && !gameById(state.manageId)) leave();
+  });
+
+  return {
+    command(cmd) {
+      if (rl.command(cmd)) return true;
+      if (cmd === 'back' || cmd === 'settings') leave();
+      return true;
+    },
+  };
+}
