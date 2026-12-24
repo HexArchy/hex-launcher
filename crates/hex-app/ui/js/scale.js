@@ -7,7 +7,20 @@ export const TEXT_SIZES = { standard: 1, large: 1.12, largest: 1.25 };
 const FLOOR = 0.46;   // px per unit: below this, 28u text would drop under ~13 px
 // A character of 20 strokes needs more pixels than a letter: 28u text stays at 15 px or more in Chinese, Japanese and Korean
 const FLOOR_CJK = 0.54;
-let pct = 100, text = 1, shown = 1;
+/** "Screen edges" (settings.screenEdges): the free part on each side, in tenths of a percent (crates/hex-core SCREEN_EDGES_MAX). */
+export const EDGE_MAX = 50;
+let pct = 100, text = 1, shown = 1, edge = 0;
+
+export function setScreenEdges(tenths) {
+  const v = Math.min(EDGE_MAX, Math.max(0, Math.round(tenths) || 0)) / 1000;
+  if (v === edge) return;
+  edge = v;
+  document.documentElement.style.setProperty('--edge', String(v));
+  document.documentElement.classList.toggle('edges', v > 0);
+  window.dispatchEvent(new Event('resize'));
+}
+/** CSS px that stay free on the left and right (x), at the top and bottom (y). */
+export const edgePx = () => ({ x: innerWidth * edge, y: innerHeight * edge });
 
 export function setUiScale(p) {
   const v = Math.min(100, Math.max(80, Math.round(p) || 100));
@@ -47,4 +60,4 @@ globalThis.addEventListener?.('resize', apply);   // this module loads before th
 export const textScale = () => shown;
 export const uiScale = () => pct;
 /** CSS px of one design unit. */
-export const unitPx = () => Math.max(FLOOR, Math.min(innerWidth / 2560, innerHeight / 1440) * pct / 100);
+export const unitPx = () => Math.max(FLOOR, Math.min(innerWidth / 2560, innerHeight / 1440) * (1 - 2 * edge) * pct / 100);

@@ -12,6 +12,7 @@ const focusable = (r) => r.kind !== 'block' && r.kind !== 'info' && r.kind !== '
 let filter = null;
 /** Rows left out everywhere. The public demo uses it for what a web page cannot do (site/demo/demo/pc.js). */
 export const filterRows = (fn) => { filter = fn; };
+export const leftRows = (rows) => (filter ? filter(rows) : rows);
 
 export function createRows(list) {
   let rows = [], fIdx = [], fi = 0, sig = '', tiles = 0, col = 0;   // tiles: how many the list starts with; col: the column to return to
@@ -85,7 +86,7 @@ export function createRows(list) {
     focusKey(key) { const i = focusKeyIdx(key); if (i >= 0) { fi = i; paint(); } },
     /** `scope` names the page: another scope or another set of keys rebuilds the list, otherwise rows are patched in place. */
     render(next, { scope = '', animate = false } = {}) {
-      rows = filter ? filter(next) : next;
+      rows = leftRows(next);
       fIdx = rows.map((r, i) => (focusable(r) ? i : -1)).filter((i) => i >= 0);
       const at = scope === place && held && fi > 0 ? focusKeyIdx(held) : -1;
       place = scope;

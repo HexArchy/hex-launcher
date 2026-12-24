@@ -110,10 +110,11 @@ impl Notes {
     }
 
     /// One note, or all of them when `id` is None.
-    pub fn mark_read(&self, id: Option<u64>) {
+    /// One, or all that `seen` lets through: a message this profile is not shown is not read by opening the list.
+    pub fn mark_read(&self, id: Option<u64>, seen: impl Fn(&str) -> bool) {
         let mut f = self.lock();
         let mut changed = false;
-        for n in f.items.iter_mut().filter(|n| !n.read && id.is_none_or(|i| i == n.id)) {
+        for n in f.items.iter_mut().filter(|n| !n.read && id.map_or_else(|| seen(&n.kind), |i| i == n.id)) {
             n.read = true;
             changed = true;
         }
@@ -194,13 +195,15 @@ mod tests {
         let l = n.list();
         assert_eq!((l.items.len(), l.unread), (4, 4));
         assert_eq!(l.items[0].title, "Another free game", "newest first");
-        n.mark_read(Some(a.id));
+        n.mark_read(Some(a.id), |_| true);
         assert_eq!(n.list().unread, 3);
         // survives a restart
         let again = Notes::open(&d);
         assert_eq!(again.list().items.len(), 4);
         assert_eq!(again.list().unread, 3);
-        again.mark_read(None);
+        again.mark_read(None, |kind| kind == "none of these");
+        assert_eq!(again.list().unread, 3, "what is not shown is not read");
+        again.mark_read(None, |_| true);
         assert_eq!(again.list().unread, 0);
         let b = again.push("update", "0.3.0", "Update", "", 9_999_999).unwrap();
         assert!(b.id > a.id, "ids keep growing after a reopen");

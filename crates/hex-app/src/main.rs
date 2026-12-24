@@ -26,6 +26,7 @@ mod extras;
 mod family;
 mod folderscan;
 mod friends;
+mod fullscreen;
 mod gamehelp;
 mod gamelookup;
 mod gamereturn;
@@ -434,7 +435,7 @@ fn main() {
             } else {
                 winstate::restore_and_track(&win);
                 if boot_settings.start_fullscreen || boot_settings.big_screen || vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) {
-                    let _ = win.set_fullscreen(true);
+                    let _ = fullscreen::enter(&win, boot_settings.full_screen_on.as_ref());
                 }
             }
             // a screen or sound change left behind by a crash is given back before anything else
@@ -607,6 +608,7 @@ fn main() {
             commands::window_close,
             commands::window_is_maximized,
             commands::window_set_fullscreen,
+            fullscreen::full_screen_displays,
             commands::get_components,
             commands::install_component,
             commands::remove_component,
