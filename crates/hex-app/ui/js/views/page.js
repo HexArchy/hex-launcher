@@ -2,7 +2,7 @@
 // (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById, leavePage, isChild, isAway, feature } from '../state.js';
-import { play, quitGame, stopWaiting, isQuitting } from '../actions.js';
+import { play, quitGame, stopWaiting, isQuitting, isStarting } from '../actions.js';
 import { api, onMediaChanged, onBackendEvent } from '../ipc.js';
 import { fillLine } from '../parts/framesline.js';
 import { originName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
@@ -32,8 +32,7 @@ export function mountPage(root) {
     onMore: (g, anchor) => openMenu(anchor, gameMenuItems(g, { onPage: true })),
   });
   // a game that is only starting cannot be quit yet: the same button stops the waiting
-  const starting = (id) => state.running[id] === 'launching';
-  const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && !turned() && (starting(state.pageId) ? stopWaiting : quitGame)(state.pageId) });
+  const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && !turned() && (isStarting(state.pageId) ? stopWaiting : quitGame)(state.pageId) });
   let turned = calm(false);   // the game came while the thumb was on its way to "Stop waiting": that press does not quit it
   quit.hidden = true;
   block.actions.append(quit);
@@ -284,8 +283,8 @@ export function mountPage(root) {
     tile.textContent = '';
     tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));
     block.update(g, { animate });
-    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing' || isQuitting(g.id) || isOutside(g.id);
-    const does = quit.hidden ? '' : t(starting(g.id) ? 'launch.stopWaiting' : 'play.quit');
+    quit.hidden = !isStarting(g.id) && (!state.running[g.id] || state.running[g.id] === 'closing' || isQuitting(g.id) || isOutside(g.id));
+    const does = quit.hidden ? '' : t(isStarting(g.id) ? 'launch.stopWaiting' : 'play.quit');
     if (does && quit.textContent && quit.textContent !== does && !animate) turned = calm();
     quit.textContent = does;
     if (quit.hidden && fi > 1) setFocus(0);

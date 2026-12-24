@@ -1,0 +1,211 @@
+// A press on Play: one sign at once, one start, and never a button that says something else than what is going on. Run: npm test (node only, no browser).
+import test, { afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import './helpers/dom.mjs';
+
+const { setInterval: every } = globalThis;
+globalThis.setInterval = (...a) => every(...a).unref();
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const asked = [], answer = {}, wait = {}, hear = {};
+globalThis.__TAURI__ = {
+  core: { invoke: async (cmd, args) => { asked.push([cmd, args]); if (wait[cmd]) await sleep(wait[cmd]); return answer[cmd] ? answer[cmd](args) : null; } },
+  event: { listen: async (name, fn) => { (hear[name] ||= []).push(fn); return () => {}; } },
+};
+const ui = '../../crates/hex-app/ui/js/';
+const { state, set } = await import(ui + 'state.js');
+const { setLang } = await import(ui + 'i18n.js');
+const { play, pressOf, isStarting, stopWaiting, launchHelp, launchPhase, quitGame, isQuitting, bindBackendEvents } = await import(ui + 'actions.js');
+const { createGameBlock, playLabel } = await import(ui + 'parts/gameblock.js');
+const { gameMenuItems, isMenuOpen, closeMenu } = await import(ui + 'parts/menu.js');
+setLang('en');
+bindBackendEvents();
+Object.getPrototypeOf(document.createElement('div')).animate = () => ({});
+const layer = Object.assign(document.createElement('div'), { after() {} });
+const toasts = document.createElement('div');
+document.getElementById = (id) => (id === 'menu' ? layer : id === 'toast' ? toasts : null);
+
+const game = (id, more = {}) => ({ id, title: id, source: id.split(':')[0], installed: true, copies: [], ...more });
+const one = game('epic:1'), two = game('epic:2'), itch = game('itch:1');
+Object.assign(state, { games: [one, two, itch], baseGames: [one, two, itch] });
+const tell = (id, st) => (hear['game-state'] || []).forEach((f) => f({ payload: { id, state: st } }));
+const calls = (cmd) => asked.filter(([c]) => c === cmd).map(([, a]) => a);
+const go = () => ({ state: 'go' });
+answer.saves_ready = go;
+/** The start is the one of "another way", by a launcher already chosen: no launch screen is needed to see how often it happens. */
+const launch = (id = one.id, copy = null) => { let n = 0; const run = () => play(id, 'here', copy, async () => { n++; }); return { run, get n() { return n; } }; };
+
+afterEach(async () => {
+  for (const k of Object.keys(wait)) delete wait[k];
+  for (const k of Object.keys(answer)) if (k !== 'saves_ready') delete answer[k];
+  answer.saves_ready = go;
+  for (const id of Object.keys(state.running)) stopWaiting(id);
+  closeMenu();
+  set({ running: {}, pressed: null });
+  await sleep(5);
+  asked.length = 0;
+});
+
+test('two presses 200 ms apart are one start, lit at once and in words after a moment', async () => {
+  wait.saves_ready = 500;
+  const l = launch(), first = l.run();
+  assert.equal(state.pressed, one.id);
+  assert.equal(pressOf(one.id), 'lit');
+  assert.equal(playLabel(one), 'Play');
+  assert.equal(isStarting(one.id), false);
+  await sleep(200);
+  assert.equal(playLabel(one), 'Launching...');
+  assert.equal(isStarting(one.id), true);
+  await l.run();
+  await first;
+  assert.equal(l.n, 1);
+  assert.equal(calls('saves_ready').length, 1);
+  assert.equal(state.pressed, null);
+  assert.equal(state.running[one.id], 'launching');
+});
+
+test('every gate that says no lets the button go', async () => {
+  const { savesGate } = await import(ui + 'savesgate.js');
+  wait.saves_ready = 60;
+  const busy = savesGate(two);   // the gate looks at another game: it refuses
+  await launch().run();
+  assert.equal(state.pressed, null);
+  await busy;
+  wait.saves_ready = 0;
+  answer.itch_licence = () => { throw new Error('no'); };
+  const l = launch(itch.id);
+  await l.run();
+  assert.equal(state.pressed, null);
+  // nothing was started and the next press works
+  assert.deepEqual([l.n, state.running], [0, {}]);
+  delete answer.itch_licence;
+  await l.run();
+  assert.equal(l.n, 1);
+});
+
+test('a start given up before it began does not begin, and a press on another game takes its place', async () => {
+  wait.saves_ready = 250;
+  const a = launch();
+  let p = a.run();
+  await sleep(180);
+  assert.equal(gameMenuItems(one).find((x) => x.label === 'Stop waiting') != null, true);
+  stopWaiting(one.id);
+  assert.equal(playLabel(one), 'Play');
+  await p;
+  assert.deepEqual([a.n, state.pressed], [0, null]);
+  p = a.run();
+  await sleep(20);
+  answer.itch_licence = () => null;
+  const b = launch(itch.id);
+  await b.run();
+  await p;
+  assert.deepEqual([a.n, b.n, state.pressed], [0, 1, null]);
+});
+
+test('after a game: the old run is ended for the copy that was started, then comes the start', async () => {
+  state.running = { [one.id]: 'closing' };
+  const { started } = await import(ui + 'copies.js');
+  started.set(one.id, 'gog:9');
+  const order = [];
+  answer.game_end_now = () => { order.push('end'); setTimeout(() => { order.push('told'); tell('gog:9', 'stopped'); }, 30); return true; };
+  answer.saves_ready = () => { order.push('saves'); return go(); };
+  state.games = state.baseGames = [{ ...one, copies: [{ id: 'gog:9', source: 'gog', installed: true }] }, two, itch];
+  const l = launch(), p = l.run();
+  assert.equal(playLabel(one), 'Launching...', 'the word comes at once');
+  await l.run();
+  await p;
+  started.delete(one.id);
+  assert.deepEqual(calls('game_end_now').map((a) => a.id), ['gog:9']);
+  assert.deepEqual([order, l.n, state.running], [['end', 'told', 'saves'], 1, { [one.id]: 'launching' }]);
+});
+
+test('the end that nobody tells any more does not hold the start back', async () => {
+  state.running = { [one.id]: 'closing' };
+  answer.game_end_now = () => true;
+  const l = launch(), from = performance.now();
+  await l.run();
+  assert.equal(l.n, 1);
+  assert.ok(performance.now() - from < 1500);
+});
+
+test('a game that came back by itself is not started a second time', async () => {
+  state.running = { [one.id]: 'closing' };
+  answer.game_end_now = () => { setTimeout(() => tell(one.id, 'running'), 30); return false; };
+  const l = launch();
+  await l.run();
+  assert.deepEqual([l.n, state.pressed, state.running[one.id]], [0, null, 'running']);
+  assert.ok(state.startedAt[one.id] > 0);
+});
+
+test('waited in vain: it is said', async (t) => {
+  state.running = { [one.id]: 'closing' };
+  answer.game_end_now = () => false;
+  const now = performance.now.bind(performance), l = launch();
+  let ahead = 0;
+  t.mock.method(performance, 'now', () => now() + ahead);
+  const p = l.run();
+  ahead = 60000;
+  await p;
+  assert.deepEqual([l.n, state.pressed, state.running[one.id]], [0, null, 'closing']);
+  assert.match(toasts.textContent, /still closing/);
+  assert.equal(playLabel(one), 'Play');
+});
+
+test('"Try again" ends the old run too, and keeps what was to be started', async () => {
+  answer.game_end_now = () => false;
+  const l = launch();
+  await l.run();
+  assert.equal(launchPhase(one.id), 'start');
+  launchHelp(one.id);
+  assert.ok(isMenuOpen());
+  [...layer.querySelectorAll('.menu-item')].find((x) => x.textContent === 'Try again').click();
+  assert.equal(playLabel(one), 'Launching...');
+  for (let i = 0; i < 100 && l.n < 2; i++) await sleep(10);
+  assert.deepEqual([l.n, calls('game_end_now').length, state.running[one.id]], [2, 1, 'launching']);
+});
+
+test('a game started again while it was being closed is neither "closing" nor asked to go', async () => {
+  answer.quit_game = () => 1;
+  answer.game_process_count = () => 1;
+  answer.game_end_now = () => { tell(one.id, 'stopped'); return true; };
+  state.running = { [one.id]: 'running' };
+  const q = quitGame(one.id);
+  assert.equal(isQuitting(one.id), true);
+  await sleep(20);
+  set({ running: { [one.id]: 'closing' } });   // the launch screen has seen the game go
+  await launch().run();
+  assert.equal(isQuitting(one.id), false);
+  assert.equal(playLabel(one), 'Launching...');
+  await q;
+  assert.equal(isMenuOpen(), false);
+});
+
+test('a drive that is looked for: one look, and the game goes on to its start when it is back', async () => {
+  const away = { ...itch, away: true };
+  state.games = state.baseGames = [one, two, away];
+  answer.refresh = answer.get_library = () => ({ games: [one, two, itch], collections: [] });
+  answer.itch_licence = () => { throw new Error('no'); };   // far enough: no launch screen here
+  wait.refresh = 200;
+  const p = play(itch.id);
+  assert.equal(pressOf(itch.id), 'lit');
+  await sleep(170);
+  assert.equal(playLabel(away), 'Drive offline');
+  await play(itch.id);
+  await p;
+  assert.deepEqual([calls('refresh').length, calls('itch_licence').length, state.pressed], [1, 1, null]);
+});
+
+test('the button: lit, then the ring and the word, then as before', async () => {
+  state.games = state.baseGames = [one, two, itch];
+  const b = createGameBlock({ onPlay: () => {}, onMore: () => {} }), has = (c) => b.play.classList.contains(c);
+  wait.saves_ready = 250;
+  const p = launch().run();
+  b.update(one);
+  assert.deepEqual([has('lit'), has('busy'), b.play.getAttribute('aria-disabled')], [true, false, 'true']);
+  await sleep(180);
+  b.update(one);
+  assert.deepEqual([has('lit'), has('busy')], [false, true]);
+  stopWaiting(one.id);
+  b.update(one);
+  assert.deepEqual([has('lit'), has('busy'), b.play.getAttribute('aria-disabled')], [false, false, 'false']);
+  await p;
+});

@@ -7,10 +7,11 @@ import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js'
 import { steamLang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
-import { pickHero, loadImg, analyze, focusPos, brightness, devW, rotationArt } from '../parts/art.js';
+import { pickHero, heroSrc, loadImg, takeHero, analyze, brightness, devW, fullSrc, framing, heroEntry, rotationArt, CORS } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 import { onBattery } from '../power.js';
+import { isStageOpen } from '../parts/stage.js';
 
 // the first change comes after a while on the game, then a slow dissolve every ROTATE_MS
 const ROTATE_FIRST_MS = 12000, ROTATE_MS = 15000, DISSOLVE_MS = 2000;
@@ -22,7 +23,7 @@ export const goodBackdrop = (img) => {
 };
 
 export function mountBackground(root) {
-  let key = null, gen = 0, latest = null;
+  let key = null, gen = 0, latest = null, missed = null;   // missed: the hero of this key could not be read, its stand-in is shown
   let rot = { id: null, list: null, i: 0, timer: 0, src: null };
   const app = document.getElementById('app');
   // a custom wallpaper is a layer under the art; with one set, only the game page shows art
@@ -58,30 +59,63 @@ export function mountBackground(root) {
 
   const scrims = () => [h('i', { class: 'scrim s-left' }), h('i', { class: 'scrim s-top' }), h('i', { class: 'scrim s-bottom' })];
 
+  const keyOf = (game, heroSrc, coverSrc) => (game ? `${game.id}|${heroSrc}|${coverSrc}|${imgUrl(game.square, devW())}|${state.screen === 'store' || state.screen === 'storepage'}|${innerWidth}` : '');
+  /** Darkens a bright picture behind the texts. */
+  function dim(layer, light) {
+    layer.querySelector('.s-bright')?.remove();
+    if (!light || !Object.values(light).some(Boolean)) return;
+    const more = h('i', { class: 'scrim s-bright' });
+    for (const [k, v] of Object.entries(light)) more.style.setProperty('--' + k, v);
+    layer.append(more);
+  }
+  /** Puts a picture where it belongs in the window; what was measured, or null. */
+  function place(img, game, src) {
+    img.className = 'hero'; img.alt = ''; img.draggable = false;
+    const a = analyze(img, 'h:' + src), f = framing(img, a, heroEntry(game, src));
+    img.style.objectPosition = `${f.x}% ${f.y}%`;
+    img.style.transformOrigin = f.origin;
+    return { a, light: a && brightness(a.g, f.view) };
+  }
+  /** Another window size: the usual picture is exchanged in its layer, everything else is shown anew. */
+  async function resized() {
+    if (!started || isStageOpen()) return;   // the launch screen changes the window for as long as it is there
+    const game = target(), src = heroSrc(game), layer = latest, old = layer && layer.querySelector('img.hero:not(.backfill)');
+    if (!old || !src || rot.i || !key || !key.startsWith(game.id + '|')) { show(game); return; }
+    const my = ++gen;
+    try {
+      const img = await takeHero(src);
+      await img.decode?.().catch(() => {});
+      if (my !== gen || latest !== layer) return;
+      const { light } = place(img, game, src);
+      layer.classList.add('refit');
+      old.replaceWith(img);
+      dim(layer, light);
+      key = keyOf(game, src, imgUrl(game.cover, devW(0.35)));
+    } catch { if (my === gen) show(game); }
+  }
+
+  /** `alt`: another picture than the usual one. */
   async function show(game, alt = null, slow = !!alt) {
     const path = game ? pickHero(game) : null;
-    const heroSrc = alt || imgUrl(path, devW());
+    const src = alt || (path && fullSrc(path));
     const coverSrc = game ? imgUrl(game.cover, devW(0.35)) : null;
-    const k = game ? `${game.id}|${heroSrc}|${coverSrc}|${imgUrl(game.square, devW())}|${state.screen === "store" || state.screen === "storepage"}|${innerWidth}` : '';
-    if (k === key) return;
-    key = k;
+    const k = keyOf(game, src, coverSrc);
+    if (k === key || k === missed) return;
+    key = k; missed = null;
     const my = ++gen;
-    const layer = h('div', { class: 'bg-layer' });
+    const calm = state.screen === 'library';   // little of the picture is seen there: a short fade, nothing slides
+    const layer = h('div', { class: 'bg-layer' + (!latest ? ' first' : calm ? ' calm' : '') });
     const finish = (tint, light) => {
       if (my !== gen) return;
       layer.style.setProperty('--tint', tint);
       if (slow) layer.classList.add('dissolve');   // rotation: a long dissolve in place, no parallax slide
       layer.append(...scrims());
-      if (light && Object.values(light).some(Boolean)) {   // known before the picture is shown, so there is no second state
-        const more = h('i', { class: 'scrim s-bright' });
-        for (const [k, v] of Object.entries(light)) more.style.setProperty('--' + k, v);
-        layer.append(more);
-      }
+      dim(layer, light);   // known before the picture is shown, so there is no second state
       root.append(layer);
       latest = layer;
       paintTint(tint);
       void layer.offsetWidth;   // commit opacity 0 so the fade-in runs
-      if (!slow) for (const c of [...root.children]) if (c !== layer && c !== wall) c.classList.add('out');   // the previous art drifts the other way
+      if (!slow && !calm) for (const c of [...root.children]) if (c !== layer && c !== wall) c.classList.add('out');   // the previous art drifts the other way
       layer.classList.add('in');
       setTimeout(() => { for (const c of [...root.children]) if (c !== latest && c !== wall) c.remove(); layer.classList.add('rest'); }, slow ? DISSOLVE_MS + 150 : 760);   // only the newest layer survives
     };
@@ -103,51 +137,51 @@ export function mountBackground(root) {
       }
       if (!layer.firstChild) layer.classList.add('plain');
       if (floatSrc) {
-        const c = h('img', { class: 'cover-only', alt: '', draggable: 'false' });
+        const c = h('img', { class: 'cover-only', alt: '', draggable: 'false', crossorigin: CORS ? 'anonymous' : null });
         c.onerror = () => c.remove();
         c.src = floatSrc;
         layer.append(c);
       }
       finish(tint || defaultTint(), light);
     };
-    if (!heroSrc) return fallback();
-    let img;
-    // a missing file can leave the request pending: after 4 s the art counts as absent
-    try { img = await Promise.race([loadImg(heroSrc), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), alt ? 8000 : 4000))]); } catch { if (alt) return false; if (my === gen) fallback(); return; }
+    if (!src) return fallback();
+    // a missing file can leave the request pending: after 4 s the stand-in is shown, and the picture still comes when it arrives
+    const pending = takeHero(src);
+    let img, late = false;
+    try { img = await Promise.race([pending, new Promise((_, rej) => setTimeout(() => { late = true; rej(new Error('timeout')); }, alt ? 8000 : 4000))]); } catch {
+      if (alt) return false;
+      if (my !== gen) return;
+      if (late) pending.then(() => { if (my === gen) { key = null; show(game); } }, () => { if (my === gen) { missed = k; key = null; } });
+      else { missed = k; key = null; }
+      return fallback();
+    }
     if (my !== gen) return;
     // a weak rotation picture (small, a strip, a wordmark) is skipped and the current backdrop stays
     if (alt && !goodBackdrop(img)) return false;
-    img.className = 'hero';
-    img.alt = ''; img.draggable = false;
-    const a = analyze(img, 'h:' + heroSrc);
+    const { a, light } = place(img, game, src);
     if (a && a.logo && !isEdited(game, 'hero')) { if (alt) return false; return fallback(); }   // a wordmark is no background (the backend may not have judged it yet)
-    // crop a wide hero horizontally around its most detailed part
-    const ia = img.naturalWidth / img.naturalHeight, va = innerWidth / innerHeight;
-    const px = ia > va && a ? focusPos(a.p[0], va / ia, 50, 35, 65) : 50;
-    // a tall picture in a wide window keeps its top (heads) in view
-    const py = ia < va && a ? focusPos(a.p[1], ia / va, 30, 0, 22) : 40;
-    img.style.objectPosition = `${px}% ${py}%`;
-    img.style.transformOrigin = `${Math.max(30, Math.min(70, px))}% 45%`;
     layer.append(img);
     if (img.decode) await img.decode().catch(() => {});
-    const fx = Math.min(1, va / ia), fy = Math.min(1, ia / va), x0 = ((1 - fx) * px) / 100, y0 = ((1 - fy) * py) / 100;
-    finish(a ? a.tint : defaultTint(), a && brightness(a.g, [x0, y0, x0 + fx, y0 + fy]));
+    finish(a ? a.tint : defaultTint(), light);
     return true;
   }
 
+  /** The picture is covered: by an overlay, or by the ground of the Library. */
+  const unseen = () => !!state.overlay || state.screen === 'library';
   const rotationAllowed = () => !document.hidden && !document.documentElement.classList.contains('reduce-motion') && !document.documentElement.classList.contains('idling')
-    && !Object.keys(state.running || {}).length && state.screen !== 'store' && state.screen !== 'storepage' && !(state.settings.wallpaper && state.screen !== 'page');
+    && !Object.keys(state.running || {}).length && !unseen() && state.screen !== 'store' && state.screen !== 'storepage' && !(state.settings.wallpaper && state.screen !== 'page');
   function stopRotation() { clearTimeout(rot.timer); rot = { id: null, list: null, i: 0, timer: 0, src: null }; }
   /** The pictures to rotate through: the game's other good key art (local), then full-size Steam screenshots (cached store page). */
   async function rotationList(game) {
     if (isEdited(game, 'hero')) return [];   // the user chose this picture: it stays
-    const local = rotationArt(game).map((p) => imgUrl(p, devW()));
+    const local = rotationArt(game).map(fullSrc);
     let shots = [];
+    if (state.settings.downloadArt === false || navigator.connection?.saveData) return local.map((u) => [u]);
     try {
       const d = await api.getGameDetails(game.id, steamLang());
       // Steam's path_full is a 1920x1080 copy (`ss_<hash>.1920x1080.jpg`); the upload without the size suffix is usually 4K.
       // On a big or dense screen the original goes first and the 1080p copy is its fallback (some games only have that).
-      const big = devW() > 2100;
+      const big = Math.max(devW() / 1920, (innerHeight * devicePixelRatio) / 1080) > 1.5;   // up to there the 1080p copy looks the same and takes a quarter of the memory
       shots = (d && d.screenshots || []).map((s) => s.full).filter(Boolean).slice(0, 6)
         .map((u) => { const orig = u.replace(/\.\d{3,4}x\d{3,4}\.jpg/i, '.jpg'); return big && orig !== u ? [orig, u] : [u]; });
     } catch { /* offline or no Steam app: local art only */ }
@@ -165,7 +199,7 @@ export function mountBackground(root) {
       if (!rotationAllowed()) { rot.timer = setTimeout(tick, rotateMs()); return; }
       if (!rot.list) rot.list = await rotationList(game);
       if (rot.id !== id || chain !== rotChain) return;
-      const cur = imgUrl(pickHero(game), devW());
+      const first = pickHero(game), cur = first && fullSrc(first);
       // the cycle starts with the usual hero, which is already on screen;
       // each entry is [preferred, fallback...]: the 4K original of a screenshot, then its 1080p copy
       const cycle = [[cur], ...rot.list.filter((e) => e.length && e[0] !== cur)];
@@ -201,13 +235,14 @@ export function mountBackground(root) {
   // the picture leads: one move or a new screen asks for it at once; a held arrow asks for none until it rests.
   // In the Library, whose ground lets a twelfth of the picture through, every move waits: the change would cost each frame of a move two full windows
   let moved = 0;
-  const rest = debounce(sync, 170);
-  const update = (now) => { const t = performance.now(), quick = now || (t - moved > 300 && state.screen !== 'library'); moved = t; if (quick) sync(); rest(); };
+  const rest = debounce(sync, 170), restLib = debounce(() => { if (state.screen === 'library') sync(); }, 400);
+  const update = (now) => { const t = performance.now(), quick = now || (t - moved > 300 && state.screen !== 'library'); moved = t; if (quick) sync(); if (state.screen === 'library') restLib(); else rest(); };
   subscribe((keys) => {
+    if (keys.has('overlay') || keys.has('screen')) root.classList.toggle('unseen', unseen());
     if (keys.has('settings')) { syncWall(); update(); paintTint(); }
     if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update(keys.has('screen'));
   });
-  window.addEventListener('resize', debounce(() => { if (started) show(target()); }, 300));
+  window.addEventListener('resize', debounce(resized, 300));
   syncWall();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && rot.id) { const g = target(); if (g && g.id === rot.id) armRotation(g); } });
   return { start() { started = true; syncWall(); const g = target(); show(g); if (g && g.id) armRotation(g); } };
