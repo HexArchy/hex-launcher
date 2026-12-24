@@ -69,6 +69,15 @@ impl Elevation for Unsupported {
     }
 }
 
+impl crate::setups::VendorSetups for Unsupported {
+    fn support(&self) -> Support {
+        Support::Unsupported(self.0)
+    }
+    fn check(&self, _: &Path, _: crate::setups::Signer) -> Result<Box<dyn crate::setups::Setup>> {
+        self.err(Capability::VendorSetups)
+    }
+}
+
 impl StreamingHost for Unsupported {
     fn support(&self) -> Support {
         Support::Unsupported(self.0)

@@ -3,7 +3,7 @@ use crate::error::{AccError, Result};
 use crate::handover::Handover;
 use crate::http::Http;
 use crate::vault::{write_atomic, Credential, Vault};
-use crate::{epic, gog, nav, playtimes, steam, urls};
+use crate::{epic, gog, nav, playtimes, steam};
 use hex_core::{AccountInfo, AccountState, ScannedGame, Source};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -483,10 +483,6 @@ impl Accounts {
     pub fn sign_out(&self, s: Source) -> Result<()> {
         self.sign_out_keys(s)?;
         self.remove_profile(s)
-    }
-
-    pub fn download_url(s: Source) -> Option<&'static str> {
-        urls::download_url(s)
     }
 
     pub fn login_url(s: Source) -> Option<String> {

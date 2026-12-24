@@ -437,6 +437,11 @@ pub fn uninstall_cmd(family: &str) -> Option<LaunchCmd> {
     packages::valid_family(family).then(|| packages::shell_cmd(format!("ms-settings:appsfeatures-app?{family}")))
 }
 
+/// Where Windows shows what the Microsoft Store downloads and updates, the Xbox app's games among it. Microsoft documents the link.
+pub fn downloads_cmd() -> Option<LaunchCmd> {
+    (hex_platform::Os::current() == hex_platform::Os::Windows).then(|| packages::shell_cmd("ms-windows-store://downloadsandupdates"))
+}
+
 impl LibrarySource for XboxSource {
     fn id(&self) -> Source {
         Source::Xbox
@@ -478,6 +483,15 @@ impl LibrarySource for XboxSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_store_opens_on_its_downloads_where_there_is_one() {
+        match downloads_cmd() {
+            Some(LaunchCmd::Exe { args, .. }) => assert!(cfg!(windows) && args == ["ms-windows-store://downloadsandupdates"]),
+            other => assert!(other.is_none() && !cfg!(windows)),
+        }
+    }
+
     use hex_platform::packages::PackageApp;
 
     const CONFIG: &str = include_str!("../fixtures/xbox/MicrosoftGame.config");

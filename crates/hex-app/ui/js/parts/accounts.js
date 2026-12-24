@@ -3,6 +3,8 @@ import { t, plural } from '../i18n.js';
 import { sourceName, byLauncherOrder } from '../util.js';
 import { focusedButton } from '../dom.js';
 import { state, launcherFound, launcherInfo } from '../state.js';
+import { setupRow } from '../getlauncher.js';
+import { downloadLabel } from '../downloads.js';
 import { accountSignIn, accountCancel, accountSignOut, accountSync, openDownload, openLauncher } from '../actions.js';
 import { openMenu } from './menu.js';
 
@@ -19,12 +21,13 @@ export const accountError = (code) => t(ERR[code] || (/sync|fetch|list/i.test(St
  * { name, beta, status, sub, tone, actions }. tone: 'ok' | 'warn' | 'busy' | ''.
  * actions: [{ id, label, role }] role = main (the card's button) | launcher (open / download) | aux (menu only).
  */
+const setupLabel = (source) => { const d = setupRow(); return d && d.source === source && !['done', 'failed'].includes(d.state) ? downloadLabel(d) : ''; };
 export function accountModel(a) {
   const st = a.state;
   const signable = a.canSignIn && st !== 'unsupported';
   const launcher = a.launcherInstalled
     ? { id: 'open', label: t('acc.openLauncher'), role: 'launcher' }
-    : { id: 'download', label: t('acc.download'), role: 'launcher' };
+    : { id: 'download', label: setupLabel(a.source) || t('acc.download'), role: 'launcher' };
   const name = a.displayName || '';
   let status = t('acc.out'), sub = null, tone = '';
   const actions = [];
@@ -77,7 +80,7 @@ export function runAccountAction(a, id, anchor) {
 }
 
 /** Structural signature of the account list (what changes the cards). */
-export const accountsSig = (list) => list.map((a) => [a.source, a.state, a.displayName, a.ownedCount, a.error, a.launcherInstalled, a.localName].join(':')).join('|');
+export const accountsSig = (list) => list.map((a) => [a.source, a.state, a.displayName, a.ownedCount, a.error, a.launcherInstalled, a.localName, setupLabel(a.source)].join(':')).join('|');
 
 /** Launcher-bar order, the same as Settings > Launchers and the wizard. */
 export const sortAccounts = (list) => byLauncherOrder(list);

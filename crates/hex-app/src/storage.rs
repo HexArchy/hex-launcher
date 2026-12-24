@@ -264,7 +264,7 @@ fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens:
     if !ready || matches!(g.source, Source::Custom | Source::Thirdparty | Source::Emulators) {
         return "none";
     }
-    if manage_cmd(g.source, g.native_id(), Manage::Uninstall).is_some() {
+    if manage_cmd(g, Manage::Uninstall).is_some() {
         return match g.source {
             s if crate::launchopts::asks_itself(s) => "direct",
             s if crate::launchopts::own_uninstaller(s) => "setup",
@@ -300,6 +300,8 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
     let named = state.store.lock().map_err(|e| e.to_string())?.shown_titles();
     let title = |g: &Game| named.get(&g.id).unwrap_or(&g.title).clone();
     let mut opens = HashMap::new();
+    // several stores look the game up in the Windows list: read once for all of them
+    let programs = hex_sources::reg::UninstallList::current();
     let mut games = Vec::with_capacity(snap.entries.len());
     for (e, s) in snap.entries.iter().zip(&snap.sizes) {
         if let Some(d) = e.drive.map(|i| &mut drives[i]) {
@@ -325,7 +327,7 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
             remove: if own.contains(&e.game.id) {
                 "hex"
             } else {
-                remove_kind(&state.sources, &e.game, e.drive.is_none_or(|i| snap.drives[i].ready), &mut opens)
+                programs.share(|| remove_kind(&state.sources, &e.game, e.drive.is_none_or(|i| snap.drives[i].ready), &mut opens))
             },
             removing: is_removing(&e.game.id),
         });

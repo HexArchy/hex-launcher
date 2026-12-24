@@ -3,6 +3,7 @@
 #![allow(unsafe_code, reason = "Win32 elevated ShellExecute")]
 use crate::caps::{Elevation, Support};
 use crate::error::{PlatformError, Result};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 
 pub struct WinElevation;
@@ -10,9 +11,14 @@ pub struct WinElevation;
 /// Starts a program whose own manifest asks for administrator rights (`CreateProcess` refuses it with 740): the shell shows Windows'
 /// permission box, and only a yes there starts it. Blocks until the box is answered. `args` is one ready line. Returns the pid.
 pub(super) fn start_asking(exe: &Path, args: &str, cwd: Option<&Path>) -> std::io::Result<u32> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::GetProcessId;
+    // SAFETY: the handle is open as long as `p` lives.
+    Ok(ask_shell(exe, args, cwd)?.map_or(0, |p| unsafe { GetProcessId(p.as_raw_handle()) }))
+}
+
+/// The same, with the process itself; `None` when the shell did not start a new one.
+pub(super) fn ask_shell(exe: &Path, args: &str, cwd: Option<&Path>) -> std::io::Result<Option<OwnedHandle>> {
+    use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
     let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let (file, par, dir) = (wide(exe.as_os_str()), wide(args.as_ref()), cwd.map(|d| wide(d.as_os_str())));
@@ -26,17 +32,12 @@ pub(super) fn start_asking(exe: &Path, args: &str, cwd: Option<&Path>) -> std::i
     info.lpDirectory = dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr());
     info.nShow = 1; // SW_SHOWNORMAL
 
-    // SAFETY: `info` points at NUL-terminated strings that outlive the call; the handle of our own child is closed right away.
+    // SAFETY: `info` points at NUL-terminated strings that outlive the call; the handle, when there is one, is ours to close.
     unsafe {
         if ShellExecuteExW(&mut info) == 0 {
             return Err(std::io::Error::last_os_error());
         }
-        if info.hProcess.is_null() {
-            return Ok(0);
-        }
-        let pid = GetProcessId(info.hProcess);
-        CloseHandle(info.hProcess);
-        Ok(pid)
+        Ok((!info.hProcess.is_null()).then(|| OwnedHandle::from_raw_handle(info.hProcess)))
     }
 }
 

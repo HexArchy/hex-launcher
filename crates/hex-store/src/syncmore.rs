@@ -56,7 +56,7 @@ pub const SETTINGS_THAT_TRAVEL: [&str; 19] = [
     "notifyUpdates",
 ];
 /// `homeRows` and `homePins` travel as lists of their own.
-pub const SETTINGS_THAT_STAY: [&str; 24] = [
+pub const SETTINGS_THAT_STAY: [&str; 25] = [
     "view",
     "segment",
     "launcher",
@@ -82,6 +82,8 @@ pub const SETTINGS_THAT_STAY: [&str; 24] = [
     "wallpaper",
     // it is about what this PC looks at
     "noticeOutside",
+    // Galaxy may be on one PC and not on the other
+    "gogGalaxy",
 ];
 /// A PC that joins with these switched off keeps them off, and the others follow: joining never starts to send something.
 const OFF_WINS: [&str; 2] = ["downloadArt", "artByTitle"];
