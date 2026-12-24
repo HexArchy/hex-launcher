@@ -11,6 +11,7 @@ mod guard;
 pub mod paths;
 #[cfg(test)]
 mod tests;
+pub mod travel;
 
 pub use guard::{Guard, Loc};
 
@@ -32,6 +33,10 @@ pub const MAX_FILES: usize = 50_000;
 const MAX_DEPTH: usize = 32;
 /// Safety copies made before a restore are counted apart, so they never push out the user's own versions.
 pub const KEEP_SAFETY: usize = 3;
+/// The same for what was here before the saves of another PC came, and for what was not chosen between two PCs. The second is a branch
+/// of its own that nothing else holds, so no other copy may push it out.
+pub const KEEP_BEFORE: usize = 5;
+pub const KEEP_CHOICE: usize = 10;
 const WORK_PREFIX: &str = ".hex-restore-";
 const SPARE_BYTES: u64 = 64 << 20;
 
@@ -63,6 +68,9 @@ pub enum SaveError {
     Running,
     #[error("an interrupted restore could not be undone; the old files are kept in {0}")]
     Unfinished(PathBuf),
+    /// Saves of another PC, or these for another one: the word says why.
+    #[error("cannot travel: {0}")]
+    Unfit(&'static str),
     #[error("{0}")]
     Io(String),
 }
@@ -84,6 +92,7 @@ impl SaveError {
             SaveError::Damaged(_) => "damaged",
             SaveError::Running => "running",
             SaveError::Unfinished(_) => "unfinished",
+            SaveError::Unfit(why) => why,
             SaveError::Io(_) => "io",
         }
     }
@@ -136,6 +145,12 @@ pub enum Kind {
     Manual,
     Auto,
     Safety,
+    /// Here before the saves of another PC were taken.
+    Before,
+    /// Not chosen when two PCs had gone different ways.
+    Choice,
+    /// On its way from another PC into place.
+    Incoming,
 }
 
 impl Kind {
@@ -144,7 +159,15 @@ impl Kind {
             Kind::Manual => "manual",
             Kind::Auto => "auto",
             Kind::Safety => "safety",
+            Kind::Before => "before",
+            Kind::Choice => "choice",
+            Kind::Incoming => "incoming",
         }
+    }
+
+    /// Made by Hex before it replaces something.
+    fn is_rescue(self) -> bool {
+        matches!(self, Kind::Safety | Kind::Before | Kind::Choice)
     }
 }
 
@@ -341,7 +364,9 @@ fn move_file(from: &Path, to: &Path, env: &Env) -> Result<()> {
 }
 
 fn valid_id(id: &str) -> bool {
-    id.split_once('-').is_some_and(|(n, k)| !n.is_empty() && n.len() < 20 && n.bytes().all(|b| b.is_ascii_digit()) && matches!(k, "manual" | "auto" | "safety"))
+    id.split_once('-').is_some_and(|(n, k)| {
+        !n.is_empty() && n.len() < 20 && n.bytes().all(|b| b.is_ascii_digit()) && matches!(k, "manual" | "auto" | "safety" | "before" | "choice" | "incoming")
+    })
 }
 
 /// A readable folder name plus a hash, so two games never share one.
@@ -496,19 +521,25 @@ impl SaveStore {
             return Err(SaveError::TooBig);
         }
         // the same saves are kept already: a restore that is tried again and again must not push the older safety copies out
-        if req.kind == Kind::Safety {
-            let kept = |m: &Manifest| m.kind == Kind::Safety && self.same(m, &locs, &found) && self.verify(req.game_id, &m.id);
+        if req.kind.is_rescue() {
+            let kept = |m: &Manifest| m.kind == req.kind && self.same(m, &locs, &found) && self.verify(req.game_id, &m.id);
             if let Some(m) = self.backups(req.game_id).into_iter().find(kept) {
                 return Ok(Outcome::Done(m));
             }
         } else {
-            if let Some(m) = self.backups(req.game_id).into_iter().find(|m| m.kind != Kind::Safety).filter(|m| self.same(m, &locs, &found)) {
+            if let Some(m) = self.backups(req.game_id).into_iter().find(|m| matches!(m.kind, Kind::Manual | Kind::Auto)).filter(|m| self.same(m, &locs, &found))
+            {
                 return Ok(Outcome::Unchanged(m.id));
             }
         }
         if bytes > ASK_BYTES && !req.allow_large {
             return Err(SaveError::Large { bytes, files });
         }
+        self.add(req, bytes, env, spare, &|id, tmp| self.write_backup(req, id, &locs, &found, tmp, env)).map(Outcome::Done)
+    }
+
+    /// A new backup folder: written under a temporary name, then renamed; older ones of its kind go.
+    fn add(&self, req: &Request, bytes: u64, env: &Env, spare: Option<&str>, write: &dyn Fn(&str, &Path) -> Result<Manifest>) -> Result<Manifest> {
         let dir = self.game_dir(req.game_id);
         fs::create_dir_all(&dir).at(&dir)?;
         if (env.free)(&dir).is_some_and(|f| f < bytes + bytes / 20 + SPARE_BYTES) {
@@ -521,7 +552,7 @@ impl SaveStore {
         }
         let id = format!("{ms}-{}", req.kind.name());
         let tmp = dir.join(format!(".tmp-{id}"));
-        let done = self.write_backup(req, &id, &locs, &found, &tmp, env).and_then(|m| {
+        let done = write(&id, &tmp).and_then(|m| {
             let target = dir.join(&id);
             (env.fault)(Step::Move, &tmp).at(&tmp)?;
             let mut n = 0;
@@ -537,7 +568,7 @@ impl SaveStore {
         match done {
             Ok(m) => {
                 self.prune(req.game_id, req.kind, req.keep, spare);
-                Ok(Outcome::Done(m))
+                Ok(m)
             }
             Err(e) => {
                 let _ = fs::remove_dir_all(&tmp);
@@ -581,6 +612,51 @@ impl SaveStore {
         Ok(m)
     }
 
+    /// Makes a backup out of files that come from somewhere else. `fetch` writes each into a new file; what it wrote is compared with the
+    /// announced size and checksum, and looked at with `refuse`.
+    fn import(
+        &self,
+        req: &Request,
+        files: &[FileRec],
+        env: &Env,
+        fetch: &dyn Fn(&FileRec, &Path) -> Result<()>,
+        refuse: &dyn Fn(&[u8]) -> bool,
+    ) -> Result<Manifest> {
+        self.sweep(req.game_id);
+        let bytes = files.iter().map(|f| f.size).sum();
+        self.add(req, bytes, env, None, &|id, tmp| {
+            for f in files {
+                if f.loc >= req.locs.len() || !safe_rel(&f.path) {
+                    return Err(SaveError::Damaged(f.path.clone()));
+                }
+                let dst = join(&tmp.join("data").join(f.loc.to_string()), &f.path);
+                if let Some(p) = dst.parent() {
+                    fs::create_dir_all(p).at(p)?;
+                }
+                (env.fault)(Step::Write, &dst).at(&dst)?;
+                fetch(f, &dst)?;
+                if hash_file(&dst).at(&dst)? != (f.sha256.clone(), f.size) {
+                    return Err(SaveError::Unfit("notYet"));
+                }
+                if refuse(&first_bytes(&dst)?) {
+                    return Err(SaveError::Unfit("program"));
+                }
+            }
+            let m = Manifest {
+                id: id.to_string(),
+                game_id: req.game_id.to_string(),
+                title: req.title.to_string(),
+                created_at: crate::now_unix(),
+                kind: req.kind,
+                locations: req.locs.to_vec(),
+                files: files.to_vec(),
+                bytes,
+            };
+            persist::write_json_atomic(&tmp.join("manifest.json"), &m).map_err(store_err)?;
+            Ok(m)
+        })
+    }
+
     /// Same files with the same size and time as in the backup, and the backup's own files are still there.
     fn same(&self, m: &Manifest, locs: &[Loc], found: &[Vec<Found>]) -> bool {
         m.locations == locs
@@ -596,6 +672,11 @@ impl SaveStore {
 
     /// Puts a backup back. Returns the id of the safety copy of what was there (None: nothing was there).
     pub fn restore(&self, game_id: &str, id: &str, guard: &Guard, env: &Env) -> Result<Option<String>> {
+        self.restore_as(game_id, id, guard, env, Kind::Safety, KEEP_SAFETY)
+    }
+
+    /// `kind` and `keep`: how what is here now is kept.
+    fn restore_as(&self, game_id: &str, id: &str, guard: &Guard, env: &Env, kind: Kind, keep: usize) -> Result<Option<String>> {
         if !(env.may_write)() {
             return Err(SaveError::Running);
         }
@@ -614,7 +695,7 @@ impl SaveStore {
                 return Err(SaveError::Damaged(f.path.clone()));
             }
         }
-        let req = Request { game_id, title: &m.title, kind: Kind::Safety, locs: &m.locations, keep: KEEP_SAFETY, allow_large: true };
+        let req = Request { game_id, title: &m.title, kind, locs: &m.locations, keep, allow_large: true };
         let safety = match self.backup_sparing(&req, guard, env, Some(id)) {
             Ok(Outcome::Done(s)) => Some(s),
             Ok(Outcome::Unchanged(_)) | Err(SaveError::Empty) => None,
@@ -799,6 +880,13 @@ impl Work {
     fn old_is_back(&self, r: &str) -> bool {
         self.old.iter().any(|o| guard::same_name(o, r)) && !exists(&join(&self.dir.join("old"), r))
     }
+}
+
+/// Enough to recognise a program.
+fn first_bytes(p: &Path) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    fs::File::open(p).at(p)?.take(4096).read_to_end(&mut out).at(p)?;
+    Ok(out)
 }
 
 fn store_err(e: crate::StoreError) -> SaveError {

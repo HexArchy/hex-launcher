@@ -21,6 +21,9 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+mod sealed;
+pub mod travel;
+
 type CmdResult<T> = Result<T, String>;
 
 const EVENT: &str = "saves-changed";
@@ -346,7 +349,12 @@ fn wanted(f: &Finds) -> Vec<Loc> {
 
 /// The game, or any game Hex follows, is running. Process list only, no handles.
 fn running(app: &AppHandle, c: &Ctx) -> bool {
-    if app.state::<AppState>().launch.any_active() {
+    app.state::<AppState>().launch.any_active() || running_itself(app, c)
+}
+
+/// This game runs, started by Hex or not.
+fn running_itself(app: &AppHandle, c: &Ctx) -> bool {
+    if app.state::<AppState>().launch.is_active(&c.game.id) {
         return true;
     }
     if c.game.source == Source::Steam && c.appid.is_some_and(|a| crate::steamswitch::steam_running_app(app) == a) {
@@ -408,6 +416,8 @@ pub struct SavesInfo {
     busy: Option<&'static str>,
     /// An earlier restore was cut off and could not be undone yet.
     interrupted: bool,
+    /// Going on on another PC; nothing while the library is not synced.
+    travel: Option<travel::TravelView>,
 }
 
 /// A store's cloud that may put its own copy back over a restored one.
@@ -454,8 +464,14 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
             PlaceView { key: key_of(&p.loc), by: p.by, excluded: p.excluded, bytes: size.bytes, files: size.files, error: m.err().map(|e| e.code()) }
         })
         .collect();
-    let backups = s.backups(id).into_iter().map(|m| BackupView { id: m.id, at: m.created_at, kind: m.kind, bytes: m.bytes, files: m.files.len() }).collect();
+    let backups = s
+        .backups(id)
+        .into_iter()
+        .filter(|m| m.kind != Kind::Incoming)
+        .map(|m| BackupView { id: m.id, at: m.created_at, kind: m.kind, bytes: m.bytes, files: m.files.len() })
+        .collect();
     Ok(SavesInfo {
+        travel: travel::view(app, &ctx, &g, f.wiki.as_ref()),
         places,
         expected: f.expected.clone(),
         registry: f.registry,
@@ -557,6 +573,7 @@ pub async fn saves_restore(app: AppHandle, id: String, backup: String) -> CmdRes
         let env = Env { free: &free, may_write: &|| !running(&app, &ctx), fault: &no_fault };
         let r = store().restore(&id, &backup, &ctx.guard, &env).map_err(|e| code(&id, "restore", &e))?;
         crate::diag::note(&format!("saves {id}: restored {backup}"));
+        travel::restored(&app, &id);
         Ok(r.is_some())
     })
     .await
@@ -571,13 +588,25 @@ pub async fn saves_delete(app: AppHandle, id: String, backup: String) -> CmdResu
     .await
 }
 
-/// `auto`: this game's switch. `auto_all` and `keep`: for all games. None leaves a value as it is.
+/// `auto` and `travel`: this game's switches. `auto_all`, `travel_all` and `keep`: for all games. None leaves a value as it is.
 #[tauri::command]
-pub async fn saves_set(id: Option<String>, auto: Option<bool>, auto_all: Option<bool>, keep: Option<u32>) -> CmdResult<()> {
+pub async fn saves_set(
+    app: AppHandle,
+    id: Option<String>,
+    auto: Option<bool>,
+    auto_all: Option<bool>,
+    keep: Option<u32>,
+    travel: Option<bool>,
+    travel_all: Option<bool>,
+) -> CmdResult<()> {
     if keep.is_some_and(|k| !KEEP.contains(&k)) {
         return Err("bad number".into());
     }
     blocking(move || {
+        travel::set(&app, id.as_deref(), travel, travel_all)?;
+        if auto.is_none() && auto_all.is_none() && keep.is_none() {
+            return Ok(());
+        }
         edit_cfg(|c| {
             if let (Some(id), Some(a)) = (id, auto) {
                 c.games.entry(id).or_default().auto = Some(a);
@@ -597,11 +626,13 @@ pub async fn saves_set(id: Option<String>, auto: Option<bool>, auto_all: Option<
 #[serde(rename_all = "camelCase")]
 pub struct SavesSettings {
     auto_all: bool,
+    /// Saves go on on the other PCs; nothing while the library is not synced.
+    travel_all: Option<bool>,
 }
 
 #[tauri::command]
-pub async fn saves_settings() -> CmdResult<SavesSettings> {
-    blocking(|| Ok(SavesSettings { auto_all: cfg().auto_all })).await
+pub async fn saves_settings(app: AppHandle) -> CmdResult<SavesSettings> {
+    blocking(move || Ok(SavesSettings { auto_all: cfg().auto_all, travel_all: travel::all(&app) })).await
 }
 
 /// `what`: "exclude", "include", "remove" (a folder the user added) or "open".
@@ -691,7 +722,8 @@ struct Pace {
 const PACE: Pace = Pace { settle: Duration::from_secs(10), again: Duration::from_secs(30), start: Duration::from_secs(15) };
 
 /// A play session ended. The wish is written down first: Hex may be closing right now.
-pub fn on_session_end(app: &AppHandle, id: &str) {
+pub fn on_session_end(app: &AppHandle, id: &str, secs: u64) {
+    travel::on_session_end(app, id, secs);
     if !note_played(&BOOK, id) {
         return;
     }
@@ -760,6 +792,7 @@ fn catch_up(book: &Book, host: &impl Host, pace: &Pace) {
 
 /// At start: undo a restore that was cut off, then the backups the last run had no time for.
 pub fn start(app: &AppHandle) {
+    travel::start(app);
     let app = app.clone();
     std::thread::spawn(move || {
         if !root().is_dir() {

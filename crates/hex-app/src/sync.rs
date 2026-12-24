@@ -104,6 +104,49 @@ pub fn is_on(root: &Path) -> bool {
     persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).is_some_and(|c| c.enabled)
 }
 
+/// Where the saves of this PC go, while the library is synced.
+#[derive(Clone)]
+pub(crate) struct Link {
+    pub folder: PathBuf,
+    pub device: String,
+    guard: Guard,
+}
+
+impl Link {
+    /// Asks the folder whether it has a password, so it belongs into [`within`]. The error is one of `synclock` or `noFolder`; the next
+    /// run of the sync says it to the user. What was learned about the folder is for [`Link::keep`].
+    pub fn look(&self) -> (Guard, Result<Option<Key>, &'static str>) {
+        synclock::look(&self.folder, &self.guard, &synclock::keys(), crate::platform::get().clouds())
+    }
+    /// Saved beside the caller, a start does not wait for a run of the sync.
+    pub fn keep(&self, root: &Path, guard: Guard) {
+        if guard == self.guard {
+            return;
+        }
+        let (root, was) = (root.to_path_buf(), self.clone());
+        std::thread::spawn(move || {
+            let _one = backup::exclusive();
+            let mut c = load_config(&root);
+            if c.enabled && c.device == was.device && c.guard == was.guard && c.folder.as_ref() == Some(&was.folder) {
+                c.guard = guard;
+                let _ = save_config(&root, &c);
+            }
+        });
+    }
+    /// The user has changed nothing about the folder or its password since.
+    pub fn holds(&self, root: &Path) -> bool {
+        link(root).is_some_and(|l| l.folder == self.folder && l.guard.id == self.guard.id)
+    }
+}
+
+/// The id of this PC is only good after the first run here.
+pub(crate) fn link(root: &Path) -> Option<Link> {
+    let c = persist::read_json_lenient::<Config>(&root.join(CONFIG)).ok().and_then(|(v, _)| v).filter(|c| c.enabled)?;
+    let known = c.device == load_config(root).device;
+    let folder = c.folder?;
+    known.then_some(Link { folder, device: c.device, guard: c.guard })
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
