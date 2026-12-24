@@ -97,5 +97,5 @@ export const en = {
   'kg.ask': 'Allow the chosen games ({n})?', 'kg.askNone': 'Allow no games at all?', 'kg.save': 'Save', 'kg.drop': 'Do not save',
   'note.time.day': '{n} min left today', 'note.time.evening': '{n} min until the evening ends',
   'bk.pinHint': 'This backup was made in a profile with a PIN.', 'bk.pinNeed': 'This backup was made in a profile with a PIN. It does not open without it.', 'bk.pinGive': 'Enter the PIN',
-  'bk.lockPin': 'This profile had a PIN. The copy does not contain it: set a new one under Profiles.', 'bk.lockChild': 'This is a copy of a child profile. It does not contain the rules: set them under Profiles.',
+  'bk.lockPin': 'This profile had a PIN. The backup does not contain it: set a new one under Profiles.', 'bk.lockChild': 'This is a backup of a child profile. It does not contain the rules: set them under Profiles.',
 };

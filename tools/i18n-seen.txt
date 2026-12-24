@@ -1657,8 +1657,8 @@ ui:addon.prov.fellBack e2ed6e
 ui:addon.prov.by 7f38b9
 ui:addon.prov.pick 8c4fa9
 ui:addon.prov.needOn b677e5
-ui:addon.state.restored e81cba
-ui:addon.state.reset ef6c24
+ui:addon.state.restored 59ee44
+ui:addon.state.reset bf781f
 ui:addon.state.notSaved b47b92
 ui:addon.from 7f38b9
 ui:addon.linkRefused 4f1faa
@@ -2593,8 +2593,8 @@ ui:note.time.evening c470b8
 ui:bk.pinHint bc62e5
 ui:bk.pinNeed b27c99
 ui:bk.pinGive 91b968
-ui:bk.lockPin 5eaf32
-ui:bk.lockChild 2d789f
+ui:bk.lockPin 6cbd86
+ui:bk.lockChild a574ec
 ui:set.w.idle eeb568
 ui:set.w.idleHint 704257
 ui:set.w.idle.0 ca7981
