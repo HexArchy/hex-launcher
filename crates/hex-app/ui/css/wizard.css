@@ -141,9 +141,8 @@
 
 /* friends step: the key row sits under the platforms; the "how to get a key" link is a quiet small button */
 .wz-rows.fr { display: grid; grid-template-columns: 1fr 1fr; gap: calc(20 * var(--u)) calc(24 * var(--u)); }
-.wz-rows.fr > :first-child, .wz-rows.fr > :last-child { grid-column: 1 / -1; }
+.wz-rows.fr > :first-child, .wz-rows.fr > :last-child:nth-child(even) { grid-column: 1 / -1; }
 .wz-rows.fr + .wz-note { margin-top: calc(20 * var(--u)); }
-.wz-keyhow { margin-top: calc(8 * var(--u)); display: flex; }
 
 /* the last step: what the first run found (launchers with game counts, accounts, gamepad) */
 .wz-sum { margin-top: calc(48 * var(--u)); width: calc(1100 * var(--u)); display: flex; flex-direction: column; gap: calc(22 * var(--u)); }

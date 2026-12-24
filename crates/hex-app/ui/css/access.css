@@ -18,8 +18,7 @@
 .big-text .wz-text { margin-top: calc(12 * var(--u)); max-width: calc(1500 * var(--u)); }
 .big-text .wz-note { max-width: none; }
 .big-text .wz-rows.fr { width: 100%; margin-top: calc(22 * var(--u)); row-gap: calc(12 * var(--u)); }
-.big-text .wz-keyhow { margin-top: 0; }
-.big-text .wz-rows.fr + .wz-note, .big-text .wz-keyhow + .wz-note { margin-top: calc(4 * var(--u)); }
+.big-text .wz-rows.fr + .wz-note { margin-top: calc(4 * var(--u)); }
 .big-text .wz-foot { margin-top: calc(26 * var(--u)); }
 
 /* "Выше контраст" (settings.contrast, js/theme.js puts .hc on <html>). White and grey only, no blur.
