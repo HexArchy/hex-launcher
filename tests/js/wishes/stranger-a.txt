@@ -1,0 +1,60 @@
+стим -> root/nav-stores
+эпик гейс убрать -> root/nav-stores
+как зайти в свой акк батлнет -> root/nav-stores
+онлайн -> place/friends
+можно чтоб на двух компах было всё одинаковое? -> devices/nav-sync | root/nav-devices
+нейронка -> addons/nav-mcp | root/nav-addons
+плитки -> pictures/nav-home
+геймпат -> root/nav-gamepad | gamepad/pair
+как подключить джойстик без провода -> gamepad/pair | root/nav-gamepad
+стик сам ползет -> gamepad/try | root/nav-gamepad
+вибрацыя -> gamepad/vib
+ребенок -> profiles/addchild | root/nav-profiles
+пинкод -> root/nav-profiles
+обнова лаунчера -> system/update
+всплывашки в углу -> start/notices | menu/nav-notifications
+сколько часов проходить -> net/hltb | */help
+сменить цвет подсветки -> pictures/accent
+заставка -> pictures/idle
+ценны в тенге -> region/currency | region/region
+кидает не на тот монитор -> screen/fs
+мелко всё, ничего не вижу -> screen/size | screen/contrast
+читай вслух -> screen/read
+откатить -> backups/folder | place/playnite
+очистить кэш -> place/temp | place/storage
+во што поиграть -> place/whatplay
+ачивки -> place/trophies
+где качается игра -> place/downloads
+удалить игру -> */uninstall | place/storage
+избраное -> place/favorites
+эмуляторы -> place/folder | place/add
+скидосы -> place/deals | place/wishlist
+выруби комп -> place/shutdown
+наушники -> place/output | place/volume
+моды -> */mods
+dsrk.xbnm rjvg -> place/shutdown
+accounts -> root/nav-stores
+hide gog games, turn that store off -> root/nav-stores
+phone remote -> devices/nav-phone | root/nav-devices
+chatgpt -> addons/nav-mcp | root/nav-addons
+controller not working -> root/nav-gamepad | gamepad/try | gamepad/pair
+stick drift -> gamepad/try
+rumble off -> gamepad/vib
+Can I set up a separate login for my daughter with a time limit? -> profiles/addchild | root/nav-profiles
+chek for updates -> system/update
+i just installed a game and it isnt showing up -> stores/lib-now | place/add | place/installed
+light mode -> pictures/theme
+box art missing -> net/art | */look
+windowed -> screen/fs
+autostart -> start/auto
+the animations are making me dizzy -> screen/motion
+onboarding -> place/playnite
+im bored, pick something for me -> place/whatplay
+platinum trophies -> place/trophies
+dowloads -> place/downloads
+installed -> place/installed
+hidden -> place/hidden
+whats free this week -> place/free | place/deals
+restart pc -> place/restart
+launch options -> */opts
+walkthrough -> */help

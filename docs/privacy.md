@@ -81,7 +81,10 @@ your library was started elsewhere, and counts its time. It compares names and f
 The result is a line in your play history. It stays on this PC; it leaves it only the ways the history always could and only if you turned them on: sync through your own folder, your paired phone. Hidden games are counted for you and named nowhere. Switched off, Hex counts only what it starts.
 It is on by default because the history and the year would otherwise be silently wrong, and because nothing is read that Hex does not read anyway.
 
-In a child's profile this is always on. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex never does),
+With "Watch how smoothly games run" (same page, off by default, Windows only) Hex also asks Windows at which moments a game of your library showed a picture, while that game runs and only for it. From that it keeps a few numbers of the last time you played it: average, slowest moments,
+stutters. They stay in your profile on this PC, go into no backup and no sync, and are deleted when you switch it off. The game is not opened or changed. Beside a protection against cheating nothing is measured.
+
+In a child's profile the counting of time is always on and the watching is not there. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex never does),
 see programs that are not in the library, or count while Hex is closed. It is an agreement with a reminder, not a lock; for a lock use the family settings of the system.
 
 ## The diagnostics report

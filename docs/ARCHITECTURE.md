@@ -31,6 +31,8 @@ This document holds the contracts between the crates, the backend and the UI. Bu
 | `hex-platform` | OS capability traits and adapters (`docs/platform.md`) | core |
 | `hex-mcp` | MCP server for AI assistants (`docs/mcp.md`); the app plugs its data in through a trait | none |
 | `hex-phone` | Hex on the phone: page, home-network server, pairing, fixed command list (`docs/phone.md`); the app plugs its data in through a trait | platform |
+| `hex-frames` | how smoothly a game ran, out of the moments of its frames; no IO, no clock | serde |
+| `hex-play` | the helper beside a running game (`hex-launcher --frames`) | frames, platform |
 | `hex-app` | Tauri shell: thin commands, events, `heximg` and `hexaddon` protocols, `ui/` | all of the above |
 | `hex-mcp-dev`, `hex-e2e`, `hex-perf` | development tools: dev MCP server, UI tests, performance harness (`docs/testing.md`) | none |
 
@@ -138,6 +140,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `game_return` | `{id}` | brings that window to the front (`ClientWindows`, activation only, the process is never opened); `false`: no window, or the system did not switch |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
+| `frames_view` / `frames_set` | `{}` / `{on}` | `{available, on, access: "given"\|"afterSignIn"\|"missing"}` ("How games run") |
+| `frames_last` | `{id}` | how the game ran the last time, any copy: `{at, secs, word?, why?, fps?, low?, stutters, lost}`, or `null`; `frames-changed` (the id) when there is a new one |
 | `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
 | `get_game_reviews` | `{id, lang}` | `{hasData, scoreDesc, score, positivePct, total, items[{text, up, hours}]}` |
@@ -405,7 +409,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `mcp.json`, `mcp-token.bin`, `mcp-audit.jsonl`; `secrets/` (Windows) | `mcp.rs`; `hex-platform` |
 | profile | `phone.json`, `phone.bin` (paired phones, sealed) | `phone.rs`, `hex-phone` |
 | | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
-| | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json` | `hex-app` |
+| | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json`, `frames.json` | `hex-app` |
 | | `accounts.dat` (sealed), `accounts-cache.json`, `signin-share.json` | `hex-accounts`, `signins.rs` |
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
 | | `downloads.json`, `downloads-journal.json`, `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
@@ -975,6 +979,24 @@ One row among the launch options of a game (`ui/js/parts/protonrow.js`), for ins
 GOG and EA answer per game: a sync asks for at most 40, games installed or played lately first, an answer is kept for a day (an hour for those), and the first
 refusal ends it. The answers live in the accounts cache until sign-out; a failure keeps the last ones and never fails the sync.
 
+## How games run
+
+Off from the start; refused in a child's profile; Windows only (`FrameSource`, [platform.md](platform.md)). While it is off nothing is measured and no process is there.
+
+* **Way.** `hex-app/src/frames.rs` hears of a running game (started by Hex or noticed), starts `hex-launcher --frames` (`hex-play`) and writes the process numbers of the game into its input, again when they change. The helper
+  reads the events graphics programs send for diagnosis (event tracing session `HexLauncherFrames`, only a few event numbers, only these processes; the system core as well when nothing came for 10 s, for Vulkan and OpenGL). It looks four times a second whose window
+  is in front. The end of its input ends it, so it never outlives Hex or the game; it then writes one line of JSON. The game is not opened, hooked or read. One game at a time.
+* **After a crash.** The session has a fixed name: the next reading, and the start of Hex while the switch is on, end an old one. A helper that says nothing for 8 s is ended and its session with it.
+* **Protection against cheating.** For Riot's games, for a game with Easy Anti-Cheat, BattlEye or EA AntiCheat in its folder, and as soon as such a program runs, nothing is measured (`why: "guarded"`).
+* **Numbers** (`hex-frames`; the constants with their reasons are in `lib.rs`). Counted: the game is in front, no gap of 2 s or more, without the first 30 s and 3 s after each return. Stutter: at least 1.5 times and 8 ms longer than the median of the
+  last second; less than 250 ms apart is one. `lost` = time of the stutter frames / counted time: below 0.1 % `smooth`, up to 1 % `sometimes`, above `often`; `slow` = no stutters but under 25 FPS. Long frames after which the game
+  goes on at that pace, and more than five stutters in 10 s with another pace afterwards, are a new scene and not counted. `low` = 1000 / the 99th percentile of the frame time.
+* **Unknown** (`why`): under 5 counted minutes or 1,000 frames (`short`), mostly not in front (`away`), `noFrames`, `generated` (a program says so, or more than half of the frames come in pairs of a short and a long one), `lost` events, `noRight`, `guarded`, `failed`. Then no number is given.
+  Frames that DLSS or FSR draw inside the game look like its own; the page says that they may be part of the number.
+* **Kept:** the last time of each game in `<profile>/frames.json`, at most 5000; switching off deletes them. Not in backups or the sync: the numbers belong to this PC.
+* **UI:** `parts/framesline.js` (line on the game's page, cards of the second screen), `parts/framesrow.js` (the switch, Settings > System > Privacy).
+* **By hand:** `hex-play` has an ignored test `a_real_game` that listens to the real system; its comment says how.
+
 ## Names and pictures of the user
 `hex-store/src/useredits.rs`, commands in `hex-app/src/artedit.rs`, screen "Название и картинки" (`views/artedit.js`, overlay `artedit`, route `#library/<tab>/<n>&artedit`; mock `mockedit.js`, flags `edited`, `edfail=<code>`, `edcancel`).
 
@@ -1152,7 +1174,7 @@ Rules that must stay true:
   window system means. A window that is full screen already stays where it is until the choice changes; a display that is away is said nothing about. The launch screen follows the window.
 * **Screen edges** (setting `screenEdges`; `js/scale.js`, `css/edges.css`, page `views/edges.js`): `--edge` makes one unit smaller and insets `#app`; grounds and pictures go on to the glass. New full-screen layers belong into the lists of `css/edges.css`.
 * **Ways through the settings** (`js/ways.js`): which page hangs below which, where moved pages and rows stand now (old links keep arriving), and `wayTo(page)`, the only place a way is put into words. A page or a row that moves gets its old name there; `tests/js/settingsways.test.mjs` opens every old way.
-* **Settings by name** (`js/settingsindex.js`): label and condition of every settings row; the pages and the search read them from there. What else people type for a row, a screen or an action stands in one table, `js/searchwords.js` (loaded with the search); the screens, tabs and game actions the search opens are in `js/searchplaces.js`. A result opens the place, it never acts. The queries are a test table: `tests/js/searchwords.test.mjs`.
+* **Settings by name** (`js/settingsindex.js`): label and condition of every settings row; the pages and the search read them from there. What else people type for a row, a screen or an action stands in one table, `js/searchwords.js` (loaded with the search); the screens, tabs and game actions the search opens are in `js/searchplaces.js`. A result opens the place, it never acts. How a typed text is understood is `js/searchfind.js`: the word and its other forms (`js/searchstem.js`), words that mean the same, the other keyboard layout, names written by ear, slips; then the words are weighed, and words nobody knows count as the name of a game, so that nothing unrelated is shown. What a language says everywhere is one file per language, `js/searchlang/*.js`, loaded for the current one only; `node tools/search-words.mjs de` lists what is still empty. The queries are a test table, `tests/js/searchwords.test.mjs`; the lists in `tests/js/wishes` measure it with wishes written before they were tried (`tests/js/searchwishes.test.mjs`).
 * **Screen and sound of a game** (`display.rs`, `sysmod.rs`; page `views/gamescreen.js`). `LaunchSink::before_start` runs on the thread of the start, before the command: `Controller::begin` compares
   what the game wants with what is, writes `display-restore.json` (`{games, changes: [{what: main|mode|hdr|sound|plan, from, to, was?}], at}`), then changes. Only for a game whose end is seen (`LaunchService::can_follow`).
   `Stopped`, a failed start, the exit and the next start put things back (`settle`), each only if it still is what we set: a change by the user stays. What cannot be put back now (display away, stream open)

@@ -58,6 +58,8 @@ pub struct Features {
     pub windowed: bool,
     /// A game can have a shortcut on the desktop.
     pub shortcuts: bool,
+    /// The system tells how a running game shows its frames.
+    pub frames: bool,
 }
 
 /// Pure: the answer for a platform value (tests build it from fakes).
@@ -83,6 +85,7 @@ pub fn info_for(p: &Platform) -> PlatformInfo {
         phone: usable(Capability::Lan) && usable(Capability::SecretStore),
         windowed: !hex_platform::host::game_mode(),
         shortcuts: usable(Capability::Shortcuts),
+        frames: usable(Capability::Frames),
     };
     let mut caps = caps;
     if windows {
