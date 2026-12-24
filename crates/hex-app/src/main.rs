@@ -20,8 +20,10 @@ mod dialogs;
 mod display;
 mod downloads;
 mod extras;
+mod family;
 mod folderscan;
 mod friends;
+mod gamehelp;
 mod gamelookup;
 mod haptics;
 mod hardware;
@@ -59,6 +61,7 @@ mod stream;
 mod suggest;
 mod sync;
 mod syncfolder;
+mod syncrest;
 mod sysmod;
 mod trophies;
 mod updater;
@@ -297,11 +300,14 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
                 api.prevent_close();
                 let _ = w2.hide();
                 sysmod::set_webview_visible(&w2, false);
+                let a = app.clone();
+                std::thread::spawn(move || family::put_away(&a));
             } else {
                 // closing the main window ends the program, also when a sign-in window (store, Xbox) is still open:
                 // without the main window nothing could reach the process any more
+                api.prevent_close();
                 let a = app.clone();
-                std::thread::spawn(move || sysmod::quit(&a));
+                std::thread::spawn(move || sysmod::quit_by_hand(&a));
             }
         }
         // An .exe, a shortcut or an Internet shortcut.
@@ -452,13 +458,17 @@ fn main() {
             selfshot::start(&win);
             state::start_art_pass(app.handle());
             saves::start(app.handle());
-            accounts::start_background_sync(app.handle());
-            shop::start_background(app.handle());
-            sync::start_background(app.handle());
-            signins::start_background(app.handle());
-            friends::start_background(app.handle());
-            folderscan::start_background(app.handle());
-            downloads::start_background(app.handle());
+            // a child profile has none of these, so nothing of them works in the background either
+            if !family::is_child() {
+                accounts::start_background_sync(app.handle());
+                shop::start_background(app.handle());
+                sync::start_background(app.handle());
+                signins::start_background(app.handle());
+                friends::start_background(app.handle());
+                folderscan::start_background(app.handle());
+                downloads::start_background(app.handle());
+            }
+            family::start_clock(app.handle());
             vibepollo::start_pad_watch(app.handle());
             haptics::configure(&boot_settings);
             updater::start(app.handle());
@@ -468,7 +478,7 @@ fn main() {
             accounts::probe_from_env(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(family::gated(tauri::generate_handler![
             platform::platform_capabilities,
             speech::screen_reader,
             speech::speak_aloud,
@@ -680,6 +690,8 @@ fn main() {
             details::get_game_reviews,
             news::get_game_news,
             news::game_updated_since,
+            gamehelp::help_places,
+            gamehelp::help_open,
             details::get_store_size,
             details::open_external,
             launchopts::get_launch_options,
@@ -787,6 +799,18 @@ fn main() {
             saves::saves_place,
             saves::saves_open_backups,
             saves::saves_pick_folder,
+            family::family_state,
+            family::family_unlock,
+            family::family_lock,
+            family::family_hidden,
+            family::family_pin_set,
+            family::family_pin_asks,
+            family::family_parent,
+            family::family_parent_end,
+            family::family_child_new,
+            family::family_child_set,
+            family::family_child_end,
+            family::family_more,
             mods::mods_info,
             mods::mods_choose,
             mods::mods_open,
@@ -798,7 +822,7 @@ fn main() {
             phone::phone_remove,
             phone::phone_report,
             phone::phone_network_settings,
-        ])
+        ]))
         .build(context);
     let result = result.map(|app| {
         app.run(|app, event| {

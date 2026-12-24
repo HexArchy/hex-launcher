@@ -170,10 +170,17 @@ pub fn write(s: &mut TcpStream, r: &Response, keep: bool, limit: Duration) -> bo
     let until = Instant::now() + limit;
     let mut out = head.into_bytes();
     out.extend_from_slice(&r.body);
-    for part in out.chunks(CHUNK) {
+    // not `write_all`: it begins the system's limit anew after every part that went out
+    let mut rest = out.as_slice();
+    while !rest.is_empty() {
         let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() || s.set_write_timeout(Some(left)).is_err() || s.write_all(part).is_err() {
+        if left.is_zero() || s.set_write_timeout(Some(left)).is_err() {
             return false;
+        }
+        match s.write(&rest[..rest.len().min(CHUNK)]) {
+            Ok(n) if n > 0 => rest = &rest[n..],
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            _ => return false,
         }
     }
     s.flush().is_ok() && keep
@@ -285,5 +292,28 @@ mod tests {
             }
         }
         println!("{n} requests, {whole} of them whole");
+    }
+
+    /// A reader who takes a little now and then keeps the system's own limit from ever running out (macOS, Linux: it starts anew with every
+    /// partial write), so the limit of the whole answer has to be ours.
+    #[test]
+    fn a_trickling_reader_is_cut_off_in_time() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let (done, over) = std::sync::mpsc::channel::<()>();
+        let reader = std::thread::spawn(move || {
+            let (mut c, mut b) = (TcpStream::connect(addr).unwrap(), [0u8; 2000]);
+            while over.recv_timeout(Duration::from_millis(400)).is_err() && c.read(&mut b).is_ok_and(|n| n > 0) {}
+        });
+        let mut s = l.accept().unwrap().0;
+        let big = Response { status: 200, kind: "image/png", body: vec![1; 8_000_000] };
+        let at = Instant::now();
+        assert!(!write(&mut s, &big, true, Duration::from_secs(1)));
+        let took = at.elapsed();
+        drop(done);
+        drop(s);
+        reader.join().unwrap();
+        println!("cut off after {took:?}");
+        assert!(took < Duration::from_millis(1900), "{took:?}");
     }
 }

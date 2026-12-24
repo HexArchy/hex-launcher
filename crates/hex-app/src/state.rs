@@ -107,6 +107,9 @@ impl LaunchSink for Sink {
         }
         crate::haptics::on_game_state(&event.id, event.state);
         crate::phone::on_game_state(&event.id, event.state);
+        if event.state == hex_core::GameRunState::Stopped {
+            crate::family::game_over(&self.app);
+        }
         let _ = self.app.emit(EVENT_GAME_STATE, event);
     }
     fn session(&self, game_id: &str, session: Session) {
@@ -192,6 +195,8 @@ impl AppState {
         let base = Paths::default_root();
         let data = open_data(&base, hex_platform::Platform::shared().sealer_arc())?;
         let (store, open) = (data.store, data.open);
+        crate::family::init(&base);
+        store.lock().map_err(|_| "store lock")?.set_view(crate::family::view());
         start_library_flusher(&app, &store);
         let sink = Arc::new(Sink { app: app.clone(), store: store.clone(), open });
         // HEX_DRY_RUN=1: commands are validated but nothing is ever started (for testing).

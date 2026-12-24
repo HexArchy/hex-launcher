@@ -29,6 +29,8 @@ tauri-plugin-updater = "2"
 png = "0.18"
 base64 = "0.22"
 getrandom = "0.3"
+# PINs of profiles; the version hex-accounts uses
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 ureq = { version = "2", default-features = false, features = ["native-tls", "json"] }
 
 [build-dependencies]

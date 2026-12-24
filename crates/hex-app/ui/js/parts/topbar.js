@@ -2,7 +2,7 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { unitPx } from '../scale.js';
-import { state, set, feature } from '../state.js';
+import { state, set, feature, isChild } from '../state.js';
 import { clockText } from '../util.js';
 import { t } from '../i18n.js';
 import { openFriends } from '../friends.js';
@@ -46,7 +46,7 @@ export function mountTopbar(root) {
     line.style.opacity = 1;
     line.style.transform = `translate3d(${a.offsetLeft + a.offsetWidth / 2 - w / 2}px, 0, 0)`;
   }
-  const TABS = [{ id: 'home', label: t('tab.games') }, { id: 'store', label: t('tab.store') }];
+  const TABS = [{ id: 'home', label: t('tab.games') }, ...(isChild() ? [] : [{ id: 'store', label: t('tab.store') }])];
   for (const x of TABS) {
     tabs.append(h('button', { class: 'tab', type: 'button', dataset: { screen: x.id }, onclick: () => set({ screen: x.id }) },
       x.label, x.id === 'store' ? h('i', { class: 'dot', hidden: true, 'aria-hidden': 'true' }) : null));

@@ -337,6 +337,9 @@ impl SystemInfo for MacSystem {
         // SAFETY: only changes the calling thread's class; background QoS also slows its disk access.
         unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_BACKGROUND, 0) };
     }
+    fn utc_offset_min(&self) -> Result<i32> {
+        unix::utc_offset_min()
+    }
     fn total_ram_bytes(&self) -> Result<u64> {
         unix::run_capture("/usr/sbin/sysctl", &["-n", "hw.memsize"], Duration::from_secs(3))
             .and_then(|s| s.trim().parse().ok())
@@ -461,6 +464,7 @@ mod tests {
         assert!(OpenLauncher.processes().unwrap().iter().any(|p| p.pid == me));
         let s = MacSystem;
         assert!(s.total_ram_bytes().unwrap() > 1 << 30);
+        assert!((-14 * 60..=14 * 60).contains(&s.utc_offset_min().unwrap()));
         assert!(s.os_line().starts_with("macOS "));
         assert!(matches!(s.language(), "ru" | "en"));
         assert!(s.free_bytes(Path::new("/")).unwrap() > 0);

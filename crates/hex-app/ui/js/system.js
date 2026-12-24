@@ -23,6 +23,7 @@ export function noteText(n) {
     case 'found': return n.body ? t('note.foundMore', { title: n.title, n: n.body }) : t('note.found', { title: n.title });
     case 'folder': return n.body ? t('note.folderMore', { title: n.title, n: n.body }) : t('note.folder', { title: n.title });
     case 'update': return t('note.update', { v: n.title });
+    case 'time': return t(n.body === 'evening' ? 'note.time.evening' : 'note.time.day', { n: n.title });
     default: return n.title;
   }
 }

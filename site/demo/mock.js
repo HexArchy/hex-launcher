@@ -255,6 +255,8 @@ export const own = {
   // store games outside this library come from the launcher's mock, minus its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
   get_game_news: async () => [],
+  help_places: async () => ({ places: [], partial: false }),
+  help_open: async ({ id }) => { window.open('https://duckduckgo.com/?q=' + encodeURIComponent(need(id).title), '_blank', 'noopener'); },
   game_updated_since: async () => null,
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
   get_pcgw: async () => null,
@@ -284,6 +286,7 @@ export const own = {
   mac_pads: async () => [],
   media_poster: async () => {},
   profiles_list: async () => [{ id: 'default', name: '', active: true }],
+  family_state: async () => null,
   display_info: async () => ({ hdrSupported: false, hdrOn: false, current: null, modes: [], prefs: {} }),
   suggest_games: async (a) => { const r = await play.suggest_games(a); return { ...r, picks: r.picks.map((p) => ({ ...p, reason: reason(find(p.id), p.reason) })) }; },
   library_genres: async ({ lang }) => Object.fromEntries(games.map((g) => [g.id, genresOf(g).map((id) => ({ id, name: genreName(id, isRu(lang)) }))])),
@@ -341,6 +344,8 @@ export const HIDDEN = [
   // nobody is signed in and no friends are linked
   'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
   'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview', 'profile_create', 'profile_delete', 'profile_switch',
+  // one visitor, no PINs and no child profiles
+  'family_unlock', 'family_lock', 'family_hidden', 'family_pin_set', 'family_pin_asks', 'family_parent', 'family_parent_end', 'family_child_new', 'family_child_set', 'family_child_end', 'family_more',
   'signin_share_ask', 'signin_share_cancel', 'signin_share_enable', 'signin_share_find', 'signin_share_folder', 'signin_share_give', 'signin_share_ignore', 'signin_share_skip', 'signin_share_unlink',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
   'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',

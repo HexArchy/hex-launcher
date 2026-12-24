@@ -81,6 +81,7 @@ function named(box, layer) {
 // ---- the focus follows the mark
 
 let seen = null;   // watches the page for changes that no key made
+let tries = 0;
 let heard = null, saidOf = '', onFocus = null;
 /** Moves the browser's focus to what is marked. Cheap when it is there already. */
 function follow() {
@@ -101,6 +102,8 @@ function follow() {
   if (m !== own) {
     if (m.tabIndex < 0 && !m.hasAttribute('tabindex')) m.tabIndex = -1;
     m.focus({ preventScroll: true });
+    // a layer that is just coming in is still invisible to the browser and takes no focus: a few more tries
+    if (document.activeElement === m) tries = 0; else if (tries < 8) { tries++; setTimeout(followSoon, 60); }
   }
   tell(m, layer);
 }

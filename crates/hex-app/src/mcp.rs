@@ -157,7 +157,7 @@ pub fn start_if_enabled(app: &AppHandle) {
         return;
     }
     let mcp = app.state::<AppState>().mcp.clone();
-    if mcp.enabled() {
+    if mcp.enabled() && !crate::family::is_child() {
         if let Err(e) = mcp.start(app) {
             *mcp.last_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
         }
@@ -205,6 +205,10 @@ impl AppBackend {
 }
 
 impl Backend for AppBackend {
+    fn closed(&self) -> Option<&'static str> {
+        crate::family::is_shut().then_some("Hex Launcher is locked or a child profile is open: assistants get no answers now.")
+    }
+
     fn list_games(&self, q: &hex_mcp::args::ListGames) -> Result<Value, String> {
         let text = q.text.as_deref().map(|t| t.to_lowercase());
         let mut v: Vec<hex_core::Game> = self

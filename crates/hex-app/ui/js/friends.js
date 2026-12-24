@@ -1,7 +1,7 @@
 // Friends: state and actions shared by the panel (views/friends.js), the wizard step and the Settings page.
 // The list merges every account the user signed in with. Chats open in the platform's own client; inviting and joining: social.js.
 import { api, onFriendsChanged, onSocialJoinable } from './ipc.js';
-import { state, set } from './state.js';
+import { state, set, isChild } from './state.js';
 import { toast } from './parts/toast.js';
 import { t } from './i18n.js';
 import { normalize } from './util.js';
@@ -15,6 +15,7 @@ export const platformName = (p) => NAMES[p] || p;
 
 /** The two numbers of the top-bar icon (no list, no network: the backend answers from its cache). */
 export async function loadFriendsCount() {
+  if (isChild()) return;
   try { set({ friends: (await api.friendsCount()) || { enabled: false, inGame: 0, online: 0 } }); } catch (e) { console.error(e); }
 }
 

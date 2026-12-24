@@ -508,6 +508,9 @@ impl SystemInfo for LinuxSystem {
             libc::syscall(libc::SYS_ioprio_set, WHO_PROCESS, 0, IDLE_CLASS);
         }
     }
+    fn utc_offset_min(&self) -> Result<i32> {
+        unix::utc_offset_min()
+    }
     fn total_ram_bytes(&self) -> Result<u64> {
         let t = std::fs::read_to_string("/proc/meminfo")?;
         parse_meminfo(&t).ok_or_else(|| PlatformError::Other("no MemTotal in /proc/meminfo".into()))
@@ -615,5 +618,6 @@ mod tests {
         assert!(!p.supports(crate::Capability::DisplayControl));
         assert_eq!(p.stores().len(), 3);
         assert!(p.system().total_ram_bytes().unwrap() > 0);
+        assert!((-14 * 60..=14 * 60).contains(&p.system().utc_offset_min().unwrap()));
     }
 }

@@ -17,6 +17,7 @@ struct Fake {
     launched: Mutex<Vec<String>>,
     listed: AtomicUsize,
     trusted: Mutex<Vec<String>>,
+    closed: AtomicBool,
 }
 impl Fake {
     fn new(answer: Decision) -> Arc<Fake> {
@@ -27,10 +28,14 @@ impl Fake {
             launched: Mutex::new(vec![]),
             listed: AtomicUsize::new(0),
             trusted: Mutex::new(vec![]),
+            closed: AtomicBool::new(false),
         })
     }
 }
 impl Backend for Fake {
+    fn closed(&self) -> Option<&'static str> {
+        self.closed.load(Ordering::SeqCst).then_some("locked")
+    }
     fn list_games(&self, _: &ListGames) -> Result<Value, String> {
         self.listed.fetch_add(1, Ordering::SeqCst);
         Ok(json!({ "total": 1, "games": [{ "id": "steam:1", "title": "Hades" }] }))
@@ -236,6 +241,23 @@ async fn friends_tool_is_gated_by_the_setting() {
     assert!(is_err(&c.call_tool(call("friends_online", json!({}))).await.unwrap()), "off: refused even when called by name");
     fake.friends.store(true, Ordering::SeqCst);
     assert!(!is_err(&c.call_tool(call("friends_online", json!({}))).await.unwrap()));
+}
+
+#[tokio::test]
+async fn a_locked_or_a_childs_profile_answers_no_tool() {
+    let fake = Fake::new(Decision::Once);
+    let (c, _) = connect(fake.clone(), Limits::default()).await;
+    fake.friends.store(true, Ordering::SeqCst);
+    fake.closed.store(true, Ordering::SeqCst);
+    let tools = c.list_all_tools().await.unwrap();
+    assert!(tools.len() > 5);
+    for t in tools {
+        let name: &'static str = Box::leak(t.name.to_string().into_boxed_str());
+        let r = c.call_tool(call(name, json!({ "id": "steam:1", "query": "a" }))).await.unwrap();
+        assert!(is_err(&r) && format!("{r:?}").contains("locked"), "{}", t.name);
+    }
+    assert_eq!((fake.listed.load(Ordering::SeqCst), fake.asked.load(Ordering::SeqCst)), (0, 0));
+    assert!(fake.launched.lock().unwrap().is_empty());
 }
 
 // ---- the token handshake and the real pipe
