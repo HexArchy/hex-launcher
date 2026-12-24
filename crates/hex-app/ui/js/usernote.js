@@ -44,8 +44,10 @@ export function ownRows(g, rl, done) {
   const line = (note.text || '').replace(/\s+/g, ' ');
   return [
     { key: 'rating', kind: 'action', chev: true, label: t('my.rating'), value: g.rating ? t('my.of', { n: g.rating }) : t('my.none'),
-      run: () => openMenu(rl.el('rating'), [...RATINGS.map((n) => ({ label: t('my.of', { n }), check: g.rating === n, run: () => setRating(g.id, n) })),
-        { label: t('my.none'), check: !g.rating, run: () => setRating(g.id, null) }], { title: t('my.rating'), align: 'right' }) },
+      run: () => {
+        const items = [...RATINGS.map((n) => ({ label: t('my.of', { n }), check: g.rating === n, run: () => setRating(g.id, n) })), { label: t('my.none'), check: !g.rating, run: () => setRating(g.id, null) }];
+        openMenu(rl.el('rating'), items, { title: t('my.rating'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
+      } },
     { key: 'note', kind: 'action', chev: true, label: t('my.note'), desc: line ? (line.length > 90 ? line.slice(0, 90) + '…' : line) : t('my.noteAdd'),
       run: () => { if (note.failed) { toast(t('my.noteFail')); load(g.id, done); } else if (note.text != null) editNote(g, done); } },
     { key: 'hide', kind: 'toggle', label: t('menu.hide'), desc: t('my.hideHint'), on: !!g.hidden, run: () => setHidden(g.id, !g.hidden) },

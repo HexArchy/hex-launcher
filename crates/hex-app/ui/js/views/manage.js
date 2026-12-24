@@ -103,8 +103,9 @@ export function mountManage(root) {
   }
   function pickExe(g) {
     if (!info.exes.length) { toast(t('lo.noExes')); return; }
-    openMenu(rl.el('exe'), [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
-      ...info.exes.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))], { title: t('lo.exeTitle') });
+    const items = [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
+      ...info.exes.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))];
+    openMenu(rl.el('exe'), items, { title: t('lo.exeTitle'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
   const own = (g) => g.source === 'custom' || g.source === 'hydra';   // started by its own file: no other exe to pick
@@ -115,7 +116,12 @@ export function mountManage(root) {
     if (p) { await changeGameFile(g.id, p); cinfo = await api.getCustomInfo(g.id); render(); }
   }
   function removeAsk(g) {
-    openMenu(rl.el('cremove'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }], { title: t('cg.removeAsk', { title: short(g.title, 36) }) });
+    openMenu(rl.el('cremove'), [{ label: t('ask.cancel'), run: () => {} }, { label: t('cg.removeYes'), run: async () => { if (await removeGame(g.id)) leave(); } }], { title: t('cg.removeAsk', { title: short(g.title, 36) }), align: 'right' });
+  }
+
+  function accountMenu() {
+    const items = steamAccountItems({ play: null });
+    openMenu(rl.el('acc'), items, { title: t('sw.title'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
   async function makeShortcut(g) {
@@ -193,7 +199,7 @@ export function mountManage(root) {
     if (screen) start.push({ key: 'disp', kind: 'nav', label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { desc: t('gs.rowHint'), value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
     if (g.source === 'steam' && canSwitchSteam()) {
       const cur = steamActive() || steamList()[0];
-      start.push({ key: 'acc', kind: 'action', mark: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: () => openMenu(rl.el('acc'), steamAccountItems({ play: null }), { title: t('sw.title') }) });
+      start.push({ key: 'acc', kind: 'action', mark: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: accountMenu });
     }
     if (!own(g) && !start.some((r) => r.key === 'opts') && canCut(g)) start.push(cutRow(g));
     group('launch', t('mg.launch'), start);

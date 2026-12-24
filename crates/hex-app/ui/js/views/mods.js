@@ -91,7 +91,10 @@ export function mountMods(root) {
         desc: m.id === 'redmod' ? t('mods.redmodHint') : t('mods.playVia', { name: wayName(m) }), run: () => choose(info.chosen === m.id ? plain.id : m.id) };
     }
     return { key: 'play', kind: 'action', chev: true, label: t('mods.start'), desc: gone ? t('mods.gone') : t('mods.startHint'), value: on && !gone ? wayName(on) : '',
-      run: () => openMenu(rl.el('play'), ways.map((w) => ({ label: wayName(w), check: !gone && w.id === info.chosen, run: () => choose(w.id) })), { title: t('mods.start') }) };
+      run: () => {
+        const items = ways.map((w) => ({ label: wayName(w), check: !gone && w.id === info.chosen, run: () => choose(w.id) }));
+        openMenu(rl.el('play'), items, { title: t('mods.start'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
+      } };
   }
 
   function amount(g) {

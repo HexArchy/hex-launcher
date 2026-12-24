@@ -32,7 +32,7 @@ function ways(id, kind, achievement, host, label, onPhone) {
 export function openPlace(id, place, anchor) {
   const list = ways(id, place.kind, null, place.host, t('help.here'), t('help.toPhone'));
   if (list.length === 1) list[0].run();
-  else openMenu(anchor, list, { title: place.label });
+  else openMenu(anchor, list, { title: place.label, align: 'right' });
 }
 
 /** Help with one trophy that is not earned yet: what it asks for, the pin, and the search (`web`: not for a child). */

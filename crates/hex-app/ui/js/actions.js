@@ -548,7 +548,7 @@ export async function uninstallGame(id, anchor, setup = false) {
   const g = gameById(id);
   if (!g) return;
   const how = uninstallWay(g, setup);
-  try { (await import('./parts/uninstallask.js')).askUninstall(id, { anchor, how, run: () => doUninstall(g, setup) }); } catch (e) { console.error(e); toast(t('uninstall.fail')); }
+  try { (await import('./parts/uninstallask.js')).askUninstall(id, { anchor, how, align: 'right', run: () => doUninstall(g, setup) }); } catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }
 
 async function doUninstall(g, setup) {

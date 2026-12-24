@@ -58,7 +58,7 @@ export function mountSaves(root) {
     await load();
     if (shown()) render();
   }
-  const ask = (key, title, label, run) => openMenu(rl.el(key), [{ label: t('ask.cancel'), run: () => {} }, { label, run }], { title, full: true });
+  const ask = (key, title, label, run) => openMenu(rl.el(key), [{ label: t('ask.cancel'), run: () => {} }, { label, run }], { title, full: true, align: 'right' });
 
   const backup = (id, large = false) => act('backup', async () => {
     const r = await api.savesBackup(id, large);
@@ -79,13 +79,13 @@ export function mountSaves(root) {
   const backupMenu = (id, b) => openMenu(rl.el('b-' + b.id), [
     { label: t('sv.restore'), run: () => restoreAsk(id, b) },
     { label: t('sv.delete'), run: () => ask('b-' + b.id, t('sv.deleteAsk', { when: whenIn(b.at) }), t('sv.deleteYes'), () => act('delete', () => api.savesDelete(id, b.id))) },
-  ], { title: when(b.at) });
+  ], { title: when(b.at), align: 'right' });
 
   function placeMenu(id, p) {
     const items = [{ label: t('sv.open'), run: () => api.savesPlace(id, p.key, 'open').catch((e) => { console.error(e); toast(t('sv.e.io')); }) }];
     if (p.by === 'user') items.push({ label: t('sv.forget'), run: () => act('place', () => api.savesPlace(id, p.key, 'remove')) });
     else items.push({ label: t(p.excluded ? 'sv.include' : 'sv.exclude'), run: () => act('place', () => api.savesPlace(id, p.key, p.excluded ? 'include' : 'exclude')) });
-    openMenu(rl.el('p-' + p.key), items, { title: shortPath(p.key, 48) });
+    openMenu(rl.el('p-' + p.key), items, { title: shortPath(p.key, 48), align: 'right' });
   }
   const pick = (id) => act('pick', async () => { if (await api.savesPickFolder(id, t('sv.pickTitle'))) toast(t('sv.added')); });
 
@@ -105,7 +105,16 @@ export function mountSaves(root) {
     const asAll = t('svo.all', { v: midSentence(yes(all)) });
     const items = [item(null, asAll), item(true, yes(true)), item(false, yes(false))];
     return { key, kind: 'action', chev: true, value: own == null ? asAll : yes(own), ...row,
-      run: () => openMenu(rl.el(key), items, { title: row.label, index: items.findIndex((i) => i.check) }) };
+      run: () => openMenu(rl.el(key), items, { title: row.label, align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) }) };
+  }
+
+  /** For all games, and every backup after it prunes to this: the menu starts on the number in use. */
+  function keepMenu() {
+    const items = KEEP.map((k) => ({ label: String(k), check: k === info.keep, run: async () => {
+      info.keep = k; render();
+      try { await api.savesSet({ keep: k }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); }
+    } }));
+    openMenu(rl.el('keep'), items, { title: t('sv.keep'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
   const copyRow = (id, b) => ({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b), run: () => backupMenu(id, b) });
@@ -144,8 +153,7 @@ export function mountSaves(root) {
       rows.push(...info.backups.slice(0, NEWEST).map((b) => copyRow(id, b)));   // the newest first, of every kind
       if (info.backups.length > NEWEST) rows.push({ key: 'all', kind: 'nav', label: t('sv.all'), value: String(info.backups.length), run: () => { mainFi = rl.fi; all = true; rl.fi = 0; render(true); } });
       if (info.cloud) rows.push({ key: 'cloud', kind: 'info', quiet: true, label: t(info.cloud.sure ? 'sv.cloud' : 'sv.cloudMaybe', { name: info.cloud.name }) });
-      rows.push({ key: 'keep', kind: 'action', chev: true, label: t('sv.keep'), desc: t('sv.keepHint'), value: String(info.keep), run: () => openMenu(rl.el('keep'),
-        KEEP.map((k) => ({ label: String(k), check: k === info.keep, run: async () => { info.keep = k; render(); try { await api.savesSet({ keep: k }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); } } })), { title: t('sv.keep') }) });
+      rows.push({ key: 'keep', kind: 'action', chev: true, label: t('sv.keep'), desc: t('sv.keepHint'), value: String(info.keep), run: keepMenu });
       rows.push({ key: 'dir', kind: 'action', label: t('sv.openCopies'), run: () => api.savesOpenBackups(id).catch((e) => { console.error(e); toast(t('sv.e.io')); }) });
     }
     return rows;
