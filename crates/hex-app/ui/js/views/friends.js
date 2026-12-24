@@ -129,11 +129,11 @@ export function mountFriends(root) {
     return el;
   }
 
-  function pageRow(label, desc, run, { main = false, chev = false, check, key = '' } = {}) {
+  function pageRow(label, desc, run, { main = false, chev = false, lead = null, key = '' } = {}) {
     const idx = rows.length;
-    const el = h('button', { class: 'fr-row fr-do ringable' + (main ? ' main' : ''), type: 'button', role: check === undefined ? null : 'switch', 'aria-checked': check === undefined ? null : String(!!check) },
+    const el = h('button', { class: 'fr-row fr-do ringable' + (main ? ' main' : ''), type: 'button' }, lead,
       h('span', { class: 'fr-tx' }, h('span', { class: 'fr-nm' }, label), desc ? h('span', { class: 'fr-s' }, desc) : null),
-      check === undefined ? null : h('span', { class: 'sw' + (check ? ' on' : ''), 'aria-hidden': 'true' }, h('i')), chev ? h('span', { class: 'fr-chev side' }, ico('chevron')) : null);
+      chev ? h('span', { class: 'fr-chev side' }, ico('chevron')) : null);
     el.addEventListener('click', () => { fi = idx; paint(); run(); });
     el.addEventListener('pointerenter', () => { fi = idx; paint(); });
     rows.push({ el, run, key });
@@ -233,8 +233,8 @@ export function mountFriends(root) {
     const kids = [];
     if (loading) kids.push(empty(t('fr.loading')));
     else if (failed && !v) kids.push(empty(t('fr.failed'), t('fr.failedHint'), t('cat.retry'), () => { untouched = true; load(true); }));
-    else if (!v || !v.enabled) kids.push(h('div', { class: 'fr-off' }, empty(t('fr.off'), t('wz.f.local')), pageRow(t('wz.f.master'), t('wz.f.masterHint'), turnOn, { check: false })));
-    else if (!connectedAny()) kids.push(empty(t('fr.noAcc'), t('fr.noAccHint'), t('fr.open.settings'), openSettings));
+    else if (!v || !v.enabled) kids.push(empty(t('fr.off'), t('fr.offHint'), t('soc.askOn'), turnOn));
+    else if (!connectedAny()) kids.push(empty(t('fr.noAcc'), t('fr.noAccHint'), t('acc.signIn'), openAccounts));
     else if (!v.people.length) kids.push(empty(t('fr.none'), t('fr.noneHint'), t('fr.refresh'), () => load(true)));
     else {
       const ing = v.people.filter((p) => p.game);
@@ -259,11 +259,12 @@ export function mountFriends(root) {
     if (nav && el && el !== more) reveal(el);
   }
 
-  /** The switch stands here, beside what is read and where it stays: no way through Settings for one press. */
-  async function turnOn() { await setFriendsCfg({ enabled: true }); untouched = true; load(true); }
+  /** Here, beside the word where the list stays: no way through Settings for one press. */
+  async function turnOn() { await setFriendsCfg({ enabled: true }); untouched = true; data = null; load(true); }
 
   // ---- menus
   const openSettings = () => settingsFrom('friends');
+  const openAccounts = () => settingsFrom('stores');
 
   function moreMenu() {
     const p = stack.length === 1 && person();
@@ -271,7 +272,7 @@ export function mountFriends(root) {
     openMenu(more, [
       { label: t('fr.refresh'), run: () => load(true) },
       { label: t('fr.open.settings'), run: openSettings },
-      { label: t('fr.open.accounts'), run: () => settingsFrom('stores') },
+      { label: t('fr.open.accounts'), run: openAccounts },
       ...(state.friendsCfg && state.friendsCfg.social && state.friendsCfg.muted ? [{ label: t('soc.mutedMenu', { n: state.friendsCfg.muted }), run: () => setSocial({ unmute: true }) }] : []),
     ], { title: t('fr.title') });
   }
