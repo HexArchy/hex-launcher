@@ -2,7 +2,7 @@
 // A layer of the statistics screen (stats.js opens it and hands it the commands). Left / right turn the pages, Back leaves.
 import { h, ico, reducedMotion } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
-import { gameById } from '../state.js';
+import { gameById, isChild } from '../state.js';
 import { t, plural, locale, lang } from '../i18n.js';
 import { fmtDur } from '../util.js';
 import { heroSrc, loadImg, pickHero, devW } from '../parts/art.js';
@@ -103,11 +103,11 @@ export function openYear(root, period, onClose) {
   }
 
   const late = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
-  Promise.all([api.yearReview(period), Promise.race([api.yearTrophies(period, lang()).catch(() => null), late(TROPHIES_WAIT)])]).then(([r, tr]) => {
+  Promise.all([api.yearReview(period), Promise.race([(isChild() ? Promise.resolve(null) : api.yearTrophies(period, lang())).catch(() => null), late(TROPHIES_WAIT)])]).then(([r, tr]) => {
     if (closed) return;
     if (!r) throw new Error('nothing to tell');
     review = r; trophies = tr;
-    pages = [...withTrophies(r.pages, tr), { kind: 'keep', id: (r.top[0] || {}).id }];
+    pages = [...withTrophies(r.pages, tr), ...(isChild() ? [] : [{ kind: 'keep', id: (r.top[0] || {}).id }])];   // a child's profile writes no files
     marks.replaceChildren(...pages.map(() => h('i')));
     const m = /[&#]yp=(\d+)/.exec(location.hash);   // design-time only: #stats&year=2026&yp=3
     go(m ? Math.min(+m[1], pages.length - 1) : 0);

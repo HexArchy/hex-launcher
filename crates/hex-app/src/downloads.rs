@@ -107,9 +107,9 @@ impl Host for RealHost {
         // Steam's own games are in its registry; the others are known by their folder. The user's own entries may point anywhere.
         let dirs: Vec<PathBuf> = match self.app.state::<AppState>().store.lock() {
             Ok(st) => {
-                let games = st.copy_ids().iter().filter_map(|id| st.game(id)).filter(|g| g.installed).collect::<Vec<_>>();
+                // every one of them, also those the profile does not show now
+                let games = st.every_copy().into_iter().filter(|g| g.installed);
                 games
-                    .into_iter()
                     .filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty | Source::Emulators))
                     .filter_map(|g| g.install_dir)
                     .collect()

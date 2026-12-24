@@ -322,6 +322,9 @@ mod tests {
         fn total_ram_bytes(&self) -> Result<u64> {
             Ok(2)
         }
+        fn utc_offset_min(&self) -> Result<i32> {
+            Ok(180)
+        }
     }
 
     struct NoStatus;

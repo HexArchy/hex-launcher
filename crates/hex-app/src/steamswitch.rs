@@ -108,7 +108,7 @@ fn emit_view(app: &AppHandle) {
 fn steam_game_active(app: &AppHandle) -> bool {
     let st = app.state::<AppState>();
     // every copy, not only the tiles: a Steam copy runs too when another store's one is the tile
-    let ids = st.store.lock().map(|s| s.copy_ids()).unwrap_or_default();
+    let ids: Vec<String> = st.store.lock().map(|s| s.every_copy().into_iter().map(|g| g.id).collect()).unwrap_or_default();
     let steam = format!("{}:", Source::Steam.as_str());
     ids.iter().any(|id| id.starts_with(&steam) && st.launch.is_active(id))
 }

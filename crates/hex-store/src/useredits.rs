@@ -69,6 +69,26 @@ struct Picture {
     width: u32,
     #[serde(default)]
     height: u32,
+    /// SHA-256 of the file: its name for other PCs (see `syncmore`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sha: Option<String>,
+}
+
+pub fn sha_of(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Is this a picture as Hex writes them itself: a JPEG or PNG that can be decoded and has no more pixels than any use of it needs?
+/// For files another PC put into the shared folder. Returns its size.
+pub fn check_picture(bytes: &[u8], png: bool) -> Option<(u32, u32)> {
+    let want = if png { ImageFormat::Png } else { ImageFormat::Jpeg };
+    if bytes.len() as u64 > MAX_FILE || image::guess_format(bytes).ok()? != want {
+        return None;
+    }
+    let img = decode(bytes).ok()?;
+    // backgrounds taken over from older versions were kept as they are
+    (img.width() >= MIN_SIDE && img.height() >= MIN_SIDE && img.width() <= 7680 && img.height() <= 7680).then(|| (img.width(), img.height()))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -387,7 +407,40 @@ impl Store {
             let _ = std::fs::remove_file(&dest);
             return Err(e.into());
         }
-        Ok(Picture { file, width, height })
+        Ok(Picture { file, width, height, sha: Some(sha_of(bytes)) })
+    }
+
+    /// The pictures of the edits by checksum, for sync. Older records have none: it is made up for them.
+    pub fn picture_files(&mut self) -> Result<crate::syncmore::Pictures, StoreError> {
+        let dir = self.user_art();
+        let mut known: HashMap<String, Option<String>> = HashMap::new();
+        let mut new = false;
+        for e in self.lib.user_edits.values_mut() {
+            for p in [&mut e.cover, &mut e.hero, &mut e.logo, &mut e.icon].into_iter().flatten().filter(|p| p.sha.is_none()) {
+                p.sha = known.entry(p.file.clone()).or_insert_with(|| std::fs::read(dir.join(&p.file)).ok().map(|b| sha_of(&b))).clone();
+                new |= p.sha.is_some();
+            }
+        }
+        if new {
+            self.save_library()?;
+        }
+        let all = self.lib.user_edits.values().flat_map(UserEdit::pictures);
+        Ok(all.filter(|p| dir.join(&p.file).is_file()).filter_map(|p| Some((p.sha.clone()?, (p.file.clone(), p.width, p.height)))).collect())
+    }
+
+    /// Keeps a picture that came from another PC, checked by [`check_picture`]. No edit names it yet.
+    pub fn keep_picture(&self, bytes: &[u8], png: bool) -> Result<String, StoreError> {
+        let dir = self.user_art();
+        std::fs::create_dir_all(&dir)?;
+        let file = format!("{}.{}", sha_of(bytes), if png { "png" } else { "jpg" });
+        if !dir.join(&file).is_file() {
+            let used: u64 = std::fs::read_dir(&dir)?.flatten().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
+            if used + bytes.len() as u64 > MAX_TOTAL {
+                return Err(code("full"));
+            }
+            crate::sealed::write_atomic(&dir.join(&file), bytes)?;
+        }
+        Ok(file)
     }
 
     /// Brings back what the launchers say: one field, or all of them (`None`). In a joined tile this clears every game of it, else
@@ -455,7 +508,7 @@ impl Store {
                     .entry(p.file.clone())
                     .or_insert_with(|| {
                         if self.has_user_picture(&p.file) {
-                            return Some(p);
+                            return Some(Picture { sha: None, ..p }); // what the file says about it may be wrong
                         }
                         let pic = prepare_picture(f, &data(&p.file)?).ok()?;
                         self.write_picture(&id, f, &pic.bytes, pic.ext, (pic.width, pic.height)).ok()

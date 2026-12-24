@@ -1,0 +1,167 @@
+// Settings > Profiles: the list, and one calm page for each profile (its PIN; for a child's: games, time, more time today).
+import { t, locale } from '../i18n.js';
+import { api } from '../ipc.js';
+import { state, set, isChild } from '../state.js';
+import { fmtDur } from '../util.js';
+import { openMenu } from './menu.js';
+import { askText } from './ask.js';
+import { askPin, askNewPin } from './pinpad.js';
+import { toast } from './toast.js';
+import { asParent, becomeParent, loadFamily, moreTime, profileName, switchProfile } from '../family.js';
+import { openKidGames } from '../open.js';
+
+const DAY = [null, 30, 60, 90, 120, 180, 240], EVENING = [null, 18, 19, 20, 21, 22, 23].map((x) => x && x * 60);
+const RECENT = 14 * 86400;
+const mins = (m) => fmtDur(m * 60);
+const hour = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+const day = (ts) => new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
+const failed = (e) => { console.error(e); toast(/family:last/.test(String(e)) ? t('fam.last') : t('toast.saveFail'), 6000); };
+
+/** `rl` = the settings row list; `show(page)` opens a settings page; `rerender()` redraws the open one; `confirm` = the yes / no menu of Settings. */
+export function createFamilyPages({ rl, show, back, rerender, confirm }) {
+  let list = [], cur = null;
+
+  async function load() {
+    const [ps] = await Promise.all([api.profilesList(), loadFamily()]).catch((e) => { console.error(e); return [null]; });
+    if (!ps) return false;
+    list = ps;
+    rerender();
+    return true;
+  }
+  const at = () => list.find((p) => p.id === cur) || null;
+  const fam = () => state.family || { pins: [], asks: [], children: {}, parent: false, mode: 'open' };
+  const isKid = (id) => id in fam().children;
+  const act = async (run, said = '') => {
+    try { const f = await run(); if (!f) return false; set({ family: f }); if (said) toast(said); rerender(); return true; } catch (e) { failed(e); return false; }
+  };
+  const openPage = (id) => { cur = id; show('profile'); };
+
+  // ---- the PIN of this profile, or of a child's
+
+  const setPin = async (p) => {
+    const f = fam(), mine = p.id === f.profile, has = f.pins.includes(p.id);
+    let old = null;
+    if (mine && has) { old = await askPin({ title: t('pin.old'), run: async (pin) => { await api.familyPinSet(p.id, pin, pin); return pin; } }); if (!old) return; }   // the same PIN again: only a right one is taken
+    const next = await askNewPin();
+    if (next) act(() => (mine ? api.familyPinSet(p.id, old, next) : asParent(() => api.familyPinSet(p.id, null, next))), t('fam.saved'));
+  };
+  const dropPin = (p) => (p.id === fam().profile
+    ? askPin({ title: t('pin.old'), run: (pin) => api.familyPinSet(p.id, pin, null) }).then((f) => { if (f) { set({ family: f }); toast(t('fam.removed')); rerender(); } })
+    : act(() => asParent(() => api.familyPinSet(p.id, null, null)), t('fam.removed')));
+  const pinRow = (p, label, desc) => {
+    const has = fam().pins.includes(p.id);
+    return { key: 'pin', kind: 'action', chev: true, label, desc, value: t(has ? 'fam.on' : 'fam.off'),
+      run: () => (has ? openMenu(rl.el('pin'), [{ label: t('fam.change'), run: () => setPin(p) }, { label: t('fam.remove'), run: () => dropPin(p) }], { title: label, align: 'right' }) : setPin(p)) };
+  };
+  /** Turning a question off needs the PIN, turning it on does not. */
+  const flip = (patch) => {
+    const f = fam(), next = { enter: f.enter, hidden: f.hidden, ...patch };
+    const call = (pin) => api.familyPinAsks(next.enter, next.hidden, pin);
+    if ((f.enter && !next.enter) || (f.hidden && !next.hidden)) askPin({ title: t('pin.old'), run: call }).then((x) => { if (x) { set({ family: x }); rerender(); } });
+    else act(() => call(null));
+  };
+
+  // ---- profiles
+
+  const switchRow = (p) => ({ key: 'switch', kind: 'action', label: t('prof.switch'), desc: t('pin.switchHint'), run: () => switchTo(p, 'switch') });
+  const switchTo = (p, key) => switchProfile(p, (go) => confirm(rl.el(key), t('prof.switchAsk', { name: profileName(p) }), t('prof.switchDo'), go));
+  const deleteRow = (p) => ({ key: 'delete', kind: 'action', label: t('prof.delete'), run: () => confirm(rl.el('delete'), t('prof.deleteAsk', { name: profileName(p) }), t('prof.deleteDo'), async () => {
+    try {
+      const own = !isKid(p.id) && fam().pins.includes(p.id);
+      const l = own ? await askPin({ title: t('pin.enter', { name: profileName(p) }), run: (pin) => api.profileDelete(p.id, pin) }) : await asParent(() => api.profileDelete(p.id, null));
+      if (!l) return;
+      list = l; await loadFamily(); back();
+    } catch (e) { failed(e); }
+  }) });
+
+  async function add(child) {
+    const name = await askText({ title: t('prof.addTitle'), hint: t('prof.addHint'), placeholder: t('prof.placeholder'), okLabel: t('prof.create'), maxLength: 30 });
+    if (!name) return;
+    const before = new Set(list.map((p) => p.id));
+    try {
+      if (child) { const f = await asParent(() => api.familyChildNew(name)); if (!f) return; set({ family: f }); list = await api.profilesList(); } else { list = await api.profileCreate(name); await loadFamily(); }
+    } catch (e) { console.error(e); toast(/exists/.test(String(e)) ? t('prof.exists') : t('toast.saveFail')); return; }
+    toast(t(child ? 'fam.created' : 'prof.created'));
+    const made = list.find((p) => !before.has(p.id));
+    if (child && made) { openPage(made.id); rl.focusKey('games'); } else rerender();
+  }
+  const addMenu = () => openMenu(rl.el('add'), [{ label: t('fam.add.plain'), run: () => add(false) },
+    { label: t('fam.add.child'), run: async () => { try { if (await becomeParent()) await add(true); } catch (e) { failed(e); } } }], { title: t('prof.addTitle') });
+
+  // ---- a child's page
+
+  const setRules = (p, patch, said) => { const r = fam().children[p.id].rules; return act(() => asParent(() => api.familyChildSet(p.id, patch.games || r.games, 'minutes' in patch ? patch.minutes : r.minutes, 'until' in patch ? patch.until : r.until)), said); };
+  const choice = (p, key, values, text, now) => ({ label: t('fam.' + (key === 'minutes' ? 'day' : 'until')), desc: t(key === 'minutes' ? 'fam.dayHint' : 'fam.untilHint'), kind: 'action', chev: true, key,
+    value: now ? text(now) : t('fam.noLimit'),
+    run: () => openMenu(rl.el(key), values.map((v) => ({ label: v ? text(v) : t('fam.noLimit'), check: v === now, run: () => setRules(p, { [key]: v }) })), { title: t('fam.' + (key === 'minutes' ? 'day' : 'until')), align: 'right', index: Math.max(0, values.indexOf(now)) }) });
+  const usedText = (k) => (k.left == null ? t('fam.played', { u: mins(k.used) }) : k.left ? t('fam.playedLeft', { u: mins(k.used), l: mins(k.left) }) : t('fam.over', { u: mins(k.used) }));
+  /** How many tiles of this library the rules allow (every copy is listed in them), and the ones this library does not know. */
+  const gamesCount = (r) => { const own = new Set(r.games), mine = state.games.filter((g) => own.has(g.id) || (g.copies || []).some((c) => own.has(c.id))); return mine.length; };
+
+  function kidRows(p) {
+    const f = fam(), k = f.children[p.id], r = k && k.rules, now = Date.now() / 1000;
+    if (!k) return [switchRow(p), { key: 'rules', kind: 'action', chev: true, label: t('fam.rules'), desc: t('fam.rulesHint'), run: async () => { try { if (await becomeParent()) { rerender(); rl.focusKey('games'); } } catch (e) { failed(e); } } }, { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') }];
+    const n = gamesCount(r);
+    return [
+      switchRow(p),
+      { key: 'games', kind: 'nav', label: t('fam.games'), desc: t('fam.gamesHint'), value: n ? String(n) : t('fam.gamesNone'), run: () => openKidGames({ profile: p.id, name: profileName(p), rules: r }) },
+      choice(p, 'minutes', DAY, mins, r.minutes),
+      choice(p, 'until', EVENING, hour, r.until),
+      ...(k.left != null || k.used ? [{ key: k.left == null ? 'played' : 'today', kind: k.left == null ? 'info' : 'action', chev: true, quiet: true, label: k.left == null ? usedText(k) : t('fam.today'), desc: usedText(k), run: () => moreTime(rl.el('today'), rerender, p.id) }] : []),
+      pinRow(p, t('fam.childPin'), t('fam.childPinHint')),
+      { key: 'end', kind: 'action', label: t('fam.end'), desc: t('fam.endHint'), run: () => confirm(rl.el('end'), t('fam.endAsk', { name: profileName(p) }), t('fam.endDo'), () => act(() => asParent(() => api.familyChildEnd(p.id)))) },
+      deleteRow(p),
+      { key: 'intro', kind: 'info', quiet: true, label: t('fam.intro') + ' ' + t('fam.calm') },
+      ...(k.backAt && now - k.backAt < RECENT ? [{ key: 'clock', kind: 'info', quiet: true, label: t('fam.back', { d: day(k.backAt) }) }] : []),
+      ...(k.zoneAt && now - k.zoneAt < RECENT ? [{ key: 'zone', kind: 'info', quiet: true, label: t('fam.zone', { d: day(k.zoneAt) }) }] : []),
+    ];
+  }
+
+  /** The profile that is open now. */
+  function ownRows(p) {
+    const f = fam(), has = f.pins.includes(p.id);
+    const lock = f.canLock ? [{ key: 'lock', kind: 'action', label: t('fam.lock'), run: () => api.familyLock().catch(failed) }] : [];
+    if (isChild()) {
+      const k = f.children[p.id];
+      return [{ key: 'used', kind: 'info', label: k ? usedText(k) : '' }, ...(k && k.left != null ? [{ key: 'today', kind: 'action', chev: true, label: t('fam.more'), desc: t('fam.moreHint'), run: () => moreTime(rl.el('today'), rerender) }] : []), ...lock,
+        { key: 'calm', kind: 'info', quiet: true, label: t('fam.calm') }];
+    }
+    return [
+      pinRow(p, t('fam.pin'), t('fam.pinHint')),
+      ...(has ? [{ key: 'enter', kind: 'toggle', label: t('fam.enter'), desc: t('fam.enterHint'), on: f.enter, run: () => flip({ enter: !f.enter }) },
+        { key: 'hidden', kind: 'toggle', label: t('fam.hidden'), desc: t('fam.hiddenHint'), on: f.hidden, run: () => flip({ hidden: !f.hidden }) }] : []),
+      ...lock,
+      { key: 'honest', kind: 'info', quiet: true, label: t('pin.honest') },
+    ];
+  }
+
+  const plainRows = (p) => [
+    switchRow(p),
+    ...(p.id === 'default' ? [] : [{ key: 'make', kind: 'action', label: t('fam.make'), desc: t('fam.makeHint'), run: () => confirm(rl.el('make'), t('fam.makeAsk', { name: profileName(p) }), t('fam.makeDo'), async () => {
+      try { if (await becomeParent()) { if (await act(() => asParent(() => api.familyChildSet(p.id, [], null, null)))) { await load(); rl.focusKey('games'); } } } catch (e) { failed(e); }
+    }) }, deleteRow(p)]),
+  ];
+
+  return {
+    load,
+    loaded: () => list.length > 0,
+    name: () => { const p = list.find((x) => x.active); return p && list.length > 1 ? profileName(p) : ''; },
+    title: () => profileName(at()),
+    gone: () => !at(),
+    pages: {
+      profiles: () => {
+        const f = fam(), notes = [];
+        if (f.broken) notes.push({ key: 'broken', kind: 'info', label: t('fam.broken', { dir: f.folder }) });
+        if (f.resetAt && !isChild()) notes.push({ key: 'reset', kind: 'info', label: t('fam.reset', { d: day(f.resetAt) }) });
+        const rows = [{ key: 'intro', kind: 'info', label: t('prof.intro') }, ...notes];
+        for (const p of list) {
+          const facts = [p.active && t('prof.current'), isKid(p.id) && t('fam.d.child'), !isKid(p.id) && f.pins.includes(p.id) && t('fam.d.pin')].filter(Boolean).join('  ·  ');
+          rows.push({ key: 'pf-' + p.id, kind: 'nav', label: profileName(p), desc: facts, run: () => (isChild() && !p.active ? switchTo(p, 'pf-' + p.id) : openPage(p.id)) });
+        }
+        if (list.length < 8 && !isChild()) rows.push({ key: 'add', kind: 'action', label: t('prof.add'), run: addMenu });
+        return rows;
+      },
+      profile: () => { const p = at(); return !p ? [] : p.active ? ownRows(p) : isKid(p.id) ? kidRows(p) : plainRows(p); },
+    },
+  };
+}

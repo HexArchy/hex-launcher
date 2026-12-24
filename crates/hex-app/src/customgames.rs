@@ -187,6 +187,9 @@ fn preview_of(path: &Path) -> CmdResult<Preview> {
 /// Files dropped on the window: every `.exe` / `.lnk` / `.url` becomes a game; the UI is told through [`EVENT_CUSTOM_DROP`].
 /// A folder opens the review list of `folderscan` instead (the first one, when several are dropped).
 pub fn on_drop(app: &AppHandle, paths: &[PathBuf]) {
+    if crate::family::is_shut() {
+        return;
+    }
     let (app, mut paths) = (app.clone(), paths.to_vec());
     std::thread::spawn(move || {
         if let Some(dir) = paths.iter().find(|p| !hex_store::is_unc(p) && !is_game_file(p) && p.is_dir()).cloned() {

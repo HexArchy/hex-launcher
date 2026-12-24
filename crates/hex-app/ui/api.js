@@ -147,6 +147,8 @@ export const api = {
   getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
   getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
   getGameNews: (id) => call('get_game_news', { id }),
+  helpPlaces: (id, lang) => call('help_places', { id, lang }),
+  helpOpen: (id, kind, achievement, to, lang) => call('help_open', { id, kind, achievement, to, lang }),
   updatedSincePlayed: (id) => call('game_updated_since', { id }),
   getStoreSize: (id, lang) => call('get_store_size', { id, lang }),
   openExternal: (url) => call('open_external', { url }),
@@ -210,8 +212,21 @@ export const api = {
   notesClear: () => call('notes_clear'),
   profilesList: () => call('profiles_list'),
   profileCreate: (name) => call('profile_create', { name }),
-  profileDelete: (id) => call('profile_delete', { id }),
-  profileSwitch: (id) => call('profile_switch', { id }),
+  profileDelete: (id, pin) => call('profile_delete', { id, pin: pin || null }),
+  profileSwitch: (id, pin) => call('profile_switch', { id, pin: pin || null }),
+  // PINs and child profiles (src/family/mod.rs); each answers with the new state
+  familyState: () => call('family_state'),
+  familyUnlock: (pin) => call('family_unlock', { pin }),
+  familyLock: () => call('family_lock'),
+  familyHidden: (open, pin) => call('family_hidden', { open, pin: pin || null }),
+  familyPinSet: (profile, pin, next) => call('family_pin_set', { profile, pin: pin || null, next: next || null }),
+  familyPinAsks: (enter, hidden, pin) => call('family_pin_asks', { enter, hidden, pin: pin || null }),
+  familyParent: (pin) => call('family_parent', { pin }),
+  familyParentEnd: () => call('family_parent_end'),
+  familyChildNew: (name) => call('family_child_new', { name }),
+  familyChildSet: (profile, games, minutes, until) => call('family_child_set', { profile, games, minutes: minutes || null, until: until || null }),
+  familyChildEnd: (profile) => call('family_child_end', { profile }),
+  familyMore: (minutes, profile, pin) => call('family_more', { minutes, profile: profile || null, pin: pin || null }),
   displayInfo: () => call('display_info'),
   displaySetPref: (id, pref) => call('display_set_pref', { id, pref: pref || null }),
   quitApp: () => call('quit_app'),
@@ -554,6 +569,11 @@ export async function onMcpConfirm(fn) {
 /** Subscribe to `signin-share-changed`: a request, an answer or a removal of the sign-in transfer. */
 export async function onSigninShareChanged(fn) {
   return (await getBackend()).listen('signin-share-changed', () => fn());
+}
+
+/** Subscribe to `settings-changed` (payload: Settings): another PC changed them, through sync. */
+export async function onSettingsChanged(fn) {
+  return (await getBackend()).listen('settings-changed', (e) => fn(e.payload));
 }
 
 /** Subscribe to `sync-changed`: a sync between PCs started or ended. */

@@ -57,6 +57,10 @@ impl CopyRules {
         *self == CopyRules::default()
     }
 
+    pub(super) fn is_split(&self, id: &str) -> bool {
+        self.split.contains(id)
+    }
+
     /// Whether tiles differ from what the titles alone give.
     pub(super) fn shapes_tiles(&self) -> bool {
         !self.split.is_empty() || !self.joined.is_empty()
