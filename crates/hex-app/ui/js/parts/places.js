@@ -12,7 +12,7 @@ import { openStats, openStorage, openTrophies, openWhatPlay } from '../open.js';
 /** `openNotes`: notifications are a page of Settings itself. */
 export function placeTiles(openNotes) {
   const tile = (id, icon, label, run, n = 0) => ({ key: 'nav-' + id, kind: 'tile', icon, label, value: n ? String(n) : '', run });
-  if (isChild()) return [tile('whatplay', 'play', t('wp.title'), () => openWhatPlay('settings')), tile('stats', 'bars', t('set.cat.stats'), () => openStats('settings')), tile('notifications', 'bell', t('set.cat.notifications'), openNotes, state.notes.unread)];
+  if (isChild()) return [tile('whatplay', 'play', t('wp.title'), () => openWhatPlay('settings')), tile('stats', 'bars', t('set.cat.stats'), () => openStats('settings')), tile('media', 'picture', t('pl.shots'), () => openMedia()), tile('notifications', 'bell', t('set.cat.notifications'), openNotes, state.notes.unread)];
   return [
     tile('whatplay', 'play', t('wp.title'), () => openWhatPlay('settings')),
     tile('friends-list', 'friends', t('fr.title'), () => openFriends('settings'), state.friends.enabled ? state.friends.inGame : 0),

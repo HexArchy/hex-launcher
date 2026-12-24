@@ -10,6 +10,10 @@ const gb = (n) => new Intl.NumberFormat(lang() === 'ru' ? 'ru-RU' : 'en-US', { m
 
 export const fitTitle = () => t(onMac() ? 'fit.titleMac' : 'fit.title');
 
+/** The sentence, only when it warns: before installing. Too little space is no reason (the choice of a drive shows it), a Windows game on
+ * a Mac without good reports is one. */
+export const fitWarning = (fit) => (fit.wont || (fit.via === 'crossover' && TIER[fit.tier] !== 'good') ? fitText(fit) : null);
+
 /** One sentence for the answer of `shop_hardware`. */
 export function fitText(fit) {
   const v = fit.verdict, mac = onMac();
@@ -22,6 +26,8 @@ export function fitText(fit) {
   if (fit.deck) return say('deck.' + fit.deck);
   if (fit.via) return say(fit.via + (TIER[fit.tier] ? '.' + TIER[fit.tier] : ''));
   if (!v) return say('unsure');
+  const newer = (fit.newer || [])[0];   // from after Hex's tables: only its place in the family is known
+  if (newer && ['well', 'enough', 'below'].includes(v.level)) return say('newer.' + newer);
   if (v.level === 'well' || v.level === 'enough') return say(v.level);
   if (v.level === 'below') return many ? say('below.many') : say('below.' + part, v.need != null ? { need: gb(v.need), have: gb(v.have) } : {});
   if (v.level === 'partly') {

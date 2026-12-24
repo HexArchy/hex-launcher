@@ -74,11 +74,22 @@ pub struct Progress {
     pub total: usize,
 }
 
+/// Emulated games too small or too many for rows of their own, per drive.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Small {
+    pub drive: Option<String>,
+    pub count: u32,
+    pub bytes: u64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
     pub drives: Vec<DriveOut>,
     pub games: Vec<GameOut>,
+    /// Known once all of them are measured.
+    pub small: Vec<Small>,
     pub measure: Progress,
 }
 
@@ -319,6 +330,7 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
             removing: is_removing(&e.game.id),
         });
     }
+    let small = add_emulated(state, &snap, &mut drives, &mut games, &title)?;
     for d in &mut drives {
         // a launcher's figure can be larger than what is really used (compressed folders, an update still loading)
         if d.ready {
@@ -329,7 +341,82 @@ fn overview(state: &AppState) -> CmdResult<Overview> {
     drives.retain(|d| d.ready || d.count > 0);
     drives.sort_by_key(|d| (d.count == 0, !d.ready));
     games.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes).then_with(|| a.title.cmp(&b.title)));
-    Ok(Overview { drives, games, measure: shown_progress() })
+    Ok(Overview { drives, games, small, measure: shown_progress() })
+}
+
+/// Games of console emulators. Their folder can hold thousands of files of a few kilobytes: only the large ones get a row, the others
+/// count for their drive and are summed up.
+fn add_emulated(
+    state: &AppState,
+    snap: &Snapshot,
+    drives: &mut [DriveOut],
+    games: &mut Vec<GameOut>,
+    title: &dyn Fn(&Game) -> String,
+) -> CmdResult<Vec<Small>> {
+    const LARGE: u64 = 100 << 20;
+    const MAX_ROWS: usize = 300;
+    let os = crate::platform::get().os();
+    let sizes = SizeCache::load(&snap.cache_file).emulated;
+    let st = state.store.lock().map_err(|e| e.to_string())?;
+    let mut known: Vec<(String, Option<usize>, diskuse::Measured)> = Vec::new();
+    let mut open = false;
+    for (id, files) in st.emulated() {
+        let at = drive_for(os, &snap.drives, &files[0]).and_then(|d| snap.drives.iter().position(|x| x.id == d.id));
+        if let Some(d) = at.map(|i| &mut drives[i]) {
+            d.count += 1;
+            d.games += sizes.get(&id).map_or(0, |e| e.size.bytes);
+        }
+        match sizes.get(&id) {
+            Some(e) => known.push((id, at, e.size)),
+            None => open = true,
+        }
+    }
+    known.sort_by_key(|k| std::cmp::Reverse(k.2.bytes));
+    let mut small: Vec<Small> = Vec::new();
+    for (n, (id, at, size)) in known.into_iter().enumerate() {
+        let drive = at.map(|i| snap.drives[i].id.clone());
+        let game = if n < MAX_ROWS && size.bytes >= LARGE { st.game(&id) } else { None };
+        if let Some(g) = game {
+            games.push(GameOut {
+                title: title(&g),
+                source: g.source,
+                drive,
+                size_bytes: Some(size.bytes),
+                mods_bytes: None,
+                partial: size.partial,
+                pending: false,
+                last_played: g.last_played,
+                playtime_secs: g.playtime_secs,
+                shared_with: None,
+                remove: "none",
+                removing: false,
+                id,
+            });
+            continue;
+        }
+        let i = small.iter().position(|s| s.drive == drive).unwrap_or_else(|| {
+            small.push(Small { drive, ..Small::default() });
+            small.len() - 1
+        });
+        small[i].count += 1;
+        small[i].bytes += size.bytes;
+    }
+    if open {
+        small.clear();
+    }
+    Ok(small)
+}
+
+/// Emulated games to measure: `all`, or only those not measured lately. Games on a network drive are left alone.
+fn emulated_todo(state: &AppState, snap: &Snapshot, all: bool) -> Vec<(String, Vec<PathBuf>)> {
+    let os = crate::platform::get().os();
+    let have = SizeCache::load(&snap.cache_file).emulated;
+    let now = hex_store::now_unix();
+    let list = state.store.lock().map(|s| s.emulated()).unwrap_or_default();
+    list.into_iter()
+        .filter(|(id, _)| all || !have.get(id).is_some_and(|e| diskuse::is_fresh(e, now)))
+        .filter(|(_, f)| !f.iter().any(|p| hex_store::is_unc(p)) && drive_for(os, &snap.drives, &f[0]).is_none_or(|d| d.ready && d.kind != DriveKind::Network))
+        .collect()
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
@@ -385,19 +472,20 @@ pub async fn storage_measure(app: AppHandle, force: bool) -> CmdResult<()> {
             let again = snap.entries.iter().zip(&snap.sizes).filter(|(_, s)| s.measured && s.counted && s.todo.is_none());
             todo.extend(again.filter_map(|(e, _)| e.dir.clone()).map(|d| (path_key(os, &d), d)));
         }
+        let emulated = emulated_todo(&app.state::<AppState>(), &snap, force);
         let run = {
             let mut j = lock(&JOB);
-            if todo.is_empty() || (j.progress.state != "idle" && !j.quiet) {
+            if (todo.is_empty() && emulated.is_empty()) || (j.progress.state != "idle" && !j.quiet) {
                 return Ok(());
             }
             j.run += 1;
             j.quiet = false;
-            j.progress = Progress { state: "running", done: 0, total: todo.len() };
+            j.progress = Progress { state: "running", done: 0, total: todo.len() + usize::from(!emulated.is_empty()) };
             j.run
         };
         let known = snap.folders();
         let worker = app.clone();
-        let started = std::thread::Builder::new().name("hex-disk-sizes".into()).spawn(move || work(&worker, run, todo, &known, &snap.cache_file));
+        let started = std::thread::Builder::new().name("hex-disk-sizes".into()).spawn(move || work(&worker, run, todo, emulated, &known, &snap.cache_file));
         if started.is_err() {
             progress(&app, run, |p| *p = idle());
         }
@@ -435,14 +523,15 @@ pub fn measure_quietly(app: &AppHandle) {
         };
         let by_launcher = |e: &Entry| !matches!(e.game.source, Source::Custom | Source::Hydra | Source::Thirdparty | Source::Emulators);
         let todo = snap.entries.iter().zip(&snap.sizes).filter(|(e, _)| by_launcher(e)).filter_map(|(_, s)| s.todo.clone()).collect();
-        work(&a, run, todo, &snap.folders(), &snap.cache_file);
+        let emulated = emulated_todo(&state, &snap, false);
+        work(&a, run, todo, emulated, &snap.folders(), &snap.cache_file);
     });
     if started.is_err() {
         progress(app, run, |p| *p = idle());
     }
 }
 
-fn work(app: &AppHandle, run: u64, todo: Vec<(String, PathBuf)>, known: &HashSet<String>, file: &Path) {
+fn work(app: &AppHandle, run: u64, todo: Vec<(String, PathBuf)>, emulated: Vec<(String, Vec<PathBuf>)>, known: &HashSet<String>, file: &Path) {
     crate::platform::get().system().idle_this_thread();
     let launch = app.state::<AppState>().launch.clone();
     let mut paused = false;
@@ -476,6 +565,32 @@ fn work(app: &AppHandle, run: u64, todo: Vec<(String, PathBuf)>, known: &HashSet
         }
         progress(app, run, |p| p.done += 1);
     }
+    if !emulated.is_empty() {
+        let save = |cache: &SizeCache| {
+            if let Err(e) = cache.save(file) {
+                crate::diag::step(&format!("disk sizes not saved: {e}"));
+            }
+        };
+        for (n, (id, files)) in emulated.into_iter().enumerate() {
+            if n % 16 == 0 {
+                loop {
+                    match gate() {
+                        Gate::Go => break,
+                        Gate::Stop => return save(&cache),
+                        Gate::Wait => std::thread::sleep(Duration::from_millis(500)),
+                    }
+                }
+            }
+            if let Some(size) = diskuse::measure_files(&files, &mut gate) {
+                cache.emulated.insert(id, diskuse::Entry { size, at: hex_store::now_unix() });
+            }
+        }
+        if lock(&JOB).run != run {
+            return save(&cache);
+        }
+        save(&cache);
+        progress(app, run, |p| p.done += 1);
+    }
     let changed = share(app, &mut cache, file);
     progress(app, run, |p| *p = idle());
     if changed {
@@ -488,6 +603,11 @@ fn share(app: &AppHandle, cache: &mut SizeCache, file: &Path) -> bool {
     let state = app.state::<AppState>();
     let Ok(snap) = snapshot(&state) else { return false };
     cache.games = snap.entries.iter().zip(&snap.sizes).filter(|(_, s)| s.measured).filter_map(|(e, s)| Some((e.game.id.clone(), s.bytes?))).collect();
+    // an emulated game whose drive is away keeps its size: it comes back with the drive
+    if let Ok(st) = state.store.lock() {
+        cache.emulated.retain(|id, _| st.title_of(id).is_some());
+    }
+    cache.games.extend(cache.emulated.iter().map(|(id, e)| (id.clone(), e.size.bytes)));
     let changed = state.store.lock().is_ok_and(|mut st| st.set_measured_sizes(cache.games.clone()));
     if changed {
         if let Err(e) = cache.save(file) {

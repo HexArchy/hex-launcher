@@ -3,7 +3,7 @@
 import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, set, subscribe, backToOverlay } from '../state.js';
-import { t } from '../i18n.js';
+import { t, lang } from '../i18n.js';
 import { createStoreCard, fillStoreFace, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
 import { soonText, releaseRank } from '../parts/release.js';
@@ -36,7 +36,7 @@ const DEAL_SORTS = ['best', 'discount', 'price', 'ending'];
 const DEAL_MINS = [0, 30, 50, 75];
 const dealsView = { sort: 'best', min: 0 };
 const realCut = (d) => d.realDiscount ?? d.discountPercent;
-let sales = null, recent = [], extras = { gog: [], epic: [] }, forever = null;
+let sales = null, wont = new Set(), recent = [], extras = { gog: [], epic: [] }, forever = null;
 const priceRub = (it) => { const p = it.price; return p ? (p.rub != null ? p.rub : p.money.minor) : Infinity; };
 const sortDeals = (list) => [...list].filter((d) => realCut(d) >= dealsView.min).sort((a, b) =>
   dealsView.sort === 'best' ? 0   // the backend's order
@@ -100,7 +100,7 @@ export function mountStore(root) {
   }
   function wishCell(w) {
     const verdictBadge = w.inflated ? t('store.usualPrice') : w.verdict === 'atLow' ? t('store.lowNote') : w.verdict === 'goodPrice' ? t('store.goodPrice') : null;
-    const badge = isOwned(w) ? null : w.freeNow ? (w.freeNow.endsAt ? untilText(w.freeNow.endsAt) : null) : w.targetHit ? t('store.targetReached') : w.target ? t('store.targetNote', { price: moneyText(w.target) }) : verdictBadge;
+    const badge = isOwned(w) ? null : w.freeNow ? (w.freeNow.endsAt ? untilText(w.freeNow.endsAt) : null) : w.targetHit ? t('store.targetReached') : wont.has(w.key) ? t('fit.wish') : w.target ? t('store.targetNote', { price: moneyText(w.target) }) : verdictBadge;
     const cell = itemCell(w.freeNow ? { ...w, free: true, price: null } : w, { price: w.freeNow ? null : w.inflated ? plainPrice(w.priceNow || w.price) : w.priceNow || w.price, badge });
     cell.menu = () => itemMenu(w, false, true);
     return cell;
@@ -334,6 +334,12 @@ export function mountStore(root) {
     } else if ((tab === 'deals' || tab === 'wishlist') && !sales) {
       try { sales = await api.shopSales(); } catch (e) { console.error(e); sales = []; }
       changed = true;
+    }
+    if (tab === 'wishlist' && due('wont', 60)) {
+      try {
+        const now = new Set(await api.shopWontRun(lang() === 'ru' ? 'russian' : 'english'));
+        if (now.size !== wont.size || [...now].some((k) => !wont.has(k))) { wont = now; changed = true; }
+      } catch (e) { console.error(e); }
     }
     if (changed && state.storeTab === tab && state.screen === 'store') render();
   }

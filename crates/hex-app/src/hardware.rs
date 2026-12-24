@@ -2,13 +2,15 @@
 //! judgement (`hex_shop::fit`). For a game without a version for this system the reports of ProtonDB count, on a Steam Deck Valve's own
 //! rating. What the computer is made of stays on it: no request here carries anything but a Steam app number.
 
-use crate::details::{cache_dir, cached_json, details_appid, html_to_paragraphs, proton_tier, safe_lang, DETAILS_TTL};
+use crate::details::{cache_dir, details_appid, html_to_paragraphs, proton_tier, read_cache, safe_lang, steam_page, DETAILS_TTL};
 use crate::state::AppState;
 use hex_platform::drives::DriveKind;
 use hex_platform::{Hardware, Os};
 use hex_shop::fit::{self, Asks, Level, Machine, Part, Verdict};
 use serde::Serialize;
 use serde_json::Value;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
@@ -23,12 +25,16 @@ pub struct Fit {
     pub verdict: Option<Verdict>,
     /// Parts of this computer Hex has no class for.
     pub strange: Vec<Part>,
+    /// Parts from after Hex's tables: whatever is said is a "probably".
+    pub newer: Vec<Part>,
     /// The game has no version for this system: "crossover" or "proton" has to run the Windows one.
     pub via: Option<&'static str>,
     /// ProtonDB tier, with `via`.
     pub tier: Option<String>,
     /// On a Steam Deck: 1 does not run, 2 playable, 3 verified.
     pub deck: Option<u8>,
+    /// It will not run here ([`will_not_run`]).
+    pub wont: bool,
     pub text: Text,
 }
 
@@ -104,7 +110,7 @@ fn check(data: &Value, m: &Machine) -> Option<Fit> {
     if m.cpu.is_none() {
         strange.push(Part::Processor);
     }
-    Some(Fit { verdict, strange, via, text, ..Fit::default() })
+    Some(Fit { verdict, strange, newer: m.newer.clone(), via, text, ..Fit::default() })
 }
 
 /// It was played or is installed on this computer: that says more than any page. Sessions of a synced library may come from
@@ -130,22 +136,25 @@ fn check_blocking(app: &AppHandle, key: &str, lang: &str) -> Option<Fit> {
     }
     let appid = hex_shop::steam_app_id(key).or_else(|| details_appid(app, key))?;
     let dir = cache_dir(app)?;
-    let sl = safe_lang(lang);
-    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l={sl}");
-    let body = cached_json(dir.join(format!("{appid}-{sl}.json")), DETAILS_TTL, &url).ok()?;
+    let body = steam_page(app, appid, lang).ok()?;
+    answer(app, &dir, appid, &body, &this_computer()?, most_free_gb(), true)
+}
+
+/// `network`: the ratings of ProtonDB and Valve may be asked for, else only what is kept already.
+fn answer(app: &AppHandle, dir: &Path, appid: u32, body: &Value, hw: &Hardware, free_gb: Option<u32>, network: bool) -> Option<Fit> {
     let data = body.get(appid.to_string())?.get("data")?;
-    let hw = this_computer()?;
-    let mut fit = check(data, &machine(&hw, most_free_gb()))?;
+    let mut fit = check(data, &machine(hw, free_gb))?;
     if hw.steam_deck {
-        fit.deck = Some(app.state::<AppState>().shop.deck_rating(appid)).filter(|d| *d > 0);
+        fit.deck = Some(app.state::<AppState>().shop.deck_rating(appid, network)).filter(|d| *d > 0);
         if fit.deck.is_some() {
             // Valve tried it on this very hardware: only the free space is left to say
             fit.verdict = fit.verdict.filter(|v| v.level == Level::No && v.parts == [Part::Disk]);
         }
     }
     if fit.via.is_some() && fit.deck.is_none() {
-        fit.tier = proton_tier(&dir, appid, true);
+        fit.tier = proton_tier(dir, appid, network);
     }
+    fit.wont = will_not_run(&fit);
     Some(fit)
 }
 
@@ -154,6 +163,73 @@ fn check_blocking(app: &AppHandle, key: &str, lang: &str) -> Option<Fit> {
 #[tauri::command]
 pub async fn shop_hardware(app: AppHandle, key: String, lang: String) -> Result<Option<Fit>, String> {
     tauri::async_runtime::spawn_blocking(move || check_blocking(&app, &key, &lang)).await.map_err(|e| e.to_string())
+}
+
+/// More than "may be slow": the game asks for what is not here, or the reports say that it does not start. Free space is no reason, it
+/// can be made.
+fn will_not_run(fit: &Fit) -> bool {
+    let lacks = fit.verdict.as_ref().is_some_and(|v| v.level == Level::No && v.parts.first() != Some(&Part::Disk));
+    lacks || fit.deck == Some(1) || (fit.via.is_some() && fit.deck.is_none() && fit.tier.as_deref() == Some("borked"))
+}
+
+/// The page of a game in any language and of any age: requirements hardly ever change.
+fn kept_page(dir: &Path, appid: u32, lang: &str) -> Option<Value> {
+    [safe_lang(lang), "english", "russian"].iter().find_map(|l| read_cache(&dir.join(format!("{appid}-{l}.json")), DETAILS_TTL, true))
+}
+
+/// Between two games whose pages are not here yet, and how many of them in one go.
+const FETCH_EVERY: Duration = Duration::from_secs(15);
+const FETCH_MOST: usize = 60;
+
+/// Gets the missing pages one after another; what they say shows the next time the wishlist is opened. Stops at the first failure, when
+/// a game starts and when the window goes away.
+fn fetch_quietly(app: &AppHandle, missing: Vec<u32>, lang: &str) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if missing.is_empty() || crate::shop::switched_off() || BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let (app, lang) = (app.clone(), lang.to_string());
+    std::thread::spawn(move || {
+        for appid in missing.into_iter().take(FETCH_MOST) {
+            std::thread::sleep(FETCH_EVERY);
+            if app.state::<AppState>().launch.any_active() || crate::background::is_background() {
+                break;
+            }
+            let Some((dir, hw)) = cache_dir(&app).zip(this_computer()) else { break };
+            let page = kept_page(&dir, appid, &lang).map_or_else(|| steam_page(&app, appid, &lang), Ok);
+            let Ok(body) = page else { break };
+            // for a game of another system the ratings decide
+            answer(&app, &dir, appid, &body, &hw, None, true);
+        }
+        BUSY.store(false, Ordering::SeqCst);
+    });
+}
+
+fn wont_run_blocking(app: &AppHandle, lang: &str) -> Option<Vec<String>> {
+    let (dir, hw) = (cache_dir(app)?, this_computer()?);
+    let (mut wont, mut missing) = (Vec::new(), Vec::new());
+    for (key, appid) in app.state::<AppState>().shop.wished_apps() {
+        let Some(body) = kept_page(&dir, appid, lang) else {
+            missing.push(appid);
+            continue;
+        };
+        let Some(fit) = answer(app, &dir, appid, &body, &hw, None, false) else { continue };
+        if fit.via.is_some() && fit.deck.is_none() && !dir.join(format!("{appid}-proton.json")).exists() {
+            missing.push(appid);
+        }
+        if fit.wont && !proven_here(app, &key) {
+            wont.push(key);
+        }
+    }
+    fetch_quietly(app, missing, lang);
+    Some(wont)
+}
+
+/// Keys of the wished games that will not run on this computer, from the pages kept on disk. Missing ones are fetched slowly for the
+/// next time.
+#[tauri::command]
+pub async fn shop_wont_run(app: AppHandle, lang: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || wont_run_blocking(&app, &lang).unwrap_or_default()).await.map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -216,6 +292,24 @@ mod tests {
         let mut h = hw(Os::Windows);
         h.gpus[0].name = "Moore Threads S80".into();
         assert_eq!(check(&game(false), &machine(&h, None)).unwrap().strange, vec![Part::Graphics]);
+    }
+
+    #[test]
+    fn only_a_real_obstacle_marks_a_wished_game() {
+        let on = |h: &Hardware, free| check(&game(false), &machine(h, free)).unwrap();
+        let small = Hardware { ram_bytes: Some(8 * GIB), ..hw(Os::Windows) };
+        assert!(will_not_run(&on(&small, None)));
+        assert!(!will_not_run(&on(&hw(Os::Windows), None)));
+        assert!(!will_not_run(&on(&hw(Os::Windows), Some(3))), "room can be made");
+        let mac = on(&hw(Os::Macos), None);
+        assert!(!will_not_run(&mac), "no reports yet");
+        assert!(will_not_run(&Fit { tier: Some("borked".into()), ..mac.clone() }));
+        assert!(!will_not_run(&Fit { tier: Some("borked".into()), deck: Some(2), ..mac.clone() }), "Valve tried it");
+        assert!(will_not_run(&Fit { deck: Some(1), ..mac }));
+        let mut new = hw(Os::Windows);
+        new.gpus[0].name = "NVIDIA GeForce RTX 6070".into();
+        let f = on(&new, None);
+        assert_eq!((f.newer.clone(), will_not_run(&f)), (vec![Part::Graphics], false));
     }
 
     /// The real computer answers and its card has a name (checked by hand on the test PCs; here only that nothing fails).

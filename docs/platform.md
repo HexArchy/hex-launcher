@@ -65,6 +65,8 @@ What `support()` answers (Windows: `Full` for all of them):
 | `power` | Full with logind | Partial: asks for Automation |
 | `dialogs` | Full with a portal or its programs, else `MissingDependency` | Full |
 | `clipboard` | Partial with `wl-copy` (Wayland) or `xclip` (X11): a picture as PNG, other files as their address; else, and in Game Mode, `MissingDependency` | Full |
+| `trash` | Partial with `gio`, else `MissingDependency`; never tried on a real one | Full; never tried on a real one |
+| `hdrPictures` (JPEG XR screenshots) | Unsupported (`NotOnThisOs`) | Unsupported (`NotImplemented`) |
 | `clientWindows` | Full on X11 (Partial when the window manager lists no windows), Unsupported elsewhere | Partial: the whole app |
 | `padReader` | Full: `/dev/input/js*` | Full: GameController, also in the background while a session is open |
 | `pointer` | Full on X11 (XTEST), Unsupported on Wayland and in Game Mode; the keyboard is `onboard` or `florence` when installed | Partial: needs the Accessibility permission; Keyboard Viewer |
@@ -81,7 +83,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | GOG | ✓ | via Heroic ✓ (gogdl) | via Heroic ✓ | via Heroic ✓ (GOG Galaxy's own database is read only for play time) |
 | Amazon | ✓ | via Heroic ✓ (nile) | via Heroic ✓ | via Heroic ✓ |
 | Lutris (Wine / native / emulators) | — | ✓ `lutris --list-games --json`, YAML fallback | ✓ (Desktop Mode) | — |
-| Emulators and ES-DE (their own lists and folders) | ✓ installed, portable by shortcut | ✓ native / Flatpak / AppImage, never tried with a real one | ✓ EmuDeck folders, never tried on a Deck | ◐ `.app`, never tried on a Mac |
+| Emulators and ES-DE (their own lists and folders) | ✓ installed, portable by shortcut or from a folder | ✓ native / Flatpak / AppImage, never tried with a real one | ✓ EmuDeck folders, never tried on a Deck | ◐ `.app`, never tried on a Mac |
 | Battle.net | ✓ | via Lutris (Wine) | via Lutris | ◐ games from the client's `product.db`, started through the client; never tried on a Mac |
 | EA app, Ubisoft Connect, Rockstar | ✓ | via Lutris (Wine) | via Lutris | — |
 | VK Play, Wargaming, Lesta, HoYoPlay, Humble App, IndieGala, Game Jolt, Legacy Games | ✓ from published formats; never tried with a real client | — | — | — |
@@ -105,7 +107,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open` | ✓ | ✓ `open` |
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
 | Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
-| "Will it run here": processor, memory, cards, own video memory (`SystemInfo::hardware`) | ✓ connected display devices (SetupAPI) and their driver keys | ◐ `/proc`, `/sys`, `pci.ids`; an integrated AMD chip has no name of its own there | ◐ Valve's rating counts instead | ◐ `sysctl`, `system_profiler` |
+| "Will it run here": processor, memory, cards, own video memory (`SystemInfo::hardware`) | ✓ connected display devices (SetupAPI) and their driver keys | ◐ `/proc`, `/sys`, `pci.ids`, checked against the documentation and the full `pci.ids`, not on a real machine; an integrated AMD chip has no name of its own there | ◐ Valve's rating counts instead | ◐ `sysctl`, `system_profiler` |
 | Screen of a game: display, resolution, refresh rate | ✓ DisplayConfig, `ChangeDisplaySettingsEx` | ◐ X11 with `xrandr`, untested; — Wayland (KDE, GNOME and others each have a tool of their own) | — Game Mode sets it per game | — `CGDisplaySetDisplayMode` exists; that a scaled (HiDPI) mode comes back exactly is unproven |
 | Screen of a game: HDR | ✓ DisplayConfig | — X11 has none, Wayland no common API | — Game Mode | — no public switch |
 | Sound output of a game | ✓ undocumented `IPolicyConfig`, as in the system menu: Windows has no documented way | ✓ `pactl` | ◐ same, untested | ✓ Core Audio (`kAudioHardwarePropertyDefaultOutputDevice`), compiled only |
@@ -117,6 +119,9 @@ What `support()` answers (Windows: `Full` for all of them):
 | Big screen when a controller connects | ✓ XInput | ✓ `/dev/input/js*` | — Game Mode | — |
 | Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward |
 | The pad as a mouse in a store's window | ✓ `SendInput`, touch keyboard; not in windows with administrator rights. XInput pads, DualSense, DualShock 4, Switch Pro | ◐ X11 only | — Game Mode (Steam Input does it) | ◐ after the Accessibility permission |
+| Gallery: where captures are looked for (`UserFolders::captures`) | ✓ Steam, Game Bar, NVIDIA, AMD, GOG, Ubisoft, Medal, OBS, emulators, `Pictures\Screenshots` | ◐ Steam, emulators, `Pictures/Screenshots` | ◐ same | ◐ Steam, emulators, the folder set for screenshots unless it is one macOS asks about (Desktop, Documents, Downloads) |
+| Gallery: delete into the bin | ✓ never for good: what the bin does not take stays | ◐ `gio trash` | ◐ same | ◐ |
+| Gallery: HDR screenshots (JPEG XR) without an ordinary twin | ✓ tone-mapped by Windows' own decoder | — said so in the picture's place | — | — |
 | Gallery: copy a picture to the clipboard | ✓ | ✓ with `wl-clipboard` or `xclip` installed; without them the menu does not offer it | ✓ same (Desktop Mode) | ✓ |
 | MCP server for AI assistants | ✓ | — | — | — |
 | Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |

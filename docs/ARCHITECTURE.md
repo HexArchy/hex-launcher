@@ -169,7 +169,8 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_catalog_meta` | `{lang}` | `{genres, tags, currency, priceSteps, offline}` |
 | `shop_catalog_extra` | `{source: "gog"\|"epic"}` | `CatalogItem[]` |
 | `shop_related` | `{key, lang}` | `{dlc, demo, similar, byDeveloper, developer, offline}` |
-| `shop_hardware` | `{key, lang}` | `{verdict: {level, parts, fine, need, have}\|null, strange, via: "crossover"\|"proton"\|null, tier, deck, text: {min, rec}}`; `null` for a game that is installed or was played here. Judged by `hex_shop::fit` (own classes of cards and processors, unknown stays unknown); the PC comes from `SystemInfo::hardware()` and is not sent anywhere |
+| `shop_hardware` | `{key, lang}` | `{verdict: {level, parts, fine, need, have}\|null, strange, newer, via: "crossover"\|"proton"\|null, tier, deck, wont, text: {min, rec}}`; `null` for a game that is installed or was played here. Judged by `hex_shop::fit` (own classes of cards and processors, unknown stays unknown); the PC comes from `SystemInfo::hardware()` and is not sent anywhere. `newer`: parts from after the tables ([will-it-run.md](will-it-run.md)); `wont`: a real obstacle, the install dialog repeats the sentence |
+| `shop_wont_run` | `{lang}` | keys of the wished games with a real obstacle, from pages kept on disk; missing pages are fetched one in 15 s and show the next time |
 | `shop_ignore` | `{key, on}` | `null` |
 | `shop_wishlist_target` | `{key, minor: number\|null}` | the target price as `Money` or `null` |
 | `shop_wishlist_import_profile` | `{input}` | `{added, total, status}` |
@@ -186,7 +187,7 @@ MCP server settings (`src/mcp.rs`, `docs/mcp.md`): `mcp_get`, `mcp_set_enabled {
 Hex on the phone (`src/phone.rs`, `docs/phone.md`): `phone_status`, `phone_set_enabled {enabled}`, `phone_code {show}` (a new pairing code, or none) and `phone_remove {id}` return
 `{enabled, active, net: "off"|"on"|"public"|"none"|"busy", knowsPublic, networkSettings, addresses[], code: {code, left}|null, devices: {id, name, seen, here}[], full}` (the last four only while on).
 `phone_report {report: {front, screen, overlay, layer, hidden, field: {id, label, value, max, lines}|null}, lang}` tells what is on screen, only while a phone is connected (`ui/js/phone.js`);
-`phone_network_settings` opens the network page of Windows. The phone's own requests are not commands of this list: they end in the `phone-*` events below.
+`phone_here` lists the phones that have the page open (`{id, name}[]`), for "To the phone" in the gallery. `phone_network_settings` opens the network page of Windows. The phone's own requests are not commands of this list: they end in the `phone-*` events below.
 
 ```ts
 type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"vkplay"|"wargaming"|"lesta"|"hoyoplay"|"humble"|"indiegala"|"gamejolt"|"legacy"|"prism"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"emulators"|"custom";
@@ -371,7 +372,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
 | | `downloads.json`, `downloads-journal.json`, `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
 | | `sync.json`, `library-sync.json` | `sync.rs` |
-| | `media-index.json`, `media-thumbs/` | `media/` |
+| | `media-index.json`, `media-thumbs/`, `media-marks.json` | `media/` |
 | | `shop/` (`wishlist.json`, `prices.json`, caches) | `hex-shop` |
 | | `store-cache/` (details, reviews, ProtonDB, PCGamingWiki, HowLongToBeat, trophies), `covers/`, `thumbs/` | caches, fetched or made again; `covers/` also holds the pictures imported from Playnite |
 | | `wallpapers/` (put there by the user), `useart/` | `artedit.rs` |
@@ -729,14 +730,17 @@ One merged friends list from the accounts the user is signed in with (Steam, Epi
 
 ## Screenshots and clips (gallery, game page row) - contract
 
-The user's own captures from all games in one place. `hex-app/src/media/`: `places.rs` (where the folders are), `scan.rs` (walk, index, matching), `serve.rs` (the `heximg:` side), `os.rs` (clipboard). UI: `js/media.js`, `views/media.js` (overlay `media`), `parts/mediagrid.js`, `parts/mediaviewer.js`, `js/i18nmedia.js`; mock `mockmedia.js`, route `#media[/<game index>]` (flags `media10k`, `medianone`, `mediafail`, `mediascan`).
+The user's own captures from all games in one place. `hex-app/src/media/`: `places.rs` (where the folders are), `scan.rs` (walk, index), `sight.rs` (whose picture it is, and who may see it), `marks.rs` (favourites, looked at), `serve.rs` (the `heximg:` side), `send.rs` (to the phone). UI: `js/media.js`, `views/media.js` (overlay `media`), `parts/mediagrid.js`, `parts/mediaviewer.js`, `js/i18nmedia.js`; mock `mockmedia.js`, route `#media[/<game index>]` (flags `media10k`, `medianone`, `mediafail`, `mediascan`, `favs`, `nohdr`, `nodelete`, `sendbig`; `shotsnew` for the game page).
 
-* **Sources**: Steam `userdata/*/760`, the Xbox Game Bar folder, NVIDIA (only files with its own name pattern) and AMD `Radeon ReLive`. No other folder is looked at. Links and cloud-only files are skipped; 50,000 files at most.
-* **Matching**: the Steam app id of the path, or a folder / file name equal to a library title after normalising. Anything else is "Other"; nothing is guessed.
-* **Commands** (camelCase): `media_list(rescan) -> { dirs, sep, games, items: [[dir, name, takenAt, size, game | -1]], scanning, truncated, canCopy }` (newest first), `media_game(id) -> { items: [{ path, takenAt, size }] (40 at most), total, canCopy }`, `media_reveal(path)`, `media_copy(path)`, `media_poster(path, jpeg)`, `media_set_backdrop(id, path)` (writes the `hero` of the user edits, see "Names and pictures of the user"). Event `media-changed`.
-* **Safety**: every path from the page must be in the index, and its canonical path must still lie inside its source folder. The page cannot name a folder. No capture is changed, deleted or uploaded; a chosen background is a copy in `useart/`.
-* **Cost**: the walk runs on a low-priority thread and waits while the launcher is in the background. `media-index.json` gives the list at once on the next start; `media-thumbs` holds at most 200 MB. Clips go out in 2 MB ranges. Stills of clips are drawn by the page one at a time, never while a game runs.
-* **Test switch**: `HEX_MEDIA_HOME=<dir>` (test builds) replaces the profile with `<dir>/Videos` and `<dir>/Steam`; with `HEX_WINDOW` and without it nothing is scanned.
+* **Sources** (read only): Steam `userdata/*/760` and saved recordings `userdata/*/gamerecordings/clips`, the Xbox Game Bar folder, NVIDIA (only files with its own name pattern), AMD `Radeon ReLive`, GOG Galaxy, Ubisoft Connect, Medal, the screenshot folders emulators name in their settings. OBS (its default names in the folder of its profile) and the system's own screenshot folder hold more than games: from them only files made while a game ran through Hex are taken. Epic and EA have no screenshot function of their own. Links and cloud-only files are skipped; 50,000 files at most. Not found: Steam recordings in a moved folder, MKV files (no web view plays them).
+* **Matching**, best clue first: the Steam app id of the path, the title in the file name, a folder named like a game, the session that ran at that time (until 2 minutes after its end). Anything else is "Other".
+* **Who sees what** (`sight.rs`): pictures follow their game. A hidden game's are only in the list asked for this game, a game behind the PIN has none, a child sees only the pictures of the allowed games and never "Other". `heximg:` asks the same rule, and a change of who may see what (`media::forget`) throws the answer away. A child may look and mark favourites; delete, folder, clipboard, phone and backgrounds are closed (`family/gate.rs`).
+* **Commands** (camelCase): `media_list(rescan, game?) -> { dirs, sep, games, items: [[dir, name, takenAt, size, game | -1]], favourites: [index], scanning, truncated, canCopy, canTrash, canHdr }` (newest first), `media_game(id) -> { items: [{ path, takenAt, size }] (40 at most), total, fresh }` (`fresh`: taken in the last session and not looked at), `media_seen(id | null)`, `media_favourite(path, on)`, `media_delete(path)` (into the bin or not at all; the HDR twin and the small copies go too), `media_send(path, device)` (errors `big`, `kind`, `recording`, `away`; devices: `phone_here`), `media_reveal(path)`, `media_copy(path)`, `media_poster(path, jpeg)`, `media_set_backdrop(id, path)` (writes the `hero` of the user edits, see "Names and pictures of the user"). Event `media-changed`.
+* **HDR**: a JPEG XR with an ordinary picture of the same name beside it is left out of the list. One alone is tone-mapped once by the system's decoder (`HdrPictures`) into `media-thumbs`; where there is none, its tile says HDR and the viewer that it cannot be shown.
+* **Steam recordings** are DASH: `session.mpd` is the entry, `dashplay.js` plays it with the pieces from `heximg:` (hence `heximg` in `connect-src`). A piece is served only when the list beside it is in the index. Steam deletes them itself, so Hex does not offer it.
+* **Safety**: every path from the page must be in the index, and its canonical path must still lie inside its source folder. The page cannot name a folder. No capture is changed or uploaded; a chosen background is a copy in `useart/`.
+* **Cost**: the walk runs on a low-priority thread and waits while the launcher is in the background. `media-index.json` gives the list at once on the next start; `media-thumbs` holds at most 200 MB and is part of the picture cache in Settings. Clips go out in 2 MB ranges. Stills of clips are drawn by the page one at a time, never while a game runs. 10,000 files: `cargo test -p hex-app ten_thousand -- --ignored --nocapture`.
+* **Test switch**: `HEX_MEDIA_HOME=<dir>` (test builds) replaces the profile with `<dir>` (its `Videos`, `Pictures`, `Documents`), `<dir>/Steam` and `<dir>/Emulator`; with `HEX_WINDOW` and without it nothing is scanned.
 
 ## Trophies (game page line, details row, overview screen) - contract
 
@@ -802,16 +806,18 @@ Commands: `steam_accounts -> {available, running, active, accounts[{steamId, nam
   title when nothing remembers it. Two copies that ran at the same time count that time once. Everything shown per day cuts sessions at local midnight, and a session on both sides counts on both days.
   `play_history(tzOffsetMin, zones?) -> { days: [{ date: "YYYY-MM-DD", secs, items: [{ id, title, start, secs, continued }] }], more }` (the latest 60 days with games, newest first; `continued` = the part after midnight);
   `game_sessions(id) -> { count, secs, sessions: [{ start, secs }] }` (all copies of the game, the latest 20).
-* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, learned }`; without `mode` the
-  last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} | added }`, worded by the UI (`wp.why.*`).
+* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new|together, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, together, learned }`; without `mode` the
+  last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} | added | together{with: local|coop|online} }`, worded by the UI (`wp.why.*`).
   Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, the second
   time for 10, then for 30; playing it forgives. A genre that is turned down often sinks, a game shown on several days without being played too, and the three picks differ in series and genre.
-  Demos, soundtracks, servers and tools are never offered; online-only games get no story reasons. `suggest_reset()` forgets everything learned (`learned` tells whether there is anything). Answers and memory: `what-to-play.json` in the
+  Demos, soundtracks, servers and tools are never offered; online-only games get no story reasons. "An hour" and the other times go by how long the sessions of a game usually are
+  (play log, three sessions at least). `together` takes games for several players only (categories of the cached Steam page; `together: false` in the answer = none is known, the UI does not offer it). `suggest_reset()` forgets everything learned (`learned` tells whether there is anything). Answers and memory: `what-to-play.json` in the
   profile's folder. Only cached data is read (HowLongToBeat only while it is switched on, genres from `appdetails`), never the network. Mocks of both: `ui/mockplay.js`.
 * **Play next** (`hex_store::playnext`; `js/playnext.js`, `js/views/playnext.js`): an ordered list of at most ten games, the first page of "What to play?"; with an empty list that page and the tabs do not exist.
   There is no list in the file: each game has a place, `UserState.playNext` (smaller = sooner, gaps between them, renumbered when a gap is used up), so moving one game writes one value, and backup
   and sync carry it like any other field: two PCs that moved different games keep both moves, for the same game the later one wins. After a sync there may be more than ten; all are shown and nothing can be
   added until there is room. `done` and `dropped` take the place away, undo brings both back. Hidden games keep their place and are not shown. The picks leave these games out.
+  When a game is completed, its message names the next one of the list and F2 / View opens it while the message stands (`state.goNext`, `js/undo.js`). The phone page shows and orders the list too (docs/phone.md).
 * **Stats**: `get_stats(tzOffsetMin, month?, zones?) -> { totalSecs, totalSessions, today, week, month, days, top, recent, monthly, months, years, monthTold }`: `monthly` is a `MonthView` for `YYYY-MM` (default the current
   month), `months` the months with data plus the current one, newest first;
   `years` / `monthTold` say which years, and whether the shown month, have enough for "Your year in games". `zones` = `[[unix, minutes ahead of UTC], ...]`, every clock change of the last years (`ui/js/zones.js`), so an
@@ -1174,7 +1180,14 @@ ES-DE / EmulationStation `gamelist.xml` (with the folders EmuDeck sets up). Ever
   made from the file name, so a corrected title keeps favourites and play time. These tiles never fold with PC games of the same title (`group::own_tile`).
 * **Start:** the emulator with its own arguments and the path as one argument, no shell; Flatpak and `.app` included. A game whose list has no core chosen in RetroArch is not shown,
   only counted. `exe_hint` holds the emulator's process names joined with `|` (`launch.rs`, `Matcher.names`). The log gets the number of arguments, never the path.
-* **Pictures:** the emulator's own covers first; the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
-* **Left out on purpose:** launch arguments, folder and size, and what belongs to the PC game of that title: save copies, requirements, trophies, reviews, updates (`details.rs`, `resolve_appid`).
+* **Portable copies:** the screen "Folder of games" also looks for emulators (`added.rs`: by file name, 3 folders deep, no links, nothing is run). A ticked one is written to
+  `gamefolders.json` (`folders[].emulators`), where the adapter reads it at every scan. Forgetting the folder takes its games out; notes and times stay under their ids. A backup carries
+  the folder, not the emulator: the next look offers it again.
+* **A drive that is away:** `ScannedGame.files` and `.runner` say what a game needs. `Store::apply_scan` keeps a game that left the scan as not installed while the drive of one of them
+  is not connected; with the drive present it is gone. The play button says so, looks again when pressed and then starts the game.
+* **Size:** `diskuse::measure_files` sums the files, what a `.cue`, `.gdi` or `.m3u` names in its own folder, or the game's folder. The quiet worker keeps them in `disk-sizes.json`
+  (`emulated`, by id). In Storage games of 100 MB and more get rows (300 at most), the others one line. Hex deletes none: disc files can be shared by several lists.
+* **Pictures:** the emulator's own covers first, then RetroArch's of the same game under another name (`retroarch::covers`); a later release on Steam counts as the same game (`pick_console`); the lookup by title (same switches as elsewhere) only for games without one, played ones first, 60 per pass.
+* **Left out on purpose:** launch arguments, and what belongs to the PC game of that title: save copies, requirements, trophies, reviews, updates (`details.rs`, `resolve_appid`).
 * **Command:** `emulators_info` -> `{ names:string[], waiting:number }`. **UI:** one switch `l-emulators` in Settings > Launchers and library, hidden when there is no emulator; the row `system`
-  in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`, `&lfp=<console>`.
+  in the library filter (also a rule of smart collections), only when such games exist. Mock: `&emus`, `&emuwait`, `&emuaway`, `&fsemu`, `&lfp=<console>`.

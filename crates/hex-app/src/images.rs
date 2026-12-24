@@ -33,6 +33,7 @@ pub(crate) fn mime(path: &std::path::Path) -> &'static str {
         Some("gif") => "image/gif",
         Some("ico") => "image/x-icon",
         Some("bmp") => "image/bmp",
+        Some("avif") => "image/avif",
         _ => "application/octet-stream",
     }
 }

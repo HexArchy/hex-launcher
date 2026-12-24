@@ -10,11 +10,12 @@ export const ru = {
   'fit.no.system': 'Нужна Windows {need}', 'fit.no.systemMac': 'Нужна macOS {need}, а здесь {have}',
   'fit.partly.graphics': 'Остальное подходит, но видеокарту точно не сравнить', 'fit.partly.processor': 'Остальное подходит, но процессор точно не сравнить',
   'fit.partly.many': 'Точно не сказать: сравнить можно не всё', 'fit.strange.graphics': 'Остальное подходит, но эту видеокарту Hex не знает', 'fit.strange.processor': 'Остальное подходит, но этот процессор Hex не знает',
+  'fit.newer.graphics': 'Скорее всего пойдёт: видеокарта новее, чем список Hex', 'fit.newer.processor': 'Скорее всего пойдёт: процессор новее, чем список Hex',
   'fit.unsure': 'Точно не сказать: требования слишком общие', 'fit.unsure.system': 'Сделана для других процессоров: как пойдёт здесь, неизвестно', 'fit.unsure.systemMac': 'Сделана для старых версий macOS: пойдёт ли здесь, неизвестно',
   'fit.crossover': 'Нужна Windows: {pc} только через CrossOver', 'fit.crossover.good': 'Нужна Windows, но через CrossOver должна пойти хорошо', 'fit.crossover.mixed': 'Нужна Windows, а через CrossOver пойдёт с оговорками', 'fit.crossover.bad': 'Нужна Windows, и через CrossOver, скорее всего, не пойдёт',
   'fit.proton': 'Игра для Windows: здесь только через Proton', 'fit.proton.good': 'Игра для Windows, но через Proton идёт хорошо', 'fit.proton.mixed': 'Игра для Windows, через Proton идёт с оговорками', 'fit.proton.bad': 'Игра для Windows, и через Proton не идёт',
   'fit.deck.3': 'Проверена для Steam Deck', 'fit.deck.2': 'На Steam Deck играть можно, но с оговорками', 'fit.deck.1': 'На Steam Deck не поддерживается',
-  'fit.min': 'Минимальные', 'fit.rec': 'Рекомендуемые',
+  'fit.min': 'Минимальные', 'fit.rec': 'Рекомендуемые', 'fit.wish': 'Здесь вряд ли пойдёт',
 };
 export const en = {
   'fit.title': 'Will it run on this PC', 'fit.pc': 'this PC', 'fit.pcMac': 'this Mac',
@@ -27,9 +28,10 @@ export const en = {
   'fit.no.system': 'Needs Windows {need}', 'fit.no.systemMac': 'Needs macOS {need}, {pc} has {have}',
   'fit.partly.graphics': 'The rest is enough, but the graphics card is hard to compare', 'fit.partly.processor': 'The rest is enough, but the processor is hard to compare',
   'fit.partly.many': 'Not sure: only some of it can be compared', 'fit.strange.graphics': 'The rest is enough, but Hex does not know this graphics card', 'fit.strange.processor': 'The rest is enough, but Hex does not know this processor',
+  'fit.newer.graphics': 'Probably runs: the graphics card is newer than the list in Hex', 'fit.newer.processor': 'Probably runs: the processor is newer than the list in Hex',
   'fit.unsure': 'Not sure: the requirements are too vague', 'fit.unsure.system': 'Made for other processors: how it runs here is not known', 'fit.unsure.systemMac': 'Made for old versions of macOS: not known if it runs here',
   'fit.crossover': 'Needs Windows; on {pc} only through CrossOver', 'fit.crossover.good': 'Needs Windows, but should run well through CrossOver', 'fit.crossover.mixed': 'Needs Windows; through CrossOver it runs with issues', 'fit.crossover.bad': 'Needs Windows, and is unlikely to run through CrossOver',
   'fit.proton': 'Made for Windows; here only through Proton', 'fit.proton.good': 'Made for Windows, but runs well through Proton', 'fit.proton.mixed': 'Made for Windows; through Proton it runs with issues', 'fit.proton.bad': 'Made for Windows, and does not run through Proton',
   'fit.deck.3': 'Verified for Steam Deck', 'fit.deck.2': 'Playable on Steam Deck, with some limits', 'fit.deck.1': 'Not supported on Steam Deck',
-  'fit.min': 'Minimum', 'fit.rec': 'Recommended',
+  'fit.min': 'Minimum', 'fit.rec': 'Recommended', 'fit.wish': 'Unlikely to run here',
 };

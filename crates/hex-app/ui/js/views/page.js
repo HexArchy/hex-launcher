@@ -3,13 +3,14 @@
 import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById, leavePage, isChild } from '../state.js';
 import { play, quitGame } from '../actions.js';
-import { api } from '../ipc.js';
+import { api, onMediaChanged } from '../ipc.js';
 import { originName, playtimeInfo, fmtLast, fmtDur, fmtSizeOrApprox } from '../util.js';
-import { t, locale } from '../i18n.js';
+import { t, locale, plural } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
+import { askFit } from '../downloads.js';
 import { dateText } from '../parts/priceline.js';
 import { trophiesOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
@@ -112,20 +113,31 @@ export function mountPage(root) {
   function fillSize(g) {
     fillRoom(g);
     v.size.textContent = fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
-    if (g.sizeBytes != null || g.installed || storeSize.has(g.id) || isChild()) return;
+    if (g.installed || g.system || isChild()) return;
+    if (g.sizeBytes != null) askFit(g.id).catch(() => {});
+    if (g.sizeBytes != null || storeSize.has(g.id)) return;
     storeSize.set(g.id, null);
     api.getStoreSize(g.id, storeLang()).then((b) => {
       storeSize.set(g.id, b || null);
+      askFit(g.id).catch(() => {});   // from the same page of the store, now on disk
       const cur = gameById(state.pageId);
       if (cur && cur.id === g.id) fillSize(cur);
     }).catch(() => storeSize.delete(g.id));
   }
 
   // an installed Steam game that was updated since it was last played: one quiet line under that date, from Steam's own file
+  // or what was captured the last time it was played, until it is looked at
   let updFor = null;
-  function fillUpdated(g) {
+  async function newShots(g) {
+    if (!g.lastPlayed || Date.now() / 1000 - g.lastPlayed > 14 * 86400) return 0;
+    try { return (await api.mediaGame(g.id)).fresh || 0; } catch { return 0; }
+  }
+  async function fillUpdated(g) {
     if (updFor !== g.id) updNote.hidden = true;
     updFor = g.id;
+    const n = await newShots(g);
+    if (updFor !== g.id) return;
+    if (n) { updNote.textContent = t('md.new', { n, w: plural('md.newW', n) }); updNote.hidden = false; return; }
     if (g.source !== 'steam' || !g.installed || !g.lastPlayed) { updNote.hidden = true; return; }
     api.updatedSincePlayed(g.id).then((at) => {
       if (updFor !== g.id) return;
@@ -226,7 +238,7 @@ export function mountPage(root) {
     fillSize(g);
     colFrom.firstChild.textContent = t(g.system ? 'emu.system' : 'info.launcher');
     v.launcher.textContent = originName(g);
-    colSize.hidden = !!g.system;   // the files belong to the emulator's own folders
+    colSize.hidden = !!g.system && g.sizeBytes == null;   // the files belong to the emulator's own folders
     note.fill(g);
     fillTro(g);
     fillOwner(g);
@@ -238,7 +250,7 @@ export function mountPage(root) {
     if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
     if ((keys.has('downloads') || keys.has('addonDownloads')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) block.update(cg); }
-    if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) note.fill(cg); }   // back from "Manage game", where the note can change
+    if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { note.fill(cg); fillUpdated(cg); } }   // back from "Manage game", where the note can change, or from its pictures
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('friends') && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) fillFriends(cg); }
@@ -252,6 +264,7 @@ export function mountPage(root) {
       if (state.pageInfo) set({ pageInfo: false });
     }
   });
+  onMediaChanged(() => { const cg = state.screen === 'page' && gameById(state.pageId); if (cg) fillUpdated(cg); });
   fill();
   setFocus(0);
 

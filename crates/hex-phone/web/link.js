@@ -88,7 +88,7 @@ export function resume() {
   return opening;
 }
 
-/** Sends one command. The answer: an object, or a Blob for a picture. A refusal is `{ e: reason }`. */
+/** Sends one command. The answer: an object, a Blob for a picture, or bytes for a piece. A refusal is `{ e: reason }`. */
 export async function send(cmd, ms = 10000) {
   for (let i = 0; ; i++) {
     if (!chan) await resume();
@@ -97,6 +97,7 @@ export async function send(cmd, ms = 10000) {
     const r = await call('/m', body, ms);
     if (r.status === 200) {
       const plain = read(r.body);
+      if (plain[0] === 3) return plain.subarray(1); // a piece of what the PC sent
       return plain[0] === 0x7b ? json(plain) : new Blob([plain.subarray(1)], { type: TYPES[plain[0]] || TYPES[0] });
     }
     // the PC does not know this session (any more) and has done nothing: once more in a new one

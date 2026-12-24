@@ -76,7 +76,7 @@ export function createNextPage({ start, changed, on }) {
     if (g) {
       at.textContent = t('nx.at', { n: k + 1, m: n });
       name.textContent = g.title;
-      line.textContent = carried ? t('nx.moving') : !g.installed ? t('info.notInstalled') : g.lastPlayed ? t('wp.why.last', { when: fmtLastPlayed(g.lastPlayed).toLowerCase() }) : t('nx.never');
+      line.textContent = carried ? t('nx.moving') : !g.installed ? t(g.system ? 'emu.away' : 'info.notInstalled') : g.lastPlayed ? t('wp.why.last', { when: fmtLastPlayed(g.lastPlayed).toLowerCase() }) : t('nx.never');
       go.replaceChildren(h('span', { class: 'plbl' }, playLabel(g)));
     }
     [go, no].forEach((x, i) => x.classList.toggle('is-focus', zone === 'btn' && b === i));

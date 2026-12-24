@@ -22,6 +22,7 @@ pub mod lan;
 pub mod moonlight;
 mod padbattery;
 pub mod padread;
+mod pictures;
 pub mod pointer;
 pub mod power;
 pub mod procs;
@@ -66,6 +67,8 @@ pub fn parts() -> Parts {
         clouds: Arc::new(folders::WinClouds),
         dialogs: Arc::new(desk::WinDialogs),
         clipboard: Arc::new(desk::WinClipboard),
+        trash: Arc::new(pictures::RecycleBin),
+        hdr_pictures: Arc::new(pictures::Wic),
         steam: Arc::new(steam::WinSteam),
         windows: Arc::new(clientwin::WinClientWindows),
         pads: Arc::new(padread::WinPads),

@@ -30,6 +30,7 @@ is on; and when you open the game's page.
 | "What changed" on the second screen of a game page, only when you open it; kept for 6 hours | `api.steampowered.com`, `*.steamstatic.com` (pictures inside the notes) | app number |
 | "Guides and maps" of a game, only when you open it; kept for 14 days (Steam) and 30 days (Wikidata) | `www.wikidata.org`, `steamcommunity.com`, `store.steampowered.com` | app number, or the number of the game in Wikidata (for a game of another store, the title first, as on its game page); no account, no cookies |
 | macOS: "On Mac" label. macOS and Linux: "Will it run here" for a game without a version for the system (what your PC is made of is compared on it and never sent) | `www.protondb.com` | app number |
+| Wishlist opened: whether a wished game would run here. Pages Hex does not have yet, one in 15 seconds, at most 60 in a go; your PC is compared on it and never sent | `store.steampowered.com` (macOS and Linux also `www.protondb.com`) | app number |
 | Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist and, once a week, of up to 30 games you played most (to choose discounts; hidden games excluded), search text, title |
 | Store page, while plati.ru is on (by default only in the CIS) | `plati.market`, `plati.io` | title |
 | Wishlist import, when you ask for it | `api.steampowered.com`, `steamcommunity.com` | the Steam profile |
@@ -59,8 +60,13 @@ Add-ons can reach only the hosts their manifest names, and only after you allow 
 Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it.
 The AI assistant server (MCP, Windows, off by default) opens no network port ([mcp.md](mcp.md)); what the assistant does with the answers is up to the assistant.
 Hex on the phone (off by default) opens a page for your home network and nothing beyond it: no cloud, no account, no other server. A paired phone gets titles, covers,
-play time, your notes and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
+play time, your notes, "Play next" and what is running, encrypted; never hidden games, sign-ins or settings. What this does not protect against: [phone.md](phone.md).
+A screenshot or clip reaches a phone only when you send that one file with "To the phone"; the phone cannot look for others.
 A phone you chose for it also gets a child's question (the name of the child's profile, the minutes played today, the wished game), only while the question waits and only in the home network.
+
+The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
+computer, small copies into its cache (Settings > Data empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
+while a game ran through Hex are listed; the others are not even written down. Nothing of this is sent anywhere. A file is deleted only when you say so, and only into the recycle bin.
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
 and the name of the trophy. "Open on the phone" shows the link on the paired phone, whose own browser opens it when you tap it.
 

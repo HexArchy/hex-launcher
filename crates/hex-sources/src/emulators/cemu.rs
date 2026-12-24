@@ -34,11 +34,13 @@ pub fn read(c: &mut Ctx<'_>) {
             }
             known.push(p.clone());
             let cmd = i.play(&p);
+            let place = unpacked(&p);
             if let Some(mut f) = Found::new(s, p, name.as_deref().map(|n| (n, true)), (i, cmd)) {
                 // unpacked games start from `code/<short name>.rpx`, which says little
                 if let Some(id) = id.filter(|_| f.path.extension().is_some_and(|x| x.eq_ignore_ascii_case("rpx"))) {
                     f.key = format!("{id:016x}");
                 }
+                f.place = place;
                 (f.secs, f.last) = (secs, (last > 0).then_some(last));
                 c.push(Some(f));
             }
@@ -67,9 +69,18 @@ pub fn read(c: &mut Ctx<'_>) {
                 }
             }
             let cmd = i.play(&p);
-            c.push(Found::new(s, p, name.as_deref().map(|n| (n, true)), (i, cmd)));
+            let place = unpacked(&p);
+            c.push(Found::new(s, p, name.as_deref().map(|n| (n, true)), (i, cmd)).map(|f| Found { place, ..f }));
         }
     }
+}
+
+/// The folder of an unpacked game: `Game/code/game.rpx` -> `Game`.
+fn unpacked(p: &Path) -> Option<PathBuf> {
+    let dir = p.parent()?;
+    (p.extension().is_some_and(|x| x.eq_ignore_ascii_case("rpx")) && dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("code")))
+        .then(|| dir.parent().map(Path::to_path_buf))
+        .flatten()
 }
 
 /// The text between `<name>` and `</name>`.

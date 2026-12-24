@@ -10,6 +10,7 @@
 
 use crate::customgames::{grant, granted, version_strings};
 use crate::state::AppState;
+use hex_sources::emulators::added::{self, Portable};
 use hex_store::custom::{self, Resolved};
 use hex_store::folderscan::{self as fs, path_key, Cap, Found, Known, Limits, Program, Skipped, Sure, Why};
 use hex_store::persist;
@@ -66,6 +67,8 @@ pub struct Row {
     pub before: bool,
     /// Suggested tick.
     pub on: bool,
+    /// This is an emulator: its games join, not the program.
+    pub emulator: bool,
     #[serde(skip)]
     files: Vec<Program>,
     #[serde(skip)]
@@ -86,6 +89,8 @@ pub struct ScanState {
     pub error: Option<String>,
     /// How many games the last "add" put into the library (they can be taken back).
     pub added: usize,
+    /// And how many emulators.
+    pub emulators: usize,
 }
 
 #[derive(Default)]
@@ -94,6 +99,7 @@ struct Job {
     state: ScanState,
     cancel: Arc<AtomicBool>,
     added_ids: Vec<String>,
+    added_emulators: Vec<String>,
 }
 
 static JOB: LazyLock<Mutex<Job>> = LazyLock::new(Mutex::default);
@@ -122,6 +128,9 @@ struct Remembered {
     last_scan: i64,
     /// Everything a review already showed ([`path_key`]).
     offered: Vec<String>,
+    /// Emulators in it whose games are in the library; the adapter reads them here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    emulators: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -163,7 +172,11 @@ fn remember(file: &mut FoldersFile, root: &str, keys: &[String], now: i64) {
     let over = r.offered.len().saturating_sub(MAX_OFFERED);
     r.offered.drain(..over);
     file.folders.insert(0, r);
-    file.folders.truncate(MAX_FOLDERS);
+    // a folder with an emulator is more than a reminder: its games would leave with it
+    while file.folders.len() > MAX_FOLDERS {
+        let last = file.folders.iter().rposition(|f| f.emulators.is_empty()).unwrap_or(file.folders.len() - 1);
+        file.folders.remove(last);
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -174,6 +187,8 @@ pub struct FolderInfo {
     pub missing: bool,
     /// Games found by the background check and not offered yet.
     pub fresh: usize,
+    /// Games of its emulators are in the library.
+    pub emulators: usize,
 }
 
 /// The remembered folders. Also starts a check for new games (at most once a minute).
@@ -188,6 +203,7 @@ pub fn folder_list(app: AppHandle) -> Vec<FolderInfo> {
             last_scan: f.last_scan,
             missing: !Path::new(&f.path).is_dir(),
             fresh: fresh.get(&path_key(Path::new(&f.path))).copied().unwrap_or(0),
+            emulators: f.emulators.len(),
         })
         .collect();
     let due = locked(&CHECKED).is_none_or(|t| t.elapsed() > Duration::from_secs(60));
@@ -198,12 +214,33 @@ pub fn folder_list(app: AppHandle) -> Vec<FolderInfo> {
     out
 }
 
-/// Stop offering games from this folder. Games already added stay.
+/// Stop offering games from this folder. Games already added stay; those of its emulators go, their notes and times are kept.
 #[tauri::command(async)]
 pub fn folder_forget(app: AppHandle, path: String) -> CmdResult<()> {
     let k = path_key(Path::new(&path));
     locked(&FRESH).remove(&k);
-    edit_file(&app, |f| f.folders.retain(|x| path_key(Path::new(&x.path)) != k))
+    let mut gone = Vec::new();
+    edit_file(&app, |f| {
+        gone = f.folders.iter().filter(|x| path_key(Path::new(&x.path)) == k).flat_map(|x| x.emulators.iter().map(PathBuf::from)).collect();
+        f.folders.retain(|x| path_key(Path::new(&x.path)) != k);
+    })?;
+    if !gone.is_empty() {
+        app.state::<AppState>().store.lock().map_err(err)?.forget_runners(&gone).map_err(err)?;
+        rescan(&app);
+    }
+    Ok(())
+}
+
+/// The library is looked through again in the background: the games of an emulator come or go.
+fn rescan(app: &AppHandle) {
+    let _ = crate::commands::emit_library_changed(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { crate::commands::refresh(app).await });
+}
+
+/// The program itself is no game: it has its own row.
+fn is_emulator(f: &Found) -> bool {
+    f.programs.iter().any(|p| added::is_emulator(&p.path))
 }
 
 fn known(app: &AppHandle) -> CmdResult<Known> {
@@ -246,7 +283,7 @@ fn check_all(app: &AppHandle, tell: bool) {
             continue;
         }
         // programs Hex is unsure about are not news
-        let news: Vec<&Found> = r.found.iter().filter(|x| x.sure != Sure::Low).collect();
+        let news: Vec<&Found> = r.found.iter().filter(|x| x.sure != Sure::Low && !is_emulator(x)).collect();
         let key = path_key(&root);
         // reviewed or forgotten while this was looking
         let same = read_file(app).folders.iter().any(|x| path_key(Path::new(&x.path)) == key && x.offered.len() == f.offered.len());
@@ -341,7 +378,31 @@ fn row_of(id: u32, f: Found, offered: &HashSet<String>) -> Row {
         edited: false,
         before,
         on: f.sure != Sure::Low && !before,
+        emulator: false,
         files: f.programs,
+        key,
+    }
+}
+
+fn emulator_row(id: u32, root: &Path, e: Portable, offered: &HashSet<String>) -> Row {
+    let dir = e.program.parent().unwrap_or(root).to_path_buf();
+    let rel = e.program.strip_prefix(&dir).unwrap_or(&e.program).to_string_lossy().into_owned();
+    let key = path_key(&e.program);
+    let before = offered.contains(&key);
+    Row {
+        id,
+        title: e.name.to_string(),
+        dir: dir.to_string_lossy().into_owned(),
+        programs: vec![rel.clone()],
+        pick: 0,
+        args: String::new(),
+        sure: Sure::High,
+        why: None,
+        edited: false,
+        before,
+        on: !before,
+        emulator: true,
+        files: vec![Program { path: e.program, rel, args: vec![], cwd: None }],
         key,
     }
 }
@@ -356,6 +417,7 @@ pub fn folder_scan_start(app: AppHandle, path: String) -> CmdResult<ScanState> {
     }
     let root = real_root(&path)?;
     let root_key = path_key(&root);
+    let have: HashSet<String> = file.folders.iter().flat_map(|f| &f.emulators).map(|p| path_key(Path::new(p))).collect();
     let offered: HashSet<String> =
         file.folders.into_iter().find(|f| path_key(Path::new(&f.path)) == root_key).map(|f| f.offered.into_iter().collect()).unwrap_or_default();
     let known = Known { last: offered.clone(), ..known(&app)? };
@@ -366,6 +428,7 @@ pub fn folder_scan_start(app: AppHandle, path: String) -> CmdResult<ScanState> {
         j.ticket += 1;
         j.cancel = cancel.clone();
         j.added_ids.clear();
+        j.added_emulators.clear();
         j.state = ScanState { phase: Phase::Scan, root: root.to_string_lossy().into_owned(), ..ScanState::default() };
         (j.ticket, j.state.clone())
     };
@@ -388,6 +451,8 @@ pub fn folder_scan_start(app: AppHandle, path: String) -> CmdResult<ScanState> {
         let r =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fs::scan(&root, &known, &Limits::default(), &version_strings, &cancel, &mut progress)))
                 .unwrap_or_else(|_| fs::Report { gone: true, ..Default::default() });
+        let mut emulators = if r.gone { Vec::new() } else { added::in_folder(&root, &cancel) };
+        emulators.retain(|e| !have.contains(&path_key(&e.program)));
         {
             let mut j = locked(&JOB);
             if j.ticket != ticket {
@@ -399,7 +464,9 @@ pub fn folder_scan_start(app: AppHandle, path: String) -> CmdResult<ScanState> {
             s.capped = r.capped;
             s.error = r.gone.then(|| "missing".to_string());
             if !r.gone {
-                s.rows = r.found.into_iter().enumerate().map(|(i, f)| row_of(i as u32, f, &offered)).collect();
+                let n = emulators.len() as u32;
+                s.rows = emulators.into_iter().zip(0..).map(|(e, i)| emulator_row(i, &root, e, &offered)).collect();
+                s.rows.extend(r.found.into_iter().filter(|f| !is_emulator(f)).zip(n..).map(|(f, i)| row_of(i, f, &offered)));
             }
         }
         tick(&app, ticket);
@@ -420,6 +487,7 @@ pub fn folder_scan_cancel() {
     j.ticket += 1;
     j.state = ScanState::default();
     j.added_ids.clear();
+    j.added_emulators.clear();
 }
 
 // ------------------------------------------------------------------ review
@@ -446,6 +514,9 @@ pub fn folder_scan_edit(id: u32, title: Option<String>, program: Option<usize>, 
         return Err("no list".into());
     }
     let r = j.state.rows.iter_mut().find(|r| r.id == id).ok_or("unknown row")?;
+    if r.emulator {
+        return Err("an emulator has nothing to change".into());
+    }
     if let Some(t) = title {
         let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
         if t.is_empty() || t.chars().count() > 120 {
@@ -479,6 +550,7 @@ pub fn folder_scan_edit(id: u32, title: Option<String>, program: Option<usize>, 
 pub struct Added {
     pub added: usize,
     pub existing: usize,
+    pub emulators: usize,
     /// Titles that could not be added (the file is gone).
     pub failed: Vec<String>,
 }
@@ -510,7 +582,18 @@ pub fn folder_scan_add(app: AppHandle, ids: Vec<u32>) -> CmdResult<Added> {
     let mut failed = Vec::new();
     let mut failed_keys = HashSet::new();
     let mut items = Vec::new();
+    let mut emulators: Vec<String> = Vec::new();
     for r in &rows {
+        if r.emulator {
+            match r.files.first().and_then(|p| p.path.to_str()).filter(|p| Path::new(p).exists()) {
+                Some(p) => emulators.push(p.to_string()),
+                None => {
+                    failed.push(r.title.clone());
+                    failed_keys.insert(r.key.clone());
+                }
+            }
+            continue;
+        }
         match resolved(r) {
             Ok(x) => items.push((x, r.title.clone())),
             Err(_) => {
@@ -530,25 +613,43 @@ pub fn folder_scan_add(app: AppHandle, ids: Vec<u32>) -> CmdResult<Added> {
             j.state.phase = Phase::Done;
             j.state.rows.clear();
             j.state.added = n;
+            j.state.emulators = emulators.len();
             j.added_ids = new;
+            j.added_emulators.clone_from(&emulators);
         }
     }
     locked(&FRESH).remove(&path_key(Path::new(&root)));
     let keys: Vec<String> = keys.into_iter().filter(|k| !failed_keys.contains(k)).collect();
     // the games are in: a folder that could not be written down only means it is not remembered
-    let _ = edit_file(&app, |f| remember(f, &root, &keys, hex_store::now_unix()));
+    let kept = edit_file(&app, |f| {
+        remember(f, &root, &keys, hex_store::now_unix());
+        f.folders[0].emulators.extend(emulators.iter().cloned());
+    });
+    // an emulator lives only in that file
+    if !emulators.is_empty() {
+        kept?;
+    }
     if n > 0 {
         let _ = crate::commands::emit_library_changed(&app);
         crate::state::rerun_art_passes(&app);
     }
-    Ok(Added { added: n, existing, failed })
+    if !emulators.is_empty() {
+        rescan(&app);
+    }
+    Ok(Added { added: n, existing, emulators: emulators.len(), failed })
 }
 
 /// Take back what the last [`folder_scan_add`] added. A running game stays.
 #[tauri::command(async)]
 pub fn folder_scan_undo(app: AppHandle) -> CmdResult<usize> {
     let state = app.state::<AppState>();
-    let ids = std::mem::take(&mut locked(&JOB).added_ids);
+    let (ids, emulators) = {
+        let mut j = locked(&JOB);
+        (std::mem::take(&mut j.added_ids), std::mem::take(&mut j.added_emulators))
+    };
+    if !emulators.is_empty() {
+        edit_file(&app, |f| f.folders.iter_mut().for_each(|x| x.emulators.retain(|p| !emulators.contains(p))))?;
+    }
     let mut store = state.store.lock().map_err(err)?;
     // a game played since keeps its place: its play time would go with it
     let (gone, stay): (Vec<String>, Vec<String>) = ids.into_iter().partition(|id| !state.launch.is_active(id) && !store.was_played(id));
@@ -560,9 +661,14 @@ pub fn folder_scan_undo(app: AppHandle) -> CmdResult<usize> {
     {
         let mut j = locked(&JOB);
         j.state.added = stay.len();
+        j.state.emulators = 0;
         j.added_ids = stay;
     }
-    crate::commands::emit_library_changed(&app)?;
+    if emulators.is_empty() {
+        crate::commands::emit_library_changed(&app)?;
+    } else {
+        rescan(&app);
+    }
     Ok(n)
 }
 
@@ -583,6 +689,18 @@ mod tests {
             remember(&mut f, &format!(r"F:\{i}"), &[], 4);
         }
         assert_eq!(f.folders.len(), MAX_FOLDERS);
+    }
+
+    #[test]
+    fn a_folder_with_an_emulator_is_not_pushed_out() {
+        let mut f = FoldersFile::default();
+        remember(&mut f, "/emu", &[], 1);
+        f.folders[0].emulators.push("/emu/pcsx2".into());
+        (0..40).for_each(|i| remember(&mut f, &format!("/f/{i}"), &[], 2));
+        assert_eq!(f.folders.len(), MAX_FOLDERS);
+        assert!(f.folders.iter().any(|x| x.path == "/emu"));
+        remember(&mut f, "/emu", &[], 3);
+        assert_eq!(f.folders[0].emulators, ["/emu/pcsx2"], "looking again keeps it");
     }
 
     #[test]

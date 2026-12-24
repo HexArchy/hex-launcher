@@ -19,6 +19,19 @@ pub enum Mode {
     Continue,
     /// Something never started.
     New,
+    /// Something to play with others.
+    Together,
+}
+
+/// How a game is played with others; the closest way it has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum With {
+    /// At one screen.
+    Local,
+    /// With each other over the network.
+    Coop,
+    Online,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -40,6 +53,8 @@ pub struct Candidate {
     pub genres: Vec<(u32, String)>,
     /// Played only with others, so there is no story to finish.
     pub online: bool,
+    /// How it is played with others, as far as that is known.
+    pub with: Option<With>,
     /// When it came into the library.
     pub added_at: Option<i64>,
     /// The user's own rating, 1 to 5.
@@ -96,6 +111,10 @@ pub enum Reason {
     },
     /// Not started and new in the library.
     Added,
+    /// The user asked for something to play with others.
+    Together {
+        with: With,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -165,6 +184,11 @@ fn shuffle(id: &str, now: i64) -> f32 {
     let seed = 0xcbf2_9ce4_8422_2325u64 ^ now.div_euclid(crate::playlog::DAY) as u64;
     let h = id.bytes().fold(seed, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
     ((h >> 20) % 1000) as f32 / 100.0
+}
+
+/// Do sessions of this length fit the time there is? A quarter of an hour fits an evening too, but is no reason to choose the game for one.
+fn fits_time(usual: u32, minutes: u32) -> bool {
+    usual as f32 <= minutes as f32 * 1.15 && (minutes < DOWNLOAD_MINUTES || usual >= 60)
 }
 
 /// How well the genres suit a short or a long evening.
@@ -242,7 +266,7 @@ fn score_started(c: &Candidate, ask: &Ask) -> (f32, Reason) {
         // most likely finished, just not marked so; one that is still played has more to it than its story
         s -= if days.is_some_and(|d| d <= 14) { 10.0 } else { 40.0 };
     }
-    let fits = matches!((usual, ask.minutes), (Some(u), Some(m)) if u as f32 <= m as f32 * 1.15);
+    let fits = matches!((usual, ask.minutes), (Some(u), Some(m)) if fits_time(u, m));
     if let (Some(u), Some(m)) = (usual, ask.minutes) {
         s += if fits {
             20.0
@@ -338,15 +362,28 @@ fn likeness(a: &Candidate, b: &Candidate) -> f32 {
 /// suggested: hidden, running, turned down, in the list of the user already. Finished and dropped games, demos and tools never appear.
 /// Installed games come first; when there is time for a download, one place in three may go to a game that is worth it.
 pub fn suggest(all: &[Candidate], allowed: impl Fn(&Candidate) -> bool, ask: &Ask, n: usize) -> Vec<Pick> {
+    // an evening with others: how much of the story is left does not matter then, and that it needs other people is the point
+    let friends: Vec<Candidate>;
+    let all = if ask.mode == Mode::Together {
+        friends = all.iter().cloned().map(|c| Candidate { story_hours: None, online: false, ..c }).collect();
+        &friends
+    } else {
+        all
+    };
     let taste = Taste::new(all);
     // [installed, not installed] of started and of new games
     let (mut old, mut new): ([Vec<Scored>; 2], [Vec<Scored>; 2]) = Default::default();
     for c in all.iter().filter(|c| !matches!(c.status.as_deref(), Some("done" | "dropped")) && allowed(c) && !is_no_game(&c.title)) {
         let was = started(c);
-        if (was && ask.mode == Mode::New) || (!was && ask.mode == Mode::Continue) {
+        if (was && ask.mode == Mode::New) || (!was && ask.mode == Mode::Continue) || (c.with.is_none() && ask.mode == Mode::Together) {
             continue;
         }
         let (s, reason) = if was { score_started(c, ask) } else { score_new(c, ask, &taste) };
+        let reason = match (ask.mode, c.with, reason) {
+            (Mode::Together, _, usual @ Reason::Usual { .. }) => usual,
+            (Mode::Together, Some(with), _) => Reason::Together { with },
+            (_, _, reason) => reason,
+        };
         let pick = Pick { id: c.id.clone(), installed: c.installed, reason };
         let score = s + shuffle(&c.id, ask.now) + taste.learned(c);
         let kind = if was { &mut old } else { &mut new };
@@ -551,6 +588,35 @@ mod tests {
         assert_eq!((p[0].id.as_str(), &p[1].reason), ("quiet", &Reason::NeverStarted { sure: true }));
         let played = Candidate { playtime_secs: 7 * 3600, last_played: Some(NOW - DAY), ..shooter };
         assert_eq!(run(&[played], None, Mode::Any)[0].reason, Reason::LastPlayed { at: NOW - DAY });
+    }
+
+    #[test]
+    fn one_hour_takes_games_whose_sessions_fit_into_it() {
+        let of = |id: &str, minutes: u64| Candidate { sessions: vec![minutes * 60; 5], last_played: Some(NOW), playtime_secs: minutes * 300, ..c(id) };
+        let all = [of("raid", 150), of("round", 20), of("chapter", 55), of("two", 115)];
+        let first = |m| run(&all, Some(m), Mode::Any).into_iter().map(|p| (p.id, p.reason)).collect::<Vec<_>>();
+        let hour = first(60);
+        assert!(hour[..2].iter().all(|p| ["round", "chapter"].contains(&p.0.as_str()) && matches!(p.1, Reason::Usual { .. })), "{hour:?}");
+        assert!(hour[2..].iter().all(|p| matches!(p.1, Reason::LastPlayed { .. })));
+        // a whole evening: short rounds are not left out, but they are no reason
+        let evening = first(240);
+        assert!(evening[..2].iter().all(|p| ["raid", "two"].contains(&p.0.as_str())), "{evening:?}");
+        assert!(evening[2..].iter().all(|p| p.1 == Reason::LastPlayed { at: NOW }));
+    }
+
+    #[test]
+    fn an_evening_with_friends_has_only_games_for_several() {
+        let with = |id: &str, w| Candidate { with: Some(w), ..c(id) };
+        let shooter = Candidate { online: true, ..with("shooter", With::Online) };
+        let coop = Candidate { story_hours: Some(2.0), playtime_secs: 3600, last_played: Some(NOW - DAY), ..with("coop", With::Coop) };
+        let habit = Candidate { sessions: vec![3000; 4], last_played: Some(NOW), playtime_secs: 12_000, ..with("habit", With::Local) };
+        let done = Candidate { status: Some("done".into()), ..with("done", With::Coop) };
+        let mut p = run(&[c("alone"), shooter, coop, habit, done], Some(60), Mode::Together);
+        p.sort_by(|a, b| a.id.cmp(&b.id));
+        let got: Vec<_> = p.iter().map(|p| (p.id.as_str(), p.reason.clone())).collect();
+        let want =
+            [("coop", Reason::Together { with: With::Coop }), ("habit", Reason::Usual { minutes: 50 }), ("shooter", Reason::Together { with: With::Online })];
+        assert_eq!(got, want);
     }
 
     #[test]

@@ -6,9 +6,9 @@ use super::*;
 use hex_platform::{KnownFolders, Os};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-struct Pc {
+pub(super) struct Pc {
     root: PathBuf,
-    env: Env,
+    pub(super) env: Env,
 }
 
 impl Drop for Pc {
@@ -18,7 +18,7 @@ impl Drop for Pc {
 }
 
 impl Pc {
-    fn new(os: Os) -> Pc {
+    pub(super) fn new(os: Os) -> Pc {
         static N: AtomicU32 = AtomicU32::new(0);
         let root = std::env::temp_dir().join(format!("hex-emu-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&root);
@@ -44,23 +44,24 @@ impl Pc {
             installed: vec![],
             linked: vec![],
             dolphin_user: None,
+            added: vec![],
             esde_data: None,
         };
         Pc { root, env }
     }
-    fn at(&self, p: &str) -> PathBuf {
+    pub(super) fn at(&self, p: &str) -> PathBuf {
         super::env::tidy(&self.root.join(p))
     }
     fn s(&self, p: &str) -> String {
         self.at(p).to_string_lossy().into_owned()
     }
-    fn put(&self, p: &str, b: impl AsRef<[u8]>) -> &Self {
+    pub(super) fn put(&self, p: &str, b: impl AsRef<[u8]>) -> &Self {
         let f = self.at(p);
         std::fs::create_dir_all(f.parent().unwrap()).unwrap();
         std::fs::write(f, b).unwrap();
         self
     }
-    fn dir(&self, p: &str) -> &Self {
+    pub(super) fn dir(&self, p: &str) -> &Self {
         std::fs::create_dir_all(self.at(p)).unwrap();
         self
     }
@@ -95,6 +96,88 @@ fn lpl(items: &[(String, &str, String)]) -> String {
         })
         .collect();
     format!(r#"{{"version":"1.5","default_core_path":"","items":[{}]}}"#, i.join(","))
+}
+
+/// A copy in a folder nobody installed: found when the user points at the folder, and read like any other.
+#[test]
+fn portable_emulators_in_a_folder_of_the_user() {
+    use std::sync::atomic::AtomicBool;
+    for (os, program) in [
+        (Os::Windows, "usb/Emu/PCSX2/pcsx2-qt.exe"),
+        (Os::Linux, "usb/Emu/PCSX2/pcsx2-v2.0-linux-appimage-x64-Qt.AppImage"),
+        (Os::Macos, "usb/Emu/PCSX2/PCSX2.app/Contents/MacOS/PCSX2"),
+    ] {
+        let mut pc = Pc::new(os);
+        pc.put(program, "").put("usb/Emu/Some Game/game.exe", "").put("usb/a/b/c/d/e/pcsx2-qt.exe", "");
+        let found = super::added::look(os, &pc.at("usb"), &AtomicBool::new(false));
+        assert_eq!(found.iter().map(|f| f.name).collect::<Vec<_>>(), ["PCSX2"], "{os:?}: {found:?}");
+        assert!(super::added::look(os, &pc.at("usb"), &AtomicBool::new(true)).is_empty());
+        assert!(pc.games().is_empty(), "{os:?}: not before the user adds it");
+        // the paths of a simulated Windows are only absolute on a real one
+        if os == Os::Windows && cfg!(windows) {
+            pc.put("usb/Emu/PCSX2/portable.txt", "").put("usb/ps2/Game (USA).iso", "x");
+            pc.put("usb/Emu/PCSX2/inis/PCSX2.ini", format!("[GameList]\nRecursivePaths = {}\n", pc.s("usb/ps2")));
+            pc.env.added = vec![found[0].program.clone(), pc.at("usb/gone/pcsx2-qt.exe")];
+            let g = pc.games();
+            assert_eq!(titles(&g), [("PlayStation 2", "Game")]);
+            assert_eq!((g[0].0.files.clone(), g[0].0.runner.clone()), (vec![pc.at("usb/ps2/Game (USA).iso")], Some(found[0].program.clone())));
+        }
+    }
+}
+
+/// The picture of another region will do, for a game of another emulator too; a test version's or another game's will not.
+#[test]
+#[cfg(windows)]
+fn covers_of_retroarch_for_the_same_game_under_another_name() {
+    let pc = Pc::new(Os::Windows);
+    let art = "drive/RetroArch-Win64/thumbnails/Sony - PlayStation 2/Named_Boxarts";
+    pc.put("drive/RetroArch-Win64/retroarch.exe", "").put("drive/RetroArch-Win64/retroarch.cfg", "");
+    pc.put("programs/PCSX2/pcsx2-qt.exe", "").put("ps2/Ratchet & Clank - Going Commando (USA).iso", "x").put("ps2/Ico (USA).iso", "x");
+    pc.put("programs/PCSX2/portable.txt", "").put("programs/PCSX2/inis/PCSX2.ini", format!("[GameList]\nRecursivePaths = {}\n", pc.s("ps2")));
+    for n in [
+        "Ratchet _ Clank - Going Commando (Europe) (En,Fr)",
+        "Ratchet _ Clank - Going Commando (Japan)",
+        "Ratchet _ Clank - Going Commando (USA) (Beta)",
+        "Ico 2 (USA)",
+    ] {
+        pc.put(&format!("{art}/{n}.png"), "");
+    }
+    let mut pc = pc;
+    pc.env.added = vec![pc.at("programs/PCSX2/pcsx2-qt.exe"), pc.at("drive/RetroArch-Win64/retroarch.exe")];
+    let g = pc.games();
+    let cover = |t: &str| g.iter().find(|x| x.0.title.starts_with(t)).unwrap().0.cover.clone();
+    assert_eq!(cover("Ratchet"), Some(pc.at(&format!("{art}/Ratchet _ Clank - Going Commando (Europe) (En,Fr).png"))));
+    assert_eq!(cover("Ico"), None);
+}
+
+/// Names as the common dump sets write them, one or two per habit.
+#[test]
+fn names_of_a_typical_folder() {
+    for (file, want) in [
+        ("Donkey Kong Country 2 - Diddy's Kong Quest (USA) (En,Fr)", "Donkey Kong Country 2: Diddy's Kong Quest"),
+        ("Legend of Zelda, The - Majora's Mask (USA) (GameCube Edition)", "The Legend of Zelda: Majora's Mask"),
+        ("World Ends with You, The (USA)", "The World Ends with You"),
+        ("Star Fox 64 (USA) (Rev 1) (Lodgenet)", "Star Fox 64"),
+        ("Resident Evil 2 (USA) (Disc 1) (Leon)", "Resident Evil 2"),
+        ("Silent Hill 2 (USA) (Greatest Hits) (v2.01)", "Silent Hill 2"),
+        ("Chrono Trigger (USA) (En,Fr) (NDSi Enhanced)", "Chrono Trigger"),
+        ("Devil May Cry 3 - Dante's Awakening - Special Edition (USA)", "Devil May Cry 3: Dante's Awakening - Special Edition"),
+        ("0723 - Final Fantasy Tactics Advance (U)", "Final Fantasy Tactics Advance"),
+        ("SLUS-00594 - Metal Gear Solid", "Metal Gear Solid"),
+        ("The Legend of Zelda Breath of the Wild [01007EF00011E000][v0]", "The Legend of Zelda Breath of the Wild"),
+    ] {
+        assert_eq!(super::title::read(file, true).title, want);
+    }
+}
+
+#[test]
+fn the_folders_file_is_read_with_care() {
+    let pc = Pc::new(Os::current());
+    let p = pc.at("emu/x");
+    let v = serde_json::json!({"folders": [{"path": "a", "emulators": [p, "relative/x", r"\\\\srv\\x", 5]}, {"path": "b"}, 7]});
+    pc.put("f.json", v.to_string()).put("bad.json", "{");
+    assert_eq!(super::added::read(&pc.at("f.json")), [p]);
+    assert!(super::added::read(&pc.at("bad.json")).is_empty() && super::added::read(&pc.at("none.json")).is_empty());
 }
 
 #[test]

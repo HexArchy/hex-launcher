@@ -6,6 +6,7 @@ use super::find::{Emu, Install};
 use super::formats::Ini;
 use super::systems::{self, System};
 use super::{stem, Ctx, Found};
+use hex_core::{LaunchCmd, ScannedGame};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -92,6 +93,7 @@ pub fn read<'a>(c: &mut Ctx<'a>) -> Vec<Retro<'a>> {
         let cores = dir("libretro_directory", data.join("cores"));
         let logs = dir("runtime_log_directory", lists.join("logs"));
         let mut r = Retro { install: i, cores, by_system: HashMap::new() };
+        c.thumbs.push(thumbs.clone());
         playlists(c, &mut r, &[lists, root], &thumbs, &Logs::new(&logs));
         out.push(r);
     }
@@ -191,6 +193,32 @@ fn playlists(c: &mut Ctx<'_>, r: &mut Retro<'_>, dirs: &[PathBuf], thumbs: &Path
             }
             c.push(Some(f));
         }
+    }
+}
+
+/// Games still without a cover: RetroArch may have a picture of the same game under another name (another region, another revision), also
+/// for a game that a different emulator runs.
+pub fn covers(thumbs: &[PathBuf], games: &mut [(ScannedGame, LaunchCmd)]) {
+    let key = |t: &str| crate::normalize_title(&safe(t).replace('_', " "));
+    let mut lists: HashMap<&'static str, HashMap<String, PathBuf>> = HashMap::new();
+    for (g, _) in games.iter_mut().filter(|(g, _)| g.cover.is_none()) {
+        let Some(s) = g.native_id.split_once('.').and_then(|(s, _)| systems::by_id(s)) else { continue };
+        let known = lists.entry(s.id).or_insert_with(|| {
+            let mut all: Vec<(bool, bool, String, PathBuf)> = Vec::new();
+            for dir in thumbs.iter().flat_map(|t| s.playlists.iter().map(move |p| t.join(p).join("Named_Boxarts"))) {
+                for p in super::env::walk(&dir, false, &["png", "jpg", "jpeg", "webp"]) {
+                    let n = super::title::read(&stem(&p), true);
+                    all.push((n.unfinished, n.asia_only, key(&n.title), p));
+                }
+            }
+            all.sort();
+            let mut m = HashMap::new();
+            all.into_iter().filter(|x| !x.2.is_empty()).for_each(|x| {
+                m.entry(x.2).or_insert(x.3);
+            });
+            m
+        });
+        g.cover = known.get(&key(&g.title)).cloned();
     }
 }
 
