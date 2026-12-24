@@ -224,6 +224,8 @@ export function rotationArt(game, vw = innerWidth * devicePixelRatio, vh = inner
 export const devW = (frac = 1) => Math.round(innerWidth * (window.devicePixelRatio || 1) * frac);
 /** The address of a picture that fills the window. Whoever loads one ahead has to ask with the very same address. */
 export const fullSrc = (path) => imgUrl(path, devW(), Math.round(innerHeight * (window.devicePixelRatio || 1)));
+/** The tiles of the Home rows are 452u wide, so their covers are asked for that much larger. */
+export const ROW_TILE = 1.5;
 /** Device pixels of a tile face (241u wide) with headroom for the focus zoom; `k` times that for art cropped to fit. */
 export const tileW = (k = 1) => Math.round(241 * unitPx() * (window.devicePixelRatio || 1) * 1.25 * k);
 
@@ -298,10 +300,10 @@ function placeholder(title, game) {
 }
 
 /** Art candidates of a game for a tile, best first. Art of another shape is cropped to fit rather than shown as a text tile. */
-function candidates(game, square, wide) {
+function candidates(game, square, wide, k = 1) {
   if (!game) return [];
-  const sq = game.square ? { src: imgUrl(game.square, tileW()), kind: 'square' } : null;
-  const cv = game.cover ? { src: imgUrl(game.cover, tileW()), kind: 'cover' } : null;
+  const sq = game.square ? { src: imgUrl(game.square, tileW(k)), kind: 'square' } : null;
+  const cv = game.cover ? { src: imgUrl(game.cover, tileW(k)), kind: 'cover' } : null;
   const hp = game.hero || (game.heroes && game.heroes[0] && game.heroes[0].path) || null;
   const hr = hp ? { src: imgUrl(hp, tileW(3)), kind: 'hero' } : null;
   // a wide card: a tall cover would lose its lettering there
@@ -311,9 +313,9 @@ function candidates(game, square, wide) {
 }
 
 /** Fills `face` with the square art (`square`), the wide art (`wide`) or the cover of `game`, or the placeholder. The crop keeps the most detailed part of a tall cover in view. */
-export function fillFace(face, game, { lazy = true, square = false, wide = false, ratio = 0 } = {}) {
+export function fillFace(face, game, { lazy = true, square = false, wide = false, ratio = 0, k = 1 } = {}) {
   face.textContent = '';
-  const list = candidates(game, square, wide);
+  const list = candidates(game, square, wide, k);
   let there = false;   // decoded before: shown in the same frame, no fade
   const shown = (img) => { if (!there) img.classList.add('fade-in'); };
   const next = (i) => {
@@ -365,8 +367,8 @@ export function gameIcon(g) {
 }
 
 /** The first picture a tile of `game` would load, so it can be warmed up ahead of time. */
-export function tileSrc(game, square = false) {
-  const c = candidates(game, square)[0];
+export function tileSrc(game, square = false, k = 1) {
+  const c = candidates(game, square, false, k)[0];
   return c ? c.src : null;
 }
 /** The window-sized hero url `background.js` asks for, or null. */

@@ -74,6 +74,8 @@ h1, h2, p { margin: 0; font-weight: 300; }
 /* the first picture of a start is simply there: nothing slides or settles while the page appears */
 .bg-layer.first:not(.out) { transform: scale(1.03); transition: opacity 140ms ease-out; }
 .bg-layer.first img.hero { animation: none; }
+/* the same picture for another window size */
+.bg-layer.refit img.hero { animation: none; }
 /* behind the Library */
 .bg-layer.calm:not(.out) { transform: scale(1.03); transition: opacity 300ms ease-out; }
 .bg-layer.calm img.hero { animation: none; }

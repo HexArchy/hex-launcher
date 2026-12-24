@@ -2,13 +2,13 @@
 // to open next, so Store, Home and a game page open with their art already there.
 // Bounded (counts per stage, memory cap in parts/artcache.js), paced and quiet: nothing runs while a game is running or
 // the window is hidden, and remote pictures are skipped with "download art" off.
-import { state, subscribe, homeRows, recentlyPlayed, isChild } from './state.js';
+import { state, subscribe, homeRows, homeGames, recentlyPlayed, isChild } from './state.js';
 import { warmSearch } from './libsearch.js';
 import { imgUrl } from './ipc.js';
 import { warm, wireArtCache, stats } from './parts/artcache.js';
 import { isQuiet } from './parts/quiet.js';
 import { itemArt, storeArtUrls } from './parts/storecard.js';
-import { tileSrc } from './parts/art.js';
+import { tileSrc, heroSrc, ROW_TILE } from './parts/art.js';
 import { startNextup } from './parts/nextup.js';
 import { cat, loadFront } from './catalog.js';
 import { loadStore } from './shop.js';
@@ -57,7 +57,7 @@ export function warmHome(prio = 0) {
   const urls = [];
   const rows = homeRows();
   const seen = new Set();
-  const add = (g, sq) => { const s = tileSrc(g, sq); if (s && !seen.has(s)) { seen.add(s); urls.push(s); } };
+  const add = (g, sq) => { const s = tileSrc(g, sq, sq ? 1 : ROW_TILE); if (s && !seen.has(s)) { seen.add(s); urls.push(s); } };
   const top = recentlyPlayed(LIMITS.home);
   top.forEach((g) => add(g, true));
   for (const r of rows) r.games.slice(0, LIMITS.home).forEach((g) => add(g, false));
@@ -74,6 +74,15 @@ function whenOk(fn) {
   let waiting = true;
   events.forEach(([e, n]) => e.addEventListener(n, look));
   const off = subscribe((keys) => { if (keys.has('running')) look(); });
+}
+
+/** The backdrop the next start will most likely show first: the start asks for it before the page is there. */
+function noteFirst() {
+  const src = state.settings.wallpaper || isChild() ? null : heroSrc(homeGames()[0]);
+  try {
+    if (src) localStorage.setItem('hex.hero0', JSON.stringify({ url: src, vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio }));
+    else localStorage.removeItem('hex.hero0');
+  } catch { /* quota */ }
 }
 
 let started = false, timer = 0;
@@ -97,9 +106,11 @@ export function startPreload(prepare = () => {}) {
     idle(async () => { if (!ok()) return; try { await loadFront(); } catch (e) { /* offline */ } warmFront(); }, 6000);
   };
   setTimeout(() => idle(run, 4000), START_DELAY);
+  noteFirst();
   // new store, library or catalogue data warms its own art
   const again = debounced(() => { if (ok()) { warmStore(); warmHome(); } }, 2500);
   subscribe((keys) => {
+    if (keys.has('libVer') || keys.has('settings')) idle(noteFirst);
     if (keys.has('store') || keys.has('libVer') || keys.has('settings')) again();
     if (keys.has('catVer') && cat.front) idle(() => warmFront(), 2000);
     // what the opened Store tab shows goes first

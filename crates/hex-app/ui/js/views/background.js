@@ -7,10 +7,11 @@ import { state, gameById, subscribe, SPECIAL_LIB, homeGames } from '../state.js'
 import { steamLang } from '../i18n.js';
 import { storeBackdrop } from '../shop.js';
 import { debounce } from '../util.js';
-import { pickHero, loadImg, takeHero, analyze, brightness, devW, fullSrc, framing, heroEntry, rotationArt, CORS } from '../parts/art.js';
+import { pickHero, heroSrc, loadImg, takeHero, analyze, brightness, devW, fullSrc, framing, heroEntry, rotationArt, CORS } from '../parts/art.js';
 import { isEdited } from '../edits.js';
 import { defaultTint } from '../theme.js';
 import { onBattery } from '../power.js';
+import { isStageOpen } from '../parts/stage.js';
 
 // the first change comes after a while on the game, then a slow dissolve every ROTATE_MS
 const ROTATE_FIRST_MS = 12000, ROTATE_MS = 15000, DISSOLVE_MS = 2000;
@@ -58,11 +59,47 @@ export function mountBackground(root) {
 
   const scrims = () => [h('i', { class: 'scrim s-left' }), h('i', { class: 'scrim s-top' }), h('i', { class: 'scrim s-bottom' })];
 
+  const keyOf = (game, heroSrc, coverSrc) => (game ? `${game.id}|${heroSrc}|${coverSrc}|${imgUrl(game.square, devW())}|${state.screen === 'store' || state.screen === 'storepage'}|${innerWidth}` : '');
+  /** Darkens a bright picture behind the texts. */
+  function dim(layer, light) {
+    layer.querySelector('.s-bright')?.remove();
+    if (!light || !Object.values(light).some(Boolean)) return;
+    const more = h('i', { class: 'scrim s-bright' });
+    for (const [k, v] of Object.entries(light)) more.style.setProperty('--' + k, v);
+    layer.append(more);
+  }
+  /** Puts a picture where it belongs in the window; what was measured, or null. */
+  function place(img, game, src) {
+    img.className = 'hero'; img.alt = ''; img.draggable = false;
+    const a = analyze(img, 'h:' + src), f = framing(img, a, heroEntry(game, src));
+    img.style.objectPosition = `${f.x}% ${f.y}%`;
+    img.style.transformOrigin = f.origin;
+    return { a, light: a && brightness(a.g, f.view) };
+  }
+  /** Another window size: the usual picture is exchanged in its layer, everything else is shown anew. */
+  async function resized() {
+    if (!started || isStageOpen()) return;   // the launch screen changes the window for as long as it is there
+    const game = target(), src = heroSrc(game), layer = latest, old = layer && layer.querySelector('img.hero:not(.backfill)');
+    if (!old || !src || rot.i || !key || !key.startsWith(game.id + '|')) { show(game); return; }
+    const my = ++gen;
+    try {
+      const img = await takeHero(src);
+      await img.decode?.().catch(() => {});
+      if (my !== gen || latest !== layer) return;
+      const { light } = place(img, game, src);
+      layer.classList.add('refit');
+      old.replaceWith(img);
+      dim(layer, light);
+      key = keyOf(game, src, imgUrl(game.cover, devW(0.35)));
+    } catch { if (my === gen) show(game); }
+  }
+
+  /** `alt`: another picture than the usual one. */
   async function show(game, alt = null, slow = !!alt) {
     const path = game ? pickHero(game) : null;
-    const heroSrc = alt || (path && fullSrc(path));
+    const src = alt || (path && fullSrc(path));
     const coverSrc = game ? imgUrl(game.cover, devW(0.35)) : null;
-    const k = game ? `${game.id}|${heroSrc}|${coverSrc}|${imgUrl(game.square, devW())}|${state.screen === "store" || state.screen === "storepage"}|${innerWidth}` : '';
+    const k = keyOf(game, src, coverSrc);
     if (k === key || k === missed) return;
     key = k; missed = null;
     const my = ++gen;
@@ -73,11 +110,7 @@ export function mountBackground(root) {
       layer.style.setProperty('--tint', tint);
       if (slow) layer.classList.add('dissolve');   // rotation: a long dissolve in place, no parallax slide
       layer.append(...scrims());
-      if (light && Object.values(light).some(Boolean)) {   // known before the picture is shown, so there is no second state
-        const more = h('i', { class: 'scrim s-bright' });
-        for (const [k, v] of Object.entries(light)) more.style.setProperty('--' + k, v);
-        layer.append(more);
-      }
+      dim(layer, light);   // known before the picture is shown, so there is no second state
       root.append(layer);
       latest = layer;
       paintTint(tint);
@@ -111,9 +144,9 @@ export function mountBackground(root) {
       }
       finish(tint || defaultTint(), light);
     };
-    if (!heroSrc) return fallback();
+    if (!src) return fallback();
     // a missing file can leave the request pending: after 4 s the stand-in is shown, and the picture still comes when it arrives
-    const pending = takeHero(heroSrc);
+    const pending = takeHero(src);
     let img, late = false;
     try { img = await Promise.race([pending, new Promise((_, rej) => setTimeout(() => { late = true; rej(new Error('timeout')); }, alt ? 8000 : 4000))]); } catch {
       if (alt) return false;
@@ -125,16 +158,11 @@ export function mountBackground(root) {
     if (my !== gen) return;
     // a weak rotation picture (small, a strip, a wordmark) is skipped and the current backdrop stays
     if (alt && !goodBackdrop(img)) return false;
-    img.className = 'hero';
-    img.alt = ''; img.draggable = false;
-    const a = analyze(img, 'h:' + heroSrc);
+    const { a, light } = place(img, game, src);
     if (a && a.logo && !isEdited(game, 'hero')) { if (alt) return false; return fallback(); }   // a wordmark is no background (the backend may not have judged it yet)
-    const f = framing(img, a, heroEntry(game, heroSrc));
-    img.style.objectPosition = `${f.x}% ${f.y}%`;
-    img.style.transformOrigin = f.origin;
     layer.append(img);
     if (img.decode) await img.decode().catch(() => {});
-    finish(a ? a.tint : defaultTint(), a && brightness(a.g, f.view));
+    finish(a ? a.tint : defaultTint(), light);
     return true;
   }
 
@@ -214,7 +242,7 @@ export function mountBackground(root) {
     if (keys.has('settings')) { syncWall(); update(); paintTint(); }
     if (keys.has('focusId') || keys.has('backdrop') || keys.has('screen') || keys.has('pageId') || keys.has('libFocusId') || keys.has('libVer') || keys.has('lastGameId')) update(keys.has('screen'));
   });
-  window.addEventListener('resize', debounce(() => { if (started) show(target()); }, 300));
+  window.addEventListener('resize', debounce(resized, 300));
   syncWall();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && rot.id) { const g = target(); if (g && g.id === rot.id) armRotation(g); } });
   return { start() { started = true; syncWall(); const g = target(); show(g); if (g && g.id) armRotation(g); } };
