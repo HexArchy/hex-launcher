@@ -12,6 +12,12 @@ export function makeCouchCommands({ emit } = {}) {
   if (emit && (flag('dlnight') || flag('dloff'))) setTimeout(() => emit('couch-later', { action: flag('dloff') ? 'shutdown' : 'sleep', left: 60 }), 1500);
   const log = (...a) => { (window.__couch = window.__couch || []).push(a); };
   return {
+    // &offline: no network (with &nonet the store has saved data); &netback=<ms>: it comes back by itself
+    network_gone: async () => {
+      const m = /&netback=(\d+)/.exec(location.hash);
+      if (m) setTimeout(() => { history.replaceState(null, '', location.hash.replace(/&(offline|nonet|catoffline|netback=\d+|fail=[\w.]+)(?=&|$)/g, '')); emit('network-gone', false); }, +m[1]);
+      return /[#&]offline(?=&|$)/.test(location.hash);
+    },
     couch_status: async () => ({
       audio: audio(),
       battery: flag('laptop') ? { percent: 62, charging: true } : flag('lowbattery') ? { percent: 22, charging: false } : null,

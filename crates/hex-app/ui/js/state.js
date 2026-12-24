@@ -56,7 +56,8 @@ export const state = {
   hours: {},           // game id -> hours for the main story, as far as they are cached
   hltbOn: false,       // the "time to beat" switch is on
   genres: {},          // game id -> [{ id, name }] from cached Steam appdetails
-  goodFor: {},         // game id -> { pad, sofa, online, lang }, a missing one is unknown; read when a filter needs it (libfilter.js)
+  goodFor: {},         // game id -> { pad, sofa, online, offline, lang }, a missing one is unknown; read when a filter needs it or there is no network (libfilter.js)
+  offline: false,      // no network, and known so (offline.js)
   platforms: {},       // game id -> { windows, mac, linux } from cached Steam appdetails (Home on macOS)
   homeRows: false,     // Home shows the list of rows under the hero (Down / the chevron), not the hero
   homeRowsReady: false,// a Home row is on and has games: Home can open the list of rows

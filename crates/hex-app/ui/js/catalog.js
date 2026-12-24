@@ -54,6 +54,13 @@ export async function loadFront(force = false) {
   bump();
 }
 
+/** The network is back: what is on the screen without an answer asks again, what is there stays. */
+export function refillCatalog() {
+  if (cat.meta && cat.meta.offline) loadMeta();
+  if (cat.mode === 'front') { if (cat.front || cat.frontFailed) loadFront(); }
+  else if (!cat.loading && (cat.offline || cat.stale) && !cat.query.start) loadPage(true);
+}
+
 export async function loadMeta() {
   if (cat.meta && !cat.meta.offline) return cat.meta;
   try { cat.meta = await api.shopCatalogMeta(lang()); } catch (e) { console.error(e); }
@@ -111,8 +118,8 @@ async function loadPage(first, hops = 0) {
   cat.loading = false; cat.loaded = true;
   if (!p) { cat.offline = true; cat.stale = false; bump(); return; }
   cat.offline = !!p.offline; cat.stale = !!p.stale;
-  const seen = new Set(cat.items.map((i) => i.key));
-  cat.items = [...cat.items, ...p.items.filter((i) => !seen.has(i.key))];
+  const kept = first ? [] : cat.items, seen = new Set(kept.map((i) => i.key));
+  cat.items = [...kept, ...p.items.filter((i) => !seen.has(i.key))];
   cat.nextStart = p.nextStart; cat.hasMore = !!p.hasMore; cat.total = p.total || 0;
   bump();
   if (!p.items.length && p.hasMore && hops < 3) loadPage(false, hops + 1);

@@ -127,7 +127,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `library_genres` | `{lang}` | `{[gameId]: {id, name}[]}` from the disk cache only |
 | `library_platforms` | `{lang}` | `{[gameId]: {windows, mac, linux, wine?}}` from the disk cache only |
 | `warm_genres` | `{lang}` | `bool`; fetches missing genres slowly in the background, then `genres-updated` |
-| `library_good_for` | `{lang}` | `{gameId: {pad?, sofa?, online?, lang?}}`: played with a controller to the end, several people at one screen, together online, texts or voices in `lang`. From the same cached pages as the genres, no request; a field that is missing is unknown |
+| `library_good_for` | `{lang}` | `{gameId: {pad?, sofa?, online?, offline?, lang?}}`: played with a controller to the end, several people at one screen, together online, should work without a network (`false`: only played over the internet; Steam's marks, and by themselves the games of Riot, Wargaming, Lesta, HoYoPlay and the emulators), texts or voices in `lang`. From the same cached pages as the genres, no request; a field that is missing is unknown |
+| `network_gone` | `{}` | `bool`: this computer has no way out. `false` also when the system cannot tell |
 | `quit_game` | `{id, force}` | number of windows or processes reached. `false` asks the windows to close, `true` ends the processes inside the install folder, never launchers or anti-cheat |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
@@ -249,6 +250,7 @@ Events (Tauri `listen`):
 | `power-source` | `bool`: the computer runs from its battery (first answer: `Environment.onBattery`) |
 | `drives-changed` | nothing; a drive or memory card came or went, the page calls `refresh` |
 | `system-woke` | nothing; the computer slept and the network is back (or a minute has passed) |
+| `network-gone` | `bool`; the network went (`true`) or is back (`false`), told once per change |
 | `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
 | `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
@@ -362,7 +364,7 @@ A library filter saved under a name; it is evaluated by the UI (`ui/js/rules.js`
 | `status` | `playing`, `done`, `planned`, `dropped` or `open` (neither done nor dropped) |
 | `installed`, `favorite` | boolean |
 | `rating` | `{min?, max?}` of 1 to 5 (a game without a rating never matches) or `{none: true}` |
-| `goodFor` | `pad`, `sofa`, `online` or `lang` (`library_good_for`); a game nothing is known about does not match, and the filter sheet says how many those are |
+| `goodFor` | `pad`, `sofa`, `online`, `offline` or `lang` (`library_good_for`); a game nothing is known about does not match, and the filter sheet says how many those are |
 | `timeToBeat`, `size` | `{min?, max?}` in hours / GB on disk |
 | `played` | `{never: true}`, `{withinDays: n}` or `{notForDays: n}` |
 
@@ -888,7 +890,7 @@ One row among the launch options of a game (`ui/js/parts/protonrow.js`), for ins
 * **Correcting a session** (`session_fix`; `ui/js/parts/sessionfix.js`): in the history (menu of a row) and on the second screen of a game. The recorded session stays as it was; `UserState.extra["cut:<start>"]` says how long it counts, and every reader of the play log goes through
   `UserState::corrected`. So it can be taken back at any time (the message, "Real length", "Removed sessions" under the last day), it cannot get longer than it was, and a sync never brings the old length back: the correction is a value of its own and the last change wins.
   Not touched: the hours of the store, and what a child has used up of today (that is the parent's "more time").
-* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new|together, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, together, learned }`; without `mode` the
+* **What to play** (`hex_store::suggest`, pure; `src/suggest.rs` gathers): `suggest_games(minutes?, mode?: any|continue|new|together, lang) -> { picks: [{ id, installed, reason }], minutes, mode, refused, library, together, learned, offline? }`; without `mode` the
   last answers are used. `reason` = `{ kind: left{hours} | usual{minutes} | lastPlayed{at} | played{secs, viaHex} | playing | story{hours} | planned | likeGame{genre, title} | neverStarted{sure} | added | together{with: local|coop|online} }`, worded by the UI (`wp.why.*`).
   Installed games first; hidden, running, `done` and `dropped` games never. `suggest_refuse(id)` keeps a game (every copy) away for 3 days, the second
   time for 10, then for 30; playing it forgives. A genre that is turned down often sinks, a game shown on several days without being played too, and the three picks differ in series and genre.
@@ -1070,6 +1072,11 @@ Rules that must stay true:
   `idleInput()` sees every key, pointer and pad press before `input.js` and takes the one that wakes. `busy()` is the list of what it must not cover (a running game, downloads, first start, a text
   field, a question, a playing video, a window without focus), checked before it starts and on every state change; the battery is asked at the start and every five minutes. It holds no wake lock and plays no video, so the system's
   own screen-off comes as usual. Design time: `#home/2&idle`.
+* **No network** (`hex-app/src/online.rs`, `ui/js/offline.js`; `state.offline`). `SystemStatus::watch_network` calls when the routes change (Windows `NotifyRouteChange2`, Linux a netlink socket, macOS the notice
+  `com.apple.system.config.network_change`), then `SystemStatus::network` is asked: offline is only a computer without any way out, by its own routing table; nothing is sent. A network without internet, or a system that cannot
+  tell, is not offline. Offline there is a sign beside the clock, `suggest_games` leaves out what is not installed and what is known to be online only (`offline` in its answer: the picks that should work), the page of such a game
+  says so, and everything can still be started. When the network is back, the pauses after failed requests end, the background loops that ran without it are due at once, and `onNetworkBack(fn)` lets a screen that
+  misses something ask again, without moving the focus. `HEX_OFFLINE` (selftest builds) shows it. Design time: `&offline`, with `&nonet` the store has saved data, `&netback=<ms>`.
 * **System menu** (`hex-app/src/couch.rs`, `ui/js/parts/couch.js`; F10, right stick click, the clock). `couch_status() -> { audio: {volume, muted, outputs: [{id, name, current}]} | null,
   battery: {percent, charging} | null, network: {kind: wifi|wired|other|offline, internet} | null, pads: [{name, percent, level, charging}], power: {sleep, restart, shutdown} }`;
   what is null, false or empty is not drawn. `couch_volume({volume?, muted?})`, `couch_output({id}) -> audio`, `couch_power({action: sleep|restart|shutdown, withGame})`.

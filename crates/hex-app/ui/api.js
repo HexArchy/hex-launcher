@@ -119,6 +119,7 @@ export const api = {
   libraryHltb: (warm) => call('library_hltb', { warm: !!warm }),
   libraryGenres: (lang) => call('library_genres', { lang }),
   libraryGoodFor: (lang) => call('library_good_for', { lang }),
+  networkGone: () => call('network_gone'),
   libraryPlatforms: (lang) => call('library_platforms', { lang }),
   warmGenres: (lang) => call('warm_genres', { lang }),
   getSettings: async () => fromBackend(await call('get_settings')),

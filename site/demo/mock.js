@@ -321,6 +321,7 @@ export const own = {
   library_genres: async ({ lang }) => Object.fromEntries(games.map((g) => [g.id, genresOf(g).map((id) => ({ id, name: genreName(id, isRu(lang)) }))])),
   warm_genres: async () => true,
   library_good_for: async () => ({}),
+  network_gone: async () => false,
   proton_info: async () => null,
   library_platforms: async () => Object.fromEntries(games.filter((g) => g.facts).map((g) => [g.id, { ...g.facts.platforms }])),
   third_party_groups: async () => [],

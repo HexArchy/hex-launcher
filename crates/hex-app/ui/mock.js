@@ -341,7 +341,7 @@ const commands = {
   ...makeShopCommands({ games, art, emit, NOW }),
   ...makeSysCommands({ emit, NOW, library: () => everything(), onFamily: (f) => { family = f; }, getSettings: () => ({ ...settings }), setSettings: (p) => { settings = { ...settings, ...p }; } }),
   ...extra,
-  ...makePlayCommands({ games, find, NOW, emit, library: () => library() }),
+  ...makePlayCommands({ games, find, NOW, emit, library: () => library(), goodFor: () => commands.library_good_for() }),
   ...year.commands,
   get_stats: async (a) => { const s = await extra.get_stats(a); return { ...s, ...year.told(s.monthly.month) }; },
   ...makeAddonCommands(),

@@ -3,9 +3,10 @@ import { api, isTauri, onGenresUpdated } from './ipc.js';
 import { mountParallax } from './parts/parallax.js';
 import { staggerIn } from './parts/stagger.js';
 import { landOnTile } from './parts/fly.js';
-import { loadGenres } from './libfilter.js';
+import { loadGenres, loadGoodFor } from './libfilter.js';
+import { bindOffline, onNetworkBack } from './offline.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
-import { bindBackendEvents, loadRunning, refresh, loadComponents, loadThirdParty, patchSettings } from './actions.js';
+import { bindBackendEvents, loadRunning, refresh, loadComponents, loadThirdParty, patchSettings, syncMissed } from './actions.js';
 import { toast } from './parts/toast.js';
 import { loadLang, setSystemLang, t, warmLang } from './i18n.js';
 import { setClock } from './util.js';
@@ -138,7 +139,7 @@ async function boot() {
   subscribe((keys) => {
     if (keys.has('screen')) syncScreen();
     if (keys.has('overlay')) { if (state.overlay) app.dataset.overlay = state.overlay; else delete app.dataset.overlay; }
-    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('settings')) renderTop();
+    if (keys.has('libVer') || keys.has('storeBadge') || keys.has('fullscreen') || keys.has('notes') || keys.has('friends') || keys.has('downloads') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('settings') || keys.has('offline')) renderTop();
     if (keys.has('settings')) { applyTheme(); syncMotion(); syncText(); if (!hs) setUiScale(state.settings.uiScale); }
     if (keys.has('maximized')) renderWin();
   });
@@ -164,6 +165,9 @@ async function boot() {
   bindFamily();
   if (!child) loadSteamAccounts();
   onGenresUpdated(() => loadGenres());
+  subscribe((keys) => { if (keys.has('offline')) loadGoodFor(); });   // which games need the internet
+  if (!child) onNetworkBack(() => syncMissed());
+  bindOffline();
   // cached genres now; the rest is fetched when the Library opens (on macOS at once: Home lists the games that run here)
   loadGenres({ warm: onMac() });
   loadNotes();

@@ -24,7 +24,7 @@ const played = (r) => ({ copy: r.id, title: r.title, start: r.start, secs: r.sec
 const counted = () => playLog().filter((r) => r.secs > 0);
 const removed = () => playLog().filter((r) => !r.secs).sort((a, b) => b.start - a.start).map(played);
 
-export function makePlayCommands({ games, emit, library }) {
+export function makePlayCommands({ games, emit, library, goodFor }) {
   const flag = (f) => location.hash.includes(f);
   const next = /&next(?:=(\d+))?(?=&|$)/.exec(location.hash);
   if (next) games.filter((g) => !g.hidden && !['done', 'dropped'].includes(g.status)).filter((g, i) => i % 3 !== 1).slice(0, +next[1] || 6).forEach((g) => placeNext(games, g.id, true));
@@ -52,11 +52,12 @@ export function makePlayCommands({ games, emit, library }) {
       await sleep(120);
       if (a.mode) { mode = a.mode; minutes = a.minutes ?? null; }
       const lib = flag('wpempty') ? [] : games.filter((g) => !g.hidden);
-      const fit = flag('wpnone') ? [] : lib.filter((g) => !['done', 'dropped'].includes(g.status) && g.playNext == null && (mode === 'any' || (mode === 'together' ? games.indexOf(g) % 2 === 0 : (mode === 'continue') === started(g))));
+      const off = /[#&]offline(?=&|$)/.test(location.hash), good = off ? await goodFor() : {}, works = (g) => (good[g.id] || {}).offline;
+      const fit = flag('wpnone') ? [] : lib.filter((g) => !['done', 'dropped'].includes(g.status) && g.playNext == null && (!off || g.installed && works(g) !== false) && (mode === 'any' || (mode === 'together' ? games.indexOf(g) % 2 === 0 : (mode === 'continue') === started(g))));
       const old = fit.filter(started).sort((x, y) => (y.lastPlayed || 0) - (x.lastPlayed || 0)), fresh = fit.filter((g) => !started(g));
       const mixed = []; for (let i = 0; i < Math.max(old.length, fresh.length); i++) mixed.push(...[old[i], fresh[i]].filter(Boolean));
       const ok = mixed.filter((g) => !refused.has(g.id)).slice(0, flag('wpfew') ? 2 : 8).sort((x, y) => y.installed - x.installed);
-      return { picks: ok.map((g) => ({ id: g.id, installed: g.installed, reason: mode === 'together' ? { kind: 'together', with: ['online', 'coop', 'local'][(games.indexOf(g) >> 1) % 3] } : reasonOf(g, games.indexOf(g)) })), minutes, mode, refused: fit.filter((g) => refused.has(g.id)).length, library: lib.length, together: !flag('wpalone'), learned: learned || refused.size > 0 };
+      return { picks: ok.map((g) => ({ id: g.id, installed: g.installed, reason: mode === 'together' ? { kind: 'together', with: ['online', 'coop', 'local'][(games.indexOf(g) >> 1) % 3] } : reasonOf(g, games.indexOf(g)) })), minutes, mode, refused: fit.filter((g) => refused.has(g.id)).length, library: lib.length, together: !flag('wpalone'), learned: learned || refused.size > 0, ...(off ? { offline: ok.filter(works).map((g) => g.id) } : {}) };
     },
     suggest_refuse: async ({ id }) => { refused.add(id); learned = true; },
     suggest_reset: async () => { refused.clear(); learned = false; },

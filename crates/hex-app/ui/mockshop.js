@@ -4,8 +4,7 @@
 
 import { TAGS, GENRES, EXTRA, ATTR, COMING, tagName, hasFlag } from './mockcatalog.js';
 
-const H = location.hash;
-const flag = (f) => H.includes(f);
+const flag = (f) => location.hash.includes(f);   // read each time: &netback takes &offline away
 const MIN = 60, DAY = 86400;
 
 // [appid, title, price RUB, price before the sale RUB | null]
@@ -98,7 +97,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       { ...comingItem(COMING[n], n), releaseAt, releaseBy, inWishlist: true, addedAt: NOW - n * DAY, priceNow: null, low: null, verdict: 'unknown', dropped: false, droppedFrom: null, target: null, targetHit: false }));
   }
   function home() {
-    const off = flag('offline');
+    const off = flag('offline') && !flag('nonet');
     const wl = off ? [] : [...wish.keys()].map(byKey).filter(Boolean).map(wishItem);
     if (flag('wishsoon')) wl.push(...comingWishes());   // #store/wishlist&wishsoon: wished games that are still to come, with every kind of date
     const fr = off ? [] : free();
