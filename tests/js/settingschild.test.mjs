@@ -41,6 +41,6 @@ test('every page of a child has its rows and no other', async () => {
     const k = keys().filter((x) => !x.startsWith('note-') && !WAYS.includes(x));
     if (k.length) have[page] = k.sort();
   }
-  for (const k in want) want[k].sort();
+  for (const k in want) want[k] = [...new Set(want[k])].sort();   // two old rows may be one now
   assert.deepEqual(have, want);
 });

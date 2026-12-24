@@ -25,10 +25,11 @@ export function parentOf(page) {
 
 /** What moved: 'page' or 'page/row' -> [page, row]. */
 export const MOVED = {
-  library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'], extras: ['accounts', 'ach'], home: ['pictures', 'nav-home'],
+  library: ['launchers', 'lib-now'], setup: ['root', null], extras: ['accounts', 'ach'], home: ['pictures', 'nav-home'],
   links: ['devices', null], 'launchers/hidden': ['launchers', null], 'links/nav-addons': ['root', 'nav-addons'], 'links/nav-mcp': ['addons', 'nav-mcp'], 'links/steamentry': ['addons', 'steamentry'],
   'root/nav-links': ['root', 'nav-devices'], 'data/bk-sync': ['devices', 'nav-sync'], 'accounts/signins': ['devices', 'nav-signins'], 'extras/signins': ['devices', 'nav-signins'],
-  'window/scale': ['screen', 'scale'], 'window/text': ['screen', 'text'], 'window/contrast': ['screen', 'contrast'], 'window/motion': ['screen', 'motion'], 'window/read': ['screen', 'read'], 'window/edges': ['screen', 'edges'],
+  'window/scale': ['screen', 'size'], 'window/text': ['screen', 'size'], 'window/fs': ['screen', 'fs'], 'window/screen': ['screen', 'fs'], 'screen/scale': ['screen', 'size'], 'screen/text': ['screen', 'size'], 'screen/screen': ['screen', 'fs'],
+  'gamepad/sounds': ['pictures', 'sounds'], 'gamepad/dead': ['gamepad', 'try'], 'pictures/comp': ['pictures', 'ai'], 'window/contrast': ['screen', 'contrast'], 'window/motion': ['screen', 'motion'], 'window/read': ['screen', 'read'], 'window/edges': ['screen', 'edges'],
   'root/nav-launchers': ['stores', 'nav-launchers'], 'root/nav-accounts': ['stores', 'nav-accounts'], 'root/nav-home': ['pictures', 'nav-home'], 'root/quit': ['menu', null],
   'root/nav-shop': ['system', 'nav-shop'], 'root/nav-friends': ['system', 'nav-friends'], 'root/nav-language': ['system', 'nav-language'], 'root/nav-window': ['system', 'nav-window'], 'root/nav-data': ['system', 'nav-data'],
   'root/update': ['system', 'update'], 'root/about': ['system', 'about'], offer: ['menu', 'offer'],

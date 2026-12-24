@@ -56,7 +56,7 @@ const TOLERATED = [
 
 // after a change of css: one route of every kind of screen
 const QUICK = ['home/0', 'home/0&manage', 'home/0&system=output', 'home/0&prompt=agreement&pad', 'page/0', 'library/all', 'library/all&sheet', 'store/catalog/grid', 'store/catalog/grid&catmany', 'store/wishlist/ask',
-  'settings', 'settings/data', 'settings/screen', 'settings/devices&sm', 'settings/addons', 'downloads', 'stats', 'storage', 'trophies&tmock', 'whatplay', 'friends&fmock', 'arrange&colls'];
+  'settings', 'settings/root', 'settings/system', 'settings/pictures', 'settings/gamepad', 'settings/data', 'settings/screen', 'settings/devices&sm', 'settings/addons', 'downloads', 'stats', 'storage', 'trophies&tmock', 'whatplay', 'friends&fmock', 'arrange&colls'];
 
 /* eslint-disable no-undef -- browser globals */
 function compare(grid, fonts) {

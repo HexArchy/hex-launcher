@@ -27,7 +27,7 @@ const TASKS = `
 выключить лаунчер ~> stores/nav-launchers
 подключить геймпад ~> root/nav-gamepad
 ограничить ребёнка -> root/nav-profiles
-крупный текст -> screen/text
+крупный текст -> screen/size
 скрытые игры -> place/hidden
 сохранения cyberpunk -> cyberpunk/saves
 обложка elden ring -> elden/look
@@ -43,16 +43,16 @@ const TASKS = `
 где скриншоты -> place/media
 `;
 const RU = `
-шрифт -> screen/text
-мелкий шрифт -> screen/text
-увеличить буквы -> screen/text
-масштаб -> screen/scale
+шрифт -> screen/size
+мелкий шрифт -> screen/size
+увеличить буквы -> screen/size
+масштаб -> screen/size
 контраст -> screen/contrast
 анимация -> screen/motion
 автозапуск -> window/auto
 трей -> window/tray
-полный экран ~> window/fs
-монитор ~> window/screen
+полный экран ~> screen/fs
+монитор ~> screen/fs
 телевизор обрезает края -> screen/edges
 экранный диктор -> screen/read
 тёмная тема -> pictures/theme
@@ -66,8 +66,8 @@ const RU = `
 bluetooth -> gamepad/pair
 вибрация -> gamepad/vib
 мышь -> gamepad/mouse
-дрейф стиков ~> gamepad/dead
-звук ~> gamepad/sounds
+дрейф стиков ~> gamepad/try
+звук ~> pictures/sounds
 громкость -> place/volume
 наушники -> place/output
 родительский контроль -> root/nav-profiles
@@ -106,9 +106,9 @@ bluetooth -> gamepad/pair
 качество картинок ~> pictures/ai
 нейросеть ~> pictures/ai
 скачивать обложки -> pictures/steam
-во весь экран ~> window/fs
+во весь экран ~> screen/fs
 ключ steam ~> accounts/steam-key
-playnite -> data/nav-setup
+playnite -> place/playnite
 скидки -> place/deals
 бесплатные игры ~> place/free
 желаемое -> place/wishlist
@@ -125,12 +125,12 @@ playnite -> data/nav-setup
 проверить файлы cyberpunk -> cyberpunk/verify
 папка cyberpunk -> cyberpunk/open
 cyberpunk достижения -> cyberpunk/trophies
-pder ~> gamepad/sounds
+pder ~> pictures/sounds
 `;
 const EN = `
-font -> screen/text
-larger text -> screen/text
-fullscreen -> window/fs
+font -> screen/size
+larger text -> screen/size
+fullscreen -> screen/fs
 picture quality ~> pictures/ai
 neural network ~> pictures/ai
 steam key ~> accounts/steam-key
@@ -251,7 +251,7 @@ test('a child finds what it may open', () => {
     assert.ok(!findSettings(q).some((r) => r.page.startsWith('game:') || (r.page === 'root' && !['nav-profiles', 'nav-window', 'quit', 'nav-notifications', 'nav-gamepad'].includes(r.key))
       || (r.page === 'place' && !['whatplay', 'stats', 'media', 'installed', 'owned', 'favorites', 'hidden', 'sleep', 'shutdown', 'restart', 'volume', 'output'].includes(r.key))), q + ': ' + ids(q));
   assert.equal(ids('статистика')[0], 'place/stats');
-  assert.equal(ids('шрифт')[0], 'screen/text');
+  assert.equal(ids('шрифт')[0], 'screen/size');
   state.family = family;
 });
 

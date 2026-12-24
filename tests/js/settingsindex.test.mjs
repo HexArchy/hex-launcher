@@ -58,10 +58,10 @@ test('names and words exist in Russian and English', () => {
 const found = (q) => findSettings(q).map((x) => x.page + '/' + x.key);
 
 test('the words people type lead to the setting', () => {
-  assert.deepEqual(found('шрифт'), ['screen/text']);
-  assert.deepEqual(found('font'), ['screen/text']);
+  assert.deepEqual(found('шрифт'), ['screen/size']);
+  assert.deepEqual(found('font'), ['screen/size']);
   assert.ok(found('мышь').includes('gamepad/mouse'));
-  assert.ok(found('Размер т').includes('screen/text'), 'a word that is not finished');
+  assert.ok(found('Размер т').includes('screen/size'), 'a word that is not finished');
   assert.equal(found('автозапуск')[0], 'window/auto');
   assert.equal(found('overscan')[0], 'screen/edges');
   assert.ok(findSettings('экран').length <= 5);
@@ -87,9 +87,9 @@ test('what this system or a child profile does not have is not found', async () 
   assert.deepEqual(found('автозапуск'), []);
   assert.deepEqual(found('цены'), []);
   assert.deepEqual(found('трофеи'), []);
-  assert.deepEqual(found('шрифт'), ['screen/text']);
+  assert.deepEqual(found('шрифт'), ['screen/size']);
   const rows = (await rowsOf('window')).map((r) => r.key);
-  assert.deepEqual(rows, ['fs', 'start']);
+  assert.deepEqual(rows, ['start']);
   api.familyState = ask;
   state.family = family;
 });
@@ -120,11 +120,11 @@ test('messages come first and are read once they are seen, but stay marked until
   Object.assign(api, { notesRead: read, notesList: list });
 });
 
-test('without a pad its page has pairing and the sounds, and the search still leads there', async () => {
+test('without a pad its page has pairing, and the search still leads there', async () => {
   const old = { hapticStatus: api.hapticStatus, couchStatus: api.couchStatus, macPads: api.macPads };
   Object.assign(api, { hapticStatus: async () => [], couchStatus: async () => ({ pads: [] }), macPads: async () => [] });
   await rowsOf('gamepad');   // the first answer is on its way while the page is drawn
-  assert.deepEqual((await rowsOf('gamepad')).map((r) => r.key), ['pair', 'sounds']);
+  assert.deepEqual((await rowsOf('gamepad')).map((r) => r.key), ['pair']);
   assert.ok(found('вибрация').includes('gamepad/vib'));
   Object.assign(api, old);
   await rowsOf('gamepad');
