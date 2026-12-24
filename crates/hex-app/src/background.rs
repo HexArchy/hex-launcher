@@ -117,6 +117,14 @@ impl Page {
         Look { front, tray: self.tray, minimised, behind_game: self.behind_game, asked: self.asked.is_some() }
     }
 
+    /// Whether the guard gives the page the keyboard once more. What the window says about its focus is no help: `is_focused()` is true
+    /// exactly while the window has kept the keyboard and the page has not got it.
+    fn keyboard_due(&mut self) -> bool {
+        let due = self.shown && self.keyboard > 0;
+        self.keyboard = self.keyboard.saturating_sub(1);
+        due
+    }
+
     /// When the guard looks next; `None`: not before something changes.
     fn guard(&self) -> Option<Duration> {
         (self.window != 0 && !self.tray && (!self.shown || self.asked.is_some() || self.keyboard > 0)).then_some(GUARD)
@@ -214,18 +222,10 @@ fn look_and_check_keyboard(app: &AppHandle) {
     look(app);
     let due = {
         let mut p = page();
-        let due = p.shown && p.keyboard > 0;
-        p.keyboard = p.keyboard.saturating_sub(1);
-        due && crate::stage::own_window(p.window).0
+        p.keyboard_due() && crate::stage::own_window(p.window).0
     };
-    if !due {
-        return;
-    }
-    if let Some(w) = app.get_webview_window("main") {
-        if !w.is_focused().unwrap_or(true) {
-            crate::diag::note("page: the window is in front without the keyboard, asked again");
-            webview(&w, Tell::Page);
-        }
+    if let Some(w) = app.get_webview_window("main").filter(|_| due) {
+        webview(&w, Tell::Page);
     }
 }
 
@@ -439,6 +439,15 @@ mod tests {
         assert_eq!(p(false, true, 2).guard(), Some(GUARD), "just back: does the page have the keyboard?");
         assert_eq!(p(true, false, 0).guard(), None, "the tray has its own way back and stays asleep");
         assert_eq!(Page { window: 0, ..p(false, false, 0) }.guard(), None, "macOS and Linux");
+    }
+
+    #[test]
+    fn a_page_that_came_back_is_given_the_keyboard_a_few_times() {
+        let mut p = Page { window: 1, tray: false, behind_game: false, asked: None, shown: true, keyboard: KEYBOARD };
+        assert_eq!((0..10).filter(|_| p.keyboard_due()).count(), usize::from(KEYBOARD));
+        assert_eq!(p.guard(), None, "then the guard sleeps");
+        (p.shown, p.keyboard) = (false, KEYBOARD);
+        assert!(!p.keyboard_due(), "hidden again");
     }
 
     #[test]
