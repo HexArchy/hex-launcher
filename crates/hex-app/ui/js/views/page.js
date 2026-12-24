@@ -4,7 +4,7 @@ import { h, ico, enter } from '../dom.js';
 import { state, set, subscribe, gameById, leavePage, isChild, isAway } from '../state.js';
 import { play, quitGame, stopWaiting, isQuitting } from '../actions.js';
 import { api, onMediaChanged } from '../ipc.js';
-import { originName, playtimeInfo, fmtLast, fmtDur, fmtSizeOrApprox } from '../util.js';
+import { originName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
 import { t, locale, plural } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
@@ -60,7 +60,7 @@ export function mountPage(root) {
   const rtext = h('b'), otext = h('b');
   const rline = h('button', { class: 'ptro pwarn ringable', type: 'button', hidden: true, onclick: () => onWarn && onWarn() }, rtext);
   const oline = h('p', { class: 'ptro pwarn', hidden: true }, otext);
-  const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start) + ', ' + fmtDur(s.secs); }), nline = note.el;
+  const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start); }), nline = note.el;
   const under = [rline, oline, tline, fline, nline];   // what is graver comes first
   sec.append(...under);
   const ptop = h('div', { class: 'ptop' }, tile, title);
