@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
+/// A child module: it works on the store's private library file.
+#[path = "away.rs"]
+mod away;
 #[path = "captures.rs"]
 pub mod captures;
 /// A child module: it works on the store's private library file.
@@ -792,8 +795,8 @@ impl Store {
         let hidden = self.hidden_ids();
         let mut out: Vec<String> = Vec::new();
         for g in self.games().into_iter().filter(|g| !g.hidden) {
-            out.extend(g.installed.then_some(g.id));
-            out.extend(g.copies.into_iter().filter(|c| c.installed).map(|c| c.id));
+            out.extend((g.installed && !g.away).then_some(g.id));
+            out.extend(g.copies.into_iter().filter(|c| c.installed && !c.away).map(|c| c.id));
         }
         out.retain(|id| !hidden.contains(id));
         out.sort();
@@ -840,8 +843,10 @@ impl Store {
     fn merged(&self, id: &str) -> Option<Game> {
         let s = self.effective(id)?;
         let mut g = Game::merge(s, &self.lib.user.get(id).cloned().unwrap_or_default());
-        if self.lib.custom.get(id).is_some_and(|d| d.is_exe() && !Path::new(&d.target).is_file()) {
-            g.installed = false; // the exe was deleted or its drive is gone
+        if let Some(d) = self.lib.custom.get(id).filter(|d| d.is_exe()) {
+            let exe = Path::new(&d.target);
+            g.away = hex_platform::drives::is_away(exe);
+            g.installed = g.away || exe.is_file();
         }
         g.owned = g.installed || self.lib.owned.contains_key(id);
         g.hours.imported = self.lib.imported.contains_key(id);
@@ -859,7 +864,7 @@ impl Store {
     /// [`Self::merged`] as it is shown: an installed game whose launcher states no size has the measured one.
     fn sized(&self, id: &str) -> Option<Game> {
         let mut g = self.merged(id)?;
-        if g.installed && g.size_bytes.is_none() {
+        if g.installed && !g.away && g.size_bytes.is_none() {
             g.size_bytes = self.measured.get(id).copied();
         }
         Some(g)
@@ -1118,10 +1123,12 @@ impl Store {
         self.rev += 1;
         let mut fresh: Vec<String> = Vec::new();
         for r in reports {
-            self.lib.launchers.retain(|(s, _)| *s != r.source);
+            let client = self.lib.launchers.iter().position(|(s, _)| *s == r.source).map(|i| self.lib.launchers.remove(i).1);
+            let found = r.info.installed;
             self.lib.launchers.push((r.source, r.info));
             match r.result {
                 Ok(games) => {
+                    let games = if r.source == Source::Emulators { games } else { self.with_away(r.source, games, found, client.and_then(|c| c.exe)) };
                     self.errors.remove(&r.source);
                     let prefix = format!("{}:", r.source.as_str());
                     let rules = self.lib.scan_rules.insert(r.source.as_str().into(), SCAN_RULES);
@@ -1140,9 +1147,11 @@ impl Store {
                 }
                 Err(e) => {
                     self.errors.insert(r.source, e.to_string());
+                    self.look_for_drives(r.source);
                 }
             }
         }
+        self.drop_second_reports();
         self.note_seen(&fresh);
         self.save_library()
     }
@@ -1881,13 +1890,14 @@ fn fold_key(id: &str, title: &str) -> String {
     }
 }
 
-/// Best copy first: installed, then launcher-bar order, then most played, then id.
+/// Best copy first: installed (on a drive that is there before one that is not), then launcher-bar order, then most played, then id.
 fn pref_cmp(a: &Game, b: &Game) -> std::cmp::Ordering {
     let order = |s: Source| Source::ALL.iter().position(|x| *x == s).unwrap_or(usize::MAX);
     // a Riot game is always the Riot Client's copy when there is one (an older Epic copy of VALORANT only opens the Riot Client)
     let home = |g: &Game| g.source == Source::Riot && hex_sources::riot::product_for_title(&g.title).is_some();
-    b.installed
-        .cmp(&a.installed)
+    let ready = |g: &Game| (g.installed && !g.away, g.installed);
+    ready(b)
+        .cmp(&ready(a))
         .then(home(b).cmp(&home(a)))
         .then(order(a.source).cmp(&order(b.source)))
         .then(b.playtime_secs.cmp(&a.playtime_secs))
@@ -1936,7 +1946,7 @@ fn make_tile(members: &[Game]) -> Game {
         }
     }
     if members.len() > 1 {
-        t.copies = members.iter().map(|g| hex_core::CopyRef { id: g.id.clone(), source: g.source, installed: g.installed }).collect();
+        t.copies = members.iter().map(|g| hex_core::CopyRef { id: g.id.clone(), source: g.source, installed: g.installed, away: g.away }).collect();
     }
     t.cover = members.iter().find_map(|g| g.cover.clone());
     t.square = members.iter().find_map(|g| g.square.clone());
