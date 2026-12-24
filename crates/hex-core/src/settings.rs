@@ -117,6 +117,8 @@ pub struct Settings {
     pub notice_outside: bool,
     /// "Download finished" also for updates a store made by itself.
     pub notify_updates: bool,
+    /// GOG games start through GOG Galaxy, which then syncs their saves (off by default; Windows with Galaxy).
+    pub gog_galaxy: bool,
     /// Custom wallpaper: a file inside `<data>/wallpapers` (absolute path); None = game art only.
     pub wallpaper: Option<String>,
     /// Home rows under the hero (collections, add-on rows): the order the user chose and which ones are on.
@@ -189,6 +191,7 @@ impl Default for Settings {
             idle_favs: false,
             notice_outside: true,
             notify_updates: false,
+            gog_galaxy: false,
             wallpaper: None,
             home_rows: Vec::new(),
             home_pins: Vec::new(),
@@ -344,6 +347,7 @@ mod tests {
             "idleShots",
             "idleFavs",
             "noticeOutside",
+            "gogGalaxy",
         ] {
             assert!(v.get(k).is_some(), "missing {k}");
         }

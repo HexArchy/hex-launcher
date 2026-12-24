@@ -363,6 +363,12 @@ pub fn launch_uri(app: &str, path: Option<&str>) -> String {
     format!("com.epicgames.launcher://apps/{p}?action=launch&silent=true")
 }
 
+/// Epic's launcher asks and removes the game. Not for a Riot game, whose entry here is only a link, nor for a game Heroic installed.
+pub fn uninstall_cmd(game: &Game) -> Option<LaunchCmd> {
+    let ours = crate::riot::product_for_title(&game.title).is_none() && crate::heroic::launch_cmd(Source::Epic, game.native_id()).is_none();
+    (ours && EpicSource::exe().is_some()).then(|| crate::removal::epic(game.native_id())).flatten()
+}
+
 /// Games of the classic launcher's `Data` folder, plus the app names of the manifests that are not games (DLC, add-ons, plugins, engines).
 pub fn scan_data(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
     let mut by_id: BTreeMap<String, ScannedGame> = BTreeMap::new();

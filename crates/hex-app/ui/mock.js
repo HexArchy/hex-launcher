@@ -231,7 +231,7 @@ let settings = {
   coverSize: 200, showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: location.hash.includes('static'),
   aiUpscale: false, setupDone: !location.hash.includes('wizard'), onboarded: !location.hash.includes('wizard'),
   language: (/[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || 'auto', downloadArt: true, artByTitle: true, autostart: false, readAloud: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
-  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, fullScreenOn: /[&#]screenaway/.test(location.hash) ? { id: 'beamer', name: 'EPSON PJ' } : null, screenEdges: +((/[&#]edges=(\d+)/.exec(location.hash) || [])[1]) || 0, vibration: 'soft', uiSounds: false, padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true, notifyUpdates: false,
+  tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, fullScreenOn: /[&#]screenaway/.test(location.hash) ? { id: 'beamer', name: 'EPSON PJ' } : null, screenEdges: +((/[&#]edges=(\d+)/.exec(location.hash) || [])[1]) || 0, vibration: 'soft', uiSounds: false, padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true, notifyUpdates: false, gogGalaxy: /[&#]goglate/.test(location.hash),
 };
 // design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
 {
@@ -387,6 +387,8 @@ const commands = {
     noLauncher(g);
     emit('game-state', { id, state: 'launching' });
     if (location.hash.includes('nostart')) return;
+    // design-time: &goglate = GOG Galaxy was asked and starts nothing, the user is asked after 3 s
+    if (/[&#]goglate/.test(location.hash) && g.source === 'gog') { setTimeout(() => emit('stage', { id, phase: 'late', reason: '' }), 3000); return; }
     // design-time: &prelaunch = the game's own launcher sits above the launch screen for 4 s first, &prelaunch=agreement (or another kind) a store's question
     if (location.hash.includes('prelaunch') && staged === id) {
       await sleep(1000); emit('stage', { id, phase: 'launcher', reason: (/prelaunch=(\w+)/.exec(location.hash) || [])[1] || 'game' });
@@ -410,6 +412,7 @@ const commands = {
     runs.set(id, location.hash.includes('longplay') ? 0 : setTimeout(stop, 6000));
     runs.stop = { ...(runs.stop || {}), [id]: stop };
   },
+  play_direct: async ({ id }) => { await sleep(1500); emit('game-state', { id, state: 'running' }); },
   // design-time: &stuck = the game dies only on force
   quit_game: async ({ id, force }) => {
     if (!runs.has(id)) return 0;
@@ -439,7 +442,7 @@ const commands = {
   },
   cancel_sign_in: async () => { signRun++; accounts.filter((a) => a.state === 'signingIn').forEach((a) => setAcc(a.source, { state: 'signedOut' })); return null; },
   sign_out: async ({ source }) => { accOf(source); signRun++; commands.friends_mock_connect({ source, on: false }); return setAcc(source, { state: 'signedOut', displayName: null, ownedCount: null, lastSync: null, error: null, accountId: null }); },
-  sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
+  sync_account: async ({ source }) => { const a = accOf(source); setAcc(source, { state: 'syncing' }); await sleep(1200); if (commands.claimed(source)) { a.ownedCount++; emit('library-changed', library()); } return setAcc(source, { state: 'signedIn', ownedCount: a.ownedCount, lastSync: Math.floor(Date.now() / 1000) }); },
   open_store_download: async ({ source }) => { accOf(source); },
   open_launcher: async ({ source }) => { if (!SOURCE_NAMES[source]) throw 'unknown source'; },
   // design-time: #...&tp=one shows a single launcher, #...&tp=none none

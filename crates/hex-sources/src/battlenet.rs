@@ -103,7 +103,7 @@ const PRODUCTS: [(&str, &str, &str); 37] = [
 ];
 
 /// Products of the client itself.
-const CLIENT_PARTS: [&str; 4] = ["battle.net", "agent", "bna", "agent_beta"];
+pub(crate) const CLIENT_PARTS: [&str; 4] = ["battle.net", "agent", "bna", "agent_beta"];
 
 /// `wow_enus` -> `wow`: some installs carry their language in the uid.
 pub fn product_of(uid: &str) -> &str {
@@ -164,6 +164,12 @@ pub fn launch_args(uid: &str, dir: Option<&Path>) -> Option<Vec<String>> {
     args.extend(dir.map(|d| format!("--gamepath={}", client_dir(uid, d).to_string_lossy())));
     args.push(format!("--productcode={}", product_of(uid)));
     Some(args)
+}
+
+/// Blizzard's uninstaller, which asks the user itself. `None` for a game without an entry in the Windows list.
+pub fn uninstall_cmd(uid: &str) -> Option<LaunchCmd> {
+    let agent = crate::util::program_data()?.join("Battle.net").join("Agent");
+    crate::removal::battlenet(uid, &agent, &reg::uninstall_entries())
 }
 
 pub fn games_from_uninstall(entries: &[Uninstall], dir_exists: impl Fn(&PathBuf) -> bool) -> Vec<ScannedGame> {

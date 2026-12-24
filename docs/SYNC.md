@@ -34,6 +34,7 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 | PINs, child profiles: chosen games, limits, time used | stays | no; a backup only says that there was a lock | a lock is set by hand on each PC |
 | What a child plays, and everything else in a child's profile | stays | no | sync and restore are closed for a child, and do not run in its profile: its play time never reaches another one |
 | Paired phones, streaming PCs, MCP | stays | no | a pairing is for one PC |
+| `gogGalaxy` (start GOG games through GOG Galaxy) | stays | yes | Galaxy may be on one PC only |
 | `noticeOutside` (count games started outside Hex) | stays | yes | what Hex may look at is decided on each PC; the sessions it counts travel like all others |
 | "What to play?": what you put off | stays | no | promised in [privacy.md](privacy.md) |
 | Game saves | asks, see "Game saves" below | no | off until switched on for a game or for all |

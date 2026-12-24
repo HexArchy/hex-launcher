@@ -70,6 +70,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `get_library` | none | `LibraryPayload` |
 | `refresh` | none | `LibraryPayload` (rescans all launchers off the UI thread, emits `library-changed`) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
+| `play_direct` | `{id}` | `null` ("Start without Galaxy": the GOG game's own program, once, after the `stage` event `late` and while its launch still waits) |
 | `stage_begin` | `{id, away?}` | `null` (`away`: the game runs on another PC, the window to wait for is the streaming program's; launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
 | `stage_handoff` | none | `null` (the page has faded to black: the window steps down right below the game's window) |
 | `stage_show` | none | `null` (the window that waits for the user above the launch screen: to the front again; a permission prompt: Hex is minimised so the taskbar can be reached) |
@@ -86,7 +87,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `open_folder` | `{id}` | `null` (the file manager on `installDir`) |
 | `storage_overview` | none | `{drives, games, measure}`: drives with used/free/games bytes, installed games largest first; `sizeBytes` includes `modsBytes`, mods outside of the game's folder (disk space screen, `storage.rs`) |
 | `storage_measure` / `storage_cancel` | `{force}` / none | `null` (measures game folders whose manifest has no size: one idle-priority thread, waits while a game runs, cached in `disk-sizes.json`; the same thread runs quietly 20 s after a library scan, and the library's `sizeBytes` takes a measured size when the launcher states none) |
-| `storage_remove` | `{id}` | `"direct" \| "page" \| "setup" \| "launcher"`: how the game's own launcher was asked (`setup`: a GOG game without Galaxy, its own `unins000.exe`); Hex deletes nothing, it watches for the game to go and rescans |
+| `storage_remove` | `{id}` | `"direct" \| "page" \| "setup" \| "launcher"`: how the game's own launcher was asked (`setup`: an uninstaller opens, a GOG game's own `unins000.exe` without Galaxy, or the one of Riot, Battle.net and EA, `hex-sources/src/removal.rs`: only what the game's entry in the Windows list says, compared part by part and never run as it stands); Hex deletes nothing, it watches for the game to go and rescans |
 | `storage_room` | `{source, need}` | `null` when `need` bytes fit where that launcher installs, else `{short: {name, free}, fits}` |
 | `set_favorite` | `{id, favorite}` | `null`, emits `library-changed` |
 | `set_hidden` | `{id, hidden}` | `null`, emits `library-changed` |
@@ -153,6 +154,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `proton_open` | `{id}` | the game's properties in Steam |
 | `set_launch_options` | `{id, args, exe: string\|null, skip?}` | `null` |
 | `game_verify` / `game_uninstall` | `{id}` | `null`: the store's launcher is asked and does it. Only an itch.io game Hex installed is deleted by Hex (butler) |
+| `steam_properties` | `{id}` | `null`: Steam's window for this installed game (`steam://gameproperties/<appid>`, an undocumented link): branch, language, DLC |
 | `open_external` | `{url}` | `null`; https on a Steam host only |
 | `path_list` / `path_picked` | `{dir: string\|null}` / `{path: string\|null}` | `{path, parent, folders[{name, path}], files[{name, path}]}` / `null`: the file list in the page when the system has no dialog; works only while a `pick-path` question is open |
 | `platform_capabilities` | none | `{os, capabilities[{capability, support}], features}`, see `docs/platform.md` |
@@ -225,7 +227,7 @@ interface Game { id:string; source:Source; system?:string /*console of an emulat
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
 interface LibraryPayload { games:Game[]; launchers:LauncherSummary[]; collections:string[]; smart:SmartCollection[] }
 interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites"|"hidden"; sort:"recent"|"added"|"name"|"time"|"size";
-  launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
+  launcher:Source|null; coverSize:number /*120..360*/; showHidden:boolean; startFullscreen:boolean; rescanOnStart:boolean; gogGalaxy:boolean /*GOG games through Galaxy, default false*/; reduceMotion:boolean; aiUpscale:boolean /*opt-in, default false*/;
   textSize:"auto"|"standard"|"large"|"largest" /*auto = Environment.textScale*/; contrast:"auto"|"on"|"off" /*auto = prefers-contrast or a contrast theme of the system*/; readAloud:boolean /*a voice of the system names what has the focus; default false*/;
   homeRows:{id:string;on:boolean}[] /*order and switches of the Home rows, at most 80*/; homePins:string[] /*game ids at the front of Home, at most 60*/ /*both keep ids the UI does not know*/;
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
@@ -248,7 +250,7 @@ Events (Tauri `listen`):
 | `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
 | `prompts-changed` | `{items, died: Source|null}`: the questions of the stores changed; `died`: a client closed with its question open |
 | `game-state` | `{id:string, state:"launching"|"running"|"stopped", outside?:true}`; `outside`: started elsewhere, see "Games started elsewhere" |
-| `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"store"|"gone"|<prompt kind>}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`), a store window that stays (`store`) or a store's question (a prompt kind) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
+| `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front"|"late", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"store"|"gone"|<prompt kind>}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`), a store window that stays (`store`) or a store's question (a prompt kind) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
 | `genres-updated` | a number; cached genres or play times (HowLongToBeat) grew, read them again |
 | `window-fullscreen` | `bool` |
@@ -632,7 +634,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   Xbox package family name (`Contoso.Racer_8wekyb3d8bbwe`).
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
   EA `origin2://game/launch/?offerIds=<content ids of the installed copy, else the offer>&autoDownload=1` (also its install); Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
-  GOG exe from registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `Battle.net.exe --exec="launch CODE"` (asked again while the client is starting), test realms and WoW Classic by their page (`--game= --gamepath= --productcode=`);
+  GOG `GalaxyClient.exe /launchViaAutostart /gameId=<id> /command=runGame /path=<folder>` only with the setting `gogGalaxy` (off by default), Galaxy on the PC and no launch options of the game's own (`gogstart.rs`: when no game comes the user is asked, nothing starts by itself), else the exe from the registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `Battle.net.exe --exec="launch CODE"` (asked again while the client is starting), test realms and WoW Classic by their page (`--game= --gamepath= --productcode=`);
   Xbox `explorer.exe shell:AppsFolder\<family>!<app id>` (the app id is read again at every launch).
 * Xbox (`xbox.rs` over `hex_platform::packages`, Windows, no administrator rights): packages of the per-user registry list, confirmed by
   `GetPackagesByPackageFamily`; files from `<drive>\XboxGames\<title>\Content` (`.GamingRoot` names the folder), else the package folder.
@@ -700,7 +702,7 @@ Built in `hex-accounts` (vault, per-store clients, parsers); the window and comm
 | `sign_in` | `{source}` | `AccountInfo` (opens the login window and resolves when it closed: signed in, cancelled, closed by the user or failed; failure/cancel keeps the previous state and sets `error` on failure). Emits `account-changed` with `state:"signingIn"` at start. After success it syncs the owned games and emits `library-changed`. Rejects with an English string only for programming errors (`unsupported`, unknown source, another sign-in already open) |
 | `cancel_sign_in` | none | `null` (closes the login window; the pending `sign_in` resolves with the unchanged `AccountInfo`) |
 | `sign_out` | `{source}` | `AccountInfo` (deletes the stored token AND the store's WebView profile folder, drops owned-only games of that store, emits `account-changed` + `library-changed`) |
-| `sync_account` | `{source}` | `AccountInfo` (re-fetches owned games with the stored token; refreshes the token first; emits `account-changed`, `library-changed`; expired token -> `state:"expired"`, owned games stay in the library) |
+| `sync_account` | `{source}` | `AccountInfo` (re-fetches owned games with the stored token; refreshes the token first; emits `account-changed`, `library-changed`; expired token -> `state:"expired"`, owned games stay in the library). Also asked without a word when Hex is looked at again after a store's page was opened from it (`shopback.js`: signed-in stores only, each at most once in two minutes), so a game bought or claimed there is in the library at once |
 | `open_store_download` | `{source}` | `null` (official download page in the default browser) |
 | `launcher_setup_info` | `{source}` | `{app, via, here, bytes}` or `null` (nothing to get on this system); `bytes: null`: only the page |
 | `launcher_setup_view` | none | `{source, app, phase, bytesDone, bytesTotal, issue, startedAt, finishedAt}` or `null`; also the payload of `launcher-setup-changed` |
@@ -733,7 +735,7 @@ UI filter "Только установленные / Все купленные" 
 Owned-only games have no `installDir`; the UI shows "Установить" -> `install` instead of "Играть".
 
 Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<appid>`, `com.epicgames.launcher://apps/<appName>?action=install`,
-`goggalaxy://openGameView/<id>`, EA / Ubisoft / Riot / Battle.net: open the launcher. Download pages: `store.steampowered.com/about`, `store.epicgames.com/download`,
+GOG `GalaxyClient.exe /gameId=<id> /command=installGame` (Windows; after ten seconds without a window of Galaxy or a download, 25 when Galaxy had to start, and on macOS at once `goggalaxy://openGameView/<id>`), EA / Ubisoft / Riot / Battle.net: open the launcher. Download pages: `store.steampowered.com/about`, `store.epicgames.com/download`,
 `gog.com/galaxy`, `ea.com/ea-app`, `ubisoft.com/en-us/ubisoft-connect`, `download.battle.net`, `playvalorant.com`.
 
 ### Storage and safety

@@ -310,6 +310,11 @@ pub fn launch_via_client(native: &str) -> Result<(), String> {
     }
 }
 
+/// The Riot Client removes the game, called as the game's entry in the Windows list calls it.
+pub fn uninstall_cmd(native: &str) -> Option<LaunchCmd> {
+    crate::removal::riot(native, &RiotSource::new().client_exe()?, &reg::uninstall_entries())
+}
+
 fn args_for(native: &str) -> Result<Vec<String>, SourceError> {
     let (product, patchline) = native.rsplit_once('.').ok_or_else(|| SourceError::Other(format!("bad riot id: {native}")))?;
     Ok(vec![format!("--launch-product={product}"), format!("--launch-patchline={patchline}")])

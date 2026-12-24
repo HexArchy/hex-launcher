@@ -1,5 +1,5 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
-import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
+import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged, onStage } from './ipc.js';
 import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
@@ -7,7 +7,7 @@ import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, i
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { nextGames } from './nextlist.js';
-import { openMenu, isMenuOpen } from './parts/menu.js';
+import { openMenu, isMenuOpen, closeMenu } from './parts/menu.js';
 import { sourceApp, sourceName } from './util.js';
 import { t } from './i18n.js';
 import { shortageOf, shortageText } from './room.js';
@@ -32,7 +32,7 @@ export function launchPhase(id) {
   const i = launchInfo.get(id);
   if (!i || state.running[id] !== 'launching') return '';
   const s = (Date.now() - i.at) / 1000;
-  return s >= STUCK_S ? 'stuck' : s >= WAIT_S ? 'wait' : 'start';
+  return s >= STUCK_S || late.has(id) ? 'stuck' : s >= WAIT_S ? 'wait' : 'start';
 }
 function trackLaunch(id) {
   untrackLaunch(id);
@@ -44,7 +44,33 @@ function untrackLaunch(id) {
   const i = launchInfo.get(id);
   if (i) i.timers.forEach(clearTimeout);
   launchInfo.delete(id);
+  late.delete(id);
+  if (lateAsk === id) closeMenu();
 }
+/** GOG games Galaxy has not started yet (the `stage` event `late`): the tile and the copy that was started. The user decides, Hex starts nothing by itself. */
+const late = new Map();
+let lateAsk = null;   // the question is open for this one
+async function galaxyLate(copy) {
+  const id = (gameById(copy) || { id: copy }).id;
+  if (state.running[id] !== 'launching') return;
+  late.set(id, copy);
+  set({ running: { ...state.running } });
+  await leaveStage('cancel');   // the question hangs on the Play button, so the launch screen goes first
+  if (!late.has(id)) return;
+  if (helpBusy()) { toast(t('gog.late')); return; }   // the Play button keeps the choice
+  const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
+  lateAsk = id;
+  openMenu(anchor, [withoutGalaxy(id), { label: t('gog.wait'), run: () => {} }],
+    { title: t('gog.late'), index: 1, onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
+}
+const withoutGalaxy = (id) => ({ label: t('gog.direct'), run: async () => {
+  const copy = late.get(id), g = gameById(id);
+  if (!copy || !g) return;
+  trackLaunch(id);
+  openStage(g, { phase: () => launchPhase(id) });
+  try { await api.playDirect(copy); }
+  catch (e) { if (quiet(e)) return; console.error(e); await leaveStage('fail'); toast(t('launch.failTitle', { t: g.title })); }
+} });
 /** False too when the launcher is known to be missing (a GOG game from an offline installer): no button that opens nothing. */
 export const hasLauncherApp = (g) => ownLauncher(g) && !launcherMissing(g.source);
 const ownLauncher = (g) => !['custom', 'thirdparty', 'hydra', 'prism', 'emulators'].includes(g.source);
@@ -71,7 +97,7 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   if (!g) return;
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : t('launch.never', { t: g.title })); return; }
   const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
-  const list = [];
+  const list = !failed && late.has(id) ? [withoutGalaxy(id)] : [];
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
   const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
@@ -86,7 +112,7 @@ export function launchHelp(id, failed = false, error = null, copy = null) {
   list.push({ label: t('launch.close'), run: () => {} });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
   const why = failed ? launchReason(error) : '';
-  const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : t('launch.stuckTitle');
+  const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
   openMenu(anchor || null, list, anchor ? { title } : { title, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } });
 }
 
@@ -307,6 +333,7 @@ export function bindBackendEvents() {
   onSettingsChanged((s) => set({ settings: s, sort: s.sort }));
   onBackendEvent('sync-password', () => toast(t('sync.askToast'), 9000));
   bindStage();
+  onStage((e) => { if (e.phase === 'late') galaxyLate(e.id); });
   onPrepareProgress((p) => set({ prepare: p }));
   onAccountChanged((a) => putAccount(a));
   onComponentProgress((c) => {
@@ -489,7 +516,7 @@ export async function removeCollection(name) {
 
 const MANAGED = ['steam', 'gog'];   // launchers with a link for it (backend: launchopts.rs manage_uri)
 export const canManage = (g) => isReady(g) && MANAGED.includes(g.source);
-const ASKS_ITSELF = ['steam', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'];   // the client asks at once and removes the game
+const ASKS_ITSELF = ['steam', 'epic', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'];   // the client asks at once and removes the game
 /** Xbox / Store games are removed on their page in Windows settings. */
 export const canUninstall = (g) => canManage(g) || (isReady(g) && (g.source === 'xbox' || ASKS_ITSELF.includes(g.source) || isHexItch(g)));
 /** An itch.io game Hex installed itself: Hex deletes it, no launcher asks again. */

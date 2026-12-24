@@ -426,11 +426,12 @@ pub struct SavesInfo {
 }
 
 /// A store's cloud that may put its own copy back over a restored one.
-fn cloud(c: &Ctx, w: Option<&Pcgw>) -> Option<CloudView> {
+fn cloud(c: &Ctx, w: Option<&Pcgw>, galaxy: bool) -> Option<CloudView> {
     let name = match c.game.source {
         Source::Steam => "Steam",
         Source::Epic => "Epic",
-        Source::Gog => "GOG Galaxy",
+        // Galaxy syncs only what it starts
+        Source::Gog if galaxy => "GOG Galaxy",
         Source::Ubisoft => "Ubisoft Connect",
         Source::Ea => "EA app",
         _ => return None,
@@ -460,6 +461,7 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
     let c = cfg();
     let g = c.games.get(id).cloned().unwrap_or_default();
     let f = find(app, &ctx, &g, true);
+    let galaxy = app.state::<AppState>().store.lock().is_ok_and(|s| s.settings().gog_galaxy);
     let places = f
         .places
         .iter()
@@ -484,7 +486,7 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
         auto: auto_on(&c, id),
         auto_all: c.auto_all,
         keep: c.keep,
-        cloud: cloud(&ctx, f.wiki.as_ref()),
+        cloud: cloud(&ctx, f.wiki.as_ref(), galaxy),
         running: run,
         last_error: g.last_error,
         busy,

@@ -544,6 +544,12 @@ impl LibrarySource for EaSource {
 }
 
 /// Ids that go into an `origin2://` URL come from files and logs: only plain id characters are let through.
+/// EA's own uninstaller of the game in this folder.
+pub fn uninstall_cmd(dir: &Path) -> Option<LaunchCmd> {
+    let common: Vec<PathBuf> = [crate::util::program_files(), crate::util::program_files_x86()].into_iter().flatten().map(|p| p.join("Common Files")).collect();
+    crate::removal::ea(dir, &common, &reg::uninstall_entries())
+}
+
 fn safe_uri_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
