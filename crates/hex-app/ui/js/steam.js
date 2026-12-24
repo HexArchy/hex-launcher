@@ -1,6 +1,6 @@
 // Steam account switcher (UI side). The backend (hex-accounts/steamswitch.rs) reads the accounts Steam remembers and restarts
 // Steam with another one. No password is handled here: if Steam needs one it shows its own window. Text goes in via textContent only.
-import { h } from './dom.js';
+import { h, focusedButton } from './dom.js';
 import { api, onSteamAccountsChanged } from './ipc.js';
 import { state, set, gameById, feature, isChild } from './state.js';
 import { t } from './i18n.js';
@@ -105,9 +105,8 @@ export async function steamPlayGate(g, anchor) {
   if (!o || (steamActive() && steamActive().steamId === o.steamId)) return true;
   const acc = steamList().find((a) => a.steamId === o.steamId);
   if (!acc) return true;
-  const el = anchor || document.activeElement;
   const choice = await new Promise((resolve) => {
-    openMenu(el && el !== document.body ? el : document.body, [
+    openMenu(anchor || focusedButton(), [
       { label: t('sw.askDo'), run: () => resolve('switch') },
       { label: t('sw.askHere'), run: () => resolve('here') },
       { label: t('ask.cancel'), run: () => resolve('cancel') },

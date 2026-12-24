@@ -2,6 +2,7 @@
 import { api, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged } from './ipc.js';
 import { installHere, downloadOf, openDownloads, loadHexItch, reloadStores } from './downloads.js';
 import { unitPx } from './scale.js';
+import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild } from './state.js';
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
@@ -119,8 +120,7 @@ export async function reportBug(typed = '') {
 /** An error with a way out: a menu titled with what went wrong, its one clear action first, then Save diagnostics and Close. */
 export function errorHelp(title, action = null) {
   if (helpBusy()) { toast(title); return; }
-  const ae = document.activeElement;
-  const anchor = ae && ae !== document.body && ae.offsetParent ? ae : null;
+  const anchor = focusedButton();
   const list = [];
   if (action) list.push(action);
   if (!isChild()) {
