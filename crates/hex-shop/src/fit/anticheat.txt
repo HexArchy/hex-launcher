@@ -1,6 +1,7 @@
 # 2026-12-03
 # Games of Steam whose anti-cheat blocks them under Proton: app number, D (refused by the developer) or B (does not work), last change.
-# From https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet, MIT licence, Copyright (c) 2021 Starz0r, Curve. Made by tools/anticheat.mjs.
+# From https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet, MIT licence, Copyright (c) 2021 Starz0r, Curve.
+# Made by tools/data.mjs, looked on 2026-12-24.
 9460 B 2024-02
 13140 B 2024-10
 15000 B 2024-11
