@@ -10,7 +10,7 @@ import { fillFace } from '../parts/art.js';
 import { rowLabel } from './homerows.js';
 import { unitPx } from '../scale.js';
 import { originName } from '../util.js';
-import { t, plural } from '../i18n.js';
+import { t, numbered } from '../i18n.js';
 
 let from = null;
 export const openArrange = (origin = null) => { from = origin; set({ overlay: 'arrange' }); };
@@ -67,7 +67,7 @@ export function mountArrange(root) {
     const x = extraRow(id);
     if (x && x.hint) return x.hint;
     const kind = isColRow(id) ? t('set.h.col') + '  ·  ' : isAddonRow(id) ? t('set.h.fromAddon') + '  ·  ' : '';
-    return kind + (n ? `${n} ${plural('u.game', n)}` : t('set.h.empty'));
+    return kind + (n ? numbered('u.game', n) : t('set.h.empty'));
   }
 
   const rowRows = (mark, done) => {

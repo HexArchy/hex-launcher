@@ -82,6 +82,19 @@ html.battery:not(.mac) .bg-layer.dissolve img.hero { animation-timing-function: 
   background: linear-gradient(0deg, rgb(var(--tint) / .84) 0%, rgb(var(--tint) / .82) 10%, rgb(var(--tint) / .75) 20%, rgb(var(--tint) / .66) 30%,
     rgb(var(--tint) / .54) 40%, rgb(var(--tint) / .42) 50%, rgb(var(--tint) / .30) 60%, rgb(var(--tint) / .18) 70%, rgb(var(--tint) / .09) 80%, rgb(var(--tint) / .02) 90%, rgb(var(--tint) / 0) 100%); }
 
+/* only over a bright picture (js/parts/art.js brightness): each edge is darkened just enough for its texts, the rest of the picture stays.
+   Each gradient is painted only on its own part of the window. */
+.s-bright { inset: 0; opacity: 1;
+  background:
+    linear-gradient(90deg, rgb(var(--tint) / var(--left)) 0 64%, rgb(var(--tint) / calc(var(--left) * .84)) 69.5%, rgb(var(--tint) / calc(var(--left) * .5)) 79%, rgb(var(--tint) / calc(var(--left) * .16)) 90%, rgb(var(--tint) / 0)) 0 0 / 72% 100% no-repeat,
+    linear-gradient(0deg, rgb(var(--tint) / var(--bottom)) 0 56%, rgb(var(--tint) / calc(var(--bottom) * .84)) 65%, rgb(var(--tint) / calc(var(--bottom) * .5)) 77%, rgb(var(--tint) / calc(var(--bottom) * .16)) 90%, rgb(var(--tint) / 0)) 0 100% / 100% 48% no-repeat,
+    linear-gradient(180deg, rgb(var(--tint) / var(--top)) 0 57%, rgb(var(--tint) / calc(var(--top) * .84)) 65%, rgb(var(--tint) / calc(var(--top) * .5)) 76%, rgb(var(--tint) / calc(var(--top) * .16)) 89%, rgb(var(--tint) / 0)) 0 0 / 100% 37% no-repeat; }
+html.hc .s-bright { display: none; }   /* its scrims are dense enough for white */
+
+/* A line that is cut with an ellipsis cuts its own soft shadow too: a grey box behind the words on bright art. On the picture it gets room for the
+   shadow (24px) and gives it back outside. */
+.ptitle, .titleline .t, .psec .k b, .psec .ptro-next, .psec .ptro.pnl b { padding: 24px; margin: -24px; }
+
 /* ---- screens */
 .screen { position: absolute; inset: 0; opacity: 0; pointer-events: none; visibility: hidden;
   transition: opacity 120ms ease-out, transform var(--dur-page) var(--ease), visibility 0s linear 120ms; }

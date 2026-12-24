@@ -52,7 +52,8 @@ export function looksLikeLogo(d, n) {
 
 /** Dark version of the picture's dominant colour ("r g b" for rgb(var(--tint) / a)), plus column / row detail profiles. */
 export function analyze(img, key) {
-  if (store[key] && store[key].p && 'logo' in store[key]) return store[key];   // older entries without the logo flag are judged again
+  const back = key.startsWith('h:');   // a background: also how bright it is where the texts stand
+  if (store[key] && store[key].p && 'logo' in store[key] && (!back || store[key].g)) return store[key];   // older entries without the logo flag or the light are judged again
   const nw = img.naturalWidth, nh = img.naturalHeight;
   if (!nw || !nh) return null;
   const sc = 64 / Math.max(nw, nh);
@@ -88,9 +89,40 @@ export function analyze(img, key) {
   for (let y = 1; y < hh; y++) for (let x = 1; x < w; x++) { const i = y * w + x; if (Math.abs(lum[i] - lum[i - 1]) + Math.abs(lum[i] - lum[i - w]) > 24) strong++; }
   const detail = strong / (w * hh);
   const norm = (a) => { const m = Math.max(...a) || 1; return a.map((v) => r2(v / m)); };
-  const out = { tint, p: [norm(cols), norm(rows)], sd: r2(sd), detail: r2(detail), logo };
+  const out = { tint, p: [norm(cols), norm(rows)], sd: r2(sd), detail: r2(detail), logo, ...(back && { g: lightGrid(lum, w, hh) }) };
   remember(key, out);
   return out;
+}
+
+const GX = 12, GY = 8;
+/** How light the picture is in 12 x 8 cells, one character (base 36) each: the lightest tenth of a cell counts, a text has to be read there too. */
+export function lightGrid(lum, w, hh) {
+  let out = '';
+  for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) {
+    const v = [];
+    const x0 = Math.min(w - 1, Math.floor((x * w) / GX)), y0 = Math.min(hh - 1, Math.floor((y * hh) / GY));
+    for (let j = y0; j < Math.max(y0 + 1, Math.floor(((y + 1) * hh) / GY)); j++) for (let i = x0; i < Math.max(x0 + 1, Math.floor(((x + 1) * w) / GX)); i++) v.push(lum[j * w + i]);
+    v.sort((a, b) => a - b);
+    out += Math.min(35, Math.round((v[Math.floor(v.length * 0.9)] / 255) * 35)).toString(36);
+  }
+  return out;
+}
+
+// Where Home and the game page write over the picture, in parts of the window, and how light (of 255) it may be there for 4.5:1: the grey labels at
+// the bottom need it darker than the white titles on the left and at the top.
+const TEXTS = { left: [0, 0.35, 0.5, 0.75, 100], bottom: [0, 0.68, 0.62, 1, 86], top: [0, 0, 1, 0.24, 112] };
+const BRIGHT = 130;   // up to here the usual scrims do
+/** How much more a bright picture is darkened behind the texts: { left, bottom, top }, 0 for any other. `view`: the part of it in the window, [x0, y0, x1, y1] from 0 to 1; `dim`: the picture is drawn that much darker. */
+export function brightness(grid, view = [0, 0, 1, 1], dim = 1) {
+  const of = ([x0, y0, x1, y1, most]) => {
+    const [a, b, c, d] = [view[0] + x0 * (view[2] - view[0]), view[1] + y0 * (view[3] - view[1]), view[0] + x1 * (view[2] - view[0]), view[1] + y1 * (view[3] - view[1])];
+    const v = [];
+    for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) if ((x + 1) / GX > a + 1e-6 && x / GX < c - 1e-6 && (y + 1) / GY > b + 1e-6 && y / GY < d - 1e-6) v.push(parseInt(grid[y * GX + x], 36));
+    v.sort((p, q) => p - q);
+    const light = (v[Math.floor((v.length - 1) * 0.85)] / 35) * 255 * dim;
+    return light > BRIGHT ? r2(1 - most / light) : 0;
+  };
+  return Object.fromEntries(Object.entries(TEXTS).map(([k, at]) => [k, grid ? of(at) : 0]));
 }
 
 function rgb2hs(r, g, b) {

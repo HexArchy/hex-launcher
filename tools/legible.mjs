@@ -4,6 +4,7 @@
 //   node tools/legible.mjs                                 all routes, ru + en, 1280x800 + 1920x1080, all sizes
 //   node tools/legible.mjs --routes=home/0,settings/window --langs=ru --sizes=1280x800 --shots=<dir> [--text=largest] [--jobs=3]
 //   node tools/legible.mjs --contrast                      also measures every text against its real background, over a white picture
+//   node tools/legible.mjs --contrast --low                and prints each one under 4.5:1 without "Higher contrast"
 //   node tools/legible.mjs --list                          only prints the routes
 //   node tools/legible.mjs --fit                           does every language fit? German (long), Russian (wide) and Brazilian Portuguese on every
 //                                                          route, both sizes, standard and largest text, about 15 minutes with two browsers. Nothing
@@ -291,7 +292,7 @@ async function main() {
         b.logs.length = 0;
         await b.send('Emulation.setDeviceMetricsOverride', { width: sizes[0][0], height: sizes[0][1], deviceScaleFactor: 1, mobile: false });
         const open = async (l) => {
-          await b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}&lang=${l}`, (fit === true && !route.includes('&') ? 500 : 1700) + 230 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/sheet|ask|manage|artpick|artedit|off/.test(route) ? 900 : 0));
+          await b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}${contrast ? '&brightart' : ''}&lang=${l}`, (fit === true && !route.includes('&') ? 500 : 1700) + 230 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/sheet|ask|manage|artpick|artedit|off/.test(route) ? 900 : 0));
           if (fit === true && !route.includes('&')) await b.js(`new Promise((done) => { let t = setTimeout(done, 350); const o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 350); }); o.observe(document.body, { subtree: true, childList: true, characterData: true }); setTimeout(done, 1500); })`);
           await b.js(`(${inPage})(); { const s = document.createElement('style'); s.textContent = ${JSON.stringify(FLAT)}; document.head.append(s); } 0`);
         };
@@ -378,6 +379,7 @@ async function main() {
   console.log(`\n${report.length} findings`, by);
   for (const hc of contrast ? [false, true] : []) {
     const rs = ratios.filter((x) => x.hc === hc).map((x) => x.r).sort((a, b) => a - b);
+    if (arg('low', false) && !hc) for (const x of ratios.filter((y) => !y.hc && y.r < 4.5).sort((a, b) => a.r - b.r)) console.log(`   ${x.r.toFixed(2)} ${x.route} ${x.lang} ${x.sel}`);
     console.log(`contrast ${hc ? 'higher  ' : 'standard'}: ${rs.length} texts, lowest ${rs[0]?.toFixed(2)}, 5th percentile ${rs[Math.floor(rs.length * 0.05)]?.toFixed(2)}, median ${rs[rs.length >> 1]?.toFixed(2)}, under 4.5:1 ${rs.filter((r) => r < 4.5).length}`);
   }
   srv.close();

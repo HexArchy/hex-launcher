@@ -3,7 +3,7 @@
 import { h, ico, reducedMotion } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { gameById, isChild } from '../state.js';
-import { t, plural, locale, lang, cap } from '../i18n.js';
+import { t, numbered, plural, locale, lang, cap } from '../i18n.js';
 import { fmtDur } from '../util.js';
 import { heroSrc, loadImg, pickHero, devW } from '../parts/art.js';
 import { toast } from '../parts/toast.js';
@@ -17,12 +17,12 @@ const num = (n) => n.toLocaleString(locale());
 const many = (key, n) => ({ n: num(n), w: plural(key, n) });
 const day = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
 /** "96 часов", "3 ч 20 мин": minutes only where they matter. */
-export const hoursText = (secs) => { const n = Math.floor(secs / 3600); return n >= 10 ? `${num(n)} ${plural('u.hour', n)}` : fmtDur(secs); };
+export const hoursText = (secs) => { const n = Math.floor(secs / 3600); return n >= 10 ? numbered('u.hour', n, num(n)) : fmtDur(secs); };
 /** "10 месяцев", "2 года". */
 export function gapText(days) {
-  if (days >= 700) { const n = Math.round(days / 365.25); return `${n} ${plural('u.year', n)}`; }
+  if (days >= 700) { const n = Math.round(days / 365.25); return numbered('u.year', n); }
   const n = Math.max(1, Math.round(days / 30.44));
-  return `${n} ${plural('u.month', n)}`;
+  return numbered('u.month', n);
 }
 
 /** The words of a period: { year, month: null | "Ноябрь", inside: the month as it stands within a sentence, title }. */
@@ -49,7 +49,7 @@ export function against(kind, r) {
   const d = kind === 'games' ? r.games - b.games : Math.trunc((r.secs - b.secs) / 3600);
   if (r.soFar && d <= 0) return '';
   const y = b.year, n = Math.abs(d);
-  if (kind === 'games') return d ? t(d > 0 ? 'yr.vsMore' : 'yr.vsFewer', { y, n: `${num(n)} ${plural('fs.u.games', n)}` }) : '';
+  if (kind === 'games') return d ? t(d > 0 ? 'yr.vsMore' : 'yr.vsFewer', { y, n: numbered('fs.u.games', n, num(n)) }) : '';
   return d ? t(d > 0 ? 'yr.vsMore' : 'yr.vsLess', { y, n: t('fmt.h', { h: num(n) }) }) : t('yr.vsSame', { y });
 }
 
@@ -204,7 +204,7 @@ export function openYear(root, period, onClose) {
 
     function card() {
       const top = review.top[0], n = Math.floor(review.secs / 3600), mins = Math.floor(review.secs / 60);
-      const games = `${num(review.games)} ${plural('u.game', review.games)}`, days = t('stats.daysPlayed', many('u.day', review.activeDays));
+      const games = numbered('u.game', review.games, num(review.games)), days = t('stats.daysPlayed', many('u.day', review.activeDays));
       const since = day(review.since).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
       const cups = trophies && trophies.count ? t('yr.c.trophies', many('u.trophy', trophies.count)) : null;
       return {

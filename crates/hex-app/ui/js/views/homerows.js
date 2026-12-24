@@ -4,7 +4,7 @@
 import { h, ico } from '../dom.js';
 import { state, homeRows, extraRow } from '../state.js';
 import { fillFace } from '../parts/art.js';
-import { t, plural } from '../i18n.js';
+import { t, numbered } from '../i18n.js';
 import { fmtPlaytime, playtimeInfo, originName } from '../util.js';
 import { dragSteps } from '../parts/dragscroll.js';
 import { unitPx } from '../scale.js';
@@ -67,7 +67,7 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
   function makeRow(row, ri) {
     const track = h('div', { class: 'hr-track', role: 'listbox', 'aria-label': row.label });
     const n = row.entries.length;
-    const head = h('div', { class: 'hr-head' }, h('b', null, row.label), h('span', null, `${n} ${plural('u.game', n)}`));
+    const head = h('div', { class: 'hr-head' }, h('b', null, row.label), h('span', null, numbered('u.game', n)));
     const rowEl = h('section', { class: 'hr-row', dataset: { id: row.id } }, head, h('div', { class: 'hr-wrap' }, track));
     // dragging along the row moves its focus tile by tile
     dragSteps(rowEl.querySelector('.hr-wrap'), { pitch: () => PITCH * unitPx(), step: (d) => { const k = rows.findIndex((x) => x.id === row.id); if (k >= 0) focusAt(k, (foc.get(row.id) || 0) + d); } });

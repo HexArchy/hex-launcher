@@ -8,7 +8,7 @@ const x = (globalThis.hexGo = { state: { goNext: null, undo: null, overlay: null
 const STUBS = {
   './ipc.js': 'export const api = {};',
   './state.js': 'const x = globalThis.hexGo; export const state = x.state; export const set = (o) => Object.assign(x.state, o); export const gameById = (id) => ({ id });',
-  './i18n.js': 'export const t = (k) => k; export const plural = t;',
+  './i18n.js': 'export const t = (k) => k; export const plural = t, numbered = t;',
   './a11y.js': 'export const sayAloud = () => {};',
 };
 registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && /\/js\/(undo|parts\/toast)\.js$/.test(ctx.parentURL) ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });

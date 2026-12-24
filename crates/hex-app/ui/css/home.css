@@ -57,7 +57,8 @@
 .gart .logo { position: relative; overflow: hidden; flex: none; filter: drop-shadow(0 2px 14px rgba(0, 0, 0, .4)); }
 .gart .logo img { position: absolute; left: 0; top: 0; display: block; max-width: none; }
 .gart .gtitle { font-size: calc(84 * var(--u)); text-wrap: balance; font-weight: 600; line-height: 1.2; letter-spacing: -.012em; max-width: calc(1240 * var(--u));
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: var(--shadow-text); padding-bottom: calc(4 * var(--u)); }
+  /* the wide shadow goes around the finished text: inside, the box of the two lines would cut it */
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 2px rgba(0, 0, 0, .55); filter: drop-shadow(0 2px 11px rgba(0, 0, 0, .45)); padding-bottom: calc(4 * var(--u)); }
 .gactions { position: absolute; left: calc(230 * var(--u)); bottom: calc(226 * var(--u)); display: flex; align-items: center; gap: calc(36 * var(--u)); }
 .play { width: calc(424 * var(--u)); height: calc(94 * var(--u)); border-radius: calc(47 * var(--u)); background: #fff; color: #0a0a0a;
   font-size: calc(40 * var(--ut)); font-weight: 600; display: grid; place-items: center; text-align: center;
