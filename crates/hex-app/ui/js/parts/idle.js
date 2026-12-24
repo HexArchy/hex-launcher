@@ -19,12 +19,16 @@ const MOVE_PX = 8;   // a jittering sensor stays around its anchor and never get
 let last = 0, timer = 0, batteryTimer = 0, scene = null, starting = false, anyFocus = false;
 let ax = 0, ay = 0, wokeKey = null, wokePointer = false;
 
+/** Something that every input ends and that must get it alone (goodnight.js); null = nothing. */
+let guard = null;
+export const guardInput = (fn) => { guard = fn; };
+
 export const isIdle = () => !!scene;
 
 /** Something is going on that the pictures must not cover. */
 function busy() {
   const ae = document.activeElement;
-  return document.hidden || (!anyFocus && !document.hasFocus()) || Object.keys(state.running || {}).length > 0 || isStageOpen() || !!state.opening
+  return !!guard || document.hidden || (!anyFocus && !document.hasFocus()) || Object.keys(state.running || {}).length > 0 || isStageOpen() || !!state.opening
     || state.overlay === 'downloads' || state.overlay === 'wizard' || isAskOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen() || isOskOpen()
     || !!(ae && ae.matches('input:not([type=checkbox]), textarea, iframe'))
     || [...document.querySelectorAll('video')].some((v) => !v.paused) || !!document.querySelector('.pview:not([hidden]) iframe');
@@ -73,9 +77,12 @@ function leave() {
   s.leave();
   arm();
 }
+/** Something comes that must be seen. */
+export const stopIdle = () => leave();
 
 /** Every input passes here. True when it only woke the interface and must do nothing else; `accept` opens the page of the game in the picture. */
 export function idleInput(accept = false) {
+  if (guard) { last = performance.now(); guard(); return true; }
   if (!scene) { last = performance.now(); return false; }
   const id = accept && !state.overlay && !isMenuOpen() && !isSheetOpen() && !isCouchOpen() ? scene.game() : null;
   leave();

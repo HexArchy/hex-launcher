@@ -7,7 +7,7 @@ use hex_platform::{AudioControl, PowerControl};
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager};
 
 fn dry() -> Option<&'static DryRun> {
     static DRY: OnceLock<DryRun> = OnceLock::new();
@@ -45,6 +45,7 @@ pub struct CouchStatus {
     network: Option<Network>,
     pads: Vec<PadBattery>,
     power: PowerAbilities,
+    later: crate::awake::Later,
 }
 
 #[tauri::command]
@@ -59,7 +60,14 @@ pub async fn couch_status(app: AppHandle) -> Result<CouchStatus, String> {
             level: None,
             charging: p.charging,
         }));
-        CouchStatus { audio: audio().state().ok(), battery: status.battery(), network: status.network(), pads, power: power().abilities() }
+        CouchStatus {
+            audio: audio().state().ok(),
+            battery: status.battery(),
+            network: status.network(),
+            pads,
+            power: power().abilities(),
+            later: crate::awake::later(),
+        }
     })
     .await
     .map_err(|e| e.to_string())
@@ -94,7 +102,13 @@ fn may_run(game_active: bool, with_game: bool, since_last: Option<Duration>) -> 
 }
 
 #[tauri::command(async)]
-pub fn couch_power(app: AppHandle, state: State<'_, AppState>, action: PowerAction, with_game: bool) -> Result<(), String> {
+pub fn couch_power(app: AppHandle, action: PowerAction, with_game: bool) -> Result<(), String> {
+    carry_out(&app, action, with_game)
+}
+
+/// Also for the sleep that was planned (awake.rs).
+pub(crate) fn carry_out(app: &AppHandle, action: PowerAction, with_game: bool) -> Result<(), String> {
+    let state = app.state::<AppState>();
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
     {
         let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
@@ -111,13 +125,13 @@ pub fn couch_power(app: AppHandle, state: State<'_, AppState>, action: PowerActi
     power().run(action).map_err(|e| {
         crate::diag::step(&format!("{action:?} failed: {e}"));
         if action != PowerAction::Sleep {
-            crate::sysmod::display_again(&app);
+            crate::sysmod::display_again(app);
         }
         e.to_string()
     })?;
     // leave the way Quit does, so a running game is recorded before the system ends the process
     if action != PowerAction::Sleep && dry().is_none() {
-        crate::sysmod::quit(&app);
+        crate::sysmod::quit(app);
     }
     Ok(())
 }

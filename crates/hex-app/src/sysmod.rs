@@ -110,6 +110,16 @@ pub fn toast_text(lang: Lang, kind: &str, title: &str, body: &str) -> (String, S
         }
         return (fill(t(lang, T::note_time), &[("n", title)]), t(lang, hint).to_string());
     }
+    if kind == "done" {
+        // no title: only games the user hid
+        let line = match (title.is_empty(), body.is_empty()) {
+            (false, true) => title.to_string(),
+            (false, false) => fill(t(lang, T::note_more), &[("title", title), ("n", body)]),
+            (true, true) => t(lang, T::note_done_one).to_string(),
+            (true, false) => t(lang, T::note_done_many).to_string(),
+        };
+        return (t(lang, T::note_done).to_string(), line);
+    }
     let head = match kind {
         "price" => T::note_price,
         "free" => T::note_free,
@@ -130,6 +140,11 @@ pub fn toast_text(lang: Lang, kind: &str, title: &str, body: &str) -> (String, S
 
 // ---- announce ---------------------------------------------------------------------------------------------------------------
 
+/// The user looks at Hex.
+pub fn in_front(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+}
+
 /// Adds a note to the centre, tells the UI, and shows a toast if enabled, the window is not in front and no game runs.
 /// `time` (a child's time is nearly over) is for the player of the running game: its toast always comes.
 pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str) {
@@ -140,12 +155,8 @@ pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str)
     let Some(note) = st.notes.push(kind, key, title, body, hex_store::now_unix()) else { return };
     let _ = app.emit("notes-changed", st.notes.list().only(crate::family::note_allowed).unread);
     let toast_on = st.shop.settings().notify_toast;
-    let in_front = app
-        .get_webview_window("main")
-        .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
-        .unwrap_or(false);
     // a running game is never interrupted, and nothing of a locked profile is told; the note waits in the centre
-    if !in_front && (kind == "time" || (toast_on && !st.launch.any_active() && !crate::family::is_shut())) {
+    if !in_front(app) && (kind == "time" || (toast_on && !st.launch.any_active() && !crate::family::is_shut())) {
         let (head, line) = toast_text(texts::lang(app), &note.kind, &note.title, &note.body);
         let _ = crate::platform::get().notifier().notify(&head, &line);
     }
@@ -785,6 +796,9 @@ mod tests {
                 assert!(!toast_text(l, k, "x", "").0.is_empty());
             }
         }
+        let done = |title, body| toast_text(Lang::En, "done", title, body).1;
+        assert_eq!((done("Hades", "").as_str(), done("Hades", "2").as_str()), ("Hades", "Hades and 2 more"));
+        assert_eq!((done("", "").as_str(), done("", "2").as_str()), ("A game is ready to play", "Several games are ready to play"));
     }
 
     #[test]

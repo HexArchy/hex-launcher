@@ -1,5 +1,5 @@
 "NSAppleEventsUsageDescription" = "Перезагрузка и выключение из системного меню выполняются через System Events macOS.";
-"NSDesktopFolderUsageDescription" = "Hex Launcher читает только выбранную вами папку: игры, сохранения или копии в ней.";
+"NSDesktopFolderUsageDescription" = "Hex Launcher читает только выбранную вами папку: игры, сохранения или копии в ней. Сюда же попадает ярлык, который вы создаёте.";
 "NSDocumentsFolderUsageDescription" = "Многие игры хранят сохранения в «Документах». Hex Launcher показывает и копирует сохранения ваших игр.";
 "NSDownloadsFolderUsageDescription" = "Hex Launcher читает только выбранную вами папку: игры, сохранения или копии в ней.";
 "NSRemovableVolumesUsageDescription" = "Ваши игры с этого диска показываются в Hex Launcher.";

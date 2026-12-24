@@ -71,6 +71,8 @@ pub struct Parts {
     pub pads: Arc<dyn PadReader>,
     pub pointer: Arc<dyn PointerControl>,
     pub lan: Arc<dyn crate::lan::LanInfo>,
+    pub awake: Arc<dyn crate::awake::KeepAwake>,
+    pub shortcuts: Arc<dyn crate::shortcut::Shortcuts>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
     pub tray: Support,
@@ -186,6 +188,14 @@ impl Platform {
     pub fn lan(&self) -> &dyn crate::lan::LanInfo {
         &*self.p.lan
     }
+    /// Asks the system not to fall asleep by itself.
+    pub fn awake(&self) -> &dyn crate::awake::KeepAwake {
+        &*self.p.awake
+    }
+    /// A shortcut on the desktop that starts one game through Hex.
+    pub fn shortcuts(&self) -> &dyn crate::shortcut::Shortcuts {
+        &*self.p.shortcuts
+    }
     /// Windows of the store clients (questions a store asks the user).
     pub fn client_windows(&self) -> &dyn ClientWindows {
         &*self.p.windows
@@ -271,6 +281,8 @@ impl Platform {
                     Capability::PadReader => self.p.pads.support(),
                     Capability::Pointer => self.p.pointer.support(),
                     Capability::Lan => self.p.lan.support(),
+                    Capability::KeepAwake => self.p.awake.support(),
+                    Capability::Shortcuts => self.p.shortcuts.support(),
                 },
             })
             .collect()
@@ -393,6 +405,8 @@ mod tests {
             pads: Arc::new(Unsupported(Reason::NotImplemented)),
             pointer: Arc::new(crate::pointer::FakePointer::default()),
             lan: Arc::new(crate::lan::FakeLan::default()),
+            awake: Arc::new(crate::awake::FakeAwake::default()),
+            shortcuts: Arc::new(Unsupported(Reason::NotImplemented)),
             stores: Vec::new(),
             tray: Support::Partial("appindicator"),
         })

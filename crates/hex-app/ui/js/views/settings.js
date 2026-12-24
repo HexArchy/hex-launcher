@@ -442,6 +442,7 @@ export function mountSettings(root) {
       const n = state.notes, toastOn = !!(state.shopSettings && state.shopSettings.notifyToast);
       const rows = [
         ...(feature('notifications') ? [{ key: 'toast', kind: 'toggle', label: t('set.n.toast'), desc: t('set.n.toastHint'), on: toastOn, run: () => saveShopSettings({ notifyToast: !toastOn }) }] : []),
+        ...(isChild() ? [] : [{ key: 'updates', kind: 'toggle', label: t('set.n.updates'), desc: t('set.n.updatesHint'), on: !!state.settings.notifyUpdates, run: () => patchSettings({ notifyUpdates: !state.settings.notifyUpdates }) }]),
       ];
       if (n.unread) rows.push({ key: 'readall', kind: 'action', label: t('set.n.readAll'), run: () => markAllRead() });
       if (n.items.length) rows.push({ key: 'clear', kind: 'action', label: t('set.n.clear'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) });

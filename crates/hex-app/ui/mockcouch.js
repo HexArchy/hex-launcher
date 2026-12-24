@@ -1,13 +1,15 @@
 // Mock of the system menu commands, see crates/hex-app/src/couch.rs. Nothing real is ever changed.
-// Design-time: #nosound, #onesound (one output, nothing to switch), #laptop (battery), #lowbattery, #offline, #nopad, #xpad, #nosleep, #powerfail, #gamerun (a game is running).
+// Design-time: #nosound, #onesound (one output, nothing to switch), #laptop (battery), #lowbattery, #offline, #nopad, #xpad, #nosleep, #powerfail, #gamerun (a game is running), #dlnow (something downloads: sleep can wait for it), #dlnight / #dloff (the countdown to sleep / shut down after a moment).
 
 const flag = (f) => location.hash.includes(f);
 
-export function makeCouchCommands() {
+export function makeCouchCommands({ emit } = {}) {
   const outs = [{ id: 'tv', name: 'LG TV SSCR2 (NVIDIA High Definition Audio)', current: true, volume: 40 }, { id: 'phones', name: 'Headphones (WH-1000XM5)', current: false, volume: 65 }, { id: 'desk', name: 'Speakers (Realtek(R) Audio)', current: false, volume: 25 }];
   let muted = false;
   const cur = () => outs.find((o) => o.current);
   const audio = () => (flag('nosound') ? null : { volume: cur().volume, muted, outputs: (flag('onesound') ? outs.slice(0, 1) : outs).map(({ id, name, current }) => ({ id, name, current })) });
+  let plan = null;
+  if (emit && (flag('dlnight') || flag('dloff'))) setTimeout(() => emit('couch-later', { action: flag('dloff') ? 'shutdown' : 'sleep', left: 60 }), 1500);
   const log = (...a) => { (window.__couch = window.__couch || []).push(a); };
   return {
     couch_status: async () => ({
@@ -16,7 +18,9 @@ export function makeCouchCommands() {
       network: flag('offline') ? { kind: 'offline', internet: false } : { kind: 'wifi', internet: true },
       pads: flag('nopad') ? [] : flag('xpad') ? [{ name: 'Xbox', percent: null, level: 'low', charging: false }] : [{ name: 'DualSense', percent: 45, level: null, charging: false }],
       power: { sleep: !flag('nosleep'), restart: true, shutdown: true },
+      later: { available: flag('dlnow'), action: plan },
     }),
+    couch_later: async ({ action }) => { plan = action; log('later', action); },
     couch_volume: async ({ volume, muted: m }) => { if (volume != null) cur().volume = volume; if (m != null) muted = m; log('volume', volume, m); },
     couch_output: async ({ id }) => { outs.forEach((o) => { o.current = o.id === id; }); log('output', id); return audio(); },
     couch_power: async ({ action, withGame }) => { log('power', action, withGame); if (flag('powerfail')) throw 'access denied'; },

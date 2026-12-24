@@ -20,7 +20,7 @@ export const state = {
     showHidden: false, startFullscreen: false, rescanOnStart: true, reduceMotion: false,
     aiUpscale: false, setupDone: false, language: 'auto', downloadArt: true, artByTitle: true,
     autostart: false, disabledSources: [], uiScale: 100, textSize: 'auto', contrast: 'auto',
-    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: 'auto', padDeadZone: 15, padMouse: true, lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, idleShots: false, idleFavs: false, noticeOutside: true,
+    tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, vibration: 'soft', padConfirm: 'auto', padDeadZone: 15, padMouse: true, lightBar: 'keep', theme: 'dark', accent: 'white', wallpaper: null, idleScreen: 0, idleShots: false, idleFavs: false, noticeOutside: true, notifyUpdates: false,
     homeRows: [], homePins: [],
   },
   components: {},      // id -> ComponentInfo
