@@ -134,8 +134,10 @@ Library, game page and system commands without a section of their own (the rest 
 | `mac_pads` | none | `{name, battery, charging}[]` (empty off macOS) |
 | `haptic` | `{name}` | `bool`; `false`: the page may use the browser's Gamepad API. Names: `focus edge select back open launch error trophy preview` |
 | `haptic_status` | none | `{kind, conn}[]` |
-| `display_info` | none | `{hdrSupported, hdrOn, current: {w, h, hz}\|null, modes[], prefs: {[gameId]: {hdr, mode}}}` |
-| `display_set_pref` | `{id, pref: {hdr, mode}\|null}` | `null` |
+| `display_info` | `{id}` | `{screens: [{id, name, main, mode: {w, h, hz}, hdr: bool\|null, modes[]}], outputs: [{id, name, current}], plans: [{id, name, current}], streaming, pref, followed, hdrGame}`; `hdrGame` only from PCGamingWiki facts already on disk |
+| `display_set_pref` | `{id, pref: {hdr, mode, modeOn, screen, sound, plan}\|null}`; the three devices are `{id, name}` | `null`; error `untried` for a mode nobody has seen on that display |
+| `display_try` | `{screen, mode}` | seconds until it goes back by itself; errors `busy`, `streaming`, `gone`, `failed` |
+| `display_try_end` | `{keep}` | `true`: seen in time, may be saved. The old mode comes back either way |
 | `get_launch_mode` / `enter_big_screen_cmd` | none | `{bigScreen, play?}` (`play`: a game id from `--play=`, given once) / `null` |
 | `vibepollo_status` | none | `{found, name, installed, games: id[], ownList}` (`ownList`: its configuration names another list of apps, which Hex leaves alone) |
 | `vibepollo_add` / `vibepollo_remove` | none | `{status, elevated}` (remove takes the single games off too) |
@@ -987,7 +989,11 @@ Rules that must stay true:
   not over a foreign fullscreen window.
 * **Single instance.** `--close` finds the running instance by the single-instance mutex `<identifier>-sim`, not by a window title (an Explorer folder called
   "Hex Launcher" matched). `diag::init` runs inside `setup`, i.e. only in the primary instance. A second start with no main window ends the process.
-* **Display record.** `Controller::restore` drops a record whose target is gone (monitor unplugged, HDR unsupported), otherwise `apply` would refuse every later change.
+* **Screen and sound of a game** (`display.rs`, `sysmod.rs`; page `views/gamescreen.js`). `LaunchSink::before_start` runs on the thread of the start, before the command: `Controller::begin` compares
+  what the game wants with what is, writes `display-restore.json` (`{games, changes: [{what: main|mode|hdr|sound|plan, from, to}], at}`), then changes. Only for a game whose end is seen (`LaunchService::can_follow`).
+  `Stopped`, a failed start, the exit and the next start put things back (`settle`), each only if it still is what we set: a change by the user stays. What cannot be put back now (display away, stream open)
+  stays in the record and is tried again after 5 s, 10 s ... 5 min, for 30 days. A second game joins the first one's settings; the last one to end gives them back. A game that outlived a crash of Hex is found again
+  (`seen_running`) and keeps its screen. A mode has to be seen once (`try_mode`, 15 s) and is used only on the display it was seen on (`modeOn`). With `HEX_DRY_RUN` all of it works on `hex_platform::fakepc`.
 * **Steam Web API key.** Lives in the account vault under `steam-web-api-key`; `extras.json` has only the switches. An older plain-text key is migrated at start
   and removed from `extras.json` and its `.bak`.
 * **Vibepollo entry and elevation.** `apps.json` of Sunshine/Apollo/Vibepollo sits in an admin-owned folder, but the entry we add points at `hex-launcher.exe`,

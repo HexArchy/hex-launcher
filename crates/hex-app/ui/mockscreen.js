@@ -24,7 +24,7 @@ export function makeScreenCommands() {
   const target = (p) => screens.find((s) => (p.screen ? s.id === p.screen.id : s.main));
   return {
     display_info: async ({ id }) => {
-      if (flag('gsfail')) throw 'no answer';
+      if (flag('gsfail')) throw 'mock: failed';
       const base = { streaming: flag('gsstream'), followed: true, hdrGame: true, pref: prefs[id] || (id in prefs ? null : flag('gsset') || away ? chosen : null) };
       return flag('nodisplay') ? { ...base, screens: [], outputs: [], plans: [] } : { ...base, screens, outputs, plans };
     },

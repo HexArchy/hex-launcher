@@ -20,7 +20,6 @@ use crate::secret::KeySealer;
 use crate::stores::{stores_for, FsLocator};
 use crate::streaming::Sunshine;
 use crate::unix;
-use crate::unsupported::Unsupported;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
