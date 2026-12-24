@@ -4,7 +4,7 @@ import { installHere, downloadOf, launcherOf, updateNow, playButton, openDownloa
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
-import { toast } from './parts/toast.js';
+import { toast, hideToast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { nextGames } from './nextlist.js';
 import { openMenu, isMenuOpen, closeMenu } from './parts/menu.js';
@@ -339,7 +339,7 @@ export async function install(id, { anyway = false } = {}) {
 export async function openLauncher(source) {
   const pressedAt = performance.now();
   try { await api.openLauncher(source); }
-  catch (e) { console.error(e); errorHelp(t('toast.launcherFail', { app: sourceApp(source) }), { label: t('err.getApp', { app: sourceApp(source) }), run: () => openDownload(source) }, pressedAt); }
+  catch (e) { console.error(e); hideToast(); errorHelp(t('toast.launcherFail', { app: sourceApp(source) }), { label: t('err.getApp', { app: sourceApp(source) }), run: () => openDownload(source) }, pressedAt); }
 }
 
 export async function openFolder(id) {
