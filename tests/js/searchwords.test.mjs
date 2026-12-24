@@ -25,14 +25,14 @@ const TASKS = `
 установить hades -> hades/install
 как удалить игру ~> place/storage
 перенести игру на другой диск ~> place/storage
-выключить лаунчер ~> stores/nav-launchers
+выключить лаунчер ~> root/nav-stores
 подключить геймпад ~> root/nav-gamepad
 ограничить ребёнка -> root/nav-profiles
 крупный текст -> screen/size
 скрытые игры -> place/hidden
 сохранения cyberpunk -> cyberpunk/saves
 обложка elden ring -> elden/look
-войти в epic -> stores/nav-accounts
+войти в epic -> root/nav-stores
 подключить телефон ~> devices/nav-phone
 два компьютера ~> devices/nav-sync
 трофеи -> place/trophies
@@ -108,15 +108,15 @@ bluetooth -> gamepad/pair
 нейросеть ~> pictures/ai
 скачивать обложки -> net/art
 во весь экран ~> screen/fs
-ключ steam ~> accounts/steam-key
+ключ steam ~> store-steam/steam-key
 playnite -> place/playnite
 скидки -> place/deals
 бесплатные игры ~> place/free
 желаемое -> place/wishlist
 уведомления -> menu/nav-notifications
 телефон -> devices/nav-phone
-аккаунты -> stores/nav-accounts
-войти в steam -> stores/nav-accounts
+аккаунты -> root/nav-stores
+войти в steam -> root/nav-stores
 валюта -> region/currency
 удалить hades -> hades/uninstall
 удали elden ring -> elden/uninstall
@@ -134,7 +134,7 @@ larger text -> screen/size
 fullscreen -> screen/fs
 picture quality ~> pictures/ai
 neural network ~> pictures/ai
-steam key ~> accounts/steam-key
+steam key ~> store-steam/steam-key
 autostart -> start/auto
 start with windows ~> start/auto
 overscan -> screen/edges
@@ -169,8 +169,8 @@ favorites -> place/favorites
 hidden games -> place/hidden
 wishlist -> place/wishlist
 add a game -> place/add
-sign in to epic -> stores/nav-accounts
-turn off steam ~> stores/nav-launchers
+sign in to epic -> root/nav-stores
+turn off steam ~> root/nav-stores
 headphones -> place/output
 currency -> region/currency
 uninstall hades -> hades/uninstall

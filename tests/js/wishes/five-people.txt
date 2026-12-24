@@ -13,7 +13,7 @@
 темная темка -> pictures/theme
 поставить свой фон -> pictures/wall
 врубить вибрацию -> gamepad/vib
-друзья из стима -> place/friends | net/master | stores/nav-accounts | root/nav-stores
+друзья из стима -> place/friends | net/master | root/nav-stores
 игра вылетает -> system/bug | */verify | */opts
 поменять обложку киберпанка -> cyberpunk/look
 моды на элден ринг -> elden/mods
@@ -48,8 +48,8 @@ lhepmz -> place/friends | net/master
 как выключить компьютер отсюда -> place/shutdown
 как мне закрыть эту программу -> place/quit
 где мои игры -> place/installed | place/owned
-не могу войти в свой аккаунт -> stores/nav-accounts | root/nav-stores | devices/nav-signins
-забыл пароль от стима -> stores/nav-accounts | root/nav-stores
+не могу войти в свой аккаунт -> root/nav-stores | devices/nav-signins
+забыл пароль от стима -> root/nav-stores
 подключить джостик -> root/nav-gamepad | gamepad/pair
 пусть сам включается вместе с компьютером -> start/auto
 всё пропало верните как было -> backups/folder
@@ -79,9 +79,9 @@ dualsence -> root/nav-gamepad | gamepad/pair
 кто в сети -> place/friends
 хранилище -> place/storage
 сохранения в облаке -> devices/nav-sync | backups/saves | */saves
-epic games store -> stores/nav-launchers | root/nav-stores | stores/nav-accounts | region/epic | place/free
-батлнет -> stores/nav-launchers | root/nav-stores | stores/nav-accounts
-юбисофт коннект -> stores/nav-launchers | root/nav-stores | stores/nav-accounts
+epic games store -> root/nav-stores | region/epic | place/free
+батлнет -> root/nav-stores
+юбисофт коннект -> root/nav-stores
 акцентный цвет -> pictures/accent
 подсветка геймпада -> gamepad/light | root/nav-gamepad
 # somebody who writes English, fast
@@ -100,7 +100,7 @@ change the launguage -> region/lang
 kid account -> root/nav-profiles | profiles/addchild
 how much have i played -> place/stats
 wich game should i play -> place/whatplay
-log out of steam -> stores/nav-accounts | root/nav-stores
+log out of steam -> root/nav-stores
 show my wishlst -> place/wishlist
 move game to ssd -> place/storage | */move
 no sound -> place/output | place/volume | pictures/sounds

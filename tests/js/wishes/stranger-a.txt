@@ -1,6 +1,6 @@
-стим -> stores/nav-launchers | root/nav-stores
-эпик гейс убрать -> stores/nav-launchers | root/nav-stores | stores/nav-accounts
-как зайти в свой акк батлнет -> stores/nav-accounts | root/nav-stores | stores/nav-launchers
+стим -> root/nav-stores
+эпик гейс убрать -> root/nav-stores
+как зайти в свой акк батлнет -> root/nav-stores
 онлайн -> place/friends
 можно чтоб на двух компах было всё одинаковое? -> devices/nav-sync | root/nav-devices
 нейронка -> addons/nav-mcp | root/nav-addons
@@ -33,8 +33,8 @@
 наушники -> place/output | place/volume
 моды -> */mods
 dsrk.xbnm rjvg -> place/shutdown
-accounts -> stores/nav-accounts | root/nav-stores | stores/nav-launchers
-hide gog games, turn that store off -> stores/nav-launchers | root/nav-stores
+accounts -> root/nav-stores
+hide gog games, turn that store off -> root/nav-stores
 phone remote -> devices/nav-phone | root/nav-devices
 chatgpt -> addons/nav-mcp | root/nav-addons
 controller not working -> root/nav-gamepad | gamepad/try | gamepad/pair
@@ -42,7 +42,7 @@ stick drift -> gamepad/try
 rumble off -> gamepad/vib
 Can I set up a separate login for my daughter with a time limit? -> profiles/addchild | root/nav-profiles
 chek for updates -> system/update
-i just installed a game and it isnt showing up -> launchers/lib-now | place/add | place/installed
+i just installed a game and it isnt showing up -> stores/lib-now | place/add | place/installed
 light mode -> pictures/theme
 box art missing -> net/art | */look
 windowed -> screen/fs

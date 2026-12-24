@@ -1,5 +1,5 @@
-какие магазины тут вообще подцеплены? -> stores/nav-launchers | root/nav-stores | stores/nav-accounts
-разлогиниться -> stores/nav-accounts | root/nav-stores
+какие магазины тут вообще подцеплены? -> root/nav-stores
+разлогиниться -> root/nav-stores
 кореша -> place/friends | net/master
 смартфон -> devices/nav-phone | root/nav-devices
 купил новый ноут, как не вводить все пароли заново -> devices/nav-signins | devices/nav-sync | backups/folder
@@ -10,9 +10,9 @@
 мышка с геймпада -> gamepad/mouse
 пищит при каждом нажатии, выключите -> pictures/sounds | start/tray
 чтобы сын не играл больше часа в день -> root/nav-profiles | profiles/addchild
-выйти -> place/quit | stores/nav-accounts | root/nav-stores
+выйти -> place/quit | root/nav-stores
 уведомления задолбали -> menu/nav-notifications | start/notices
-игра пропала из списка -> launchers/lib-now | place/hidden | place/add
+игра пропала из списка -> stores/lib-now | place/hidden | place/add
 темная тема -> pictures/theme
 фон -> pictures/wall
 у игр пустые квадратики вместо картинок -> net/art | */look
@@ -33,7 +33,7 @@
 громкость -> place/volume
 yfeiybrb -> place/output
 j,jb -> pictures/wall
-how do i sign out of ubisoft -> stores/nav-accounts | root/nav-stores
+how do i sign out of ubisoft -> root/nav-stores
 freinds -> place/friends | net/master
 sync between my desktop and laptop -> devices/nav-sync | root/nav-devices
 langauge -> region/lang

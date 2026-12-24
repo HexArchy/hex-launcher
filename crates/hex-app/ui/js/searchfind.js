@@ -146,6 +146,8 @@ function meaning(b, w, open) {
   let hits = plainly(b, w, open);
   if (w.length > 2) {
     if (!hits.length && w.length > 3) { const o = swapLayout(w); hits = /^[\p{L}\p{N}]+$/u.test(o) ? plainly(b, o, open).map(([e, v]) => [e, v * 0.95]) : []; }
+    // the name itself in Latin letters, also when the Russian spelling is known: "стим" is "steam"
+    if (hits.length && CYR.test(w)) for (const k of new Set([ear(w), ear(b.stem(w))])) if (k.length > 3) for (const e of b.ears.get(k) || []) if (!CYR.test(e.w) && [...e.lines.values()].includes(1)) hits.push([e, 0.9]);
     if (!hits.length) for (const k of new Set([ear(w), ear(b.stem(w))])) for (const e of b.ears.get(k) || []) if (!hits.some((x) => x[0] === e)) hits.push([e, 0.9]);
     if (!titles().has(w) && !hits.some(([, v]) => v > 0.7)) { const near = slipped(b, w, open); if (near.length) hits = near; }
   }
@@ -215,15 +217,15 @@ function search(query, max) {
   if (!q.length && !spoken.size) q = said.map((w, i) => ({ i, m: null, w }));
   for (const x of q) { x.m = meaning(b, x.w, open && x.i === said.length - 1); x.weak = b.weak.has(x.m.s); }
   q = q.filter((x) => x.w.length > 1 || CJK.test(x.w) || x.m.lines.size);
-  const known = q.filter((x) => x.m.lines.size || understood.has(x.i)), strange = q.filter((x) => !known.includes(x));
+  const known = q.filter((x) => x.m.lines.size || understood.has(x.i)), strange = q.filter((x) => !known.includes(x) && !(x.m.sure >= 0.9 && x.m.groups.size));   // a word Hex knows and has no row for is no title
   if (!known.length && !spoken.size) return [];
   const plain = known.every((x) => x.weak);
-  if (!spoken.size && plain && !b.lines.some((l) => l.core.length === 1 && l.core[0].s === known[0].m.s)) return [];
+  if (!spoken.size && plain && !b.lines.some((l) => l.core.length === 1 && l.own.length === said.length && l.core[0].s === known[0].m.s)) return [];
   for (const x of known) x.weight = x.m.lines.size ? (x.weak ? 0.1 : 1) / (1 + Math.log(x.m.lines.size)) : 0.35;
   const sum = known.reduce((a, x) => a + x.weight, 0) || 1;
   // words nobody here knows: the name of a game, unless the sentence is clear without them
   const clear = !strange.length || !known.every((x) => VERBS.has(x.w)) && trusted(known, strange, spoken, said.some((w) => b.talk.has(w)));
-  const g = currentGame(), far = [], hits = [], named = new Map();
+  const g = currentGame(), hits = [], named = new Map();
   const gamesOf = (text) => { if (!named.has(text)) named.set(text, text.length < 2 ? [] : searchGames(text).slice(0, 2)); return named.get(text); };
   const last = q[q.length - 1], lone = q.length === 1;
   b.lines.forEach((l, i) => {
@@ -237,7 +239,7 @@ function search(query, max) {
     const starts = second || (q.length <= l.own.length && q.every((x, k) => names(l.own[k], x)));
     const rank = (starts ? (l.kind === 'place' ? 0.33 : 0.3) : 0) + (all ? 0.2 : 0) + (phrase ? 0.15 + 0.05 * spokenOf.get(i) : 0) + (!plain && known.some((x, k) => x.weak && fit[k]) ? 0.15 : 0)
       + 0.3 * (second ? 1 : l.core.reduce((a, w) => a + (q.some((x) => names(w, x)) ? 1 : 0), 0) / (l.core.length || 1));
-    if (l.kind !== 'act') { if (!clear || Math.max(covered, share) <= ENOUGH) return; const at = there(l) ? l : isChild() ? null : instead(b, l); if (at) (at === l ? hits : far).push({ score: covered + rank + (l.kind === 'place' || l.row?.startsWith('nav-') ? 0.03 : 0), make: () => result(at) }); return; }
+    if (l.kind !== 'act') { if (!clear || Math.max(covered, share) <= ENOUGH) return; const at = there(l) ? l : isChild() ? null : instead(b, l); if (at) hits.push({ score: covered + rank + (at !== l ? -0.3 : l.kind === 'place' || l.row?.startsWith('nav-') ? 0.03 : 0), make: () => result(at) }); return; }
     if (isChild() && !l.a) return;
     const rest = q.filter((x) => !x.weak && !x.m.lines.get(i) && !(phrase && understood.has(x.i)));
     if (!rest.length || (clear && covered > 0.6)) { if (g && l.a[2](g)) hits.push({ act: true, score: covered + rank - 0.12, make: () => result(l, g) }); }
@@ -245,7 +247,6 @@ function search(query, max) {
     // the name of a game is worth more than any setting that knows only the other word
     for (const x of gamesOf(rest.map((y) => y.w).join(' '))) if (l.a[2](x)) hits.push({ act: true, named: true, score: 10 * (covered + 0.1 * n), make: () => result(l, x, true) });
   });
-  if (!hits.length) hits.push(...far);   // only the page it would be on
   if (!hits.length) return [];
   hits.sort((x, y) => y.score - x.score);
   const seen = new Set();
