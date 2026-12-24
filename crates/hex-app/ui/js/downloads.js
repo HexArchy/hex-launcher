@@ -16,6 +16,11 @@ const appOf = (d) => d.store || sourceApp(d.source);
 /** The setup of a launcher that is on its way as a row, or null. Set by getlauncher.js once it is loaded. */
 let setupRow = () => null;
 export const setSetupRow = (fn) => { setupRow = fn; };
+/** The setup this game waits for: its Play button shows how far that is ({ label, run }). */
+export function launcherOf(g) {
+  const d = setupRow();
+  return d && d.forGame === g.id && d.source === g.source && !OVER.includes(d.state) ? d.own.play : null;
+}
 /** The backend's list, the setup of a launcher (js/getlauncher.js) and the downloads of addon stores (js/addonstores.js) as one. */
 export function allDownloads() {
   const { active, recent } = state.downloads, setup = setupRow(), mine = setup ? [...state.addonDownloads, setup] : state.addonDownloads;
@@ -149,7 +154,7 @@ const label = (d, a) => {
 
 /** What the main button of a failed row does: the same again, or the store's window when Hex cannot help. */
 export function retryAction(d) {
-  if (d.own) return { label: t('err.retry'), run: d.own.menu };
+  if (d.own) return { label: d.own.first, run: d.own.menu };
   const again = { install: 'install', update: 'update', move: 'move' }[d.kind];
   if (d.issue === 'noSpace') {   // the same again fails until something is gone
     const room = () => import('./views/storage.js').then((m) => m.openStorage('downloads'));
@@ -164,7 +169,7 @@ export function retryAction(d) {
 /** Sleep or shut down when everything is downloaded: the actions of the screen. */
 export const whenDone = (el) => import('./parts/whendone.js').then((m) => m.whenDone(el)).catch((e) => { console.error(e); toast(t('couch.powerFail')); });
 /** Something downloads right now: only then there is an "after". */
-export const downloading = () => state.downloads.active.some(isBusy);
+export const downloading = () => allDownloads().active.some((d) => !d.store && isBusy(d));
 
 export function downloadMenu(d, el) {
   if (d.own) return d.own.menu(el);

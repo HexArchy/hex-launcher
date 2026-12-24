@@ -538,7 +538,6 @@ const ru = {
   'acc.add': 'Добавить аккаунт', 'acc.makeActive': 'Сделать активным', 'acc.reLogin': 'Войти снова', 'acc.store': 'Вход в магазин',
   'acc.removeAsk': 'Выйти из {name} и убрать аккаунт из Hex? Игры в библиотеке останутся', 'acc.removeSteamAsk': 'Убрать {name} из списка Steam на этом ПК? Сам аккаунт останется',
   'acc.replaceAsk': 'В {app} уже вошли как {name}. Новый вход заменит этот аккаунт', 'acc.replaceDo': 'Войти другим аккаунтом',
-  'acc.noSignIn': 'В {name} вход пока недоступен: установленные игры видны вместе с лаунчером',
   // addons (docs/addons.md)
   'set.cat.addons': 'Дополнения', 'set.cat.addonsHint': 'Расширения для Hex Launcher',
   'addon.none': 'Дополнений пока нет.', 'addon.noneHint': 'Установите дополнение из файла .hexaddon или из папки.',
@@ -1139,7 +1138,6 @@ const en = {
   'acc.add': 'Add account', 'acc.makeActive': 'Make active', 'acc.reLogin': 'Sign in again', 'acc.store': 'Store sign-in',
   'acc.removeAsk': 'Sign out of {name} and remove the account from Hex? Games stay in the library', 'acc.removeSteamAsk': 'Remove {name} from the Steam list on this PC? The account itself stays',
   'acc.replaceAsk': 'Already signed in to {app} as {name}. A new sign-in replaces this account', 'acc.replaceDo': 'Sign in with another account',
-  'acc.noSignIn': 'Sign-in for {name} is not available yet: installed games show up with the launcher',
   // addons (docs/addons.md)
   'set.cat.addons': 'Add-ons', 'set.cat.addonsHint': 'Extensions for Hex Launcher',
   'addon.none': 'No add-ons yet.', 'addon.noneHint': 'Install one from a .hexaddon file or a folder.',
