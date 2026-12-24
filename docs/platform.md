@@ -221,7 +221,7 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | Capability or condition | What happens in the UI |
 |---|---|
 | `display_info` finds nothing to choose from (one display with one mode and no HDR, one output, one power plan), or the end of the game cannot be seen | the row "Экран и звук" of "Управление игрой" is not there; on the page each choice hides by itself |
-| `gamepad` unsupported (`features.haptics`) | the vibration row in Settings > Геймпад hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
+| `gamepad` unsupported (`features.haptics`) | the vibration row in Settings > Controller hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
 | `pointer`, `padReader` or `clientWindows` unsupported (`pad_mouse_view.usable`) | the row "Геймпад вместо мыши" hides, and a store's question says that its window needs a mouse |
 | `notifier` unsupported | the "Уведомления системы" toggle hides (the notification centre stays) |
 | `tray` unsupported, or no tray on this desktop | the tray toggle hides |
