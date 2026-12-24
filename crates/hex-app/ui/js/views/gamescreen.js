@@ -34,45 +34,46 @@ export function mountGameScreen(root) {
   }
 
   /** `part`: what changes in the choice. False: the backend wants the new resolution to be seen first. */
-  async function save(part) {
-    const next = { ...(info.pref || {}), ...part };
+  async function save(part, { id = state.manageId, i = info } = {}) {
+    const next = { ...(i.pref || {}), ...part };
     const empty = !(next.hdr || next.mode || next.screen || next.sound || next.plan);
-    try { await api.displaySetPref(state.manageId, empty ? null : next); }
+    try { await api.displaySetPref(id, empty ? null : next); }
     catch (e) {
       if (String(e) === 'untried') return false;
       console.error(e); toast(t('toast.saveFail')); return true;
     }
     toast(t(empty ? 'gs.off' : 'gs.saved'));
-    if (shown()) await load();   // the backend adds which display a resolution is for
+    if (shown() && state.manageId === id) await load();   // the backend adds which display a resolution is for
     return true;
   }
 
   async function chooseMode(m) {
     if (busy) return;
     busy = true;
-    try { if (!(await save({ mode: m }))) await tryMode(m); } finally { busy = false; }
+    const of = { id: state.manageId, i: info };   // another game's screen may be open by the time the answer is there
+    try { if (!(await save({ mode: m }, of))) await tryMode(m, of); } finally { busy = false; }
   }
 
-  async function tryMode(m) {
-    const s = targetOf(info, info.pref || {});
+  async function tryMode(m, of) {
+    const s = targetOf(of.i, of.i.pref || {});
     if (!s) { toast(t('gs.e.gone')); return; }
     let secs;
     try { secs = await api.displayTry(s.id, m); }
     catch (e) { console.error(e); toast(t(['busy', 'streaming', 'gone'].includes(String(e)) ? 'gs.e.' + e : 'gs.e.failed')); return; }
-    const kept = await ask(s, secs);
+    const kept = await ask(of.i, s, secs);
     let ok = false;
     try { ok = await api.displayTryEnd(kept); } catch (e) { console.error(e); }
     if (!ok) toast(t('gs.back'));
-    else if (!(await save({ mode: m }))) toast(t('toast.saveFail'));
+    else if (!(await save({ mode: m }, of))) toast(t('toast.saveFail'));
   }
 
   /** The focus is on "Go back", as in Windows: a press in the dark must not keep a picture nobody sees. */
-  function ask(s, secs) {
+  function ask(i, s, secs) {
     return new Promise((done) => {
       let yes = false;
       const late = setTimeout(closeMenu, secs * 1000);
       openMenu(null, [{ label: t('gs.keep'), run: () => { yes = true; } }, { label: t('gs.revert'), run: () => {} }], {
-        title: info.screens.length > 1 ? t('gs.askOn', { d: screenName(info, s), n: secs }) : t('gs.ask', { n: secs }), full: true, index: 1,
+        title: i.screens.length > 1 ? t('gs.askOn', { d: screenName(i, s), n: secs }) : t('gs.ask', { n: secs }), full: true, index: 1,
         onclose: () => { clearTimeout(late); setTimeout(() => done(yes)); },   // an item runs after the menu has closed
       });
     });

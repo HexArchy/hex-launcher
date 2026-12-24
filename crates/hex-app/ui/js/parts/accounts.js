@@ -1,6 +1,7 @@
 // Account cards: one pure model (text + actions per AccountInfo) shared by the wizard step and the Settings page.
 import { t, plural } from '../i18n.js';
 import { sourceName, byLauncherOrder } from '../util.js';
+import { focusedButton } from '../dom.js';
 import { launcherFound, launcherInfo } from '../state.js';
 import { accountSignIn, accountCancel, accountSignOut, accountSync, openDownload, openLauncher } from '../actions.js';
 import { openMenu } from './menu.js';
@@ -57,8 +58,7 @@ export const usesStore = (a) => !!a.launcherInstalled || !['signedOut', 'unsuppo
 
 /** Signing out deletes the key and the owned list: it asks first, "Cancel" is the pre-selected item. */
 function confirmSignOut(a, anchor) {
-  const el = anchor || document.activeElement;
-  openMenu(el && el !== document.body ? el : document.body, [
+  openMenu(anchor || focusedButton(), [
     { label: t('acc.cancel'), run: () => {} },
     { label: t('acc.signOutOf', { name: sourceName(a.source) }), run: () => accountSignOut(a.source) },
   ]);
