@@ -1,17 +1,18 @@
 // Game page: small tile and title on top, logo, Play, details. Down from the buttons opens the second screen
 // (description, trailers, screenshots, reviews); Up returns.
 import { h, ico, enter } from '../dom.js';
-import { state, set, subscribe, gameById, leavePage, isChild, feature } from '../state.js';
-import { play, quitGame } from '../actions.js';
+import { state, set, subscribe, gameById, leavePage, isChild, isAway, feature } from '../state.js';
+import { play, quitGame, stopWaiting, isQuitting } from '../actions.js';
 import { api, onMediaChanged, onBackendEvent } from '../ipc.js';
 import { fillLine } from '../parts/framesline.js';
-import { originName, playtimeInfo, fmtLast, fmtDur, fmtSizeOrApprox } from '../util.js';
+import { originName, playtimeInfo, fmtLast, fmtSizeOrApprox } from '../util.js';
 import { t, locale, plural } from '../i18n.js';
 import { fillFace } from '../parts/art.js';
 import { createGameBlock } from '../parts/gameblock.js';
-import { openMenu, gameMenuItems } from '../parts/menu.js';
+import { openMenu, gameMenuItems, calm } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
-import { askFit, updateFact, failedInstall, describe, openDownloads } from '../downloads.js';
+import { askFit, updateFact, downloadOf, failedInstall, describe, openDownloads } from '../downloads.js';
+import { fitWarning } from '../parts/willrun.js';
 import { dateText } from '../parts/priceline.js';
 import { trophiesOf, pinsOf, pinnedOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
@@ -30,7 +31,10 @@ export function mountPage(root) {
     onPlay: (id) => play(id),
     onMore: (g, anchor) => openMenu(anchor, gameMenuItems(g, { onPage: true })),
   });
-  const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && quitGame(state.pageId) }, t('play.quit'));
+  // a game that is only starting cannot be quit yet: the same button stops the waiting
+  const starting = (id) => state.running[id] === 'launching';
+  const quit = h('button', { class: 'quit ringable', type: 'button', onclick: () => state.pageId && !turned() && (starting(state.pageId) ? stopWaiting : quitGame)(state.pageId) });
+  let turned = calm(false);   // the game came while the thumb was on its way to "Stop waiting": that press does not quit it
   quit.hidden = true;
   block.actions.append(quit);
   const v = { time: h('b'), last: h('b'), size: h('b'), hltb: h('b'), launcher: h('b') };
@@ -45,7 +49,7 @@ export function mountPage(root) {
   const ownNote = h('em', { class: 'kn', hidden: true });   // the account stands with its launcher
   colFrom.append(ownNote);
   const ownAvatar = (src) => { const im = h('img', { class: 'oav', src, alt: '', draggable: 'false' }); im.addEventListener('error', () => im.remove()); return im; };
-  const sec = h('div', { class: 'psec' }, h('h2', null, t('info.details')),
+  const sec = h('div', { class: 'psec', role: 'group', 'aria-label': t('info.details') },
     h('div', { class: 'cols' },
       colTime, colLast, colSize, colHltb,
       colFrom));
@@ -53,19 +57,17 @@ export function mountPage(root) {
   const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
   // friends in this game right now, from the friends list the app already has; a click opens the panel
   const fline = h('button', { class: 'ptro pfr ringable', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
-  // an install that went wrong, until it is tried again; or too little room for one: says so before the button is pressed
-  const rline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => {
-    const g = gameById(state.pageId), d = g && failedInstall(g);
-    if (d && d.issue !== 'noSpace') openDownloads(d.id); else openStorage(null, null, { drive: d && d.drive });
-  } });
-  const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start) + ', ' + fmtDur(s.secs); }), nline = note.el;
-  // only while there is no network, and only when the game is known to be played over the internet alone
-  const oline = h('p', { class: 'ptro poff', hidden: true }, t('off.needs'));
-  const fillOffline = (g) => { oline.hidden = !state.offline || (state.goodFor[g.id] || {}).offline !== false; };
+  // the gravest thing that stands in the way, before the button is pressed; without a way on it is plain text
+  let onWarn = null;
+  const rtext = h('b'), otext = h('b');
+  const rline = h('button', { class: 'ptro pwarn ringable', type: 'button', hidden: true, onclick: () => onWarn && onWarn() }, rtext);
+  const oline = h('p', { class: 'ptro pwarn', hidden: true }, otext);
+  const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start); }), nline = note.el;
   // how it ran the last time (src/frames.rs); a click shows the numbers behind it
   let ran = null;
-  const sline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => { openDetails(); det.showRan(ran); } });
-  sec.append(oline, nline, tline, sline, fline, rline);
+  const sline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => { openDetails(); det.show('ran', ran); } });
+  const under = [rline, oline, tline, sline, fline, nline];   // what is graver comes first
+  sec.append(...under);
   const ptop = h('div', { class: 'ptop' }, tile, title);
   const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
@@ -76,16 +78,22 @@ export function mountPage(root) {
   root.append(ptop, block.el, sec, peek, det.el, back);
 
   let inDetails = false;
-  let fi = 0;   // 0 play, 1 more, 2 quit (only while the game runs)
+  let fi = 0;   // 0 play, 1 more, 2 quit or stop waiting (only while the game runs or starts)
   const btns = () => (quit.hidden ? block.buttons : [...block.buttons, quit]);
-  const lines = [tline, sline, fline, rline];   // the note is not a stop on the way down: View / F2 or a click opens it
+  const lines = [rline, tline, sline, fline];   // the note is not a stop on the way down: View / F2 or a click opens it
   let line = null;   // the line under the facts that has the focus instead of a button
-  const paintFocus = () => { btns().forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
+  const paintFocus = () => { [...block.buttons, quit].forEach((b, j) => b.classList.toggle('is-focus', !inDetails && !line && !b.hidden && j === fi)); lines.forEach((l) => l.classList.toggle('is-focus', !inDetails && l === line)); };
   const setFocus = (i) => { fi = i; line = null; paintFocus(); };
   const setLine = (l) => { line = l; paintFocus(); };
   /** The line above or below; null past either end. */
-  const nextLine = (d) => { const on = lines.filter((l) => !l.hidden); return on[(line ? on.indexOf(line) : -1) + d] || null; };
-  const showLine = (l, on) => { l.hidden = !on; if (!on && l === line) setFocus(fi); };
+  const seen = (l) => !l.hidden && !l.classList.contains('over');
+  const nextLine = (d) => { const on = lines.filter(seen); return on[(line ? on.indexOf(line) : -1) + d] || null; };
+  /** Shows or hides a line. There is room for two: the others wait (`over`), and View / F2 still opens the note. */
+  function showLine(l, on) {
+    l.hidden = !on;
+    under.filter((x) => !x.hidden).forEach((x, i) => x.classList.toggle('over', i > 1));
+    if (line && !seen(line)) setFocus(fi);
+  }
   lines.forEach((l) => l.addEventListener('pointerenter', () => !inDetails && setLine(l)));
   block.buttons.forEach((b, j) => b.addEventListener('pointerenter', () => !inDetails && setFocus(j)));
   quit.addEventListener('pointerenter', () => !inDetails && setFocus(2));
@@ -112,30 +120,47 @@ export function mountPage(root) {
 
   // a game that is not installed shows the store's size from its system requirements, marked approximate
   const storeSize = new Map();   // id -> bytes | null
-  let roomFor = null, lack = null;
-  function showRoom(g) {
-    const bad = failedInstall(g), text = bad ? describe(bad) : lack ? shortageText(lack) : '';
-    showLine(rline, !!text);
-    if (text && rline.textContent !== text) rline.replaceChildren(h('b', null, text));
+  const fitOf = new Map();   // id -> what is known about the game on this computer
+  let lack = null, roomFor = null;
+  /** [text, what a press opens], or null when all is well: the failed install, no room, no internet, a PC that is too weak. */
+  function warning(g) {
+    const failed = !isChild() && failedInstall(g), waits = !g.installed && !isChild() && !downloadOf(g);
+    if (failed) return [describe(failed), () => (failed.issue === 'noSpace' ? openStorage(null, null, { drive: failed.drive }) : openDownloads(failed.id))];
+    if (lack && roomFor === g.id && waits) return [shortageText(lack), () => openStorage()];
+    // known to be played over the internet alone, or still to be downloaded
+    if (state.offline && ((state.goodFor[g.id] || {}).offline === false || (waits && !g.system && !g.addon && !isAway(g)))) return [t('off.needs'), null];
+    const weak = waits && fitOf.has(g.id) && fitWarning(fitOf.get(g.id));
+    return weak ? [weak, () => { openDetails(); det.show('fit', fitOf.get(g.id)); }] : null;
+  }
+  function fillWarn(g) {
+    const [text, run] = warning(g) || [''];
+    onWarn = run;
+    (run ? rtext : otext).textContent = text;
+    showLine(rline, !!text && !!run);
+    showLine(oline, !!text && !run);
   }
   function fillRoom(g) {
     if (roomFor !== g.id) lack = null;
     roomFor = g.id;
-    showRoom(g);
-    checkRoom(g, storeSize.get(g.id)).then((r) => { if (roomFor === g.id) { lack = r; showRoom(g); } });
+    checkRoom(g, storeSize.get(g.id)).then((l) => { if (roomFor === g.id) { lack = l; fillWarn(gameById(g.id) || g); } });
   }
-  function fillSize(g) {
-    fillRoom(g);
+  const learnFit = (g) => askFit(g.id).then((f) => { fitOf.set(g.id, f); const cur = gameById(state.pageId); if (cur && cur.id === g.id) fillWarn(cur); }).catch(() => {});
+  function paintSize(g) {
     const upd = updateFact(g);
     colSize.firstChild.textContent = upd ? upd.label : t('info.size');
     v.size.textContent = upd ? upd.value : fmtSizeOrApprox(g, storeSize.get(g.id)) || '—';
+  }
+  function fillSize(g) {
+    fillRoom(g);
+    fillWarn(g);
+    paintSize(g);
     if (g.installed || g.system || isChild()) return;
-    if (g.sizeBytes != null) askFit(g.id).catch(() => {});
+    if (g.sizeBytes != null) learnFit(g);
     if (g.sizeBytes != null || storeSize.has(g.id)) return;
     storeSize.set(g.id, null);
     api.getStoreSize(g.id, storeLang()).then((b) => {
       storeSize.set(g.id, b || null);
-      askFit(g.id).catch(() => {});   // from the same page of the store, now on disk
+      learnFit(g);   // from the same page of the store, now on disk
       const cur = gameById(state.pageId);
       if (cur && cur.id === g.id) fillSize(cur);
     }).catch(() => storeSize.delete(g.id));
@@ -259,8 +284,11 @@ export function mountPage(root) {
     tile.textContent = '';
     tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));
     block.update(g, { animate });
-    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing' || isOutside(g.id);
-    if (quit.hidden && fi > 1) setFocus(1);
+    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing' || isQuitting(g.id) || isOutside(g.id);
+    const does = quit.hidden ? '' : t(starting(g.id) ? 'launch.stopWaiting' : 'play.quit');
+    if (does && quit.textContent && quit.textContent !== does && !animate) turned = calm();
+    quit.textContent = does;
+    if (quit.hidden && fi > 1) setFocus(0);
     const pt = playtimeInfo(g);
     colTime.firstChild.textContent = pt.label;
     v.time.textContent = pt.text;
@@ -277,16 +305,15 @@ export function mountPage(root) {
     fillOwner(g);
     fillHltb(g);
     fillFriends(g);
-    fillOffline(g);
-    if (animate) enter([ptop, sec], 0);
+    if (animate) enter([sec], 0);
   }
   subscribe((keys) => {
     if (keys.has('pageId') && !keys.has('screen')) setDirect(false);
     if (keys.has('pageId') || keys.has('libVer') || keys.has('running')) fill();
-    if ((keys.has('downloads') || keys.has('addonDownloads') || keys.has('launcherSetup')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { block.update(cg); if (cg.installed) fillSize(cg); else showRoom(cg); } }
+    if ((keys.has('downloads') || keys.has('addonDownloads') || keys.has('launcherSetup')) && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { block.update(cg); paintSize(cg); fillWarn(cg); } }
     if (keys.has('overlay') && !state.overlay && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) { note.fill(cg); fillUpdated(cg); } }   // back from "Manage game", where the note can change, or from its pictures
     if (keys.has('steamVer') || keys.has('steamAcc')) { forgetOwners(); const cg = gameById(state.pageId); if (cg) fillOwner(cg); }
-    if (keys.has('offline') || keys.has('goodFor')) { const cg = gameById(state.pageId); if (cg) fillOffline(cg); }
+    if (keys.has('offline') || keys.has('goodFor')) { const cg = gameById(state.pageId); if (cg) fillWarn(cg); }
     if (keys.has('trophyVer')) { const cg = gameById(state.pageId); if (cg) fillTro(cg); }
     if (keys.has('friends') && state.screen === 'page') { const cg = gameById(state.pageId); if (cg) fillFriends(cg); }
     if (keys.has('screen')) {
@@ -316,7 +343,9 @@ export function mountPage(root) {
     },
     command(cmd) {
       if (inDetails) {
-        if (cmd === 'back') { if (!det.command('back')) leavePage(); return true; }
+        if (cmd === 'back') { if (!det.command('back')) self.leaveInfo(); return true; }
+        // centred: the button it hangs on elsewhere is on the first screen
+        if (cmd === 'menu' && !det.viewing) { const g = gameById(state.pageId); if (g) openMenu(null, gameMenuItems(g, { onPage: true })); return true; }
         det.command(cmd);
         return true;
       }
