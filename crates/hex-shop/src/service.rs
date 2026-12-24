@@ -800,6 +800,7 @@ pub(crate) fn free_args(ctx: &Ctx) -> (String, &'static str) {
     let region = &ctx.settings.region;
     let lang = match ctx.settings.ui_lang {
         Some(hex_core::Lang::Es) => "es-ES",
+        Some(hex_core::Lang::Uk) => "en", // Epic has no Ukrainian
         Some(l) if l.is_newer() => l.code(),
         _ if matches!(region.as_str(), "RU" | "BY" | "KZ" | "UA" | "UZ") => "ru",
         _ => "en",

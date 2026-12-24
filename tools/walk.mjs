@@ -28,11 +28,11 @@ const ROUTES = ['settings', 'profile/default&pinned', 'profile/p1&pinned', 'prof
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/accounts&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good. */
-const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar)/;
+const SKIP = /^(Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Jak w |Oyna|Kilitle|Çık|Oyundan çık|Yeniden başlat|Türkçe|Windows ile aynı|Грати|Заблокувати|Вийти|Перезапустити|Перезавантажити|Українська|Як у |Hex Launcher'dan çık|Zamknij Hex)/;
 /** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
-const OUTSIDE = /^(Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
+const OUTSIDE = /^(Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|Początek|Koniec|Başlangıç|Bitiş|Початок|Кінець|Poleca|Nie poleca|Tavsiye e|Рекомендує|Не рекомендує|Otwórz|Відкрити|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
-const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as|Готово|Done|Продолжить в фоне|Continue in the background)/;
+const MOVES = /^(Запустить игру|Start the game|Сохранить как|Save as|Готово|Done|Продолжить в фоне|Continue in the background|Kontynuuj w tle|Gotowe|Arka planda devam et|Bitti|Продовжити у фоні)/;
 /** Errors a route asks for. */
 const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard/;
 const MAX_ROWS = 45;
@@ -45,7 +45,7 @@ function inPage() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const seen = (e) => e.isConnected && !e.closest('[inert],[hidden],.no-games .row') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const words = (e) => (e.getAttribute('aria-label') || e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  const MOCK_NAMES = /Аня|Рыцарь|Маша|Артём|Дима|Кооператив|На вечер|Русский|Космические/;   // names the mock's people and collections have
+  const MOCK_NAMES = /Аня|Рыцарь|Маша|Артём|Дима|Кооператив|На вечер|Русский|Українська|Космические/;   // names the mock's people and collections have
   const LAYERS = ['couch', 'osk', 'ask', 'fsheet', 'menu'];
   const el = (id) => { const e = document.getElementById(id) || document.querySelector('.' + id + '.shown'); return e && !e.hidden && seen(e) ? e : null; };
   function look() {
@@ -72,7 +72,7 @@ function inPage() {
         const s = n.textContent.trim(), p = n.parentElement;
         if (!s || !p || p.closest('script, style, .sr-only') || !seen(p)) continue;
         if (/^[a-z]{1,8}(\.[a-zA-Z0-9]+){1,3}$/.test(s) && !/\.(io|gg|ru|exe|net|com|json|md|js|shortcuts)$/.test(s) || /\bundefined\b|\bNaN\b|\[object |\{[a-z]{1,4}\}/.test(s)) bad.push('hole in the text: ' + s.slice(0, 60));
-        else if (lang !== 'ru' && /[а-яё]{3}/i.test(s) && !MOCK_NAMES.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
+        else if (lang !== 'ru' && (lang === 'uk' ? /[ыэёъ]/i : /[а-яё]{3}/i).test(s) && !MOCK_NAMES.test(s) && p.closest('.st-l, .st-d, .st-v, .st-head, .st-title, .menu-item, .menu-title, #hints, #toast, .cbtn, .play')) bad.push('Russian in English: ' + s.slice(0, 60));
       }
       return bad;
     },

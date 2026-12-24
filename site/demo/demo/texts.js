@@ -8,6 +8,9 @@ const OWN = {
   es: ['(1234 en esta demo)', { 'fit.title': '¿Funcionará? (PC de ejemplo)', 'fit.titleMac': '¿Funcionará? (Mac de ejemplo)', 'fit.pc': 'el PC de ejemplo', 'fit.pcMac': 'el Mac de ejemplo', 'phone.offHint': 'En esta demo hay un teléfono dibujado junto a la pantalla: desliza el dedo por él' }],
   fr: ['(1234 dans cette démo)', { 'fit.title': 'Compatibilité (PC d’exemple)', 'fit.titleMac': 'Compatibilité (Mac d’exemple)', 'fit.pc': 'le PC d’exemple', 'fit.pcMac': 'le Mac d’exemple', 'phone.offHint': 'Dans cette démo, un téléphone est dessiné à côté de l’écran : faites glisser le doigt dessus' }],
   'pt-BR': ['(1234 nesta demo)', { 'fit.title': 'Roda? (PC de exemplo)', 'fit.titleMac': 'Roda? (Mac de exemplo)', 'fit.pc': 'o PC de exemplo', 'fit.pcMac': 'o Mac de exemplo', 'phone.offHint': 'Nesta demo, um celular aparece desenhado ao lado da tela: deslize nele' }],
+  pl: ['(w tym demo 1234)', { 'fit.title': 'Czy pójdzie (przykładowy PC)', 'fit.titleMac': 'Czy pójdzie (przykładowy Mac)', 'fit.pc': 'na przykładowym PC', 'fit.pcMac': 'na przykładowym Macu', 'phone.offHint': 'W tym demo telefon jest narysowany obok ekranu: przesuwaj po nim palcem lub myszą' }],
+  tr: ['(bu demoda 1234)', { 'fit.title': 'Çalışır mı (örnek bilgisayar)', 'fit.titleMac': 'Çalışır mı (örnek Mac)', 'fit.pc': 'örnek bilgisayarda', 'fit.pcMac': 'örnek Mac\'te', 'phone.offHint': 'Bu demoda telefon ekranın yanında çizili: üzerinde kaydır' }],
+  uk: ['(у цьому демо 1234)', { 'fit.title': 'Чи піде (ПК для прикладу)', 'fit.titleMac': 'Чи піде (Mac для прикладу)', 'fit.pc': 'на ПК із прикладу', 'fit.pcMac': 'на Mac із прикладу', 'phone.offHint': 'У цьому демо телефон намальовано поруч з екраном: проведіть по ньому пальцем або мишею' }],
 };
 /** Changes the words in `texts`, the dictionary of the language `id`. */
 export function demoTexts(texts, id) {

@@ -8,10 +8,12 @@ use crate::host::{note, AddonHost, Inner, WarningKind};
 use crate::manifest::valid_id;
 use crate::package::Package;
 use crate::semver::{newer, Version};
-use crate::sign::{decode_key, Signer};
+use crate::sign::{decode_key, Handover, Signer};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_STOPS: usize = 1000;
+/// Handovers remembered for one add-on.
+const MAX_KNOWN: usize = 64;
 /// Why, as the app has words for it. Another word is taken too and told in general terms, so that a later Hex can know more.
 pub const REASONS: [&str; 3] = ["stolen-key", "harmful", "unsafe"];
 
@@ -67,23 +69,46 @@ impl Stop {
     }
 
     /// The key is not the package's own, but handed it over to somebody the list does not name.
-    fn handed_over(&self, id: &str, version: &str, s: &Signer) -> bool {
+    fn handed_over(&self, id: &str, version: &str, handovers: &[Handover]) -> bool {
         self.key.is_some()
             && self.about(id, version)
-            && s.handovers.iter().any(|h| h.id == id && Some(&h.from) == self.key.as_ref() && Some(&h.to) != self.new_key.as_ref() && h.valid())
+            && handovers.iter().any(|h| h.id == id && Some(&h.from) == self.key.as_ref() && Some(&h.to) != self.new_key.as_ref() && h.valid())
     }
 }
 
-/// Why this installed add-on is stopped. `key`: the key that signed it.
-pub(crate) fn reason(stops: &[Stop], id: &str, version: &str, key: Option<&str>) -> Option<String> {
-    stops.iter().find(|s| s.fits(id, version, key)).map(|s| s.reason.clone())
+/// Why this installed add-on is stopped. `key`: the key that signed it; `handovers`: how it came to that key, as far as Hex has seen.
+pub(crate) fn reason(stops: &[Stop], id: &str, version: &str, key: Option<&str>, handovers: &[Handover]) -> Option<String> {
+    let way = way_to(key, handovers);
+    stops.iter().find(|s| s.fits(id, version, key) || s.handed_over(id, version, &way)).map(|s| s.reason.clone())
+}
+
+/// Only what leads to `key`: a handover to somebody whose version did not stay here says nothing about this one.
+fn way_to(key: Option<&str>, handovers: &[Handover]) -> Vec<Handover> {
+    let mut left = handovers.to_vec();
+    let mut way: Vec<Handover> = Vec::new();
+    while let Some(i) = left.iter().position(|h| Some(h.to.as_str()) == key || way.iter().any(|w| w.from == h.to)) {
+        way.push(left.swap_remove(i));
+    }
+    way
+}
+
+/// The way of an installed add-on from key to key. It stays when a later package no longer tells it: a thief would leave it out.
+/// The first ones count, so that nobody can push them out.
+pub(crate) fn remember(known: &mut Vec<Handover>, signer: Option<&Signer>, id: &str) -> bool {
+    let before = known.len();
+    for h in signer.iter().flat_map(|s| &s.handovers).filter(|h| h.id == id && h.valid()) {
+        if known.len() < MAX_KNOWN && !known.contains(h) {
+            known.push(h.clone());
+        }
+    }
+    known.len() != before
 }
 
 /// The same question for a package that wants to come in.
 pub(crate) fn refuse(stops: &[Stop], p: &Package) -> Result<(), String> {
     let (id, version) = (&p.manifest.id, &p.manifest.version);
     let key = p.signer.as_ref().map(|s| s.key.as_str());
-    let hit = stops.iter().find(|s| s.fits(id, version, key) || p.signer.as_ref().is_some_and(|x| s.handed_over(id, version, x)));
+    let hit = stops.iter().find(|s| s.fits(id, version, key) || p.signer.as_ref().is_some_and(|x| s.handed_over(id, version, &x.handovers)));
     hit.map_or(Ok(()), |s| Err(format!("stopped:{}", s.reason)))
 }
 
@@ -94,7 +119,7 @@ impl AddonHost {
         if st.dev_path.is_some() {
             return None;
         }
-        reason(&g.state.stops, id, &m.version, st.key.as_deref())
+        reason(&g.state.stops, id, &m.version, st.key.as_deref(), &st.handovers)
     }
 
     /// Switches off what the list stops. Only ever off: when a stop is lifted, the user switches the add-on on again.
