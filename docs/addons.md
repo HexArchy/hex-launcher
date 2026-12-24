@@ -546,7 +546,7 @@ Add-on code runs in a Worker; the global `hex` is all it has. A call returns a P
 | `hex.permissions.list()` / `has(name)` | | what the user has granted (API 2) |
 | `hex.games.get(id)` | `games.read` | one game or `null` (API 2) |
 | `hex.on(name, handler)` | | `home.section`, `game.action`, `library.games`, `tile.activate`, `provider.library`, `provider.launch`, `provider.art`, `provider.storeData`, `game.panel`, `store.data`, `metadata.get`, `launch.before`, `launch.after`, `command.run`, `task.run`, and `store.library`, `store.launch`, `store.install`, `store.update`, `store.uninstall`, `store.pause`, `store.resume`, `store.cancel`, `store.move`, `store.downloads`. One handler per name, another name throws. The handler may be async; it gets one object (with `lang`, except `tile.activate` and `game.action`) and returns plain JSON. |
-| `hex.i18n.t(key, vars?)` | | text from the add-on's own language files in the UI language, see [Localisation](#localisation); `hex.i18n.lang` is the language of Hex (`en`, `ru`, `de`, `fr`, `es`, `pt-BR`, `pl`, `tr`, `uk`). Both use `en` until Hex has asked a handler something: requests carry the language, events do not |
+| `hex.i18n.t(key, vars?)` | | text from the add-on's own language files in the UI language, see [Localisation](#localisation); `hex.i18n.lang` is the language of Hex (`en`, `ru`, `de`, `fr`, `es`, `pt-BR`, `pl`, `tr`, `uk`, `zh-CN`, `ja`, `ko`). Both use `en` until Hex has asked a handler something: requests carry the language, events do not |
 | `hex.settings.get()` | | current values of the declared settings (defaults filled in) |
 | `hex.storage.get(key, fallback?)` | `storage` | value, else `fallback` (API 2), else `null` |
 | `hex.storage.set(key, value)` | `storage` | any JSON; keys `[A-Za-z0-9._:-]`, up to 64 characters. `true` |
@@ -721,7 +721,7 @@ action: id }` and the new tree replaces the old one.
 KB per file; the file and its size are checked at install, what is beyond the other limits is left out). Up to 8 variables per call, 80
 characters each.
 
-Hex speaks `en`, `ru`, `de`, `fr`, `es`, `pt-BR` (`pt` counts for it as well), `pl`, `tr` and `uk`. An add-on has two kinds of texts:
+Hex speaks `en`, `ru`, `de`, `fr`, `es`, `pt-BR` (`pt` counts for it as well), `pl`, `tr`, `uk`, `zh-CN`, `ja` and `ko`. An add-on has two kinds of texts:
 
 * **in the manifest** (`name`, `title`, `label`, `description`, `whatsNew`): a map instead of a text, `{ "en": "Hello", "de": "Hallo" }`;
 * **in the script**: `await hex.i18n.t('hello', { name })`, which fills `{name}`.

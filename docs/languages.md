@@ -81,8 +81,6 @@ buttons in two lines, rows that break. Shorten the wording before you touch the 
 5. `parts/osk.js`: the letters of its keyboard. `hex-shop/src/fit/req.rs` and `details.rs`: how Steam names memory, processor, graphics, storage in it.
 6. `npm test`, `node tools/legible.mjs --fit --langs=<id> --text=largest`, and look at the screens.
 
-What the next ones need beyond that:
-
 Chinese, Japanese and Korean needed more than texts. What they stand on:
 
 * **Fonts**: Hex brings none for them. `css/cjk.css` names the Latin font first and then the one of the system per `<html lang>`, because Chinese and
