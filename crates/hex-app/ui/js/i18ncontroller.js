@@ -4,7 +4,7 @@ export const ru = {
   'ctl.try': 'Проверить геймпад', 'ctl.tryHint': 'Кнопки, стики, вибрация',
   'ctl.confirm': 'Кнопка подтверждения',
   'ctl.c.auto': 'Авто', 'ctl.c.bottom': 'Нижняя', 'ctl.c.right': 'Правая', 'ctl.c.autoWhat': 'Авто: правая на Nintendo, нижняя на остальных',
-  'ctl.dead': 'Не замечать лёгкие сдвиги стиков', 'ctl.d.small': 'Малая', 'ctl.d.standard': 'Обычная', 'ctl.d.large': 'Большая',
+  'ctl.dead': 'Не замечать лёгкие сдвиги стиков', 'ctl.d.small': 'Меньше', 'ctl.d.standard': 'Обычно', 'ctl.d.large': 'Больше',
   'ctl.mouse': 'Геймпад вместо мыши', 'ctl.mouseHint': 'В окнах магазинов',
   'ctl.mouseAsk': 'macOS спросит разрешение: Конфиденциальность → Универсальный доступ',
   'ctl.title': 'Проверка геймпада', 'ctl.buzz': 'Проверить вибрацию', 'ctl.buzzShort': 'Вибрация',
