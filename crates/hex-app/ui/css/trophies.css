@@ -1,5 +1,5 @@
-/* Trophies: Steam achievements the PS5 way. White / grey everywhere; the only colour is the muted metal of the tier glyphs
-   (bronze = common, silver = rare, gold = very rare, platinum = ultra rare and the 100 % badge). Text >= 28u, art fills its square. */
+/* Trophies: Steam achievements the PS5 way. White / grey everywhere; the only colour is the muted metal of the cups: what a PlayStation game
+   gave its trophy, and platinum for a finished game. Rarity is said in words. Text >= 28u, art fills its square. */
 .tcup { width: calc(34 * var(--u)); height: calc(34 * var(--u)); vertical-align: middle; }
 .tcup.big { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
 .tier-common { color: #a67c5b; }
@@ -43,11 +43,9 @@
 .ticon.sm .tcorner .tcup { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
 
 /* overview screen */
-.tro-tools { align-items: center; }
-.tro-scan { font-size: var(--fs-text); color: var(--text-quiet); white-space: nowrap; }
-.stt-retry.tro-refresh { margin-top: 0; }
-.tro-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: calc(24 * var(--u)); }
-.tro-tile .tro-th { display: flex; align-items: center; gap: calc(16 * var(--u)); }
+#trophies .stat-scroll { top: calc(200 * var(--u)); }   /* no tabs: the lists begin where they do everywhere */
+#trophies .stt-col { gap: 0; }
+#trophies .stt-body > .empty { margin-top: calc(186 * var(--u)); }
 .tro-recent { display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
 .tro-r { position: relative; display: flex; align-items: center; gap: calc(26 * var(--u)); width: 100%; padding: calc(12 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); text-align: left; transition: background-color 140ms ease; }
 .tro-r::after { inset: 0; opacity: 0 !important; }
@@ -58,34 +56,33 @@ html.kbd .tro-r.on::after { opacity: .9 !important; }
 .tro-rb > span { font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tro-gv { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); }
 
-/* one game's trophies (overlay): categories + tier filters + sort in the tab row, the summary, then every trophy in a list */
+/* one game's trophies (overlay): the categories and the order in the tab row, how far one is, then every trophy with its whole text */
 .gametro .stt-tabs { right: var(--side); align-items: center; }
 .gtro-n { font-style: normal; margin-left: calc(14 * var(--u)); opacity: .66; }
 .gtro-gap { flex: 1 1 auto; }
-/* one line is too short (large text, long words): the cups and the order on a line of their own */
-.gametro.two .stt-tabs { flex-wrap: wrap; }
-.gametro.two .gtro-gap { flex: 0 0 100%; margin-bottom: calc(-20 * var(--u)); }
-.gametro.two .gtro-scroll { top: calc(404 * var(--u)); }
-.stt-tab.gtro-tier { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); padding: 0 calc(30 * var(--u)); }
-.stt-tab.gtro-tier.on .tcup, .stt-tab.gtro-tier:hover .tcup { filter: brightness(.6); }
 .gtro-sum { display: flex; flex-direction: column; gap: calc(12 * var(--u)); max-width: calc(760 * var(--u)); padding: calc(10 * var(--u)) 0 calc(30 * var(--u)); }
-.gtro-sum .tsum-top b { font-size: var(--fs-head); font-weight: 600; white-space: nowrap; }
-.gtro-list { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10 * var(--u)) calc(30 * var(--u)); }
+.gtro-sum > b, .gtro-all > b { font-size: var(--fs-head); font-weight: 600; white-space: nowrap; }
+.gtro-all { display: flex; align-items: center; gap: calc(28 * var(--u)); min-height: var(--h-btn); font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); }
+.gtro-all b { color: #fff; }
+.gtro-list { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: calc(10 * var(--u)) calc(30 * var(--u)); }
 .gtro-r { position: relative; display: flex; align-items: flex-start; gap: calc(28 * var(--u)); width: 100%; min-width: 0; padding: calc(18 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); text-align: left; transition: background-color 140ms ease; }
 .gtro-r::after { inset: 0; opacity: 0 !important; }
 html.kbd .gtro-r.on::after { opacity: .9 !important; }
 .gtro-r.on { background: rgba(255, 255, 255, .14); }
+/* a row to read takes the focus of keys and pads so that the list scrolls; under the mouse it does not look like a button */
+.gtro-r[data-kind="item"] { cursor: default; }
+html:not(.kbd) .gtro-r[data-kind="item"].on { background: none; }
 .gtro-rb { display: flex; flex-direction: column; gap: calc(4 * var(--u)); min-width: 0; flex: 1 1 auto; }
-.gtro-rb b { font-size: var(--fs-ctl); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gtro-rb b { font-size: var(--fs-ctl); font-weight: 500; overflow-wrap: anywhere; }
 .gtro-r.locked .gtro-rb b { font-weight: 400; color: var(--text-soft); }
-.gtro-d { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.gtro-r.open .gtro-d { -webkit-line-clamp: unset; display: block; }
-.gtro-r.open .gtro-rb b { white-space: normal; }
+.gtro-d { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
 .gtro-m { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--u)) calc(26 * var(--u)); font-size: var(--fs-note); font-weight: 400; }
 .gtro-at { color: var(--text-quiet); }
 button.ptro { position: relative; color: inherit; cursor: pointer; text-align: left; border-radius: var(--r-pic); }
 .ptro-next { min-width: 0; font-weight: 400; max-width: calc(1100 * var(--u) + 48px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
-.stt-none.tro-gone { padding-left: 0; padding-right: 0; max-width: calc(1700 * var(--u)); margin-bottom: calc(30 * var(--u)); }
+.tro-gone { display: flex; flex-wrap: wrap; align-items: center; gap: calc(16 * var(--u)) calc(36 * var(--u)); margin-bottom: calc(44 * var(--u)); }
+.tro-gone p { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
+.tro-gone .stt-retry { margin-top: 0; }
 button.ptro.ringable::after { inset: calc(-10 * var(--u)) calc(-22 * var(--u)); border-radius: calc(30 * var(--u)); }
 button.ptro:hover b { text-decoration: underline; text-underline-offset: calc(6 * var(--u)); }
 /* friends in this game, under the trophy line of the game page */
