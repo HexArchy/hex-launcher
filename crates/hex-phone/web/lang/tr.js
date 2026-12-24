@@ -103,7 +103,7 @@ export default {
   noteGone: 'Not kaldırıldı',
   noteChanged: 'Bu sırada not bilgisayarda değişti. Yeni metin bu.',
   noteMine: 'Metnimi geri getir',
-  noteOff: 'Bilgisayarla bağlantı yok. Metnin hâlâ burada, yeniden dene.',
+  noteOff: 'Bilgisayarla bağlantı yok. Metnin hâlâ burada, tekrar dene.',
   goUp: 'Yukarı',
   goDown: 'Aşağı',
   goLeft: 'Sola',
