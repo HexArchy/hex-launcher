@@ -28,6 +28,24 @@ export function playLabel(game) {
   return d ? downloadLabel(d) : t('play.install');
 }
 
+/** The main button does nothing right now: the press is being looked at, the game closes, or it runs where Hex cannot lead back to it. */
+export function isDeaf(game) {
+  if (promptOfGame(game.id)) return false;
+  const r = state.running[game.id];
+  if (!r || r === 'closing') return !!pressOf(game.id);
+  // a start that takes long stays pressable: the button opens the help menu
+  return isQuitting(game.id) || (!['wait', 'stuck'].includes(launchPhase(game.id)) && !canReturn(game.id));
+}
+
+/** What "yes" does with a game, for the hint bar: a word of its own, never the live text of the button. Null when it does nothing. */
+export function startHint(game) {
+  if (isDeaf(game)) return null;
+  const r = state.running[game.id];
+  if (r === 'running' && !promptOfGame(game.id)) return 'play.back';
+  if (promptOfGame(game.id) || r === 'launching' || isAway(game) || launcherOf(game) || updateNow(game)) return 'hint.select';   // a question, a menu or the way to its download
+  return game.installed ? 'play.play' : downloadOf(game) ? 'hint.select' : 'play.install';
+}
+
 const LOGO_MAX_W = 480, LOGO_MAX_H = 220;   // design px at 2560x1440
 
 /** `onTitle(yes)`: whether the name stands here as text, told once it is known (a logo is looked at first). */
@@ -72,6 +90,7 @@ export function createGameBlock({ onPlay, onMore, onTitle = () => {} }) {
     if (!game) { cur = null; return; }
     const changed = !cur || cur.id !== game.id;
     cur = game;
+    play.dataset.id = game.id;
     if (changed) { shownKey = ''; art.replaceChildren(); onTitle(false); }
     paintArt(game);
     const label = playLabel(game);
@@ -86,8 +105,7 @@ export function createGameBlock({ onPlay, onMore, onTitle = () => {} }) {
     play.classList.toggle('busy', busy);
     play.classList.toggle('lit', pressed === 'lit');
     play.classList.toggle('stuck', ph === 'stuck' && !quits);
-    // a start that takes long stays pressable: the button opens the help menu
-    play.setAttribute('aria-disabled', pressed || (!asks && state.running[game.id] && state.running[game.id] !== 'closing' && (quits || (!['wait', 'stuck'].includes(ph) && !canReturn(game.id)))) ? 'true' : 'false');
+    play.setAttribute('aria-disabled', String(isDeaf(game)));
     if (changed && animate) enter([art, actions], 0);
   }
   window.addEventListener('resize', () => { shownKey = ''; cur && paintArt(cur); });

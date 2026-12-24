@@ -170,9 +170,9 @@ export function mountWhatPlay(root) {
   function card(p, i) {
     const g = gameById(p.id), text = why(p, !!data.offline && data.offline.includes(p.id));
     const face = h('span', { class: 'face' });
-    const art = h('button', { class: 'wp-art', type: 'button', 'aria-label': `${g.title}. ${text}`, onclick: () => start(p) }, face, h('span', { class: 'wp-ring' }));
+    const art = h('button', { class: 'wp-art', type: 'button', dataset: { id: p.id }, 'aria-label': `${g.title}. ${text}`, onclick: () => start(p) }, face, h('span', { class: 'wp-ring' }));
     fillFace(face, g, { lazy: false, wide: true });
-    const go = h('button', { class: 'play ringable', type: 'button', onclick: () => start(p) }, h('span', { class: 'plbl' }, t(g.installed ? 'play.play' : 'play.install')));
+    const go = h('button', { class: 'play ringable', type: 'button', dataset: { id: p.id }, onclick: () => start(p) }, h('span', { class: 'plbl' }, t(g.installed ? 'play.play' : 'play.install')));
     const no = h('button', { class: 'wp-no ringable', type: 'button', onclick: () => another(shown.indexOf(p)) }, t('wp.another'));
     const el = h('div', { class: 'wp-card' }, art, h('div', { class: 'wp-t' }, g.title), h('div', { class: 'wp-w' }, text), h('div', { class: 'wp-btns' }, go, no));
     el.addEventListener('pointerenter', () => { if (state.input !== 'mouse') return; zone = 'card'; k = i; paint(); });

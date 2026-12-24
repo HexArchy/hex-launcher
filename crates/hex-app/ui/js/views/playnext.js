@@ -30,7 +30,7 @@ export function createNextPage({ start, changed, on }) {
     if (x) return x;
     const g = gameById(id), face = h('span', { class: 'face' });
     fillFace(face, g, { lazy: false, square: true });
-    const art = h('button', { class: 'nx-art', type: 'button', 'aria-label': g.title, onclick: () => click(id) }, face, h('span', { class: 'wp-ring' }));
+    const art = h('button', { class: 'nx-art', type: 'button', dataset: { id }, 'aria-label': g.title, onclick: () => click(id) }, face, h('span', { class: 'wp-ring' }));
     x = { el: h('div', { class: 'nx-tile', role: 'listitem' }, art), art };
     x.el.addEventListener('pointerenter', () => { if (state.input === 'mouse' && !drag && !moving) { k = ids.indexOf(id); zone = 'tile'; paint(false); } });
     x.el.addEventListener('pointerdown', (e) => { if (e.button === 0 && ids.length > 1) drag = { id, x: e.clientX, on: false }; });
@@ -79,6 +79,7 @@ export function createNextPage({ start, changed, on }) {
       at.textContent = t('nx.at', { n: k + 1, m: n });
       name.textContent = g.title;
       line.textContent = carried ? t('nx.moving') : isAway(g) ? t('emu.away') : !g.installed ? t('info.notInstalled') : g.lastPlayed ? t('wp.why.last', { when: midSentence(fmtLastPlayed(g.lastPlayed)) }) : t('nx.never');
+      go.dataset.id = g.id;
       go.replaceChildren(h('span', { class: 'plbl' }, playLabel(g)));
     }
     [go, no].forEach((x, i) => x.classList.toggle('is-focus', zone === 'btn' && b === i));

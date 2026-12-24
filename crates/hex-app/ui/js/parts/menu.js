@@ -5,7 +5,7 @@ import { state, STATUSES, isChild } from '../state.js';
 import { sourceApp } from '../util.js';
 import { openManage, openGameHelp } from '../open.js';
 import { t } from '../i18n.js';
-import { toggleFavorite, setHidden, openLauncher, install, quitGame, stopWaiting, isStarting, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
+import { toggleFavorite, setHidden, openLauncher, install, quitGame, isQuitting, stopWaiting, isStarting, setStatus, toggleCollection, newCollection, removeCollection, pickThirdParty } from '../actions.js';
 import { reveal } from '../nav.js';
 import { isPinned, togglePin } from '../homeprefs.js';
 import { isNext, addNext, removeNext } from '../playnext.js';
@@ -25,9 +25,12 @@ export const calmAfter = (byItself, pressedAt) => calm(byItself || (pressedAt !=
 
 let quiet = calm(false);
 let items = [], idx = 0, open = false, asks = false, onClose = null, lastAt = null;
+let again = null, parent = null, from = null;   // how this menu is opened again; the menu it came out of (Back leads there); the menu whose item runs right now
 const root = () => document.getElementById('menu');
 
 export const isMenuOpen = () => open;
+/** A menu that came out of another one: Back goes one step back, to that one. */
+export const isSubMenu = () => open && !!parent;
 /** The menu is a question: nothing may take its place before it is answered. */
 export const isQuestionOpen = () => open && asks && !!onClose;
 
@@ -35,8 +38,8 @@ export const isQuestionOpen = () => open && asks && !!onClose;
 let storeMenu = () => [];
 export const setStoreMenu = (fn) => { storeMenu = fn; };
 
-/** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred. `byItself`: no press asked for it (an event of the backend): it takes no choice at first. `pressedAt` (performance.now()): the press that asked for it, when something was waited for in between; after `LATE` it is the same. */
-export function openMenu(anchor, list, { at, onclose, title, note, align, full, index = 0, byItself = false, pressedAt = null } = {}) {
+/** An item: `label`, `run`, and maybe `check`, `sep` (a line above it), `desc` (a quiet second line). `full`: the title is something the user approves (a command), so all of it is shown and a very long one scrolls. Without an anchor or a point the menu is centred; under a row it hangs at the right, by the value it changes. `byItself`: no press asked for it (an event of the backend): it takes no choice at first. `pressedAt` (performance.now()): the press that asked for it, when something was waited for in between; after `LATE` it is the same. */
+export function openMenu(anchor, list, { at, onclose, title, note, align = anchor && anchor.classList.contains('st-row') ? 'right' : undefined, full, index = 0, byItself = false, pressedAt = null } = {}) {
   closeMenu();
   quiet = calmAfter(byItself, pressedAt);
   items = list;
@@ -44,6 +47,8 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   open = true;
   onClose = onclose || null;
   asks = !!(title || onclose);
+  // a question that waits for its answer has it by now: nothing leads back into it
+  again = onclose ? null : (i) => openMenu(anchor && anchor.isConnected === false ? null : anchor, list, { at: anchor && anchor.isConnected === false ? spot : at, title, note, align, full, index: i });
   const el = root();
   el.textContent = '';
   const box = h('div', { class: 'menu-list', role: 'menu', 'aria-label': title ? [title, note].filter(Boolean).join('. ') : null }, title ? h('div', { class: 'menu-title' + (full ? ' full' : '') }, title) : null, note ? h('div', { class: 'menu-note' }, note) : null);
@@ -65,19 +70,12 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   const info = state.screen === "page" && !state.overlay ? document.querySelector(".page:not(.det)") : null;
   const sec = info ? info.querySelector(".psec") : null;
   if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(sec.getBoundingClientRect().top - 24 * unitPx())));   // never over the info row (viewport coords)
-  const gart0 = info ? info.querySelector('.gart') : null;
-  let cap = H - e.y - 2 * m;
-  // a menu opened left of the logo block's right edge starts below it, so it must fit there
-  if (at && gart0 && at.x < gart0.getBoundingClientRect().right + m) cap = Math.min(cap, H - gart0.getBoundingClientRect().bottom - 2 * m);
-  box.style.maxHeight = Math.max(Math.round(120 * unitPx()), Math.min(900 * unitPx(), cap)) + 'px';
+  box.style.maxHeight = Math.max(Math.round(120 * unitPx()), Math.min(900 * unitPx(), H - e.y - 2 * m)) + 'px';
   const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;
   if (at) {
     // `right`: the point is the menu's top-right corner
-    x = at.right ? at.x - bw : at.x; y = at.y;
-    // on the game page a menu starts below the logo / title block
-    const gart = info ? info.querySelector('.gart') : null;
-    if (gart) { const g = gart.getBoundingClientRect(); if (x < g.right + m) y = Math.max(y, g.bottom + m); }
+    x = at.right ? at.x - bw : at.x; y = at.y;   // too long for below the point: it moves up (the clamp further down), it is not cut
   } else if (!anchor) {
     x = (innerWidth - bw) / 2; y = (H - bh) / 2;
   } else {
@@ -111,7 +109,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align, full, 
   const ax = at ? at.x : ar ? ar.left + ar.width / 2 : x, ay = at ? at.y : ar ? ar.top + ar.height / 2 : y;
   // the box is laid out at 0,0 and moved by its translate, so the origin is in page coordinates, kept inside the menu
   box.style.transformOrigin = `${Math.max(x, Math.min(x + bw, ax))}px ${Math.max(y, Math.min(y + bh, ay))}px`;
-  lastAt = { x, y };
+  const spot = lastAt = at && !at.right ? at : { x, y };   // the point asked for, so a short menu after a long one stands there again
   if (index) focus(index);
   requestAnimationFrame(() => box.classList.add('shown'));
 }
@@ -127,7 +125,7 @@ function fadeAway(box) {
 
 export function closeMenu() {
   if (!open) return;
-  open = false;
+  open = false; again = parent = null;
   const box = root().querySelector('.menu-list');
   root().hidden = true;
   if (box && !reducedMotion()) fadeAway(box);
@@ -146,9 +144,16 @@ function focus(i) {
 }
 function activate(i = idx) {
   if (quiet()) return;
-  const it = items[i];
+  const it = items[i], me = again && { again, idx: i, parent };
   closeMenu();
-  it && it.run();
+  from = me;
+  try { it && it.run(); } finally { from = null; }
+}
+function back() {
+  const p = parent;
+  if (!p) { closeMenu(); return; }
+  p.again(p.idx);
+  parent = p.parent;
 }
 
 /** Up and down read a long approved title first, then move between the items. */
@@ -165,16 +170,19 @@ export function menuCommand(cmd) {
   if (cmd === 'up') focus((idx + items.length - 1) % items.length);
   else if (cmd === 'down') focus((idx + 1) % items.length);
   else if (cmd === 'accept') activate();
-  else if (cmd === 'back' || cmd === 'menu') closeMenu();
+  else if (cmd === 'back') back();
+  else if (cmd === 'menu') closeMenu();
   return true;
 }
 
-/** A second menu where the first one was (the first closes when an item runs). */
+/** A second menu where the first one was (the first closes when an item runs). Called right from an item, Back leads to the first one again. */
 export function openSub(list, title) {
+  const up = from;
   let at = lastAt;
   const more = state.screen === 'page' ? document.querySelector('.page .more') : null;
   if (!at && more) { const r = more.getBoundingClientRect(); at = { x: r.right + 18, y: r.bottom }; }
   openMenu(null, list, { at: at || { x: 200, y: 200 }, title });
+  parent = up;
 }
 
 function statusItems(g) {
@@ -189,10 +197,7 @@ function collectionItems(g) {
     ...(state.collections.length ? [{ label: t('coll.delete'), run: () => openSub(state.collections.map((c) => ({ label: c, run: () => confirmRemove(c) })), t('coll.deleteTitle')) }] : [])];
 }
 
-function confirmRemove(name) {
-  openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('coll.deleteDo'), run: () => removeCollection(name) }],
-    { at: lastAt || { x: 200, y: 200 }, title: t('coll.deleteAsk', { c: name }) });
-}
+const confirmRemove = (name) => openSub([{ label: t('ask.cancel'), run: () => {} }, { label: t('coll.deleteDo'), run: () => removeCollection(name) }], t('coll.deleteAsk', { c: name }));
 
 /** Status first, then the list of what to play next, then the collections: one list, one picker. */
 function statusAndCollections(g) {
@@ -209,8 +214,8 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   const list = [];
   if (page) list.push({ label: t('menu.page'), run: page });
   const starts = isStarting(g.id), running = starts || (state.running[g.id] && state.running[g.id] !== 'closing');
-  // one row for what the game is doing: end it, choose its launcher or install it
-  if (running) { if (starts || !isOutside(g.id)) list.push(starts ? { label: t('launch.stopWaiting'), run: () => stopWaiting(g.id) } : { label: t('play.quit'), run: () => quitGame(g.id) }); }
+  // one row for what the game is doing: give up its start, choose its launcher or install it. The game's own page has the button for the first
+  if (running) { if (starts && !onPage) list.push({ label: t('launch.stopWaiting'), run: () => stopWaiting(g.id) }); }
   else if (g.source === 'thirdparty' && state.thirdParty.some((x) => 'thirdparty:' + x.id === g.id && x.launchers.filter((l) => !l.needsJava).length > 1)) list.push({ label: t('tp.change'), run: () => pickThirdParty(g) });
   else if (!g.installed && !g.system && !onPage && !isChild()) list.push({ label: t('play.install'), run: () => install(g.id) });
   const other = running ? null : streamItem(g, openSub);
@@ -228,6 +233,8 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   const over = onPage && !running ? overlayItem(g.id) : null;
   if (over) list.push(over);
   if (!isChild()) list.push({ label: t('menu.manage'), run: () => openManage(g.id) });
+  // ends the game at once: last and apart, never under a thumb that only opened the menu. The page has a button for it
+  if (running && !starts && !onPage && !isOutside(g.id) && !isQuitting(g.id)) list.push({ label: t('play.quit'), sep: true, run: () => quitGame(g.id) });
   return list;
 }
 

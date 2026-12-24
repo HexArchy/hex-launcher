@@ -169,9 +169,11 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   const focusFirst = () => { const r = rows()[0]; return r ? (auto = focusAt(r.key, 0, { scroll: false })) : false; };
 
   const card = (cls, ...kids) => h('button', { class: 'pcard ringable ' + cls, type: 'button' }, ...kids);
+  /** Without `fn` the card only tells: it takes the focus to be read, and the hint bar promises nothing for it. */
   const register = (s, btn, fn) => {
+    if (!fn) btn.dataset.fact = '';
     btn.addEventListener('pointerenter', () => { if (active && state.input === 'mouse') focusAt(s.key, s.btns.indexOf(btn), { scroll: false }); });
-    btn.addEventListener('click', () => { auto = false; fn(); });   // pressed: it is chosen, and Back returns to it
+    btn.addEventListener('click', () => { auto = false; if (fn) fn(); });   // pressed: it is chosen, and Back returns to it
     s.btns.push(btn);
     return btn;
   };
@@ -295,7 +297,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   const stateText = (v) => t(STATE_KEY[v] || 'pcgw.no');
   const rowOf = (s, cards, title) => {
     const row = prow();
-    cards.forEach((c) => row.append(register(s, c, () => {})));
+    cards.forEach((c) => row.append(register(s, c)));
     s.el.append(heading(title), row);
   };
   const clearSec = (s) => { s.el.textContent = ''; s.btns = []; };
@@ -333,8 +335,8 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     clearSec(s);
     if (!r || !(r.count || r.removed.length)) return;
     // choosing one corrects it; the page hears of the change like of any other and asks again
-    const done = () => {}, row = prow(), add = (el, run) => row.append(register(s, el, () => run(el)));
-    if (r.count) add(fact(t('hist.viaHex') + ' · ' + sessionsText(r.count), fmtDur(r.secs)), () => {});
+    const done = () => {}, row = prow(), add = (el, run) => row.append(register(s, el, run && (() => run(el))));
+    if (r.count) add(fact(t('hist.viaHex') + ' · ' + sessionsText(r.count), fmtDur(r.secs)));
     for (const x of r.sessions) add(fact(sessionWhen(x), fmtDur(x.secs)), (el) => sessionMenu(el, x, { done }));
     if (r.removed.length) add(fact(t('sf.removed'), String(r.removed.length)), (el) => removedMenu(el, r.removed, { done }));
     s.el.append(heading(t('hist.game')), row);
@@ -467,7 +469,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   function setPrices(nodes) {
     const s = by.price;
     clearSec(s);
-    if (nodes) s.el.append(heading(t('store.history')), register(s, card('phx', ...nodes), () => {}));
+    if (nodes) s.el.append(heading(t('store.history')), register(s, card('phx', ...nodes)));
   }
   // add-ons repeat the base game's name ("ELDEN RING Shadow of the Erdtree"): the DLC row shows only the rest
   function shortAddon(title, base) {

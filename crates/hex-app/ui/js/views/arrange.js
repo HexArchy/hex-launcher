@@ -77,7 +77,7 @@ export function mountArrange(root) {
       ...cfg.map((c) => mark({ key: 'hr-' + c.id, kind: 'toggle', on: c.on, label: rowLabel(c.id), desc: describe(c.id, homeRowGames(c.id).length), run: done(() => toggleRow(c.id)) }))];
   };
   function rows() {
-    const mark = (r) => (moving === r.key ? { ...r, desc: t('set.h.moving'), value: t('set.h.move') } : r);
+    const mark = (r) => (moving === r.key ? { ...r, value: t('set.h.move') } : r);   // the hint bar says how
     const done = (fn) => () => { if (moving) { moving = null; render(); } else fn(); };
     const pins = pinnedGames();
     return [
@@ -132,6 +132,7 @@ export function mountArrange(root) {
   }
 
   function render(animate = false) {
+    root.classList.toggle('moving', !!moving);
     rl.render(rows(), { scope: 'arrange', animate });
     if (follow) rl.focusKey(follow);
     paintPreview();

@@ -6,6 +6,7 @@
 .lsegs { display: flex; gap: calc(40 * var(--u)); flex: none; }
 .lseg, .drop { position: relative; font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); line-height: 1.2; white-space: nowrap; transition: color 200ms ease; }
 .lseg.active { color: #fff; font-weight: 600; }
+.lseg.active::before { content: ""; position: absolute; left: 50%; bottom: calc(-26 * var(--u)); width: calc(56 * var(--u)); height: calc(4 * var(--u)); margin-left: calc(-28 * var(--u)); border-radius: calc(2 * var(--u)); background: #fff; }   /* as in the Store */
 .lseg:hover, .drop:hover { color: #fff; }
 .lseg::after, .drop::after { content: ""; position: absolute; inset: calc(-12 * var(--u)) calc(-24 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92);
   border-radius: calc(60 * var(--u)); opacity: 0; transition: opacity 160ms ease; }

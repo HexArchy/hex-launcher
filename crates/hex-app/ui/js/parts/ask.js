@@ -42,7 +42,12 @@ function finish(value) {
   cb && cb(value);
 }
 
-const submit = () => { const v = secretNow ? input.value : input.value.trim(); finish(v || (emptyOk ? '' : null)); };
+/** OK with nothing typed is no answer: the field has the focus again, and nothing looks as if it had been done. */
+function submit() {
+  const v = secretNow ? input.value : input.value.trim();
+  if (!v && !emptyOk) { f = 0; paint(); input.focus(); return; }
+  finish(v);
+}
 
 function prepare() {
   if (open) finish(null);
@@ -107,7 +112,7 @@ function wordLine(word) {
   return line;
 }
 
-/** Resolves with the trimmed text, or null when cancelled / left empty. `lines`: a field that tall, Shift+Enter starts a new line. `empty`: an emptied field answers '' (the text was removed). `oneStep`: Done on the on-screen keyboard is OK. `secret`: a password, shown as dots and taken letter for letter. `word(value)`: a word about it, under the field. */
+/** Resolves with the trimmed text, or null when cancelled; OK does nothing while the field is empty. `lines`: a field that tall, Shift+Enter starts a new line. `empty`: an emptied field answers '' (the text was removed). `oneStep`: Done on the on-screen keyboard is OK. `secret`: a password, shown as dots and taken letter for letter. `word(value)`: a word about it, under the field. */
 export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '', lines = 1, empty = false, oneStep = false, secret = false, word = null } = {}) {
   prepare();
   emptyOk = empty; reading = false; quick = oneStep; secretNow = secret;

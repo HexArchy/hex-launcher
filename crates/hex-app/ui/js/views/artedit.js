@@ -35,7 +35,7 @@ export function mountArtEdit(root) {
 
   async function rename(g) {
     const old = g.originalTitle || g.title;
-    const v = await askText({ title: t('ed.name'), hint: t('ed.nameHint', { t: short(old, 60) }), placeholder: old, okLabel: t('lo.save'), maxLength: 120, value: g.title });
+    const v = await askText({ title: t('ed.name'), hint: t('ed.nameHint', { t: short(old, 60) }), placeholder: old, okLabel: t('lo.save'), maxLength: 120, value: g.title, empty: true });   // emptied: the title of the store again
     if (v == null || v.trim() === g.title) return;
     if (!v.trim() || v.trim() === old) { if (g.originalTitle) resetEdit(g.id, 'title'); return; }
     edit(() => api.setUserTitle(g.id, v.trim()));

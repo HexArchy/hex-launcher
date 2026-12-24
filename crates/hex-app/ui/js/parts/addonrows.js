@@ -167,7 +167,7 @@ export function createAddonPages({ rl, current, show, openHere, back, isDetail, 
       } };
     }
     return { ...base, kind: 'action', chev: true, value: v || '—', run: async () => {
-      const s = await askText({ title: base.label, hint: base.desc, okLabel: t('lo.save'), maxLength: f.maxLength || 200, value: v || '' });
+      const s = await askText({ title: base.label, hint: base.desc, okLabel: t('lo.save'), maxLength: f.maxLength || 200, value: v || '', empty: true });
       if (s != null) save(s);
     } };
   }

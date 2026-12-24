@@ -27,7 +27,8 @@ const GRID = [
   { sel: '.st-list:not(.tiled)', l: 230, t: 190 },
   { sel: '.st-list.tiled', l: 230, t: 250 },   // the menu: large tiles under its two sections
   { sel: '.stt-tabs, .lib-head, .wp-asks', t: 176 },
-  { sel: '.stt-tab, .wp-ask, .cbtn:not(.pair *), .cgenre, .ptoggle, .fs-btn, .fs-tag, .menu-item:not(.two)', h: 84, fs: 34 },
+  { sel: '.stt-tab[role=tab]', h: 84, fs: 38 },   // a section: a word with a line under it
+  { sel: '.stt-tab:not([role=tab]), .wp-ask, .cbtn:not(.pair *), .cgenre, .ptoggle, .fs-btn, .fs-tag, .menu-item:not(.two)', h: 84, fs: 34 },
   { sel: '.play:not(.busy, .stuck), .quit', h: 94, fs: 38 },
   { sel: '.st-row', min: 104 },
   { sel: '.st-row .st-l', fs: [38, 34] },

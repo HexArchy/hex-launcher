@@ -4,6 +4,13 @@
   transition: background-color 140ms ease, color 140ms ease; }
 .stt-tab.active { background: rgba(255, 255, 255, .22); font-weight: 600; }
 .stt-tab.on, .stt-tab:hover { background: #fff; color: #0a0a0a; }
+/* a section is a word with a short line under the one shown, as in the Library and the Store; the pill is for what does something */
+.stt-tab[role="tab"] { position: relative; padding: 0; background: none; border-radius: 0; font-size: var(--fs-row); color: var(--text-dim); }
+.stt-tab[role="tab"] + .stt-tab[role="tab"] { margin-left: calc(44 * var(--u)); }
+.stt-tab[role="tab"]:is(.active, .on, :hover) { color: #fff; }
+.stt-tab[role="tab"].active::before { content: ""; position: absolute; left: 50%; bottom: calc(-8 * var(--u)); width: calc(56 * var(--u)); height: calc(4 * var(--u)); margin-left: calc(-28 * var(--u)); border-radius: calc(2 * var(--u)); background: #fff; }
+.stt-tab[role="tab"]::after { content: ""; position: absolute; inset: calc(4 * var(--u)) calc(-24 * var(--u)); border: calc(4 * var(--u)) solid rgba(255, 255, 255, .92); border-radius: calc(60 * var(--u)); opacity: 0; transition: opacity 160ms ease; }
+html.kbd .stt-tab[role="tab"].on::after { opacity: 1; }
 .stat-scroll { position: absolute; left: calc(200 * var(--u)); right: calc(200 * var(--u)); top: calc(300 * var(--u)); bottom: calc(90 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding: calc(10 * var(--u)) calc(42 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)); }
 .stat-scroll::-webkit-scrollbar { display: none; }
 .stt-cols { display: flex; gap: calc(110 * var(--u)); align-items: flex-start; }
