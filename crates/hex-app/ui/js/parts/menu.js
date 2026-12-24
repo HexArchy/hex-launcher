@@ -109,7 +109,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
   const ax = at ? at.x : ar ? ar.left + ar.width / 2 : x, ay = at ? at.y : ar ? ar.top + ar.height / 2 : y;
   // the box is laid out at 0,0 and moved by its translate, so the origin is in page coordinates, kept inside the menu
   box.style.transformOrigin = `${Math.max(x, Math.min(x + bw, ax))}px ${Math.max(y, Math.min(y + bh, ay))}px`;
-  const spot = lastAt = { x, y };
+  const spot = lastAt = at && !at.right ? at : { x, y };   // the point asked for, so a short menu after a long one stands there again
   if (index) focus(index);
   requestAnimationFrame(() => box.classList.add('shown'));
 }

@@ -77,3 +77,18 @@ test('the question about a collection leads back to the list of collections', ()
   assert.deepEqual(shown(), ['Evening']);
   closeMenu();
 });
+
+test('a short menu after a long one stands at the point asked for, not where the long one had to move to', () => {
+  const box = Object.getPrototypeOf(document.createElement('div')), had = Object.getOwnPropertyDescriptor(box, 'offsetHeight');
+  Object.defineProperty(box, 'offsetHeight', { configurable: true, get() { return 100 * this.querySelectorAll('.menu-item').length; } });
+  const at = { x: 300, y: innerHeight - 400 }, top = () => /, (-?[\d.]+)px\)/.exec(layer.querySelector('.menu-list').style.transform)[1];
+  const few = [{ label: 'x', run() {} }];
+  openMenu(null, [{ label: 'long', run: () => openSub([{ label: 'short', run: () => openSub(few, 'third') }, ...Array(6).fill(few[0])], 'second') }], { at });
+  assert.equal(+top(), at.y);
+  menuCommand('accept');
+  assert.ok(+top() < at.y);
+  menuCommand('accept');
+  assert.equal(+top(), at.y);
+  closeMenu();
+  if (had) Object.defineProperty(box, 'offsetHeight', had); else delete box.offsetHeight;
+});
