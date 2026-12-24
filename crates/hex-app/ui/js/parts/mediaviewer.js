@@ -28,7 +28,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   const bPrev = btn('back', 'md.prev', () => step(-1)), bNext = btn('back', 'md.next', () => step(1), 'next');
   const bPlay = btn('pause', 'det.pause', () => toggle()), bMute = btn('volume', 'det.unmute', () => { muted = !muted; if (video) video.muted = muted; paint(); });
   const bFav = btn('heart', 'md.fav', () => favour());
-  const bMore = btn('dots', 'md.more', () => more()), bClose = btn('close', 'det.close', () => close());
+  const bMore = btn('dots', 'hint.actions', () => more()), bClose = btn('close', 'det.close', () => close());
   const fill = h('i', { class: 'vfill' }), time = h('span', { class: 'vtime' });
   const bSeek = h('button', { class: 'mv-seek ringable', type: 'button', tabindex: '-1', role: 'slider', 'aria-label': t('md.seek'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'vtrack' }, fill));
   const all = [bSeek, bPrev, bPlay, bMute, bNext, bFav, bMore, bClose];

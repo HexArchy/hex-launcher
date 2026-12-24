@@ -83,7 +83,6 @@ ui:err.getApp c07ad3
 ui:launch.failTitle 93c3f0
 ui:launch.stuckTitle 0df4b2
 ui:launch.never 19d658
-ui:play.more d47d7c
 ui:launch.why.launcher d6a8a7
 ui:launch.why.file 8155c3
 ui:launch.why.denied 22bf15
@@ -810,7 +809,6 @@ ui:hint.menu 99af66
 ui:hint.tabs 8e5ea5
 ui:hint.back 76900f
 ui:hint.filters 546ebb
-ui:hint.more d47d7c
 ui:hint.close 7d9eb7
 ui:hint.cancel 19766e
 ui:hint.change c0bf75
@@ -1150,7 +1148,6 @@ ui:stats.loadFail 8c098a
 ui:stats.min 1f6fa6
 ui:stats.none 228d53
 ui:cg.add 9b96c0
-ui:lib.more d47d7c
 ui:cg.pickTitle 3b3dd4
 ui:cg.pickFilter 646af7
 ui:cg.added e15ff1
@@ -1352,7 +1349,6 @@ ui:set.x.hltbHint 441133
 ui:top.friends bd104d
 ui:top.friendsIn faa33d
 ui:fr.title bd104d
-ui:fr.more d47d7c
 ui:fr.updated 9fba93
 ui:fr.loading 9d4bca
 ui:fr.failed e1bf05
@@ -1916,7 +1912,6 @@ ui:md.first 9ae834
 ui:md.truncated 5bde30
 ui:md.byMonth 4d4f2d
 ui:md.byGame a04c3d
-ui:md.more d47d7c
 ui:md.other f97e9d
 ui:md.empty 49abaf
 ui:md.emptyHint 0f530d

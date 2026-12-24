@@ -60,7 +60,7 @@ const ru = {
   'det.mute': 'Включить звук', 'det.unmute': 'Выключить звук', 'det.volume': 'Громкость', 'det.close': 'Закрыть', 'det.play': 'Воспроизвести', 'det.pause': 'Пауза', 'det.openInBrowser': 'Открыть в браузере', 'det.noPlay': 'Встроенный плеер не смог воспроизвести этот трейлер.',
   'det.hint': 'Вниз: подробности',
   // play
-  'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.diag': 'Сохранить диагностику', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась', 'play.more': 'Ещё',
+  'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.diag': 'Сохранить диагностику', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась', 
   'launch.why.launcher': 'Лаунчер этой игры не установлен', 'launch.why.file': 'Файл игры не найден: диск отключён или игру удалили', 'launch.why.denied': 'Windows не разрешила запуск',
   'stage.back': 'В лаунчер', 'stage.label': 'Запуск «{t}»', 'stage.needsYou': '{app} ждёт вас: его окно открыто', 'stage.welcome': 'С возвращением · {time} в игре',
   'stage.preGame': 'Нажмите «Играть» в лаунчере игры', 'stage.preSteam': 'Подтвердите запуск в окне Steam',
@@ -297,7 +297,7 @@ const ru = {
   // shell and input (0.3): hint bar, exit dialog, on-screen keyboard, interface size
   'exit.title': 'Что сделать?', 'exit.minimize': 'Свернуть', 'exit.close': 'Закрыть', 'exit.stay': 'Остаться',
   'hint.select': 'Выбрать', 'hint.open': 'Открыть', 'hint.menu': 'Меню', 'hint.tabs': 'Разделы', 'hint.back': 'Назад',
-  'hint.filters': 'Фильтры', 'hint.more': 'Ещё', 'hint.close': 'Закрыть', 'hint.cancel': 'Отмена', 'hint.change': 'Изменить', 'hint.apply': 'Применить',
+  'hint.filters': 'Фильтры', 'hint.close': 'Закрыть', 'hint.cancel': 'Отмена', 'hint.change': 'Изменить', 'hint.apply': 'Применить',
   'osk.title': 'Экранная клавиатура', 'osk.space': 'Пробел', 'osk.done': 'Готово', 'osk.bksp': 'Стереть', 'osk.shift': 'Заглавная', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
   'osk.ime': 'Иероглифы и хангыль: с обычной клавиатуры или с телефона («Подключения и дополнения», «Телефон»).',
   'osk.hType': 'Ввод', 'osk.hDel': 'Стереть', 'osk.hSpace': 'Пробел', 'osk.hMode': 'Знаки', 'osk.hDone': 'Готово', 'osk.hClose': 'Отмена',
@@ -403,7 +403,7 @@ const ru = {
   'stats.prevMonth': 'Месяц раньше', 'stats.nextMonth': 'Месяц позже',
   'stats.noMonth': '{m}: игр не было', 'stats.loadFail': 'Не удалось загрузить статистику', 'stats.min': 'мин', 'stats.none': 'не играли',
   // свои игры, картинки по названию
-  'cg.add': 'Добавить игру…', 'lib.more': 'Ещё', 'cg.pickTitle': 'Выберите игру', 'cg.pickFilter': 'Игры и ярлыки (*.exe, *.lnk, *.url)',
+  'cg.add': 'Добавить игру…', 'cg.pickTitle': 'Выберите игру', 'cg.pickFilter': 'Игры и ярлыки (*.exe, *.lnk, *.url)',
   'cg.added': 'Добавлено: {title}', 'cg.artAsk': 'Картинки ищем по названию в Steam, Microsoft Store и PlayStation Store', 'cg.confirmAsk': 'У ярлыка есть аргументы. Запустится: {cmd}', 'cg.confirmAdd': 'Добавить', 'cg.exists': '«{title}» уже в библиотеке', 'cg.addedMany': 'Добавлено игр: {n}', 'cg.fail': 'Не удалось добавить игру',
   'cg.err.missing': 'файл не найден', 'cg.err.kind': 'нужен .exe, ярлык или ссылка на игру', 'cg.err.lnk': 'у ярлыка нет программы', 'cg.err.other': 'что-то пошло не так',
   'cg.dropRejected': 'Перетащите .exe, ярлык или ссылку на игру', 'cg.artOffline': 'Нет сети: картинки подберём позже',
@@ -463,7 +463,7 @@ const ru = {
   'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Время прохождения. На этот неофициальный сайт уходят названия ваших игр',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Друзья', 'top.friendsIn': 'Друзья, в игре: {n}',
-  'fr.title': 'Друзья', 'fr.more': 'Ещё', 'fr.updated': 'Обновлено: {when}', 'fr.loading': 'Загружаю друзей...', 'fr.failed': 'Не удалось загрузить друзей',
+  'fr.title': 'Друзья', 'fr.updated': 'Обновлено: {when}', 'fr.loading': 'Загружаю друзей...', 'fr.failed': 'Не удалось загрузить друзей',
   'fr.failedHint': 'Проверьте соединение и попробуйте ещё раз', 'fr.retry': 'Повторить', 'fr.refresh': 'Обновить',
   'fr.off': 'Друзья выключены', 'fr.offHint': 'Включите их в настройках: список берётся только из ваших аккаунтов', 'fr.open.settings': 'Настройки друзей', 'fr.open.accounts': 'Аккаунты',
   'fr.noAcc': 'Нет подключённых аккаунтов', 'fr.noAccHint': 'Войдите в Steam, Epic Games, EA или Xbox: друзья берутся только из ваших аккаунтов',
@@ -669,7 +669,7 @@ const en = {
   'det.positive': '{p}% positive', 'det.total': '{n} in total', 'det.hours': '{h} h played', 'det.up': 'Recommended', 'det.down': 'Not recommended',
   'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.volume': 'Volume', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.',
   'det.hint': 'Down: details',
-  'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.diag': 'Save diagnostics', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start', 'play.more': 'More',
+  'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.diag': 'Save diagnostics', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start', 
   'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.file': 'The game file was not found: the drive is not connected or the game was removed', 'launch.why.denied': 'Windows did not allow the start',
   'stage.back': 'Back to launcher', 'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
   'stage.preGame': 'Press Play in the game\'s launcher', 'stage.preSteam': 'Confirm the launch in Steam\'s window',
@@ -898,7 +898,7 @@ const en = {
   // shell and input (0.3): hint bar, exit dialog, on-screen keyboard, interface size
   'exit.title': 'What now?', 'exit.minimize': 'Minimise', 'exit.close': 'Close', 'exit.stay': 'Stay',
   'hint.select': 'Select', 'hint.open': 'Open', 'hint.menu': 'Menu', 'hint.tabs': 'Tabs', 'hint.back': 'Back',
-  'hint.filters': 'Filters', 'hint.more': 'More', 'hint.close': 'Close', 'hint.cancel': 'Cancel', 'hint.change': 'Change', 'hint.apply': 'Apply',
+  'hint.filters': 'Filters', 'hint.close': 'Close', 'hint.cancel': 'Cancel', 'hint.change': 'Change', 'hint.apply': 'Apply',
   'osk.title': 'On-screen keyboard', 'osk.space': 'Space', 'osk.done': 'Done', 'osk.bksp': 'Backspace', 'osk.shift': 'Capital', 'osk.abcRu': 'АБВ', 'osk.abcEn': 'ABC',
   'osk.ime': 'For the characters of your language use a keyboard, or your phone (Connections and add-ons, Phone).',
   'osk.hType': 'Type', 'osk.hDel': 'Delete', 'osk.hSpace': 'Space', 'osk.hMode': 'Symbols', 'osk.hDone': 'Done', 'osk.hClose': 'Cancel',
@@ -1004,7 +1004,7 @@ const en = {
   'stats.prevMonth': 'Earlier month', 'stats.nextMonth': 'Later month',
   'stats.noMonth': '{m}: no games played', 'stats.loadFail': 'Could not load the statistics', 'stats.min': 'min', 'stats.none': 'not played',
   // custom games, pictures by title
-  'cg.add': 'Add a game…', 'lib.more': 'More', 'cg.pickTitle': 'Choose a game', 'cg.pickFilter': 'Games and shortcuts (*.exe, *.lnk, *.url)',
+  'cg.add': 'Add a game…', 'cg.pickTitle': 'Choose a game', 'cg.pickFilter': 'Games and shortcuts (*.exe, *.lnk, *.url)',
   'cg.added': 'Added: {title}', 'cg.artAsk': 'Pictures are looked up by title in Steam, the Microsoft Store and the PlayStation Store', 'cg.confirmAsk': 'This shortcut has arguments. It will run: {cmd}', 'cg.confirmAdd': 'Add', 'cg.exists': '"{title}" is already in the library', 'cg.addedMany': 'Games added: {n}', 'cg.fail': 'Could not add the game',
   'cg.err.missing': 'file not found', 'cg.err.kind': 'pick an .exe, a shortcut or a game link', 'cg.err.lnk': 'the shortcut has no program', 'cg.err.other': 'something went wrong',
   'cg.dropRejected': 'Drop an .exe, a shortcut or a game link', 'cg.artOffline': 'No network: pictures will be found later',
@@ -1064,7 +1064,7 @@ const en = {
   'set.x.hltb': 'HowLongToBeat', 'set.x.hltbHint': 'Time to beat. The names of your games are sent to this unofficial site',
   // friends (panel, wizard step, settings page)
   'top.friends': 'Friends', 'top.friendsIn': 'Friends, in game: {n}',
-  'fr.title': 'Friends', 'fr.more': 'More', 'fr.updated': 'Updated: {when}', 'fr.loading': 'Loading friends...', 'fr.failed': 'Could not load friends',
+  'fr.title': 'Friends', 'fr.updated': 'Updated: {when}', 'fr.loading': 'Loading friends...', 'fr.failed': 'Could not load friends',
   'fr.failedHint': 'Check the connection and try again', 'fr.retry': 'Retry', 'fr.refresh': 'Refresh',
   'fr.off': 'Friends are off', 'fr.offHint': 'Turn them on in settings: the list comes only from your own accounts', 'fr.open.settings': 'Friends settings', 'fr.open.accounts': 'Accounts',
   'fr.noAcc': 'No connected accounts', 'fr.noAccHint': 'Sign in to Steam, Epic Games, EA or Xbox: friends come only from your own accounts',

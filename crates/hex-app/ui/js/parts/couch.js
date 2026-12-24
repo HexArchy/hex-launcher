@@ -30,7 +30,7 @@ export const isCouchOpen = () => open;
 /** What the main button does right now, for the hint bar. */
 export function couchHints() {
   const r = rows[idx] || {};
-  return [...(r.key === 'timer' ? [['move', 'hint.change']] : []), ['accept', r.key === 'volume' ? 'hint.mute' : r.key === 'game' && canReturn(gameId) ? 'play.back' : 'hint.select'], ...(r.more ? [['menu', 'hint.more']] : []), ['back', view === 'main' ? 'hint.close' : 'hint.back']];
+  return [...(r.key === 'timer' ? [['move', 'hint.change']] : []), ['accept', r.key === 'volume' ? 'hint.mute' : r.key === 'game' && canReturn(gameId) ? 'play.back' : 'hint.select'], ...(r.more ? [['menu', 'hint.actions']] : []), ['back', view === 'main' ? 'hint.close' : 'hint.back']];
 }
 
 const games = () => Object.keys(state.running || {});
