@@ -10,9 +10,9 @@ export const ru = {
 };
 export const en = {
   'nx.title': 'Play next', 'nx.at': '{n} of {m}', 'nx.move': 'Move', 'nx.remove': 'Remove', 'nx.moving': 'Choose a place with the arrows',
-  'nx.added': '“{t}” is up next. The list is where “What to play?” is', 'nx.removed': '“{t}” is no longer up next', 'nx.over': '{s}: “{t}”. It left Play next',
-  'nx.full': 'Play next has {n} games already. Remove one to add this', 'nx.then': '{s}. Next is “{n}”', 'nx.go': 'Open', 'nx.goHint': 'Next game',
-  'nx.fail': 'Could not change Play next', 'nx.back': '“{t}” is up next again', 'nx.never': 'Not started yet',
+  'nx.added': '"{t}" is up next. The list is where "What to play?" is', 'nx.removed': '"{t}" is no longer up next', 'nx.over': '{s}: "{t}". It left Play next',
+  'nx.full': 'Play next has {n} games already. Remove one to add this', 'nx.then': '{s}. Next is "{n}"', 'nx.go': 'Open', 'nx.goHint': 'Next game',
+  'nx.fail': 'Could not change Play next', 'nx.back': '"{t}" is up next again', 'nx.never': 'Not started yet',
   'wp.why.added': 'New in your library', 'wp.forget': 'Forget what I skipped', 'wp.forgot': 'Hex forgot what you had put off',
   'wp.time.60': 'an hour', 'wp.mode.together': 'play with friends', 'wp.none.together': 'No games for several players',
   'wp.why.with.local': 'Plays on one screen together', 'wp.why.with.coop': 'Has co-op', 'wp.why.with.online': 'Online multiplayer',
