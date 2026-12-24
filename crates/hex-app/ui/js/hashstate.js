@@ -74,7 +74,7 @@ export function applyHash() {
     if (flag('copies') != null && g) setTimeout(() => { set({ manageId: g.id }); import('./views/copies.js').then((m) => m.openCopies(flag('copies') === 'join')); }, 1100);   // &copies[=join], in #page/<index>
   } else if (view === 'store') {
     set({ storeTab: ['wishlist', 'free', 'deals', 'catalog'].includes(a) ? a : 'wishlist', screen: 'store' });
-    if (a === 'catalog') { if (b === 'grid' || b === 'sheet') openGrid({ tags: [19] }); else loadFront(); }
+    if (a === 'catalog') { if (b === 'grid' || b === 'sheet') openGrid(flag('catmany') != null ? { tags: [122, 9], maxPrice: 200000, minRating: 70, ru: 'voice', deck: 'playable', controller: true } : { tags: [19] }); else loadFront(); }
     if (a === 'catalog' && b === 'sheet') setTimeout(() => openFilters(JSON.parse(JSON.stringify(cat.query)), cat.meta, () => {}), 900);
     if (a === 'wishlist' && b === 'ask') setTimeout(() => import('./shop.js').then((m) => m.importProfileLink()), 900);
   } else if (view === 'storepage') {

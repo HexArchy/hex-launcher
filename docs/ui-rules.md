@@ -68,6 +68,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 ## Text and data
 
 - Every string in Russian and English in `ui/js/i18n.js` or `i18n<area>.js`; `i18nGaps()` must be empty. Other languages are translated from these ([languages.md](languages.md)): leave room, German is about a third longer.
+- A box with words of the interface has no fixed width that they must fit into: it grows, the row wraps, or the list scrolls, and it stays 56u away from the edge of the window. Such a word never ends in "…" (only names from outside may). Check: `node tools/legible.mjs --fit --routes=<your route>` (German, Russian, Portuguese, two sizes, standard and largest text).
 - Every backend command has an answer with realistic data in `ui/mock*.js`.
 - Nothing shipped by default needs an API key or a login. Anything that does (the Steam Web API key) is optional, off by default and typed by the user in Settings.
 - Public no-key endpoints only; cache on disk, rate limit, back off, work offline from the cache.

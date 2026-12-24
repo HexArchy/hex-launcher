@@ -133,8 +133,8 @@ export async function ignoreItem(key, on) {
   return true;
 }
 
-/** The short summary under the toolbar: "Action · up to 500 ₽ · +2". */
-export function summary(q = cat.query, meta = cat.meta) {
+/** The short summary under the toolbar: "Action · up to 500 ₽ · +2", with at most `most` filters by name. */
+export function summary(q = cat.query, meta = cat.meta, most = 3) {
   const parts = [];
   const tagName = (id) => { const f = meta && (meta.tags.find((x) => x.id === id) || meta.genres.find((x) => x.id === id)); return f ? f.name : '#' + id; };
   q.tags.forEach((id) => parts.push(tagName(id)));
@@ -148,7 +148,7 @@ export function summary(q = cat.query, meta = cat.meta) {
   if (q.controller) parts.push(t('cat.sum.pad'));
   if (q.hideOwned) parts.push(t('cat.sum.hideOwned'));
   if (!q.hideIgnored) parts.push(t('cat.sum.showIgnored'));
-  return parts.length > 3 ? [...parts.slice(0, 3), t('cat.sum.more', { n: parts.length - 3 })].join(' · ') : parts.join(' · ');
+  return parts.length > most ? [...parts.slice(0, most), t('cat.sum.more', { n: parts.length - most })].join(' · ') : parts.join(' · ');
 }
 
 /** How many filters are set. */
