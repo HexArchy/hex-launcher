@@ -372,7 +372,7 @@ const ru = {
   'uninstall.page': 'Открыл «{t}» в {app}: удаление в меню игры', 'uninstall.fail': 'Не удалось запустить удаление',
   // statistics
   'stats.title': 'Статистика', 'set.cat.stats': 'Статистика',
-  'stats.today': 'Сегодня', 'u.session': 'сессия|сессии|сессий', 'stats.sessions': '{n} {w}',
+  'stats.today': 'Сегодня', 'u.session': 'сеанс|сеанса|сеансов', 'stats.sessions': '{n} {w}',
   'stats.perDay': 'По дням за 30 дней',
   'stats.empty': 'Сыграйте в первую игру', 'stats.emptyHint': 'Здесь появится время в играх, которые вы запускаете из Hex Launcher', 'stats.tabOverview': 'Обзор', 'stats.tabMonths': 'По месяцам',
   'stats.openGames': 'Открыть игры',
@@ -381,7 +381,7 @@ const ru = {
   'wp.why.left': 'До конца сюжета примерно {h}', 'wp.why.usual': 'Обычно играете около {n} за раз', 'wp.why.last': 'Последний раз играли: {when}', 'wp.why.played': 'Уже наиграно {h}', 'wp.why.playedHex': 'Через Hex Launcher наиграно {h}',
   'wp.why.playing': 'Отмечена как «Играю»', 'wp.why.story': 'Сюжет примерно на {h}', 'wp.why.planned': 'У вас в планах', 'wp.why.like': 'Жанр «{g}», как у {t}', 'wp.why.neverInst': 'Установлена, но ни разу не запускалась', 'wp.why.never': 'Ни разу не запускалась', 'wp.why.neverHex': 'Через Hex Launcher ещё не запускалась',
   'wp.fail': 'Не удалось подобрать игры', 'wp.noLibrary': 'В библиотеке пока нет игр', 'wp.allRefused': 'Вы отложили все подходящие игры', 'wp.showAgain': 'Показать их снова', 'wp.none.continue': 'Начатых игр нет', 'wp.none.new': 'Неначатых игр нет', 'wp.none.any': 'Выбирать не из чего: всё пройдено или брошено', 'wp.showAny': 'Показать любые',
-  'stats.tabHistory': 'История', 'hist.night': 'с полуночи', 'hist.more': 'Более ранние дни: на странице «По месяцам»', 'hist.game': 'Последние сессии', 'hist.viaHex': 'Через Hex Launcher',
+  'stats.tabHistory': 'История', 'hist.night': 'с полуночи', 'hist.more': 'Более ранние дни: на странице «По месяцам»', 'hist.game': 'Последние сеансы', 'hist.viaHex': 'Через Hex Launcher',
   'stats.prevMonth': 'Месяц раньше', 'stats.nextMonth': 'Месяц позже',
   'stats.noMonth': '{m}: игр не было', 'stats.loadFail': 'Не удалось загрузить статистику', 'stats.min': 'мин', 'stats.none': 'не играли',
   // свои игры, картинки по названию

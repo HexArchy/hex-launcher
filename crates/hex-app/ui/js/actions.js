@@ -1,6 +1,6 @@
 // User-level actions: call the backend, update the state optimistically, report errors to the user.
 import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, onComponentProgress, onPrepareProgress, onAccountChanged, onStage } from './ipc.js';
-import { installHere, downloadOf, launcherOf, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
+import { installHere, downloadOf, launcherOf, updateNow, playButton, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
 import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
@@ -26,7 +26,7 @@ const quiet = (e) => /AlreadyRunning|already/i.test(String(e));
 
 // ---- launch status: the Play button shows starting -> waiting for the launcher -> stuck
 const WAIT_S = 8, STUCK_S = 60;
-const launchInfo = new Map();   // id -> { at, timers }
+const launchInfo = new Map();   // id -> { at, timers, again }
 /** '' (not launching), 'start', 'wait' (a launcher is starting it), 'stuck' (a minute and still no game: the button offers help). */
 export function launchPhase(id) {
   const i = launchInfo.get(id);
@@ -34,11 +34,12 @@ export function launchPhase(id) {
   const s = (Date.now() - i.at) / 1000;
   return s >= STUCK_S || late.has(id) ? 'stuck' : s >= WAIT_S ? 'wait' : 'start';
 }
-function trackLaunch(id) {
+/** `again`: the same start once more (which copy, which launcher), for "Try again". */
+function trackLaunch(id, again = (launchInfo.get(id) || {}).again) {
   untrackLaunch(id);
   // a fresh `running` object repaints the Play buttons with the next phase
   const bump = () => { if (state.running[id] === 'launching') set({ running: { ...state.running } }); };
-  launchInfo.set(id, { at: Date.now(), timers: [setTimeout(bump, WAIT_S * 1000 + 50), setTimeout(bump, STUCK_S * 1000 + 50)] });
+  launchInfo.set(id, { at: Date.now(), again, timers: [setTimeout(bump, WAIT_S * 1000 + 50), setTimeout(bump, STUCK_S * 1000 + 50)] });
 }
 function untrackLaunch(id) {
   const i = launchInfo.get(id);
@@ -46,6 +47,14 @@ function untrackLaunch(id) {
   launchInfo.delete(id);
   late.delete(id);
   if (lateAsk === id || helpFor === id) closeMenu();
+}
+/** Hex stops waiting for a game that is only starting. What was already asked of its store may still start it. */
+export function stopWaiting(id) {
+  if (state.running[id] !== 'launching') return;
+  untrackLaunch(id);
+  const r = { ...state.running };
+  delete r[id];
+  set({ running: r });
 }
 let helpFor = null;   // the help menu of a start that is still on its way is open for this one: it goes when the start is over
 /** What the Play button says while a start is on its way. */
@@ -61,7 +70,7 @@ async function galaxyLate(copy) {
   await leaveStage('cancel');   // the question hangs on the Play button, so the launch screen goes first
   if (!late.has(id)) return;
   if (helpBusy()) { toast(t('gog.late')); return; }   // the Play button keeps the choice
-  const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent) || null;
+  const anchor = playButton();
   lateAsk = id;
   openMenu(anchor, [{ label: t('launch.close'), run: () => {} }, withoutGalaxy(id)],
     { byItself: true, title: t('gog.late'), onclose: () => { lateAsk = null; }, ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
@@ -94,23 +103,28 @@ function launchReason(e) {
   return '';
 }
 
-/** Help when a game did not start: again, open its launcher, report it, stop waiting. `failed`: the start itself failed. */
+/** Help when a game did not start: again, check its files, open its launcher, report it, stop waiting. `failed`: the start itself failed. */
 export function launchHelp(id, failed = false, error = null, copy = null, pressedAt = null) {
   const g = copy || gameById(id);
   if (!g) return;
   const waits = !failed && ['start', 'wait'].includes(launchPhase(id));   // too early to say that the game never came
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : waits ? waitText(g) : t('launch.never', { t: g.title })); return; }
-  const anchor = [...document.querySelectorAll('.screen.active .play, .overlay.open .play')].find((b) => b.offsetParent);
+  const anchor = playButton();
   const list = !failed && late.has(id) ? [withoutGalaxy(id)] : [];
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
   const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
   if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }, pressedAt ?? undefined); return; }
-  if (failed) list.push({ label: t('err.retry'), run: () => play(id, null, copy) });
+  const anew = (launchInfo.get(id) || {}).again || (() => play(id));
+  const again = { label: t('err.retry'), run: failed ? () => play(id, null, copy) : () => { stopWaiting(id); anew(); } };
+  if (!waits) list.push(again);
+  // Galaxy that has not started the game yet has a way of its own on top, and the files are not to blame
+  if (!failed && !waits && !late.has(id) && canManage(g) && !isChild()) list.push({ label: t('menu.verify'), run: () => verifyGame(id) });
   if (hasLauncherApp(g) && !isChild()) list.push({ label: t('launch.openApp', { app: sourceApp(g.source) }), run: () => openLauncher(g.source) });
-  if (!waits && !isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
-  if (!failed) list.push({ label: t('launch.stopWaiting'), run: () => { untrackLaunch(id); const r = { ...state.running }; delete r[id]; set({ running: r }); } });
-  list.push({ label: t('launch.close'), run: () => {} });
+  // too early to say it will not come: its launcher is still at work, so that comes first and nobody needs a report
+  if (waits) list.push(again);
+  else if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
+  list.push(failed ? { label: t('launch.close'), run: () => {} } : { label: t('launch.stopWaiting'), run: () => stopWaiting(id) });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
   const why = failed ? launchReason(error) : '';
   const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : waits ? waitText(g) : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
@@ -207,9 +221,11 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   if (state.running[id] === 'closing' && !(await settled(id))) return;
   if (isQuitting(id)) return;   // an impatient press does not go back into it
   if (state.running[id]) { if (['wait', 'stuck'].includes(launchPhase(id))) launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
+  const upd = !start && !from && updateNow(g);
+  if (upd) return openDownloads(upd.id);   // the store finishes it first: the button says how far it is
   if (g.source === 'thirdparty' && !via) { via = await thirdPartyLauncher(g); if (!via) return; }   // no launcher chosen yet: the picker calls play again
   const fam = isChild() ? await import('./family.js') : null;
-  const again = () => play(id, via, copy, start);
+  const again = () => play(id, via, copy, start, from);
   if (fam && !(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
   if (!(await steamPlayGate(g))) return;   // a game of another Steam account: offers to switch first
   if (!(await licenceGate(g))) return;   // the author's licence of an itch.io game, before anything starts
@@ -219,7 +235,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
   buzz('launch');
   started.set(id, g.id);
   set({ running: { ...state.running, [id]: 'launching' } });
-  trackLaunch(id);
+  trackLaunch(id, again);
   // the launch screen covers the store windows until the game is in front
   if (!via) openStage(g, { phase: () => launchPhase(id), from });
   try {
@@ -230,7 +246,7 @@ export async function play(id, via = null, copy = null, start = null, from = '')
     if (hooks) ad.runLaunchHooks('after', g);
   } catch (e) {
     // still starting in the backend (the launcher may be busy after "Stop waiting"): keep showing that
-    if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id); leaveStage('cancel'); return; }
+    if (quiet(e)) { set({ running: { ...state.running, [id]: 'launching' } }); trackLaunch(id, again); leaveStage('cancel'); return; }
     untrackLaunch(id);
     const r = { ...state.running }; delete r[id]; set({ running: r });
     if (e === 'cancelled') return;   // the launch screen was left while the store's client was still starting (wakeup.rs)
@@ -248,6 +264,7 @@ export async function install(id, { anyway = false } = {}) {
   if (!g) return;
   const going = downloadOf(g);
   if (going) { openDownloads(going.id); return; }
+  if (state.offline) return toast(t('ap.offline'));   // before a drive is asked for: nothing would come of it
   if (launcherMissing(g.source) && storeInfo(g.source)?.level !== 'full') return openDownload(g.source, { id: g.id, act: 'install' });
   if (await installHere(g)) return;   // the drive is chosen in Hex; otherwise the store's own dialog
   const lack = anyway ? null : shortageOf(id);
@@ -256,7 +273,7 @@ export async function install(id, { anyway = false } = {}) {
       { label: t('ask.cancel'), run: () => {} },
       { label: t('dsk.makeRoom'), run: () => import('./views/storage.js').then((m) => m.openStorage()) },
       { label: t('dsk.installAnyway'), run: () => install(id, { anyway: true }) },
-    ], { title: shortageText(lack), index: 1, pressedAt });
+    ], { title: shortageText(lack), index: lack.room.fits ? 2 : 1, pressedAt });
     return;
   }
   try { const kind = await api.install(id); toast(t(kind === 'launcher' ? 'toast.installLauncher' : 'toast.installOpen', { t: g.title })); }
@@ -473,7 +490,7 @@ export async function quitGame(id) {
     openMenu(null, [
       { label: t('ask.cancel'), run: () => {} },
       { label: t('quit.force'), run: () => forceQuit(id) },
-    ], { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 }, title: t('quit.ask'), byItself: true });
+    ], { title: t('quit.ask'), byItself: true });
   } finally { markQuit(id, false); }
 }
 
