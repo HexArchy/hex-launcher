@@ -17,6 +17,9 @@ const GAMES_KEYS: [&str; 2] = [r"SOFTWARE\WOW6432Node\GOG.com\Games", r"SOFTWARE
 #[derive(Debug, Default, Clone)]
 pub struct GogSource;
 
+/// Galaxy's process on Windows.
+pub const GALAXY: &str = "GalaxyClient.exe";
+
 impl GogSource {
     pub fn new() -> Self {
         Self
@@ -29,6 +32,12 @@ impl GogSource {
     /// GOG Galaxy itself is on this PC, so its `goggalaxy://` links work.
     pub fn galaxy_installed() -> bool {
         Self::galaxy_exe().is_some()
+    }
+
+    /// Galaxy starts an installed game (Windows only: elsewhere its command line is not known).
+    pub fn galaxy_start(id: &str, dir: &Path) -> Option<LaunchCmd> {
+        let args = start_args(id, dir)?;
+        Self::galaxy_exe().map(|exe| LaunchCmd::exe(exe.to_string_lossy(), args))
     }
 
     /// The game's own uninstaller (Inno Setup, both Galaxy and the offline installers put it there), started the way Explorer does,
@@ -58,6 +67,13 @@ impl GogSource {
 /// GOG documents neither.
 fn install_args(id: &str) -> Vec<String> {
     vec![format!("/gameId={id}"), "/command=installGame".into()]
+}
+
+/// Like a desktop icon Galaxy makes. `/launchViaAutostart`: a Galaxy that has to start stays in the tray.
+fn start_args(id: &str, dir: &Path) -> Option<Vec<String>> {
+    let dir = dir.to_str()?.trim_end_matches(['\\', '/']);
+    (GogSource::is_id(id) && !dir.is_empty() && !dir.contains(['"', '\n']))
+        .then(|| vec!["/launchViaAutostart".into(), format!("/gameId={id}"), "/command=runGame".into(), format!("/path={dir}")])
 }
 
 /// Product id -> (seconds played, last played).
@@ -301,6 +317,10 @@ mod tests {
             assert!(!GogSource::is_id(bad), "{bad}");
         }
         assert_eq!(install_args("1207658924"), ["/gameId=1207658924", "/command=installGame"]);
+        let dir = Path::new(r"D:\GOG Games\Witcher 3\");
+        let want = ["/launchViaAutostart", "/gameId=1207658924", "/command=runGame", r"/path=D:\GOG Games\Witcher 3"];
+        assert_eq!(start_args("1207658924", dir).unwrap(), want);
+        assert!(start_args("12 /command=shutdown", dir).is_none() && start_args("12", Path::new("")).is_none());
         let game = Game::merge(ScannedGame::new(Source::Gog, "1/../x", "G", false), &hex_core::UserState::default());
         assert!(GogSource::new().install_cmd(&game).is_err());
     }

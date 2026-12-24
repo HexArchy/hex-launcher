@@ -30,6 +30,7 @@ mod fullscreen;
 mod gamehelp;
 mod gamelookup;
 mod gamereturn;
+mod gogstart;
 mod goodfor;
 mod haptics;
 mod hardware;
