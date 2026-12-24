@@ -2668,6 +2668,9 @@ ui:kg.empty a8b6c8
 ui:kg.saved b5c120
 ui:note.time.day 704ff1
 ui:note.time.evening c470b8
+ui:bk.pinHint bc62e5
+ui:bk.pinNeed b27c99
+ui:bk.pinGive 91b968
 ui:bk.lockPin 5eaf32
 ui:bk.lockChild 2d789f
 ui:set.w.idle eeb568
