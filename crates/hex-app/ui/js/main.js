@@ -35,7 +35,7 @@ import { mountIdle } from './parts/idle.js';
 import { setUiScale, setScreenEdges, setTextSize, sizeForPanel } from './scale.js';
 import { mountPower } from './power.js';
 import { applyTheme } from './theme.js';
-import { loadNotes, bindSystemEvents } from './system.js';
+import { loadNotes, bindSystemEvents, tellHiddenMoved } from './system.js';
 import { loadAddonTheme } from './addontheme.js';
 
 const $ = (id) => document.getElementById(id);
@@ -204,6 +204,7 @@ async function boot() {
     more(() => import('./parts/pathpicker.js'), (m) => m.mountPathPicker());
     more(() => import('./phone.js'), (m) => m.bindPhone());
     if (child) return;
+    if (isOnboarded(settings)) tellHiddenMoved();
     loadComponents();
     loadShopSettings();
     more(() => import('./addons.js'), (m) => m.bootAddons());

@@ -27,13 +27,13 @@ const TASKS = `
 выключить лаунчер ~> root/nav-launchers
 подключить геймпад ~> root/nav-gamepad
 ограничить ребёнка -> root/nav-profiles
-крупный текст -> window/text
+крупный текст -> screen/text
 скрытые игры -> place/hidden
 сохранения cyberpunk -> cyberpunk/saves
 обложка elden ring -> elden/look
 войти в epic -> root/nav-accounts
-подключить телефон ~> root/nav-phone
-два компьютера ~> data/bk-sync
+подключить телефон ~> devices/nav-phone
+два компьютера ~> devices/nav-sync
 трофеи -> place/trophies
 освободить место -> place/storage
 параметры запуска cyberpunk -> cyberpunk/opts
@@ -43,18 +43,18 @@ const TASKS = `
 где скриншоты -> place/media
 `;
 const RU = `
-шрифт -> window/text
-мелкий шрифт -> window/text
-увеличить буквы -> window/text
-масштаб -> window/scale
-контраст -> window/contrast
-анимация -> window/motion
+шрифт -> screen/text
+мелкий шрифт -> screen/text
+увеличить буквы -> screen/text
+масштаб -> screen/scale
+контраст -> screen/contrast
+анимация -> screen/motion
 автозапуск -> window/auto
 трей -> window/tray
 полный экран ~> window/fs
 монитор ~> window/screen
-телевизор обрезает края -> window/edges
-экранный диктор -> window/read
+телевизор обрезает края -> screen/edges
+экранный диктор -> screen/read
 тёмная тема -> pictures/theme
 обои -> pictures/wall
 сменить фон ~> pictures/wall
@@ -75,8 +75,8 @@ bluetooth -> gamepad/pair
 профиль -> root/nav-profiles
 бэкап ~> data/bk-make
 резервная копия ~> data/bk-make
-синхронизация -> data/bk-sync
-облако -> data/bk-sync
+синхронизация -> devices/nav-sync
+облако -> devices/nav-sync
 очистить кэш -> data/cache
 сообщить об ошибке -> data/bug
 сон -> place/sleep
@@ -113,7 +113,7 @@ playnite -> data/nav-setup
 бесплатные игры ~> place/free
 желаемое -> place/wishlist
 уведомления -> root/nav-notifications
-телефон -> root/nav-phone
+телефон -> devices/nav-phone
 аккаунты -> root/nav-accounts
 войти в steam -> root/nav-accounts
 валюта -> shop/currency
@@ -128,16 +128,16 @@ cyberpunk достижения -> cyberpunk/trophies
 pder ~> gamepad/sounds
 `;
 const EN = `
-font -> window/text
-larger text -> window/text
+font -> screen/text
+larger text -> screen/text
 fullscreen -> window/fs
 picture quality ~> pictures/ai
 neural network ~> pictures/ai
 steam key ~> accounts/steam-key
 autostart -> window/auto
 start with windows ~> window/auto
-overscan -> window/edges
-narrator -> window/read
+overscan -> screen/edges
+narrator -> screen/read
 dark theme -> pictures/theme
 wallpaper -> pictures/wall
 screensaver ~> pictures/idle
@@ -148,7 +148,7 @@ rumble -> gamepad/vib
 parental controls -> root/nav-profiles
 kids -> root/nav-profiles
 backup ~> data/bk-make
-cloud sync -> data/bk-sync
+cloud sync -> devices/nav-sync
 clear cache -> data/cache
 report a bug -> data/bug
 sleep -> place/sleep
@@ -251,7 +251,7 @@ test('a child finds what it may open', () => {
     assert.ok(!findSettings(q).some((r) => r.page.startsWith('game:') || (r.page === 'root' && !['nav-profiles', 'nav-window', 'quit', 'nav-notifications', 'nav-gamepad'].includes(r.key))
       || (r.page === 'place' && !['whatplay', 'stats', 'media', 'installed', 'owned', 'favorites', 'hidden', 'sleep', 'shutdown', 'restart', 'volume', 'output'].includes(r.key))), q + ': ' + ids(q));
   assert.equal(ids('статистика')[0], 'place/stats');
-  assert.equal(ids('шрифт')[0], 'window/text');
+  assert.equal(ids('шрифт')[0], 'screen/text');
   state.family = family;
 });
 

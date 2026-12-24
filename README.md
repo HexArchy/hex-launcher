@@ -196,7 +196,7 @@ No ads. No telemetry. The full list of sites, stored data and changed files is i
 - **itch.io is the exception.** Signing in there is optional. Its games are installed by butler, itch.io's own tool, which Hex downloads when you sign in; butler keeps its access key itself, **unencrypted**, in the Hex data folder until you sign out.
 - **Network.** Artwork, game facts and prices, the stores you signed in to, update checks, and the sites of add-ons you allowed. A bug report goes to the developer only when you send it.
 - **Your files.** Screenshots, clips and saves stay on this computer. Backups hold no sign-ins or keys.
-- **Sync** is off by default and goes through a folder you choose. Without a password whoever can open that folder can read your games, play time, notes, wishlist and computer names; with one (Settings, Data and backup, Sync between PCs) the files are encrypted ([what travels, and what the password does](docs/SYNC.md)). Sign-ins are not part of it; you can move them to your next computer once, encrypted, with a code you type yourself ([how it works](docs/SIGNIN-TRANSFER.md)).
+- **Sync** is off by default and goes through a folder you choose. Without a password whoever can open that folder can read your games, play time, notes, wishlist and computer names; with one (Settings, Phone and other PCs, Sync between PCs) the files are encrypted ([what travels, and what the password does](docs/SYNC.md)). Sign-ins are not part of it; you can move them to your next computer once, encrypted, with a code you type yourself ([how it works](docs/SIGNIN-TRANSFER.md)).
 
 ## ❓ FAQ
 
@@ -261,7 +261,7 @@ Since addons can change almost everything, you do not need to fork the launcher.
 
 ## 🤖 Use with an AI assistant (MCP)
 
-Windows only for now. Settings > Connections and add-ons > AI assistants (MCP) has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start the launcher with `--mcp` and ask about your library and stats.
+Windows only for now. Settings > Add-ons > AI assistants (MCP) has one switch (off by default). When on, an assistant such as Claude Desktop or Claude Code can start the launcher with `--mcp` and ask about your library and stats.
 It is read-mostly, rate limited and audited; it never runs arbitrary code, and starting a game always needs your confirmation inside the launcher. Details: [`docs/mcp.md`](docs/mcp.md).
 Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets coding agents build, drive and screenshot the app.
 

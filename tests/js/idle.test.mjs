@@ -11,13 +11,11 @@ const words = await import('../../crates/hex-app/ui/js/i18nambient.js');
 
 const game = (id, more = {}) => ({ id, title: id, source: 'steam', installed: true, hero: `https://x/${id}.jpg`, heroes: [], ...more });
 
-test('hidden games and their screenshots never appear, also with "show hidden" on', () => {
-  state.settings.showHidden = true;
+test('hidden games and their screenshots never appear', () => {
   const secret = game('secret', { hidden: true }), a = game('a'), b = game('b');
   const list = pictures([secret, a, b], secret, [{ path: 'https://x/1.png', game: secret }, { path: 'https://x/2.png', game: undefined }, { path: 'https://x/3.png', game: a }]);
   assert.ok(!list.some((x) => x.id === 'secret'));
   assert.deepEqual(list.filter((x) => x.shot).map((x) => x.id), ['a']);
-  state.settings.showHidden = false;
 });
 
 test('favourites only: nothing but them, never of a hidden or an unknown game, and the usual art when none is left', () => {

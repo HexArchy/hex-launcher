@@ -89,12 +89,13 @@ export function createSigninPage({ rl, show, isPage, rerender }) {
   const signIn = async (store) => { await (store === 'xbox' ? xboxSignIn() : accountSignIn(store)); load(); };
   const linkText = (l) => (l.leaving ? t('sg.leaving') : t(l.gave ? 'sg.gave' : 'sg.took', { list: l.items.length ? names(l.items) : t('sg.nothing'), d: dateText(l.at) }));
 
-  const accountRow = () => ({ key: 'signins', kind: 'nav', icon: 'friends', label: t('set.cat.signins'), desc: t('sg.rowHint'), value: s ? t(s.enabled && s.asks.length ? 'sg.asksN' : s.enabled ? 'sg.on' : 'sg.off') : lost ? t('set.partFail') : '', run: () => show('signins') });
+  const row = () => ({ key: 'nav-signins', kind: 'nav', label: t('set.cat.signins'), desc: t('sg.rowHint'), value: s ? t(s.enabled && s.asks.length ? 'sg.asksN' : s.enabled ? 'sg.on' : 'sg.off') : lost ? t('set.partFail') : '', run: () => show('signins') });
 
   return {
     load,
-    /** The Accounts page with the row of the transfer: last, or on top while another computer waits for an answer. */
-    withRow: (rows) => { const row = accountRow(); return s && s.enabled && s.asks.length ? [rows[0], row, ...rows.slice(1)] : [...rows, row]; },
+    row,
+    /** Another computer waits for an answer. */
+    asked: () => !!(s && s.enabled && s.asks.length),
     page: () => {
       const bad = lost ? lostRows(t('sg.lost'), load, reading) : [];
       if (!s) return lost ? bad : [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];

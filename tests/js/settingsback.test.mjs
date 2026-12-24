@@ -41,11 +41,11 @@ test('a page opened from a panel goes back to the panel', async () => {
 });
 
 test('deeper pages first go up to the page that was opened', async () => {
-  await from(null, 'accounts');
-  root.querySelectorAll('.st-row').find((r) => r.dataset.key === 'signins').click();
+  await from(null, 'devices');
+  root.querySelectorAll('.st-row').find((r) => r.dataset.key === 'nav-sync').click();
   await wait(60);
   await back();
-  assert.ok(keys().includes('plat-steam'));
+  assert.ok(keys().includes('nav-signins'));
   await back();
   assert.equal(state.overlay, null);
 });
@@ -53,9 +53,10 @@ test('deeper pages first go up to the page that was opened', async () => {
 test('a page below a page says whose it is, the others do not', async () => {
   const over = () => { const el = root.querySelector('.st-over'); return el.hidden ? '' : el.textContent; };
   const open = async (page) => { set({ overlay: null }); await wait(5); set({ overlay: 'settings', settingsPage: page }); await wait(120); return over(); };
-  assert.equal(await open('sync'), t('set.cat.data'));
+  for (const p of ['sync', 'phone', 'signins']) assert.equal(await open(p), t('set.cat.devices'), p);
+  assert.equal(await open('mcp'), t('set.cat.addons'));
   assert.equal(await open('mcplog'), t('set.cat.mcp'));
-  for (const p of ['data', 'phone', 'mcp']) assert.equal(await open(p), '', p);
+  for (const p of ['data', 'devices', 'addons']) assert.equal(await open(p), '', p);
 });
 
 test('the same page opened from the menu goes back to the menu, also after the bell', async () => {

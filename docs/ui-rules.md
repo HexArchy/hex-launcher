@@ -60,7 +60,7 @@ what may differ is in `TOLERATED` with its reason. `tests/js/grid.test.mjs` (in 
 
 ## Larger text and higher contrast
 
-Settings > Window has a text size (100, 112, 125 %) and a higher contrast mode. A screen follows both when:
+Settings > Screen and text has a text size (100, 112, 125 %) and a higher contrast mode. A screen follows both when:
 
 - `font-size` under 60u comes from the table above (they follow `--ut`), a number of its own is `calc(N * var(--ut))`, not `--u`; the same for a `line-height` or `height` given in units that has to follow the text. Titles of 60u and more, tiles, icons and margins stay in `--u`.
 - A box that holds text has `min-height` or room for 125 %; a row of text and controls may wrap or shorten its longest part with an ellipsis. A list scrolls, a screen without a scroll area leaves about 15 % of its height free.
@@ -92,7 +92,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 - Every screen is at most three steps from Home: a tile of the menu (`parts/places.js`), not a row among the settings. A game menu has six rows at most, the hint bar five hints; the rest goes to "Manage game". That has twelve rows at most: the game on the disk (saves, mods, moving) first, then the launch, then the library, one row "More..." for what is rare, and what removes the game last (`tests/js/managerows.test.mjs`). A new action goes behind "More..."; the search opens that menu on it.
 - A switch that holds for all games is in Settings once. A game's page answers it with "As for all games", "Yes" or "No" and shows what "all" is now.
-- The first page of Settings is for what a player changes; connections, add-ons and tools go below "Connections and add-ons". Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
+- The first page of Settings is for what a player changes; what has to do with another device goes below "Phone and other PCs", add-ons and the other programs Hex is open to below "Add-ons". At most seven rows of its own on a page, and a second line only where the name of the row is not enough. Rare options (launch options of a game, rare filters) wait behind one row and show at once when they are in use.
 - X and every "..." button are called "Действия" / "Actions" (`hint.actions`), Start is "Меню" / "Menu". Only a button that does one thing at once is called by that thing.
 - Every screen works with mouse, keyboard and gamepad. No focus traps; Back always leaves.
 - Back goes exactly one step back. A page of Settings that is opened from outside the menu (the bell, a panel, an empty screen) is opened with `settingsFrom()` (`js/state.js`), and Back returns there.
@@ -114,6 +114,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 ## Text and data
 
 - One word for one thing (`tests/js/words.test.mjs`). A backup is a "копия", the same game from two stores is a "версия". What is not chosen: Авто / Automatic, Как в Windows / Same as Windows, Не менять / Leave as is. No is Отмена / Cancel (nothing happens), Позже / Later (Hex asks again) or Закрыть / Close (nothing to decide); "Не сейчас" / "Not now" only on a countdown. The title of a question ends with the question, its button says what it does. A toast stays 3 to 7 s after its length: give a time only for a reason.
+- A page or a row of the settings that moves leaves its old name in `MOVED` of `ui/js/ways.js`; a link, a search result and an old text still arrive. A text names the page only, never the way to it: where the way is needed, `wayTo(page)` builds it.
 - A settings row gets its name and condition in `ui/js/settingsindex.js` and the everyday words for it, Russian and English, in `ui/js/searchwords.js`. A layer that fills the screen is checked with `&edges=50` (mock): words inside the border, ground and pictures up to the edge of the window.
 - Every string in Russian and English in `ui/js/i18n.js` or `i18n<area>.js`; `i18nGaps()` must be empty. Other languages are translated from these ([languages.md](languages.md)): leave room, German is about a third longer.
 - A box with words of the interface has no fixed width that they must fit into: it grows, the row wraps, or the list scrolls, and it stays 56u away from the edge of the window. Such a word never ends in "…" (only names from outside may). Check: `node tools/legible.mjs --fit --routes=<your route>` (German, Russian, Portuguese, two sizes, standard and largest text).
