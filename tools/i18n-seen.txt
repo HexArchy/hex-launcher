@@ -2410,12 +2410,12 @@ ui:pin.forgot 5434bc
 ui:pin.other 02e9cc
 ui:pin.broken e06e7c
 ui:pin.forgotTitle ec25c4
-ui:pin.forgotText e4e5a4
+ui:pin.forgotText 8201f2 de=e4e5a4 es=e4e5a4 fr=e4e5a4 pl=e4e5a4 pt-BR=e4e5a4
 ui:pin.honest 9339c2
 ui:pin.hidden 3c875d
 ui:fam.pin 709e58
 ui:fam.pinHint ec792c
-ui:fam.on b8d31e
+ui:fam.on 130011 de=b8d31e es=b8d31e fr=b8d31e pl=b8d31e pt-BR=b8d31e
 ui:fam.off dc937b
 ui:fam.change d184ad
 ui:fam.remove d8c7a8
@@ -2431,8 +2431,9 @@ ui:fam.reset 24690b
 ui:fam.broken b02a89
 ui:fam.d.child 8719c1
 ui:fam.d.pin ef6361
-ui:fam.first ff9492
-ui:fam.firstHint 56cd58
+ui:fam.nameTitle f9f8da
+ui:fam.first 8e3644 de=ff9492 es=ff9492 fr=ff9492 pl=ff9492 pt-BR=ff9492
+ui:fam.firstHint cee0b4 de=56cd58 es=56cd58 fr=56cd58 pl=56cd58 pt-BR=56cd58
 ui:fam.make 0047df
 ui:fam.makeHint e445e0
 ui:fam.makeAsk 6a54a6 de=67708d es=67708d fr=67708d pl=67708d pt-BR=67708d
@@ -2441,12 +2442,10 @@ ui:fam.rules 1c4bc1
 ui:fam.rulesHint 07156f
 ui:fam.intro d4a7b1
 ui:fam.games 58a1ea
-ui:fam.gamesHint 4bfeb0
 ui:fam.gamesNone adb85c
 ui:fam.day 07b00f
-ui:fam.dayHint 8a18cc
+ui:fam.dayEnd 2ce9ff
 ui:fam.until 017427 de=6cd8f0 es=6cd8f0 fr=6cd8f0 pl=6cd8f0 pt-BR=6cd8f0
-ui:fam.untilHint c64916
 ui:fam.noLimit f7fcff
 ui:fam.dayFree 2c85ee
 ui:fam.untilFree e27024 de=619717 es=619717 fr=619717 pl=619717 pt-BR=619717
@@ -2466,6 +2465,7 @@ ui:fam.childPinHint bc1191
 ui:fam.endHint 585972
 ui:fam.endAsk f8797c
 ui:fam.endDo c3812f
+ui:fam.ended d79e2e
 ui:fam.back 26b67f
 ui:fam.zone e61b44
 ui:fam.created 968506
@@ -2473,7 +2473,7 @@ ui:fam.ahead 17d1f3
 ui:fam.cut 325b64
 ui:fam.byPhone 7a8fb1 de=f64d93 es=f64d93 fr=f64d93 pl=f64d93 pt-BR=f64d93
 ui:fam.ask f28102
-ui:fam.asked 7a644e
+ui:fam.asked 28e723 de=7a644e es=7a644e fr=7a644e pl=7a644e pt-BR=7a644e
 ui:fam.pinHere 6777bb
 ui:fam.saidNo 5dbcb7
 ui:fam.noAnswer d2a51a
@@ -2482,17 +2482,18 @@ ui:fam.allowed fc174b
 ui:phone.answers fb54e0
 ui:phone.answersOn 09554c
 ui:fam.more 3d814e
+ui:fam.moreAsk 113416
 ui:fam.moreHint b6e0f4
 ui:fam.more.15 fe4e7f
 ui:fam.more.30 743273
 ui:fam.given 38bec1
 ui:fam.no.day d14f89
-ui:fam.no.evening 381eb5
-ui:fam.no.game 00c083
+ui:fam.no.evening f0732f de=381eb5 es=381eb5 fr=381eb5 pl=381eb5 pt-BR=381eb5
+ui:fam.no.game 3b75a5 de=00c083 es=00c083 fr=00c083 pl=00c083 pt-BR=00c083
 ui:fam.no.child 31a62e
 ui:fam.empty 1716c3
-ui:fam.emptyHint 7c18d5 de=5d15aa es=5d15aa fr=5d15aa pl=5d15aa pt-BR=5d15aa
-ui:fam.emptyAct c7b623 de=a5a7cd es=a5a7cd fr=a5a7cd pl=a5a7cd pt-BR=a5a7cd
+ui:fam.emptyHint 381de9 de=5d15aa es=5d15aa fr=5d15aa pl=5d15aa pt-BR=5d15aa
+ui:fam.emptyGo 8ad36a
 ui:kg.title f12ea3
 ui:kg.none adb85c
 ui:kg.n cf756e
@@ -2503,8 +2504,9 @@ ui:kg.saved b5c120
 ui:kg.upTo 64d915
 ui:kg.anyAge edff07
 ui:kg.noAge ded6e7
-ui:kg.byAge 03ff7d
-ui:kg.byAgeNote 49df80
+ui:kg.choose 7ca416
+ui:kg.which 567fb8
+ui:kg.byAgeNote 56382d de=49df80 es=49df80 fr=49df80 pl=49df80 pt-BR=49df80
 ui:kg.ageBy 8894b1
 ui:kg.ageLoads 9b2432
 ui:kg.ageMissed 7acfa4
