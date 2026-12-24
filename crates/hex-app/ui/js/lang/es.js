@@ -64,7 +64,7 @@ export const texts = {
   'det.score.7': 'Positivas',
   'det.score.8': 'Muy positivas',
   'det.score.9': 'Extremadamente positivas',
-  'det.positive': '{p} % positivas',
+  'det.positive': '{p} % positivo',
   'det.total': '{n} en total',
   'det.hours': '{h} h jugadas',
   'det.up': 'Recomendado',
