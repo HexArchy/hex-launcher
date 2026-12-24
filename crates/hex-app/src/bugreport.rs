@@ -83,11 +83,19 @@ fn body(text: &str, with_diagnostics: bool, shown: Option<&Preview>) -> Result<V
     Ok(serde_json::json!({ "version": p.version, "os": p.os, "text": text, "diagnostics": diagnostics }))
 }
 
-/// The same report as a text file, shown in the file manager.
+/// The user's own words above the report, when there are any.
+fn with_words(text: Option<&str>, report: String) -> String {
+    match text.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => format!("{}\n\n{report}", t.chars().take(4000).collect::<String>()),
+        None => report,
+    }
+}
+
+/// The same report as a text file, shown in the file manager. `text`: what the user wrote, when the report could not be sent.
 #[tauri::command]
-pub async fn export_diagnostics(app: AppHandle) -> CmdResult<String> {
+pub async fn export_diagnostics(app: AppHandle, text: Option<String>) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let out = diagnostics_text(&app)?;
+        let out = with_words(text.as_deref(), diagnostics_text(&app)?);
         let dir = base_root().join("backups");
         std::fs::create_dir_all(&dir).map_err(err)?;
         let path = dir.join(format!("hex-diagnostics-{}.txt", stamp(hex_store::now_unix())));
@@ -258,6 +266,13 @@ mod tests {
         // every choice that is written out must still be a choice from a fixed list
         let d = plain_settings(serde_json::to_value(hex_core::Settings::default()).unwrap());
         assert!(!d.to_string().contains("<set>"), "a new text setting: is its value safe to send? {d}");
+    }
+
+    #[test]
+    fn a_report_that_was_not_sent_keeps_the_words_of_the_user() {
+        assert_eq!(with_words(Some(" it broke "), "the report".into()), "it broke\n\nthe report");
+        assert_eq!(with_words(Some(" "), "the report".into()), "the report");
+        assert_eq!(with_words(None, "the report".into()), "the report");
     }
 
     #[test]
