@@ -79,3 +79,16 @@ test('on a Mac no text says "this PC"', async () => {
     assert.ok(Object.keys(src.mac.en).every((k) => own.mac[k]), id);
   }
 });
+
+test('one key has one text: a later file must not take the key of another', async () => {
+  const fs = await import('node:fs'), seen = new Map(), clash = [];
+  for (const f of fs.readdirSync(UI).filter((x) => /^i18n.*\.js$/.test(x) && !/mac|linux/i.test(x))) {
+    for (const m of fs.readFileSync(new URL(f, UI), 'utf8').matchAll(/'([a-z0-9_]+(?:\.[A-Za-z0-9_]+)+)':\s*('(?:[^'\\]|\\.)*')/g)) {
+      const k = `${m[1]} ${/[а-яё]/i.test(m[2]) ? 'ru' : 'en'}`, old = seen.get(k);
+      if (old && old.f !== f && old.text !== m[2]) clash.push(`${k}: ${old.f}, ${f}`);
+      else seen.set(k, { f, text: m[2] });
+    }
+  }
+  assert.ok(seen.size > 1000);
+  assert.deepEqual(clash, []);
+});

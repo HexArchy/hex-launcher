@@ -308,7 +308,7 @@ ui:set.p.addonThemes f41aa6
 ui:set.p.wallList 2fa5ca
 ui:set.d.cacheSize a9c607
 ui:set.l.scanFail 8c6d07
-ui:sync.lost f964cf de=fb1cdb es=fb1cdb fr=fb1cdb pt-BR=fb1cdb
+ui:sync.lost fb1cdb
 ui:sg.lost b8d9ed
 ui:dl.lost 115949
 ui:dl.old 7b3432
@@ -2958,6 +2958,7 @@ ui:sync.lockOn 8919a5
 ui:sync.lockAgain 5d599c
 ui:sync.lockDone 8b5f2a
 ui:sync.switchLocked be256e
+ui:sync.forgot f964cf
 ui:sync.lostHint 909177
 ui:sync.lostTitle 7ac700
 ui:sync.lostText be305d
