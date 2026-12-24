@@ -62,7 +62,7 @@ test('the QR code (this one was read back with a decoder)', async () => {
 });
 
 // ---- js/phone.js with everything around it replaced
-const x = (globalThis.hexPhone = { did: [], menu: false, review: false, pin: false, idle: false, woke: [], focus: true, games: new Map(), state: { screen: 'home', overlay: null, focusId: 'a' } });
+const x = (globalThis.hexPhone = { did: [], menu: false, review: false, pin: false, idle: false, woke: 0, focus: true, games: new Map(), state: { screen: 'home', overlay: null, focusId: 'a' } });
 const G = 'const x = globalThis.hexPhone;', no = (...n) => n.map((k) => `export const ${k} = () => false;`).join('');
 const STUBS = {
   './ipc.js': 'export const api = { phoneReport: async () => {} }; export const onPhone = () => {};',
@@ -70,7 +70,7 @@ const STUBS = {
   './parts/pinpad.js': G + 'export const isPinOpen = () => x.pin;',
   './i18n.js': 'export const t = (k) => k; export const lang = () => "en";',
   './actions.js': no('play'), './input.js': G + 'export const remoteCommand = (c) => x.did.push(c);', './parts/toast.js': no('toast'),
-  './parts/ask.js': G + 'export const isAskOpen = () => x.review; export const isReviewOpen = () => x.review;', './parts/idle.js': G + 'export const idleInput = (ok) => { x.woke.push(!!ok); const was = x.idle; x.idle = false; return was; };', './parts/couch.js': no('isCouchOpen'), './parts/filtersheet.js': no('isSheetOpen'), './parts/joincard.js': no('isJoinFocused'),
+  './parts/ask.js': G + 'export const isAskOpen = () => x.review; export const isReviewOpen = () => x.review;', './parts/idle.js': G + 'export const idleInput = () => { x.woke++; const was = x.idle; x.idle = false; return was; };', './parts/couch.js': no('isCouchOpen'), './parts/filtersheet.js': no('isSheetOpen'), './parts/joincard.js': no('isJoinFocused'),
   './parts/menu.js': G + 'export const isMenuOpen = () => x.menu;', './parts/osk.js': no('isOskOpen', 'oskTarget', 'closeOsk'), './parts/prompt.js': no('isPromptOpen'), './parts/stage.js': no('isStageOpen'), './parts/update.js': no('isUpdateOpen'),
 };
 registerHooks({
@@ -114,11 +114,11 @@ test('steps sent in a burst do not walk into the hidden games or say yes to a re
 test('a step while the idle pictures are up only wakes the screen', async () => {
   const { onStep } = await import(UI + 'phone.js');
   const home = { screen: 'home', overlay: '', layer: '' };
-  x.did.length = 0; x.woke.length = 0; x.idle = true;
+  x.did.length = 0; x.woke = 0; x.idle = true;
   assert.ok(onStep({ step: 'ok', ...home }));
-  assert.deepEqual([x.did, x.woke], [[], [true]], 'nothing is pressed under the picture');
+  assert.deepEqual([x.did, x.woke], [[], 1], 'nothing is pressed under the picture');
   assert.ok(onStep({ step: 'down', ...home }));
-  assert.deepEqual([x.did, x.woke], [['down'], [true, false]], 'and steering counts as being there');
+  assert.deepEqual([x.did, x.woke], [['down'], 2], 'and steering counts as being there');
 });
 
 test('text goes only into the field it was typed for', async () => {
