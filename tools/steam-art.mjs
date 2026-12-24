@@ -44,11 +44,11 @@ const jpg = (b) => {   // a comment right behind the start
   return Buffer.concat([b.subarray(0, 2), Buffer.from([0xff, 0xfe]), len, Buffer.from(MARK, 'latin1'), b.subarray(2)]);
 };
 
-const srv = await serve(path.join(ROOT, 'docs/media'), { port: 8976, base: '/' });
-const b = await launch({ port: 8977, browser: 'edge', width: 1920, height: 900 });
+const srv = await serve(path.join(ROOT, 'docs/media'), { base: '/' });
+const b = await launch({ browser: 'edge', width: 1920, height: 900 });
 fs.mkdirSync(OUT, { recursive: true });
 try {
-  await b.go('http://127.0.0.1:8976/logo.svg', 300);
+  await b.go(`http://127.0.0.1:${srv.address().port}/logo.svg`, 300);
   await b.go('about:blank', 200);
   await b.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
   for (const [name, [w, h, svg]] of Object.entries(PICTURES)) {
