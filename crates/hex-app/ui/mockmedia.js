@@ -1,5 +1,6 @@
 // Mock of the gallery (crates/hex-app/src/media). Flags: &media10k (10,000 files), &medianone, &mediafail, &mediascan (first scan still running),
-// &nohdr (this system cannot read HDR screenshots), &favs (some are favourites), &shotsnew (the game page's quiet line), &nodelete (the file does not go to the bin).
+// &nohdr (this system cannot read HDR screenshots), &favs (some are favourites), &shotsnew (the game page's quiet line), &nodelete (the file does not go to the bin),
+// &trimfull (no space for the new clip), &notrim (no clip can be cut).
 
 const flag = (f) => location.hash.includes('&' + f);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,7 +27,7 @@ export function makeMediaCommands({ games, NOW, mockShot, setHero, child = () =>
       if (flag('mediafail')) throw 'mock failure';
       const mine = child();
       const list = flag('mediascan') ? [] : items.filter((it) => { const id = it[4] < 0 ? null : owners[it[4]].id; return game ? id === game : !mine || mine.includes(id); });
-      return { dirs, sep: '#', games: owners.map((g) => g.id), items: list, favourites: list.flatMap((it, i) => (favs.has(path(it)) ? [i] : [])), scanning: flag('mediascan'), truncated: false, canCopy: true, canTrash: !mine, canHdr: !flag('nohdr') };
+      return { dirs, sep: '#', games: owners.map((g) => g.id), items: list, favourites: list.flatMap((it, i) => (favs.has(path(it)) ? [i] : [])), scanning: flag('mediascan'), truncated: false, canCopy: true, canTrash: !mine, hdr: flag('nohdr') ? [] : ['jxr', 'wdp'] };
     },
     media_game: async ({ id }) => {
       await sleep(200);
@@ -38,6 +39,14 @@ export function makeMediaCommands({ games, NOW, mockShot, setHero, child = () =>
     media_favourite: async ({ path: p, on }) => { if (on) favs.add(p); else favs.delete(p); },
     media_delete: async ({ path: p }) => { await sleep(80); if (flag('nodelete')) throw 'mock: in use'; const i = items.findIndex((it) => path(it) === p); if (i >= 0) items.splice(i, 1); },
     media_send: async () => { await sleep(300); if (flag('sendbig')) throw 'big'; },
+    media_trim_info: async () => (flag('notrim') ? null : { secs: 6, starts: [0, 1, 2, 3, 4, 5] }),
+    media_trim: async ({ path: p }) => {
+      await sleep(400);
+      if (flag('trimfull')) throw 'full';
+      const i = items.findIndex((it) => path(it) === p), of = items[i], name = of[1].replace(/( - clip)?\.mp4$/, ' - clip.mp4');
+      items.splice(i, 0, [of[0], name, of[2], 1e6, of[4]]);
+      return { name, at: of[2], size: 1e6 };
+    },
     media_reveal: async () => {}, media_copy: async () => { await sleep(150); }, media_poster: async () => {},
     media_set_backdrop: async ({ id, path: p }) => setHero(id, p),
   };

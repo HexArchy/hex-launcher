@@ -23,12 +23,15 @@ function shuffle(list) {
 /** The game whose art is behind the current screen. */
 const current = () => gameById(state.screen === 'page' ? state.pageId : state.screen === 'library' ? state.libFocusId : state.lastGameId);
 
-/** What to show, in order: [{ id, src, shot }]. Games that are here or were played come before the rest of what the user owns. */
-export function pictures(games, cur, shots = []) {
+/** What to show, in order: [{ id, src, shot }]. Games that are here or were played come before the rest of what the user owns.
+ *  `only`: the shots and nothing else, as long as there is one. */
+export function pictures(games, cur, shots = [], only = false) {
+  const seen = shots.filter((s) => visible(s.game));
+  if (only && seen.length) return shuffle(seen).map((s) => ({ id: s.game.id, src: imgUrl(s.path, devW()), shot: true }));
   const art = games.filter((g) => visible(g) && pickHero(g));
   const own = art.filter((g) => g.installed || g.lastPlayed);
   const list = shuffle(own.length > 5 ? own : art).map((g) => ({ id: g.id, src: imgUrl(pickHero(g), devW()), shot: false }));
-  const mine = shuffle(shots.filter((s) => visible(s.game))).slice(0, SHOTS).map((s) => ({ id: s.game.id, src: imgUrl(s.path, devW()), shot: true }));
+  const mine = shuffle(seen).slice(0, SHOTS).map((s) => ({ id: s.game.id, src: imgUrl(s.path, devW()), shot: true }));
   const out = [];
   while (list.length || mine.length) { out.push(...list.splice(0, 2), ...mine.splice(0, 1)); }   // two of the games, one of the user's own
   const i = visible(cur) ? out.findIndex((x) => x.id === cur.id && !x.shot) : -1;
@@ -36,10 +39,11 @@ export function pictures(games, cur, shots = []) {
   return out;
 }
 
-export async function createIdleScreen({ shots, still }) {
+/** `favs`: the favourites of the gallery only. For a child the backend lists the pictures of its own games and no others. */
+export async function createIdleScreen({ shots, favs = false, still }) {
   let files = [];
-  if (shots && !isChild()) { try { files = (await loadMedia()).items.filter((x) => !x.clip && x.game && canShow(x)).map((x) => ({ path: x.path, game: gameById(x.game) })); } catch (e) { console.warn('idle', e); } }
-  let deck = pictures(state.games, current(), files);
+  if (favs || (shots && !isChild())) { try { files = (await loadMedia()).items.filter((x) => !x.clip && x.game && canShow(x) && (!favs || x.fav)).map((x) => ({ path: x.path, game: gameById(x.game) })); } catch (e) { console.warn('idle', e); } }
+  let deck = pictures(state.games, current(), files, favs);
   const el = h('div', { class: 'idle', id: 'idle', 'aria-hidden': 'true' });
   let n = -1, slides = 0, timer = 0, clockTimer = 0, cur = null, gone = false;
 

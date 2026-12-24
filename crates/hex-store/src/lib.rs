@@ -20,6 +20,7 @@ pub mod libdata;
 pub mod libsync;
 pub mod logo;
 pub mod mods;
+pub mod mp4cut;
 pub mod overrides;
 pub mod persist;
 pub mod playlog;

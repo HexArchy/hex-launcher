@@ -1,4 +1,4 @@
-//! What the gallery of the user's own captures needs from the system: its recycle bin, and its decoder for HDR screenshots (JPEG XR).
+//! What the gallery of the user's own captures needs from the system: its recycle bin, and its decoder for HDR screenshots.
 
 use crate::caps::Support;
 use crate::desk::Picture;
@@ -11,9 +11,13 @@ pub trait Trash: Send + Sync {
     fn put(&self, file: &Path) -> Result<()>;
 }
 
-/// Screenshots of HDR games as Xbox Game Bar and NVIDIA write them (`.jxr`), brought down to an ordinary screen.
+/// HDR screenshots, brought down to an ordinary screen: JPEG XR of Xbox Game Bar and NVIDIA, HEIF of macOS.
 pub trait HdrPictures: Send + Sync {
     fn support(&self) -> Support;
+    /// The endings of the files it reads, in small letters.
+    fn kinds(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// At most about `width` wide; never enlarged.
     fn read(&self, file: &Path, width: u32) -> Result<Picture>;
 }

@@ -21,7 +21,7 @@ const ROUTES = [
   'page/0', 'page/7', 'page/7&info', 'page/7&room&info', 'page/1&news', 'page/0&away', 'page/7&detfail&info', 'page/0&tmock&info', 'library/all', 'library/all/28', 'library/all&huge', 'library/all&pick=3', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'library/all/0&artpick',
   'search', 'search/an', 'search/zzzz', 'store/wishlist', 'store/wishlist/ask', 'store/free', 'store/deals', 'store/catalog', 'store/catalog/grid', 'store/catalog/sheet', 'storepage/steam:1245620', 'storepage/steam:1145350',
   'settings', 'settings&offer', ...PAGES.map((p) => 'settings/' + p), 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail', 'storage&dskempty', 'stats', 'stats/settings', 'stats&histp', 'stats&keys=ArrowRight', 'stats&year=2026', 'stats&year=2026&yp=8', 'padtest', 'settings/profiles&kidparent', 'home/0&child', 'settings&child', 'home/0&locked', 'library/all&hidlock', 'kidgames&kidparent', 'page/0&help', 'page/0&help&helpnone', 'page/0&help&helpfail', 'home/0&manage&hasmods', 'home/0&mods', 'home/0&mods=warn', 'home/0&mods=modsfail', 'settings/launchers&emus', 'library/all&emus', 'trophies&tmock', 'trophies&notroacct',
-  'friends&fmock', 'friends/off&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter', 'media', 'media/0', 'media&medianone', 'media&keys=Enter', 'arrange&colls&pins', 'folders/review', 'whatplay', 'whatplay/60/new', 'whatplay&wpnone',
+  'friends&fmock', 'friends/off&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter', 'media', 'media/0', 'media&medianone', 'media&keys=Enter', 'media&kbd&keys=ArrowDown.Enter.ContextMenu.Enter',  'arrange&colls&pins', 'folders/review', 'whatplay', 'whatplay/60/new', 'whatplay&wpnone',
   'wizard', ...['launchers', 'accounts', 'friends', 'playnite', 'quality', 'look', 'finish'].map((s) => 'wizard/' + s), 'home/0&upd', 'home/0&upd=download', 'home/0&fmock&join', 'home/0&play=steam:1&licence', 'stats&fail=get_stats.play_history', 'store/deals&fail=shop_', 'settings/accounts&fail=get_accounts',
 ];
 /** Rows that start a game, leave Hex or repeat the same screen in another language. */
@@ -36,7 +36,7 @@ const MAX_ROWS = +arg('rows', 40);
 function inPage() {
   const seen = (e) => e.isConnected && !e.closest('[inert],[hidden],.no-games .row') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const LAYERS = ['.op', '.stage', '.couch.shown', '.osk.shown', '.ask.shown', '.upd-full.shown', '.fsheet.shown', '#menu:not([hidden])', '.mv:not([hidden])', '.pview:not([hidden])'];
+  const LAYERS = ['.op', '.stage', '.couch.shown', '.osk.shown', '.ask.shown', '.upd-full.shown', '.fsheet.shown', '#menu:not([hidden])', '.tr', '.mv:not([hidden])', '.pview:not([hidden])'];
   const top = () => {
     for (const s of LAYERS) { const e = [...document.querySelectorAll(s)].find((x) => seen(x)); if (e) return e; }
     const o = document.getElementById('app')?.dataset.overlay;

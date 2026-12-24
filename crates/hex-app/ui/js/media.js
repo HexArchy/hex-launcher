@@ -17,8 +17,8 @@ export const setMediaHints = (list) => { hints = list; };
 /** Opens the gallery. `game`: only that game's files; `path`: straight in the viewer, whose Back returns to where it was opened. */
 export const openMedia = (opts = {}) => set({ mediaOpen: { from: state.overlay === 'media' ? null : state.overlay, ...opts }, overlay: 'media' });
 
-/** What a file is, by its name. `rec`: a recording of Steam (a list of pieces, played by parts/dashplay.js); `hdr`: JPEG XR, shown as an ordinary copy. */
-const kindOf = (name) => { const rec = name === 'session.mpd'; return { rec, clip: rec || /\.(mp4|m4v|webm|mov)$/i.test(name), hdr: /\.(jxr|wdp)$/i.test(name) }; };
+/** What a file is, by its name. `rec`: a recording of Steam (a list of pieces, played by parts/dashplay.js); `hdr`: JPEG XR or HEIF, shown as an ordinary copy. */
+const kindOf = (name) => { const rec = name === 'session.mpd'; return { rec, clip: rec || /\.(mp4|m4v|webm|mov)$/i.test(name), hdr: /\.(jxr|wdp|heic|heif)$/i.test(name) }; };
 const nameOf = (path) => path.split(/[\\/#]/).pop();
 export const whenText = (at) => new Date(at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export const gameTitle = (it) => (it.game && gameById(it.game) || {}).title || '';
@@ -28,12 +28,12 @@ export async function loadMedia(rescan = false, game = null) {
   const r = await api.mediaList(rescan, game);
   const items = r.items.map(([d, name, at, size, g]) => ({ path: r.dirs[d] + r.sep + name, at, size, game: g < 0 ? null : r.games[g], ...kindOf(name), fav: false }));
   for (const i of r.favourites || []) items[i].fav = true;
-  can = { copy: r.canCopy, trash: r.canTrash, hdr: r.canHdr };
+  can = { copy: r.canCopy, trash: r.canTrash, hdr: r.hdr || [] };
   return { items, scanning: r.scanning, truncated: r.truncated };
 }
 // what this system can do with a file; what it cannot (Linux without wl-copy or xclip) is not offered
-let can = { copy: false, trash: false, hdr: true };
-export const canShow = (it) => !it.hdr || can.hdr;
+let can = { copy: false, trash: false, hdr: [] };
+export const canShow = (it) => !it.hdr || can.hdr.includes(it.path.split('.').pop().toLowerCase());
 
 const gone = new Set();
 /** `fn(it)`: a file was deleted here. */
@@ -77,17 +77,22 @@ function askDelete(it) {
   } }], bin());
 }
 
-/** The menu of one file. `viewer`: opened there, where the heart has its own button and the picture is seen in full. */
-export async function mediaMenu(anchor, it, { at, viewer = false, onfav } = {}) {
+/** The new clip that was cut from `it`, as the list has it. */
+export const pieceOf = (it, made) => ({ ...it, path: it.path.slice(0, -nameOf(it.path).length) + made.name, at: made.at, size: made.size, fav: false });
+
+/** The menu of one file. `viewer`: opened there, where the heart has its own button and the picture is seen in full; `trim(info)`: opens
+ *  the page that cuts it, offered when the backend says that it can. */
+export async function mediaMenu(anchor, it, { at, viewer = false, onfav, trim = null } = {}) {
   const child = isChild();   // looks and marks only: the files, the phone and the look of a game are the parents' matter
-  let phones = [];
-  if (!child && !it.rec) { try { phones = await api.phoneHere(); } catch (e) { console.warn('phones', e); } }
+  const ask = (p, what, none) => p.catch((e) => { console.warn(what, e); return none; });
+  const [phones, cut] = child || it.rec ? [[], null] : await Promise.all([ask(api.phoneHere(), 'phones', []), trim ? ask(api.mediaTrimInfo(it.path), 'trim', null) : null]);
   if (!anchor.isConnected || !state.overlay) return;
   const list = [];
   if (phones.length) list.push({ label: t('md.toPhone'), run: () => sendMenu(it, phones) });
   if (!viewer) list.push({ label: t(it.fav ? 'md.unfav' : 'md.fav'), run: async () => { if (await setFav(it) && onfav) onfav(); } });
   else if (!child && !it.clip && canShow(it) && it.game && gameById(it.game)) list.push({ label: t('md.useBg'), run: () => edit(() => api.mediaSetBackdrop(it.game, it.path), 'md.bgSet') });
   if (!child) {
+    if (cut) list.push({ label: t('md.trim'), run: () => trim(cut) });
     if (can.copy && !it.rec) list.push({ label: t('md.copy'), run: () => copy(it) });
     list.push({ label: t('md.reveal'), run: () => tell(api.mediaReveal(it.path), null, 'md.revealFail') });
     if (can.trash && !it.rec) list.push({ label: t('md.delete'), run: () => askDelete(it) });   // Steam looks after its own recordings
