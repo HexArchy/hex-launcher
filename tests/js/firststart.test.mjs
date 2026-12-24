@@ -137,3 +137,28 @@ test('the offered launchers: only what is not here, Steam on top, the rare ones 
   assert.deepEqual(await launcherOffers(), { main: [], rest: [{ source: 'itch', app: 'itch' }] });
   api.launcherSetupInfo = info;
 });
+
+test('the last page never switches the friends off by itself', async () => {
+  const sent = [], get = api.friendsGetConfig, put = api.friendsSetConfig;
+  let cfg = { enabled: true, platforms: [{ platform: 'steam', connected: false, on: true }] };
+  api.friendsGetConfig = async () => cfg;
+  api.friendsSetConfig = async (p) => { sent.push(p); return cfg; };
+  const walk = async (press = () => {}) => {
+    sent.length = 0;
+    set({ overlay: null, friendsCfg: null, settings: { ...state.settings, setupDone: true }, wizardMore: true });
+    set({ overlay: 'wizard' });
+    await new Promise((r) => setTimeout(r, 30));
+    wizard.command('accept');
+    await until('the page of the friends', () => keys().includes('f-master'));
+    press();
+    root.querySelectorAll('.wz-f').find((e) => e.dataset.k === 'next').click();
+    await until('Home', () => !state.overlay);
+    await new Promise((r) => setTimeout(r, 30));
+    return sent.map((p) => p.enabled);
+  };
+  assert.deepEqual(await walk(), []);   // the sign-in has expired: nobody chose to lose the friends
+  cfg = { enabled: true, platforms: [{ platform: 'steam', connected: true, on: true }] };
+  assert.deepEqual(await walk(), []);
+  assert.deepEqual(await walk(() => root.querySelectorAll('.wz-f').find((e) => e.dataset.k === 'f-master').click()), [false]);
+  Object.assign(api, { friendsGetConfig: get, friendsSetConfig: put });
+});

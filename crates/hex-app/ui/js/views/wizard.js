@@ -381,9 +381,10 @@ export function mountWizard(root) {
     if (Object.keys(patchObj).length) await patchSettings(patchObj);
     if (fd.seen) {   // the friends step was visited: its choices are applied now (nothing is read before this)
       const cfg = state.friendsCfg;
-      const on = fd.enabled && !!cfg && cfg.platforms.some((p) => p.connected);
+      const any = !!cfg && cfg.platforms.some((p) => p.connected), on = fd.enabled && any;
       for (const p of cfg ? cfg.platforms : []) if (p.connected && p.on === fd.off.has(p.platform)) await setFriendsCfg({ platform: p.platform, on: !fd.off.has(p.platform) });
-      if (!cfg || cfg.enabled !== on) await setFriendsCfg({ enabled: on });
+      // switching off deletes the friends: never only because no account answers now (an expired sign-in) or the answer is not here yet
+      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on)) await setFriendsCfg({ enabled: on });
     }
     if (patchObj.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
     if (draft.winPicked && draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
