@@ -27,7 +27,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
   const tFrom = h('b'), tTo = h('b');
   const save = h('button', { class: 'play ringable tr-save', type: 'button', tabindex: '-1', onclick: () => keep() }, t('tr.save'));
   const el = h('div', { class: 'tr', role: 'dialog', 'aria-label': t('tr.title') },
-    h('div', { class: 'tr-top' }, h('b', null, t('tr.title')), length), video,
+    h('div', { class: 'tr-top' }, h('b', { role: 'heading', 'aria-level': '1' }, t('tr.title')), length), video,
     h('div', { class: 'tr-edit' }, strip, h('div', { class: 'tr-times' }, h('span', null, t('tr.start'), tFrom), h('span', null, t('tr.end'), tTo))), save);
   const stops = [gFrom, gTo, save];
 
