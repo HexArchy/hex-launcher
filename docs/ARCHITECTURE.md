@@ -69,6 +69,8 @@ Every command returns a Promise; errors reject with a plain string: a short code
 |---|---|---|
 | `get_library` | none | `LibraryPayload` |
 | `refresh` | none | `LibraryPayload` (rescans all launchers off the UI thread, emits `library-changed`) |
+| `library_heard` | none | `null` (called once per load of the page, after its `listen('library-changed')` has resolved: events sent before that were lost) |
+| `game_end_now` | `{id}` | `boolean` (Play was pressed while the last run of this game is only waited out: `true` when that run was ended now, `false` when nothing was ended) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
 | `play_direct` | `{id}` | `null` ("Start without Galaxy": the GOG game's own program, once, after the `stage` event `late` and while its launch still waits) |
 | `stage_begin` | `{id, away?}` | `null` (`away`: the game runs on another PC, the window to wait for is the streaming program's; launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
@@ -189,6 +191,8 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 
 | command | args | returns |
 |---|---|---|
+| `shop_page` | also `cached?: boolean` | the same `StorePage`; `true`: what is on disk is enough, for the first frame |
+| `shop_page_regions` | `{key}` | `RegionPrice[]`: the same game in other regions |
 | `redeem_open` (`src/redeem.rs`) | `{source}` | opens the place where this store takes a game key. The key is never an argument: `ui/js/redeem.js` puts it in the clipboard |
 | `shop_front` | `{lang}` | `{topSellers, newReleases, comingSoon, genres, updatedAt, offline}` |
 | `shop_catalog` | `{query: CatalogQuery}` | `{items, nextStart, hasMore, total, offline, stale}` |
@@ -245,7 +249,8 @@ Events (Tauri `listen`):
 
 | event | payload |
 |---|---|
-| `library-changed` | `LibraryPayload` |
+| `library-changed` | `LibraryPayload`, or the same as a JSON string (`onLibraryChanged` reads both) |
+| `details-updated` | `{id, kind: "details"\|"reviews"}`: a newer answer for that game is on disk |
 | `storage-changed` | `{state: idle\|running\|paused, done, total}` (measuring progress; sizes or removals may have changed) |
 | `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
 | `prompts-changed` | `{items, died: Source|null}`: the questions of the stores changed; `died`: a client closed with its question open |
@@ -353,8 +358,8 @@ on every first install (`hooks.nsh`: over HTTPS, run only when Microsoft signed 
 
 ## Images
 
-Game image fields are absolute file paths. The UI converts them with `imgUrl(path, width?)` to `http://heximg.localhost/<encodeURIComponent(path)>` on Windows and
-`heximg://localhost/...` elsewhere (custom protocol `heximg`); `?w=<px>` gives a smaller copy, cached in `thumbs/`. A file is served only with an image extension, no `..`, and either referenced
+Game image fields are absolute file paths. The UI converts them with `imgUrl(path, width?, height?)` to `http://heximg.localhost/<encodeURIComponent(path)>` on Windows and
+`heximg://localhost/...` elsewhere (custom protocol `heximg`); `?w=<px>` gives a smaller copy, cached in `thumbs/`; `&h=<px>` names the height it is shown at (a server that does not crop ignores it). A file is served only with an image extension, no `..`, and either referenced
 by a known game or inside `covers/`, `thumbs/`, `wallpapers/` or `useart/`; captures of the gallery also when they are in its index. Everything else is 403. `data:` URLs pass through unchanged (mock).
 A missing image (`null` or 404) must render a generated gradient tile with the title. `Game.heroes` lists every background candidate with its size (see "Art pipeline").
 
