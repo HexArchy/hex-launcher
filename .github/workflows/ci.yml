@@ -205,7 +205,7 @@ jobs:
       - name: Walk with a gamepad
         shell: bash
         timeout-minutes: 5
-        run: node tools/walk.mjs --jobs=2 --routes='settings,settings/gamepad,settings/window,settings/sync&syncon,home/0&manage,page/1&help,stats,wizard,downloads,library/all'
+        run: node tools/walk.mjs --jobs=2 --routes='settings,settings/gamepad,settings/start,settings/sync&syncon,home/0&manage,page/1&help,stats,wizard,downloads,library/all'
       - name: What a screen reader gets
         if: ${{ !cancelled() }}
         shell: bash
