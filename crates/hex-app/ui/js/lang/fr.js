@@ -2627,7 +2627,7 @@ export const texts = {
   'sys.netNote': 'Hex ne vous suit pas et n’affiche pas de publicité.',
   'sys.reportHint': 'Titres de jeux et dossiers, sans noms de comptes',
   'dsk.temp': 'Fichiers temporaires',
-  'soc.mutedMenu': 'Réafficher les cartes de tout le monde ({n})',
+  'soc.mutedMenu': 'M’avertir à nouveau pour tous ceux que je peux rejoindre ({n})',
   'ran.row': 'Observer la fluidité des jeux',
   'ran.rowHint': 'Après la partie, une ligne sur la page du jeu l’indique. Le jeu lui-même n’est pas touché',
   'ran.rowSoon': 'Fonctionnera après la prochaine connexion à Windows',

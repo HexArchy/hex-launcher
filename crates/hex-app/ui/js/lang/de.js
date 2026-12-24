@@ -2627,7 +2627,7 @@ export const texts = {
   'sys.netNote': 'Hex verfolgt dich nicht und zeigt keine Werbung.',
   'sys.reportHint': 'Spieltitel und Ordner, keine Kontonamen',
   'dsk.temp': 'Temporäre Dateien',
-  'soc.mutedMenu': 'Karten wieder zu allen zeigen ({n})',
+  'soc.mutedMenu': 'Wieder zu allen melden, wenn ich beitreten kann ({n})',
   'ran.row': 'Darauf achten, wie flüssig Spiele laufen',
   'ran.rowHint': 'Nach dem Spielen steht es in einer Zeile auf der Seite des Spiels. Das Spiel selbst bleibt unberührt',
   'ran.rowSoon': 'Funktioniert nach der nächsten Anmeldung bei Windows',

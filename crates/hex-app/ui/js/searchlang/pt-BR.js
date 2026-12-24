@@ -194,5 +194,8 @@ export default {
     'help.title': 'guia detonado mapa dicas wiki ajuda',
     'sw.row': 'conta trocar outra',
     'cp.join': 'duplicado repetido juntar',
+    'lib.title': 'meus_jogos coleção',
+    'set.title': 'opções',
+    'trb.row': 'reparar quebrado não_abre não_inicia travou fechar_jogo',
   },
 };

@@ -194,5 +194,8 @@ export default {
     'help.title': 'guide lösung karte tipps wiki hilfe',
     'sw.row': 'konto wechseln anderes',
     'cp.join': 'doppelt duplikat zusammenlegen',
+    'lib.title': 'meine_spiele sammlung',
+    'set.title': 'optionen',
+    'trb.row': 'reparieren kaputt startet_nicht hängt abgestürzt spiel_beenden',
   },
 };

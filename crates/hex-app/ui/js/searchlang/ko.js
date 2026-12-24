@@ -173,5 +173,8 @@ export default {
     'help.title': '공략 위키 팁 막힘',
     'sw.row': '계정전환 다른_계정',
     'cp.join': '중복 같은게임 두번',
+    'lib.title': '내게임 컬렉션',
+    'set.title': '환경설정 옵션',
+    'trb.row': '복구 고장 안_켜져 실행_안됨 멈춤 튕김 게임_종료',
   },
 };

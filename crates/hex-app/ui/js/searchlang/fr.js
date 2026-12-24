@@ -194,5 +194,8 @@ export default {
     'help.title': 'guide solution carte astuces wiki aide',
     'sw.row': 'compte changer autre',
     'cp.join': 'doublon double fusionner',
+    'lib.title': 'mes_jeux collection',
+    'set.title': 'options',
+    'trb.row': 'réparer cassé ne_démarre_pas bloqué plante fermer_le_jeu',
   },
 };

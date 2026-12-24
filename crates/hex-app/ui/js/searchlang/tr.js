@@ -172,5 +172,8 @@ export default {
     'help.title': 'kılavuz rehber wiki ipucu takıldım',
     'sw.row': 'hesap_değiştir başka_hesap',
     'cp.join': 'kopya çift aynı_oyun iki_kez',
+    'lib.title': 'oyunlarım tüm_oyunlar koleksiyon',
+    'set.title': 'seçenekler ayarlamak',
+    'trb.row': 'onar düzelt bozuk başlamıyor açılmıyor dondu takıldı oyunu_kapat',
   },
 };
