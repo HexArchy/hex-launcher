@@ -442,6 +442,9 @@ mod tests {
         "saves_place",
         "saves_open_backups",
         "saves_pick_folder",
+        "saves_ready",
+        "saves_choose",
+        "saves_skip",
         // lists over everything on the computer or in the accounts
         "media_reveal",
         "media_copy",

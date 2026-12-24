@@ -3,8 +3,8 @@
 import { h, ico } from '../dom.js';
 import { api, onSavesChanged } from '../ipc.js';
 import { state, set, subscribe, gameById } from '../state.js';
-import { t, plural, locale, midSentence } from '../i18n.js';
-import { fmtSize } from '../util.js';
+import { t, midSentence } from '../i18n.js';
+import { saveSize as size, saveAmount as amount, saveWhen as when } from '../parts/savetext.js';
 import { createRows } from '../parts/rows.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
@@ -14,22 +14,14 @@ export const openSaves = (id) => set({ manageId: id, overlay: 'saves' });
 const KEEP = [3, 5, 10, 20];
 const CODES = ['broad', 'path', 'network', 'link', 'empty', 'locked', 'full', 'toobig', 'changed', 'damaged', 'running', 'unfinished', 'busy'];
 const errText = (e) => { const c = String((e && e.message) || e); return t('sv.e.' + (CODES.includes(c) ? c : 'io')); };
-const size = (b) => (b >= 1024 ** 2 ? fmtSize(b) : `${Math.max(1, Math.round(b / 1024))} ${t('sv.kb')}`);
-const amount = (x) => `${x.files} ${plural('u.file', x.files)} · ${size(x.bytes)}`;
+/** Why the saves of a game do not go to another PC. */
+const NO = ['cloud', 'store', 'synced', 'large', 'own', 'registry'];
+const sendErr = (c) => (['away', 'password', 'program', 'names'].includes(c) ? t('svt.e.' + c) : errText(c));
 /** The end of a path says which game it is, so a long one loses its middle. */
 const shortPath = (p, n = 64) => (p.length <= n ? p : p.slice(0, 18) + '…' + p.slice(-(n - 19)));
 
 /** `inline`: inside a sentence. */
 const whenIn = (at) => midSentence(when(at));
-
-function when(at) {
-  const d = new Date(at * 1000), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const time = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
-  const ago = Math.round((day(new Date()) - day(d)) / 86400000);
-  if (ago === 0) return t('sv.today', { time });
-  if (ago === 1) return t('sv.yesterday', { time });
-  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: ago > 300 ? 'numeric' : undefined }) + ', ' + time;
-}
 
 export function mountSaves(root) {
   const leave = () => set({ overlay: 'manage' });
@@ -108,7 +100,7 @@ export function mountSaves(root) {
       if (failed) return [{ key: 'fail', kind: 'info', label: t('sv.loadFail') }, { key: 'retry', kind: 'action', label: t('cat.retry'), run: () => { failed = false; render(); load(); } }];
       return [{ key: 'wait', kind: 'info', quiet: true, label: t('sv.searching') }, add];
     }
-    const work = busy || info.busy, last = info.backups.find((b) => b.kind !== 'safety');
+    const work = busy || info.busy, last = info.backups.find((b) => ['manual', 'auto'].includes(b.kind));
     if (info.interrupted) rows.push({ key: 'half', kind: 'info', label: t('sv.interrupted') });
     if (info.places.some((p) => !p.excluded && p.files)) {
       rows.push({ key: 'now', kind: 'action', label: t('sv.now'), desc: last ? t('sv.last', { when: whenIn(last.at) }) : t('sv.never'),
@@ -119,6 +111,11 @@ export function mountSaves(root) {
         desc: info.lastError ? t('sv.autoFail', { why: errText(info.lastError.code) }) : t('sv.autoHint'),
         run: async () => { info.auto = !info.auto; render(); try { await api.savesSet({ id, auto: info.auto }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); } } });
     }
+    const tr = info.travel;   // only while the library is synced
+    if (tr && !tr.no) {
+      rows.push({ key: 'travel', kind: 'toggle', label: t('svt.row'), on: tr.on, desc: tr.on && tr.error ? sendErr(tr.error) : t('svt.rowHint'),
+        run: async () => { tr.on = !tr.on; render(); try { await api.savesSet({ id, travel: tr.on }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); } } });
+    } else if (tr && info.places.length) rows.push({ key: 'travel', kind: 'info', quiet: true, label: t('svt.no.' + (NO.includes(tr.no) ? tr.no : 'any'), { size: size(tr.maxBytes) }) });
     rows.push({ key: 'h-where', kind: 'head', label: t('sv.where') });
     for (const p of info.places) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: shortPath(p.key), desc: placeDesc(p), run: () => placeMenu(id, p) });
     if (!info.places.length) rows.push({ key: 'none', kind: 'info', label: info.expected ? t('sv.noneExpected', { path: info.expected }) : t('sv.none') });
