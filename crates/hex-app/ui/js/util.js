@@ -57,9 +57,9 @@ export function fmtLastPlayed(ts, now = Date.now() / 1000) {
 export function fmtSize(bytes) {
   if (bytes == null) return null;
   const gb = bytes / 1024 ** 3;
-  const dec = (v) => String(v).replace('.', locale() === 'ru-RU' ? ',' : '.');
+  const dec = (v, digits) => v.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
   if (gb >= 100) return `${Math.round(gb)} ${t('size.gb')}`;
-  if (gb >= 1) return `${dec(gb.toFixed(gb < 10 ? 1 : 0))} ${t('size.gb')}`;
+  if (gb >= 1) return `${dec(gb, gb < 10 ? 1 : 0)} ${t('size.gb')}`;
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t('size.mb')}`;
 }
 
@@ -70,6 +70,8 @@ export function debounce(fn, ms) {
   return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); };
 }
 
+/** "40%", in German and French "40 %". */
+export const percent = (n) => t('cat.score', { p: n });
 export const pad2 = (n) => String(n).padStart(2, '0');
 export const clockText = (d = new Date()) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 

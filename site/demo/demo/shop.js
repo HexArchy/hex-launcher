@@ -198,8 +198,7 @@ export function makeDemoShop({ games, emit, NOW }) {
     return withTyped(await target({ ...a, minor: a.minor == null ? a.minor : Math.round(a.minor * per()) }));
   };
   for (const name of ['shop_home', 'shop_page']) { const fn = cmds[name]; cmds[name] = async (a) => (who.cis ? fn(a) : withTyped(await fn(a))); }
-  // a browser cannot see the visitor's PC: no "meets the requirements" line
-  cmds.shop_hardware = async () => null;
+  delete cmds.shop_hardware;   // demo/extras.js: judged for an example computer
   cmds.shop_wont_run = async () => [];
   // only https links, in a new tab
   cmds.shop_open_external = async ({ url }) => { if (/^https:\/\//.test(String(url))) window.open(url, '_blank', 'noopener'); };

@@ -94,7 +94,7 @@ export function makeDisks({ games, find, emit, changed, NOW, ru }) {
         const list = mine(i), bytes = list.reduce((a, g) => a + (g.sizeBytes || 0), 0);
         return { id: d.id, name: d.name, label: label(d), kind: 'fixed', ready: true, total: d.total * GB, free: freeOf(i), games: bytes, count: list.length };
       }),
-      games: games.filter((g) => g.installed && g.source !== 'custom').map((g) => ({
+      games: games.filter((g) => g.installed && g.source !== 'custom' && !g.system).map((g) => ({
         id: g.id, title: g.title, source: g.source, drive: DISKS[g.disk].id, sizeBytes: g.sizeBytes, partial: false, pending: false, lastPlayed: g.lastPlayed, playtimeSecs: g.playtimeSecs, sharedWith: null,
         remove: g.source === 'steam' ? 'direct' : 'launcher', removing: removing.has(g.id),
       })).sort((a, b) => b.sizeBytes - a.sizeBytes),

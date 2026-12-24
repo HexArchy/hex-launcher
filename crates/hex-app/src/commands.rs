@@ -411,9 +411,13 @@ pub fn game_note(state: State<'_, AppState>, id: String) -> CmdResult<Option<Str
 
 #[tauri::command(async)]
 pub fn set_game_note(state: State<'_, AppState>, id: String, note: String) -> CmdResult<()> {
-    let mut st = state.store.lock().map_err(err)?;
-    st.set_note(&id, &note).map_err(err)?;
-    st.flush().map(|_| ()).map_err(err)
+    {
+        let mut st = state.store.lock().map_err(err)?;
+        st.set_note(&id, &note).map_err(err)?;
+        st.flush().map_err(err)?;
+    }
+    crate::phone::poke();
+    Ok(())
 }
 
 /// Create a collection (or find the one with that name); returns its canonical name.
@@ -533,7 +537,8 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
 pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Settings) {
     let state = app.state::<AppState>();
     crate::haptics::configure(after);
-    if before.tray != after.tray {
+    state.shop.set_ui_lang(crate::texts::lang(app));
+    if before.tray != after.tray || before.language != after.language {
         crate::sysmod::sync_tray(app, after.tray);
     }
     if before.ai_upscale != after.ai_upscale {

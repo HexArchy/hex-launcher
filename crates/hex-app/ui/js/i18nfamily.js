@@ -43,6 +43,7 @@ export const ru = {
   'fam.empty': 'Игры ещё не выбраны', 'fam.emptyHint': 'Их выбирает взрослый: Настройки, Профили.', 'fam.emptyAct': 'Открыть профили',
   'kg.title': 'Игры для «{name}»', 'kg.none': 'Пока ни одной', 'kg.n': 'Выбрано: {n}', 'kg.all': 'Все', 'kg.clear': 'Ни одной', 'kg.empty': 'На этом компьютере пока нет игр', 'kg.saved': 'Сохранено',
   'note.time.day': 'Осталось {n} мин на сегодня', 'note.time.evening': 'До конца вечера {n} мин',
+  'bk.pinHint': 'Эта копия сделана в профиле с PIN.', 'bk.pinNeed': 'Эта копия сделана в профиле с PIN. Без него она не откроется.', 'bk.pinGive': 'Ввести PIN',
   'bk.lockPin': 'У этого профиля был PIN. В копии его нет: задайте новый в разделе «Профили».', 'bk.lockChild': 'Это копия детского профиля. Правил в ней нет: задайте их в разделе «Профили».',
 };
 export const en = {
@@ -89,5 +90,6 @@ export const en = {
   'fam.empty': 'No games chosen yet', 'fam.emptyHint': 'A grown-up chooses them: Settings, Profiles.', 'fam.emptyAct': 'Open Profiles',
   'kg.title': 'Games for "{name}"', 'kg.none': 'None yet', 'kg.n': 'Chosen: {n}', 'kg.all': 'All', 'kg.clear': 'None', 'kg.empty': 'There are no games on this computer yet', 'kg.saved': 'Saved',
   'note.time.day': '{n} min left today', 'note.time.evening': '{n} min until the evening ends',
+  'bk.pinHint': 'This backup was made in a profile with a PIN.', 'bk.pinNeed': 'This backup was made in a profile with a PIN. It does not open without it.', 'bk.pinGive': 'Enter the PIN',
   'bk.lockPin': 'This profile had a PIN. The copy does not contain it: set a new one under Profiles.', 'bk.lockChild': 'This is a copy of a child profile. It does not contain the rules: set them under Profiles.',
 };

@@ -89,6 +89,7 @@ export function createDevPages({ rl, show, current, rerender, details }) {
     pages: {
       addondev() {
         const rows = [{ key: 'mode', kind: 'toggle', label: t('addon.dev.mode'), desc: t('addon.dev.modeHint'), on: state.addonDev, run: () => setDevMode(!state.addonDev).then(rerender).catch(fail) }];
+        rows.push({ key: 'folder', kind: 'action', label: t('addon.folder'), desc: t('addon.folderHint'), run: () => api.addonsOpenFolder().catch(() => {}) });
         if (!state.addonDev) return rows;
         rows.push({ key: 'new', kind: 'action', label: t('addon.dev.new'), desc: t('addon.dev.newHint'), run: create });
         rows.push({ key: 'link', kind: 'action', label: t('addon.dev.link'), desc: t('addon.dev.linkRowHint'), run: link });

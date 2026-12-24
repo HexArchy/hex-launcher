@@ -118,6 +118,10 @@ impl Ledger {
         }
     }
 
+    pub fn is_playing(&self) -> bool {
+        self.playing
+    }
+
     /// A game started or ended. True when that is news.
     pub fn set_playing(&mut self, on: bool) -> bool {
         std::mem::replace(&mut self.playing, on) != on

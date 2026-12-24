@@ -263,12 +263,24 @@ fn sane_memory(gb: f32) -> bool {
 fn graphics(text: &str, into: &mut Graphics) {
     let (text, refused) = without_refusals(text);
     let own_chip = |t: &str| {
-        ["integrated", "onboard", "on-board", "\u{432}\u{441}\u{442}\u{440}\u{43e}\u{435}\u{43d}", "\u{438}\u{43d}\u{442}\u{435}\u{433}\u{440}"]
-            .iter()
-            .any(|x| t.contains(x))
+        [
+            "integrated",
+            "integriert",
+            "int\u{e9}gr",
+            "integrad",
+            "onboard",
+            "on-board",
+            "\u{432}\u{441}\u{442}\u{440}\u{43e}\u{435}\u{43d}",
+            "\u{438}\u{43d}\u{442}\u{435}\u{433}\u{440}",
+        ]
+        .iter()
+        .any(|x| t.contains(x))
     };
-    into.no_integrated |=
-        refused || ["dedicated", "discrete", "\u{434}\u{438}\u{441}\u{43a}\u{440}\u{435}\u{442}"].iter().any(|x| text.contains(x)) && !own_chip(&text);
+    into.no_integrated |= refused
+        || ["dedicated", "dediziert", "d\u{e9}di\u{e9}", "dedicad", "discrete", "\u{434}\u{438}\u{441}\u{43a}\u{440}\u{435}\u{442}"]
+            .iter()
+            .any(|x| text.contains(x))
+            && !own_chip(&text);
     let (cards, _) = gpu::cards(&text);
     into.cards.extend(cards);
     // "any dedicated card, or Intel UHD 620"
@@ -466,6 +478,10 @@ mod tests {
         assert_eq!((ru.memory, ru.disk, ru.os), (Some(8.0), Some(1.5), Some((10, 0))));
         assert_eq!(ru.graphics.unwrap().cards.len(), 1);
         assert_eq!(of(&["\u{5185}\u{5b58}\u{ff1a} 8 GB RAM"]).memory, Some(8.0));
+        let pt = of(&["SO: Windows 10", "Mem\u{f3}ria: 16 GB de RAM", "Placa de v\u{ed}deo: GTX 1060", "Armazenamento: 60 GB de espa\u{e7}o dispon\u{ed}vel"]);
+        assert_eq!((pt.memory, pt.disk, pt.os, pt.graphics.unwrap().cards.len()), (Some(16.0), Some(60.0), Some((10, 0)), 1));
+        let fr = of(&["M\u{e9}moire vive : 8 GB de m\u{e9}moire", "Graphiques : GTX 960", "Espace disque : 50 GB d\u{2019}espace disque disponible"]);
+        assert_eq!((fr.memory, fr.disk, fr.graphics.unwrap().cards.len()), (Some(8.0), Some(50.0), 1));
         assert_eq!(of(&["Speicherplatz: 40 GB verf\u{fc}gbarer Speicherplatz", "Arbeitsspeicher: 16 GB RAM"]).disk, Some(40.0));
     }
 

@@ -92,7 +92,7 @@ pub fn amounts(w: &[Word]) -> Vec<(usize, f32)> {
 /// Drops what the text says does *not* work ("Intel HD graphics are not supported"), so it is not read as what is needed.
 /// The flag tells whether something was dropped.
 pub fn without_refusals(text: &str) -> (String, bool) {
-    const NO: [&str; 15] = [
+    const NO: [&str; 18] = [
         "not support",
         "unsupported",
         "not recommended",
@@ -107,6 +107,9 @@ pub fn without_refusals(text: &str) -> (String, bool) {
         "\u{43a}\u{440}\u{43e}\u{43c}\u{435}",
         "nicht unterst",
         "no compatible",
+        "no se admite",
+        "n\u{e3}o \u{e9} compat",
+        "n\u{e3}o compat",
         "non pris",
     ];
     let mut dropped = false;

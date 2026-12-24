@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "Reiniciar e Desligar, no menu do sistema, são feitos pelo “System Events” do macOS.";
+"NSDesktopFolderUsageDescription" = "O Hex Launcher lê apenas a pasta que você escolher: jogos, saves ou backups.";
+"NSDocumentsFolderUsageDescription" = "Muitos jogos guardam os saves em Documentos. O Hex Launcher mostra os saves dos seus jogos e faz backup deles.";
+"NSDownloadsFolderUsageDescription" = "O Hex Launcher lê apenas a pasta que você escolher: jogos, saves ou backups.";
+"NSRemovableVolumesUsageDescription" = "Seus jogos neste disco aparecem no Hex Launcher.";
+"NSNetworkVolumesUsageDescription" = "O Hex Launcher lê apenas a pasta que você escolher neste disco de rede.";
+"NSFileProviderDomainUsageDescription" = "O Hex Launcher sincroniza sua biblioteca pela pasta na nuvem que você escolher.";

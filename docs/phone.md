@@ -8,10 +8,10 @@ Code: `crates/hex-phone` (server, protocol, page), `crates/hex-app/src/phone.rs`
 
 * Steers Hex: a touch pad (swipe = one step, tap = confirm), Back, volume.
 * Types into the text field that has the focus in Hex.
-* Shows the library with covers, starts an installed game, shows the user's own note of a game.
+* Shows the library with covers (the installed games; the others at the end on request, and in a search), starts an installed game, shows the user's own note of a game and lets it be changed.
 * Shows a screenshot or a clip that somebody sent to it at the PC ("To the phone" in the gallery), to be saved with the phone's own long press, or with the button under it.
-* Shows "Play next" as a page of its own once there is a game in it: one up, one down, off; a game is added from its sheet in the library.
-* While a game runs: only looking (which game, for how long, the note), volume, and sleep / shut down after a question.
+* Shows "Play next" as one line above the games once there is a game in it. It opens the list: a row is dragged by its handle; a tap on the handle brings two arrows instead. A game is added or taken off in its sheet.
+* While a game runs: only looking (which game, for how long), the note, volume, and sleep / shut down after a question.
 
 It never sends keys to a game or to any other program: a step from the phone is an event for Hex's own page (`dispatch` in `input.js`), not a
 key press of the system. It never opens, reads or ends a process.
@@ -21,13 +21,13 @@ key press of the system. It never opens, reads or ends a process.
 | # | Threat | Answer |
 |---|---|---|
 | 1 | Somebody else in the same Wi-Fi finds the port | The port answers with a page without any data. Everything else needs a paired device: a random 256-bit key per phone, proven with every message. |
-| 2 | They guess the pairing code | A code exists only while Settings > Phone shows it: 3 minutes, one phone, 5 wrong tries, then it is dead and the user has to ask for a new one. 8 characters, 40 random bits. |
+| 2 | They guess the pairing code | A code exists only while Settings > Connections and add-ons > Phone shows it: 3 minutes, one phone, 5 wrong tries, then it is dead and the user has to ask for a new one. 8 characters, 40 random bits. |
 | 3 | They listen to the Wi-Fi | Everything after loading the page is encrypted. The keys come from an X25519 exchange that also needs the code (HPKE in PSK mode, RFC 9180), so a recording does not help even when the short code is learned later. |
 | 4 | Replay of recorded traffic | Every message carries a number and is accepted once. Session keys also depend on 16 random bytes of the PC, so an old greeting gives a session nobody has the keys of. |
 | 5 | A website open in the phone's or the PC's browser sends requests to Hex | `Host` must be the exact address and port the connection came in on, `Origin` must be the same, the body type is one a foreign page may not send without asking, and there is no CORS answer. Without the key nothing would come of it anyway. No cookies exist, so there is nothing a browser would add by itself. |
 | 6 | DNS rebinding (a foreign name that points at the PC) | The `Host` check: names are refused, only the literal address is served. |
 | 7 | The page is shown inside another page | `frame-ancestors 'none'`, `X-Frame-Options`, `Cross-Origin-Resource-Policy`. |
-| 8 | A stolen or lent phone | "Remove" in Settings > Phone ends its session at once and forgets its key. A phone not seen for 90 days is forgotten by itself. What a phone can do is bounded by the list of commands below. |
+| 8 | A stolen or lent phone | "Remove" in Settings > Connections and add-ons > Phone ends its session at once and forgets its key. A phone not seen for 90 days is forgotten by itself. What a phone can do is bounded by the list of commands below. |
 | 9 | A public network (hotel, cafe) | Hex does not listen on a network Windows calls public. It listens only on private IPv4 addresses (RFC 1918) of Ethernet and Wi-Fi adapters, never on all addresses, and drops callers from outside the adapter's own subnet. Addresses are looked at again every few seconds. |
 | 10 | Many or slow connections | 32 connections in total, 10 per caller, 8 KB of headers, 16 KB of body, 5 seconds for a whole request, 60 commands a second per phone. The rest of Hex never waits for this server. |
 | 11 | A hostile *paired* phone or a stolen key | The list of commands is fixed and checked in Rust: no command for files, programs, settings, accounts; hidden games are never listed, shown, named or started. `sent` takes a number, not a name, and knows only what was sent to this phone at the PC in the last ten minutes: a phone cannot ask for a picture, list the gallery or learn that there is one. |
@@ -58,7 +58,7 @@ connections with several addresses. The remote then does not answer; the rest of
 
 ## Pairing
 
-1. Settings > Phone shows a QR code: `http://<address>:<port>/#k=<code>`. The part after `#` is never sent by a browser. The page takes it out of the
+1. Settings > Connections and add-ons > Phone shows a QR code: `http://<address>:<port>/#k=<code>`. The part after `#` is never sent by a browser. The page takes it out of the
    address line and the history entry at once; the code is dead after its use anyway. Without a camera the address and the code are typed.
 2. The page asks for the PC's public key (`GET /key`; new with every start of the server) and sends one HPKE message in PSK mode
    (X25519, HKDF-SHA256, ChaCha20-Poly1305). The pre-shared key is derived from the code. Inside: a name for the list ("iPhone").
@@ -87,6 +87,7 @@ No key, code, or typed text is ever logged.
 | `text` into the focused field | Hex is in front, no game runs, the field is still the same one |
 | `play` an installed, visible game | no game runs |
 | `next` the "Play next" list; `place` puts one game into it, before another or last, or takes it off | always, a running game included: it changes only this order. Hidden games and switched-off stores are not in the list and cannot be named, not even as the neighbour (the same answer as for an unknown id); with ten games in it a new one is refused |
+| `note` writes the user's note of a game: plain text, 1000 characters | always, a running game included; not for hidden games (the same answer as for an unknown id), and only where the PC itself lets the profile write one (`set_game_note` in `family/gate.rs`), so never from a child's profile. The phone names the text it began with; if the PC has another one by now, nothing is written and the phone gets that one |
 | `volume`, `mute` | always |
 | `sent` one piece of something sent to this phone, `got` done with it | always; only numbers that `wait` told this phone |
 | `power` sleep, shutdown | in two steps: the first answer is a question with a one-time number valid for 20 s, the second sends it back |
@@ -135,6 +136,14 @@ other case the PIN is asked on the PC, which also stays possible while the phone
 
 Not promised: a parent's unlocked phone in the child's hand answers, and so does its key, if somebody gets it in one of the ways named under "What cannot be promised". What comes of it is
 15 or 30 minutes or one game, until a parent looks. And as everywhere in the family part, a child who runs its own programs as the same user of the system is not held by it.
+
+## When the connection is gone
+
+The page tries again by itself as long as it can be seen: at once, then after 2, 4, 8 and from then on every 15 seconds, each try 10 seconds at most. It says what may be wrong in one line, after about
+half a minute that a new code may be needed (the PC got another address). When the phone wakes up or reports another network, the old question is dropped and a new greeting is sent, so a restart of Hex
+in between is not noticed. A note that is being written stays on the screen, in the memory of the page only. A hidden page asks nothing.
+
+The page speaks the language of Hex (all six; the words of the other four are loaded when needed) and remembers it for the moments without a connection; before the first pairing it is the language of the phone.
 
 ## Windows Firewall
 

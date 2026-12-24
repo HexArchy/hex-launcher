@@ -20,6 +20,15 @@ pub struct Profile {
     /// A child's profile (see `family`). The rules are elsewhere; this mark alone already means "nothing but the allowed games".
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub child: bool,
+    /// Random, made with the first backup and written into every one: ties a backup to this profile on this PC (see [`tag`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag: String,
+}
+
+impl Profile {
+    fn new(id: &str, name: String) -> Profile {
+        Profile { id: id.into(), name, child: false, tag: String::new() }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +40,7 @@ pub struct ProfilesFile {
 
 impl Default for ProfilesFile {
     fn default() -> Self {
-        ProfilesFile { active: DEFAULT_ID.into(), list: vec![Profile { id: DEFAULT_ID.into(), name: String::new(), child: false }] }
+        ProfilesFile { active: DEFAULT_ID.into(), list: vec![Profile::new(DEFAULT_ID, String::new())] }
     }
 }
 
@@ -63,7 +72,7 @@ impl ProfilesFile {
             }
         });
         if !self.list.iter().any(|p| p.id == DEFAULT_ID) {
-            self.list.insert(0, Profile { id: DEFAULT_ID.into(), name: String::new(), child: false });
+            self.list.insert(0, Profile::new(DEFAULT_ID, String::new()));
         }
         self.list.truncate(MAX_PROFILES);
         if !self.list.iter().any(|p| p.id == self.active) {
@@ -82,6 +91,13 @@ pub fn load(base: &Path) -> ProfilesFile {
 fn load_to_change(base: &Path) -> Result<ProfilesFile, String> {
     let (f, _) = persist::read_json_or_backup::<ProfilesFile>(&file(base)).map_err(|e| e.to_string())?;
     Ok(f.map(ProfilesFile::healed).unwrap_or_default())
+}
+
+/// Held from reading the list to writing it: a backup gives its profile a tag in the background, and must not write back a list without
+/// the profile that was created meanwhile.
+fn changing() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn save(base: &Path, f: &ProfilesFile) -> Result<(), String> {
@@ -110,6 +126,7 @@ pub fn view(base: &Path) -> Vec<ProfileView> {
 
 /// Marks a profile as a child's, or takes the mark away.
 pub fn set_child(base: &Path, id: &str, child: bool) -> Result<(), String> {
+    let _one = changing();
     let mut f = load_to_change(base)?;
     let p = f.list.iter_mut().find(|p| p.id == id && id != DEFAULT_ID).ok_or("unknown profile")?;
     if p.child == child {
@@ -117,6 +134,27 @@ pub fn set_child(base: &Path, id: &str, child: bool) -> Result<(), String> {
     }
     p.child = child;
     save(base, &f)
+}
+
+/// What a backup of this profile carries to be known again. The id would not do: every PC has a "default".
+pub fn tag(base: &Path, id: &str) -> Result<String, String> {
+    let _one = changing();
+    let mut f = load_to_change(base)?;
+    let p = f.list.iter_mut().find(|p| p.id == id).ok_or("unknown profile")?;
+    if p.tag.is_empty() {
+        let mut b = [0u8; 16];
+        getrandom::fill(&mut b).map_err(|e| e.to_string())?;
+        p.tag = b.iter().map(|x| format!("{x:02x}")).collect();
+        let tag = p.tag.clone();
+        save(base, &f)?;
+        return Ok(tag);
+    }
+    Ok(p.tag.clone())
+}
+
+/// The profile of this PC with that tag.
+pub fn by_tag(base: &Path, tag: &str) -> Option<String> {
+    load(base).list.into_iter().find(|p| !tag.is_empty() && p.tag == tag).map(|p| p.id)
 }
 
 fn clean_name(name: &str) -> String {
@@ -129,6 +167,7 @@ pub fn create(base: &Path, name: &str, now: i64) -> Result<String, String> {
     if name.is_empty() {
         return Err("empty profile name".into());
     }
+    let _one = changing();
     let mut f = load_to_change(base)?;
     if f.list.len() >= MAX_PROFILES {
         return Err("too many profiles".into());
@@ -142,13 +181,14 @@ pub fn create(base: &Path, name: &str, now: i64) -> Result<String, String> {
         n += 1;
         id = format!("p{now:x}{n}");
     }
-    f.list.push(Profile { id: id.clone(), name, child: false });
+    f.list.push(Profile::new(&id, name));
     save(base, &f)?;
     Ok(id)
 }
 
 /// Deletes a profile and its folder. The default and the active profile cannot be deleted.
 pub fn delete(base: &Path, id: &str) -> Result<(), String> {
+    let _one = changing();
     let mut f = load_to_change(base)?;
     if id == DEFAULT_ID {
         return Err("the main profile cannot be deleted".into());
@@ -171,6 +211,7 @@ pub fn delete(base: &Path, id: &str) -> Result<(), String> {
 
 /// Makes a profile the active one (takes effect after a restart).
 pub fn set_active(base: &Path, id: &str) -> Result<(), String> {
+    let _one = changing();
     let mut f = load_to_change(base)?;
     if !f.list.iter().any(|p| p.id == id) {
         return Err("unknown profile".into());
@@ -219,6 +260,32 @@ mod tests {
         assert_eq!(view(&d).len(), 1);
         assert!(set_active(&d, "nope").is_err());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_backup_in_the_background_loses_no_new_profile() {
+        for round in 0..20 {
+            let d = tmp("together");
+            let first = create(&d, "First", 1).unwrap();
+            let go = std::sync::Barrier::new(3);
+            let (tags, made) = std::thread::scope(|s| {
+                let of = |id: &str| {
+                    let (d, go, id) = (&d, &go, id.to_string());
+                    s.spawn(move || {
+                        go.wait();
+                        tag(d, &id).unwrap()
+                    })
+                };
+                let tags = [of(DEFAULT_ID), of(&first)];
+                go.wait();
+                let made = create(&d, "Second", 2).unwrap();
+                (tags.map(|t| t.join().unwrap()), made)
+            });
+            let f = load(&d);
+            assert!(f.list.iter().any(|p| p.id == made), "round {round}: the new profile is gone");
+            assert_eq!(tags.map(|t| by_tag(&d, &t)), [Some(DEFAULT_ID.to_string()), Some(first)], "round {round}: a tag is gone");
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 
     #[test]

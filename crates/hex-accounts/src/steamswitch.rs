@@ -461,6 +461,33 @@ pub enum Switched {
     Done { silent: bool },
 }
 
+/// Steam runs no game that would end with it.
+pub(crate) fn may_close(env: &dyn SteamEnv) -> Result<(), SwitchError> {
+    if env.running() && env.running_app_id() != 0 {
+        return Err(SwitchError::GameRunning);
+    }
+    Ok(())
+}
+
+/// Ask Steam to close and wait until it is gone. `Some(silent)`: it ran, and this is how to start it again; `None`: it was closed already.
+pub(crate) fn close(env: &dyn SteamEnv, wait: Duration) -> Result<Option<bool>, SwitchError> {
+    if !env.running() {
+        return Ok(None);
+    }
+    let silent = env.started_silent();
+    env.shutdown().map_err(|_| SwitchError::ShutdownFailed)?;
+    let mut waited = Duration::ZERO;
+    while env.running() {
+        if waited >= wait {
+            return Err(SwitchError::ShutdownTimeout);
+        }
+        env.pause(POLL);
+        waited += POLL;
+    }
+    env.pause(SETTLE);
+    Ok(Some(silent))
+}
+
 /// Switch Steam to `steam_id`. See the module comment for the order of steps.
 pub fn switch(env: &dyn SteamEnv, steam_id: &str, shutdown_wait: Duration) -> Result<Switched, SwitchError> {
     let root = env.root();
@@ -470,29 +497,14 @@ pub fn switch(env: &dyn SteamEnv, steam_id: &str, shutdown_wait: Duration) -> Re
     if was_running && is_signed_in(env, steam_id) {
         return Ok(Switched::Already);
     }
-    if was_running && env.running_app_id() != 0 {
-        return Err(SwitchError::GameRunning);
-    }
-    let silent = was_running && env.started_silent();
+    may_close(env)?;
 
     // read first, so a file we cannot edit never costs the user a Steam restart
     let path = loginusers_path(&root);
     let text = std::fs::read_to_string(&path).map_err(|_| SwitchError::WriteFailed)?;
     let edited = mark_most_recent(&text, steam_id).ok_or(SwitchError::WriteFailed)?;
 
-    if was_running {
-        env.shutdown().map_err(|_| SwitchError::ShutdownFailed)?;
-        let mut waited = Duration::ZERO;
-        while env.running() {
-            if waited >= shutdown_wait {
-                return Err(SwitchError::ShutdownTimeout);
-            }
-            env.pause(POLL);
-            waited += POLL;
-        }
-        env.pause(SETTLE);
-    }
-
+    let silent = close(env, shutdown_wait)?.unwrap_or(false);
     let written = write_loginusers(&path, &text, &edited).and_then(|_| env.set_auto_login(&target.account_name));
     let started = env.start(silent);
     match (written, started) {

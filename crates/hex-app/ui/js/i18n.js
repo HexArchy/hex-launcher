@@ -1,4 +1,5 @@
-// The only place with user-visible strings. t('key', {n: 3}) -> text in the current language (ru / en).
+// The only place with user-visible strings. t('key', {n: 3}) -> text in the current language. Features write Russian and English, here or in
+// i18n<area>.js; the other languages are in lang/ and loaded when used (langs.js), a text they lack is shown in English.
 // Language: settings.language ("auto" follows the system), applied once at boot; changing it reloads the UI.
 
 import * as media from './i18nmedia.js';
@@ -23,10 +24,13 @@ import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
+import { langInfo, langOfTag } from './langs.js';
 import * as gamehelp from './i18ngamehelp.js';
 import * as willrun from './i18nwillrun.js';
 import * as next from './i18nnext.js';
 import * as pcsync from './i18nsync.js';
+import * as steamentry from './i18nsteamentry.js';
+import * as calm from './i18ncalm.js';
 const ru = {
   // top bar / tabs
   'tab.all': 'Все', 'top.search': 'Поиск', 'top.fullscreen': 'Во весь экран', 'top.window': 'Оконный режим',
@@ -111,16 +115,15 @@ const ru = {
   'set.p.addonThemes': 'Темы дополнений', 'set.p.wallList': 'Список обоев', 'set.d.cacheSize': 'Размер кэша', 'set.l.scanFail': 'Не удалось найти лаунчеры. Попробуйте ещё раз',
   'sync.lost': 'Не удалось узнать состояние синхронизации. На саму синхронизацию это не влияет.', 'sg.lost': 'Не удалось узнать состояние переноса. На сам перенос это не влияет.',
   'dl.lost': 'Не удалось прочитать список загрузок. На сами загрузки это не влияет.', 'dl.old': 'Не удалось обновить список: показано то, что известно.', 'set.n.fail': 'Не удалось загрузить уведомления.', 'set.back': 'Назад', 'set.on': 'Вкл', 'set.off': 'Выкл',
-  'set.cat.launchers': 'Лаунчеры', 'set.cat.pictures': 'Оформление', 'set.cat.language': 'Язык', 'set.cat.window': 'Окно и запуск',
-  'set.cat.library': 'Библиотека', 'set.cat.setup': 'Мастер настройки', 'set.cat.quit': 'Выйти из Hex Launcher',
-  'set.sec.games': 'Игры и магазины', 'set.sec.look': 'Вид и управление', 'set.sec.activity': 'Активность', 'set.sec.extra': 'Дополнительно', 'set.sec.app': 'Hex Launcher',
-  'set.cat.launchersHint': 'Какие лаунчеры показывать', 'set.cat.picturesHint': 'Тема, обои, обложки и нейросеть',
+  'set.cat.launchers': 'Лаунчеры и библиотека', 'set.cat.pictures': 'Оформление', 'set.cat.language': 'Язык', 'set.cat.window': 'Окно и запуск',
+  'set.cat.library': 'Библиотека', 'set.cat.quit': 'Выйти из Hex Launcher',
+  'set.sec.games': 'Игры и магазины', 'set.sec.look': 'Вид и управление', 'set.sec.activity': 'Активность', 'set.sec.app': 'Hex Launcher',
+  'set.cat.launchersHint': 'Что показывать и как обновлять', 'set.cat.picturesHint': 'Тема, обои, обложки и нейросеть',
   'set.cat.languageHint': 'Язык интерфейса', 'set.cat.windowHint': 'Полный экран и автозапуск',
-  'set.cat.libraryHint': 'Обновление и скрытые игры', 'set.cat.setupHint': 'Пройти первые шаги ещё раз',
   'set.l.intro': 'Выключенный лаунчер скрывается из Hex Launcher. Игры и сами лаунчеры не затрагиваются.',
-  'set.l.games': '{n} {w}', 'set.l.noGames': 'Игр нет', 'set.l.missing': 'Не найден на этом компьютере',
+  'set.l.games': '{n} {w}', 'set.l.noGames': 'Игр нет', 'set.l.missing': 'Не найдены на этом компьютере',
   'set.l.tp': 'Сторонние лаунчеры', 'set.l.tpNone': 'Не найдено', 'set.l.tpHint': 'Игры, у которых много лаунчеров: показываются одной плиткой в библиотеке.', 'tp.count': '{n} {w}', 'u.launcher': 'лаунчер|лаунчера|лаунчеров', 'tp.last': 'Использовался последним', 'tp.def': 'Запускается по умолчанию', 'tp.open': 'Открыть', 'tp.pick': 'Чем запустить {g}?', 'tp.change': 'Выбрать лаунчер', 'tp.gone': '{g}: лаунчер не найден на этом компьютере', 'tp.needsJava': 'Нужна Java', 'tp.needJava': '{g}: нужна Java - установите её, и лаунчер запустится', 'src.thirdparty': 'Сторонние лаунчеры', 'src.thirdpartyShort': 'Сторонние',
-  'set.l.rescan': 'Найти лаунчеры заново', 'set.l.report': 'Скопировать отчёт о поиске игр', 'set.l.reportHint': 'Для разработчика: где искались игры. В отчёте названия и папки игр, имён аккаунтов нет. Он никуда не отправляется сам', 'set.l.reportDone': 'Отчёт скопирован, отправьте его разработчику', 'set.l.reportFail': 'Не удалось скопировать отчёт', 'set.l.none': 'Лаунчеры не найдены. Установите лаунчер и нажмите «Найти лаунчеры заново».',
+  'set.l.report': 'Скопировать отчёт о поиске игр', 'set.l.reportHint': 'Для разработчика: где искались игры. В отчёте названия и папки игр, имён аккаунтов нет. Он никуда не отправляется сам', 'set.l.reportDone': 'Отчёт скопирован, отправьте его разработчику', 'set.l.reportFail': 'Не удалось скопировать отчёт', 'set.l.none': 'Лаунчеры не найдены. Установите лаунчер и нажмите «Найти лаунчеры и игры заново».',
   'set.p.steam': 'Скачивать обложки и фоны', 'set.p.steamHint': 'В Steam уходит номер игры, для игр itch.io открывается адрес картинки. Без аккаунта. Про скрытые игры ничего не отправляется',
   'set.p.title': 'Искать картинки по названию', 'set.p.titleHint': 'Названия игр уходят в поиск Steam, Microsoft Store и PlayStation Store, без аккаунта. Скрытые игры не ищутся, добавленные вами ищутся один раз',
   'set.p.ai': 'Улучшать картинки нейросетью', 'set.p.aiHint': 'Увеличивает фоны низкого разрешения на вашей видеокарте. Нужна поддержка Vulkan',
@@ -133,7 +136,7 @@ const ru = {
   'set.w.autostart': 'Запускать вместе с Windows', 'set.w.autostartHint': 'Hex Launcher откроется после входа в систему',
   'set.w.motion': 'Меньше движения', 'set.w.motionHint': 'Убирает скольжение, увеличение и движение фона; остаются короткие появления',
   'set.lib.rescan': 'Обновлять библиотеку при запуске', 'set.lib.hidden': 'Показывать скрытые игры',
-  'set.lib.refresh': 'Обновить библиотеку сейчас', 'set.lib.scanning': 'Сканирую...',
+  'set.lib.scanning': 'Сканирую...',
   'set.setup.run': 'Пройти настройку заново', 'set.setup.hint': 'Язык, лаунчеры, картинки и окно. Игры и данные не удаляются',
   // toast / actions
   'toast.playFail': 'Не удалось запустить «{t}»', 'toast.installOpen': 'Открываю установку «{t}»', 'toast.installLauncher': 'Лаунчер открыт: установите «{t}» там', 'toast.installFail': 'Не удалось открыть установку «{t}»',
@@ -303,7 +306,7 @@ const ru = {
   'top.notes': 'Уведомления: {n}', 'exit.toTray': 'Закрыть в трей', 'exit.quit': 'Выйти из Hex Launcher',
   'set.cat.notifications': 'Уведомления', 'set.cat.notificationsHint': 'Что произошло, пока вас не было',
   'set.cat.profiles': 'Профили', 'set.cat.profilesHint': 'Несколько человек на одном ПК',
-  'set.cat.data': 'Данные и резервные копии', 'set.cat.dataHint': 'Кэш, резервная копия, диагностика',
+  'set.cat.data': 'Данные и резервные копии', 'set.cat.dataHint': 'Резервная копия, кэш, повторная настройка',
   'set.n.unread': '{n} новых', 'set.n.toast': 'Уведомления Windows', 'set.n.toastHint': 'Всплывающее окно, когда Hex Launcher не на переднем плане',
   'set.n.readAll': 'Отметить всё прочитанным', 'set.n.clear': 'Очистить список', 'set.n.clearAsk': 'Очистить все уведомления?', 'set.n.clearDo': 'Очистить',
   'set.n.none': 'Пока ничего нового', 'set.n.new': 'Новое', 'set.n.about': 'Сюда попадают: цена из желаемого дошла до цели, новая бесплатная игра, найдены новые игры, вышло обновление.',
@@ -315,8 +318,6 @@ const ru = {
   'theme.dark': 'Тёмная', 'theme.graphite': 'Графит', 'theme.black': 'Чёрная',
   'accent.white': 'Белый', 'accent.silver': 'Серебро', 'accent.grey': 'Серый',
   'set.w.tray': 'Работать в трее', 'set.w.trayHint': 'Кнопка «закрыть» прячет окно в трей; выйти можно из меню значка',
-  'set.w.mini': 'Запускать свёрнутым', 'set.w.miniHint': 'Окно не появится при старте (в трее или на панели задач)', 'set.w.miniHintBar': 'Окно не появится при старте, только на панели задач',
-  'set.w.big': 'Открывать в режиме большого экрана', 'set.w.bigHint': 'При каждом запуске, как на консоли; вместе с автозапуском — сразу после входа в систему',
   'set.w.bigPad': 'Большой экран при подключении геймпада', 'set.w.bigPadHint': 'Окно откроется на весь экран, даже если оно спрятано в трей',
   'set.cat.gamepad': 'Геймпад',
   'set.g.vib': 'Вибрация', 'set.g.vibHint': 'Только в меню Hex. В играх вибрацией управляет сама игра',
@@ -352,7 +353,7 @@ const ru = {
   'sync.backupsHint': 'Каждая копия, которую вы делаете, и ещё одна раз в неделю. Пригодятся, если этот диск сломается',
   'sync.e.inHex': 'Это папка самого Hex. Выберите другую', 'sync.e.otherProfile': 'Эту папку уже использует другой профиль. Выберите другую',
   'bk.e.tooBig': 'Файл слишком большой для копии Hex', 'bk.e.damaged': 'Файл повреждён или скопирован не до конца. Ничего не изменилось', 'bk.e.notOurs': 'Это не копия Hex Launcher', 'bk.e.newer': 'Копия сделана более новой версией Hex. Обновите лаунчер', 'bk.e.unreadable': 'Не удалось открыть файл', 'bk.e.safety': 'Не удалось сохранить копию нынешних данных, поэтому ничего не изменилось', 'bk.e.failed': 'Не получилось. Все данные остались прежними',
-  'bug.report': 'Сообщить об ошибке', 'bug.rowHint': 'Ваше описание и отчёт уйдут разработчику. Перед отправкой вы увидите всё целиком: без названий игр, папок, имён и паролей', 'bug.title': 'Что случилось?', 'bug.hint': 'Опишите, что делали и что пошло не так. На следующем шаге вы увидите всё, что отправится', 'bug.ph': 'Например: VALORANT не запускается из библиотеки', 'bug.next': 'Далее', 'bug.check': 'Вот что отправится', 'bug.checkHint': 'Ваш текст, версия, система и отчёт. Названия игр, папки, имена и ключи в отчёте заменены. Больше ничего не уйдёт', 'bug.sendText': 'Отправить без отчёта', 'bug.back': 'Назад к тексту', 'bug.send': 'Отправить', 'bug.sending': 'Отправляю отчёт…', 'bug.sent': 'Отчёт отправлен {id}. Спасибо!', 'bug.fail': 'Не получилось отправить: нет связи с сервером. Диагностику можно сохранить файлом', 'bug.tooMany': 'Слишком много отчётов подряд. Попробуйте через час', 'bug.offer': 'Отправить этот отчёт разработчику?', 'bug.sendIt': 'Отправить с описанием', 'bug.notNow': 'Не надо', 'set.d.diag': 'Сохранить диагностику', 'set.d.diagHint': 'Текстовый файл для сообщения об ошибке: версия, система, настройки и конец журнала. Названия игр, папки, имена и ключи заменены. Никуда не отправляется', 'set.d.diagDone': 'Диагностика сохранена',
+  'bug.report': 'Сообщить об ошибке', 'bug.rowHint': 'Ваше описание и отчёт уйдут разработчику. Перед отправкой вы увидите всё целиком: без названий игр, папок, имён и паролей', 'bug.title': 'Что случилось?', 'bug.hint': 'Опишите, что делали и что пошло не так. На следующем шаге вы увидите всё, что отправится', 'bug.ph': 'Например: VALORANT не запускается из библиотеки', 'bug.next': 'Далее', 'bug.check': 'Вот что отправится', 'bug.checkHint': 'Ваш текст, версия, система и отчёт. Названия игр, папки, имена и ключи в отчёте заменены. Больше ничего не уйдёт', 'bug.sendText': 'Отправить без отчёта', 'bug.back': 'Назад к тексту', 'bug.send': 'Отправить', 'bug.sending': 'Отправляю отчёт…', 'bug.sent': 'Отчёт отправлен {id}. Спасибо!', 'bug.fail': 'Не получилось отправить: нет связи с сервером. Диагностику можно сохранить файлом', 'bug.tooMany': 'Слишком много отчётов подряд. Попробуйте через час', 'bug.offer': 'Отправить этот отчёт разработчику?', 'bug.sendIt': 'Отправить с описанием', 'bug.notNow': 'Не надо', 'set.d.diagDone': 'Диагностика сохранена',
   'bk.note': 'Сохранения самих игр сюда не входят. Файлы лежат в папке {dir}',
   'prof.main': 'Основной', 'prof.intro': 'У каждого профиля свои избранное, статусы, желаемое и настройки. Установленные игры и входы в аккаунты общие для всех профилей.',
   'prof.current': 'Сейчас активен', 'prof.add': 'Добавить профиль…', 'prof.addTitle': 'Новый профиль', 'prof.addHint': 'Короткое имя, например «Аня»', 'prof.placeholder': 'Имя', 'prof.create': 'Создать',
@@ -445,7 +446,7 @@ const ru = {
   'det.friends': 'Друзья', 'friends.summary': 'В сети {n} из {t}', 'friends.same': 'Играет в эту игру', 'friends.in': 'Играет: {g}',
   // optional data settings
   'set.cat.extras': 'Достижения и время прохождения', 'set.cat.extrasHint': 'Данные из Steam и HowLongToBeat',
-  'set.x.intro': 'Всё выключено по умолчанию. Ключ необязателен: он нужен для друзей и трофеев без входа в Steam. «Что изменилось» на странице игры берётся из новостей Steam: туда уходит только номер игры.',
+  'set.x.intro': 'Всё выключено по умолчанию. Ключ необязателен: он нужен для друзей и трофеев без входа в Steam.',
   'set.x.ach': 'Достижения и друзья Steam', 'set.x.achHint': 'Работает и с закрытым профилем, если вы вошли в Steam',
   'set.x.profile': 'Профиль Steam', 'set.x.profileHint': 'Ссылка или ID. Пусто: аккаунт Steam на этом ПК', 'set.x.profileAsk': 'Профиль Steam',
   'set.x.profileAskHint': 'Ссылка вида steamcommunity.com/id/имя или длинный ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Аккаунт Steam на ПК',
@@ -716,21 +717,20 @@ const en = {
   'home.moving': 'Move left and right, Enter or A when done', 'hint.rows': 'Rows', 'hint.games': 'To games', 'hint.done': 'Done',
   'set.h.col': 'Collection', 'set.h.empty': 'Nothing here yet', 'set.h.moving': 'Arrows move it, Enter or B when done',
   'set.h.noRows': 'Your collections and add-on rows will appear here. To make a collection, open a game\'s menu and choose "Status and collections".', 'set.h.reset': 'Restore the default rows and order', 'set.h.move': 'Move',
-  'search.placeholder': 'Search games', 'search.hint': 'Start typing a title. On a gamepad, A opens the on-screen keyboard.', 'search.recent': 'Recent games', 'search.none': 'Nothing found', 'search.noneHint': 'Check the spelling or look in the store catalogue', 'search.openCatalog': 'Open the store catalog',
+  'search.placeholder': 'Search games', 'search.hint': 'Start typing a title. On a controller, A opens the on-screen keyboard.', 'search.recent': 'Recent games', 'search.none': 'Nothing found', 'search.noneHint': 'Check the spelling or look in the store catalogue', 'search.openCatalog': 'Open the store catalog',
   'set.title': 'Settings', 'set.loadFail': 'Could not load the data of this page.', 'set.partFail': 'Could not load',
   'set.p.addonThemes': 'Add-on themes', 'set.p.wallList': 'List of wallpapers', 'set.d.cacheSize': 'Cache size', 'set.l.scanFail': 'Could not look for launchers. Try again',
   'sync.lost': 'Could not read the state of the sync. The sync itself is not affected.', 'sg.lost': 'Could not read the state of the transfer. The transfer itself is not affected.',
   'dl.lost': 'Could not read the list of downloads. The downloads themselves are not affected.', 'dl.old': 'Could not update the list: showing what is known.', 'set.n.fail': 'Could not load the notifications.', 'set.back': 'Back', 'set.on': 'On', 'set.off': 'Off',
-  'set.cat.launchers': 'Launchers', 'set.cat.pictures': 'Look and pictures', 'set.cat.language': 'Language', 'set.cat.window': 'Window and startup',
-  'set.cat.library': 'Library', 'set.cat.setup': 'Setup wizard', 'set.cat.quit': 'Exit Hex Launcher',
-  'set.sec.games': 'Games and stores', 'set.sec.look': 'Look and controls', 'set.sec.activity': 'Activity', 'set.sec.extra': 'Extras', 'set.sec.app': 'Hex Launcher',
-  'set.cat.launchersHint': 'Which launchers to show', 'set.cat.picturesHint': 'Theme, wallpaper, covers and the neural network',
+  'set.cat.launchers': 'Launchers and library', 'set.cat.pictures': 'Look and pictures', 'set.cat.language': 'Language', 'set.cat.window': 'Window and startup',
+  'set.cat.library': 'Library', 'set.cat.quit': 'Exit Hex Launcher',
+  'set.sec.games': 'Games and stores', 'set.sec.look': 'Look and controls', 'set.sec.activity': 'Activity', 'set.sec.app': 'Hex Launcher',
+  'set.cat.launchersHint': 'What to show and how to refresh it', 'set.cat.picturesHint': 'Theme, wallpaper, covers and the neural network',
   'set.cat.languageHint': 'Interface language', 'set.cat.windowHint': 'Full screen and autostart',
-  'set.cat.libraryHint': 'Refresh and hidden games', 'set.cat.setupHint': 'Go through the first steps again',
   'set.l.intro': 'A launcher that is switched off is hidden in Hex Launcher. Your games and the launchers themselves are not touched.',
   'set.l.games': '{n} {w}', 'set.l.noGames': 'No games', 'set.l.missing': 'Not found on this computer',
   'set.l.tp': 'Third-party launchers', 'set.l.tpNone': 'None found', 'set.l.tpHint': 'Games with many launchers: shown as one tile in the library.', 'tp.count': '{n} {w}', 'u.launcher': 'launcher|launchers|launchers', 'tp.last': 'Used last', 'tp.def': 'Starts by default', 'tp.open': 'Open', 'tp.pick': 'Start {g} with', 'tp.change': 'Choose launcher', 'tp.gone': '{g}: the launcher was not found on this computer', 'tp.needsJava': 'Requires Java', 'tp.needJava': '{g}: Java is required - install it and the launcher will start', 'src.thirdparty': 'Third-party launchers', 'src.thirdpartyShort': 'Third-party',
-  'set.l.rescan': 'Look for launchers again', 'set.l.report': 'Copy the game detection report', 'set.l.reportHint': 'For the developer: where games were looked for. It holds game titles and folders, no account names. It is not sent anywhere by itself', 'set.l.reportDone': 'Report copied: send it to the developer', 'set.l.reportFail': 'Could not copy the report', 'set.l.none': 'No launchers found. Install one and choose "Look for launchers again".',
+  'set.l.report': 'Copy the game detection report', 'set.l.reportHint': 'For the developer: where games were looked for. It holds game titles and folders, no account names. It is not sent anywhere by itself', 'set.l.reportDone': 'Report copied: send it to the developer', 'set.l.reportFail': 'Could not copy the report', 'set.l.none': 'No launchers found. Install one and choose "Look for launchers and games again".',
   'set.p.steam': 'Download covers and backgrounds', 'set.p.steamHint': 'Steam gets the number of the game; for itch.io games the address of the picture is opened. No account. Nothing is sent about hidden games',
   'set.p.title': 'Look for pictures by title', 'set.p.titleHint': 'Titles go to the search of Steam, the Microsoft Store and the PlayStation Store, without an account. Hidden games are never looked up, games you added yourself only once',
   'set.p.ai': 'Enhance pictures with a neural network', 'set.p.aiHint': 'Upscales low-resolution backgrounds on your own graphics card. Needs Vulkan support',
@@ -743,7 +743,7 @@ const en = {
   'set.w.autostart': 'Start with Windows', 'set.w.autostartHint': 'Hex Launcher opens after you sign in',
   'set.w.motion': 'Reduce motion', 'set.w.motionHint': 'Removes sliding, scaling and background movement; only short fades stay',
   'set.lib.rescan': 'Rescan library on start', 'set.lib.hidden': 'Show hidden games',
-  'set.lib.refresh': 'Refresh library now', 'set.lib.scanning': 'Scanning...',
+  'set.lib.scanning': 'Scanning...',
   'set.setup.run': 'Run the setup again', 'set.setup.hint': 'Language, launchers, pictures and window. Games and data are kept',
   'toast.playFail': 'Could not start "{t}"', 'toast.installOpen': 'Opening the installer for "{t}"', 'toast.installLauncher': 'The launcher is open: install "{t}" from there', 'toast.installFail': 'Could not open the installer for "{t}"',
   'toast.launcherFail': 'Could not open {app}', 'toast.folderFail': 'The game folder is not available', 'toast.favFail': 'Could not change favourites',
@@ -850,7 +850,7 @@ const en = {
   'cat.loading': 'Loading the catalog...', 'cat.empty': 'Nothing found', 'cat.emptyHint': 'Remove some filters or pick another genre.',
   'cat.offline': 'Cannot reach the store', 'cat.offlineHint': 'The catalog will appear when the connection is back. Saved pages open right away.', 'cat.retry': 'Try again',
   'cat.stale': 'No connection: showing saved data', 'cat.soonDate': 'out {date}', 'cat.score': '{p}%', 'cat.ignoredNote': 'hidden from the catalog',
-  'cat.sum.price': 'up to {price}', 'cat.sum.disc': '{n}%+ off', 'cat.sum.rating': 'rating {n}%+', 'cat.sum.free': 'free', 'cat.sum.pad': 'gamepad',
+  'cat.sum.price': 'up to {price}', 'cat.sum.disc': '{n}%+ off', 'cat.sum.rating': 'rating {n}%+', 'cat.sum.free': 'free', 'cat.sum.pad': 'controller',
   'cat.sum.soon': 'coming soon', 'cat.sum.unreleased': 'incl. unreleased', 'cat.sum.hideOwned': 'no owned', 'cat.sum.showIgnored': 'incl. hidden',
   'cat.sum.more': '+{n}',
   'sheet.title': 'Filters', 'sheet.tags': 'Genres and tags', 'sheet.tagsAny': 'Any', 'sheet.tagsN': '{n} selected', 'sheet.price': 'Price', 'sheet.priceAny': 'Any',
@@ -910,7 +910,7 @@ const en = {
   'top.notes': 'Notifications: {n}', 'exit.toTray': 'Close to tray', 'exit.quit': 'Exit Hex Launcher',
   'set.cat.notifications': 'Notifications', 'set.cat.notificationsHint': 'What happened while you were away',
   'set.cat.profiles': 'Profiles', 'set.cat.profilesHint': 'Several people on one PC',
-  'set.cat.data': 'Data and backup', 'set.cat.dataHint': 'Cache, backup, diagnostics',
+  'set.cat.data': 'Data and backup', 'set.cat.dataHint': 'Backup, cache, running the setup again',
   'set.n.unread': '{n} new', 'set.n.toast': 'Windows notifications', 'set.n.toastHint': 'A pop-up when Hex Launcher is not in front',
   'set.n.readAll': 'Mark all as read', 'set.n.clear': 'Clear the list', 'set.n.clearAsk': 'Clear all notifications?', 'set.n.clearDo': 'Clear',
   'set.n.none': 'Nothing new yet', 'set.n.new': 'New', 'set.n.about': 'You will see here: a wishlist price reached its target, a new free game, new games found, an update.',
@@ -922,8 +922,6 @@ const en = {
   'theme.dark': 'Dark', 'theme.graphite': 'Graphite', 'theme.black': 'Black',
   'accent.white': 'White', 'accent.silver': 'Silver', 'accent.grey': 'Grey',
   'set.w.tray': 'Run in the tray', 'set.w.trayHint': 'The close button hides the window to the tray; quit from the icon menu',
-  'set.w.mini': 'Start minimised', 'set.w.miniHint': 'No window at start (in the tray or on the taskbar)', 'set.w.miniHintBar': 'No window at start, only on the taskbar',
-  'set.w.big': 'Open in big-screen mode', 'set.w.bigHint': 'At every start, like a console; with autostart, right after you sign in',
   'set.w.bigPad': 'Big screen when a controller connects', 'set.w.bigPadHint': 'The window opens full screen, even from the tray',
   'set.cat.gamepad': 'Controller',
   'set.g.vib': 'Vibration', 'set.g.vibHint': 'Only in the menus of Hex. In games the game decides',
@@ -959,7 +957,7 @@ const en = {
   'sync.backupsHint': 'Every backup you make, and one more each week. They help when this disk fails',
   'sync.e.inHex': 'This is the folder of Hex itself. Choose another one', 'sync.e.otherProfile': 'Another profile already uses this folder. Choose another one',
   'bk.e.tooBig': 'The file is too large for a Hex backup', 'bk.e.damaged': 'The file is damaged or not fully copied. Nothing was changed', 'bk.e.notOurs': 'This is not a Hex Launcher backup', 'bk.e.newer': 'The backup was made by a newer Hex. Update the launcher', 'bk.e.unreadable': 'Could not open the file', 'bk.e.safety': 'Could not save a backup of the current data, so nothing was changed', 'bk.e.failed': 'It did not work. All your data is as it was',
-  'bug.report': 'Report a bug', 'bug.rowHint': 'Your description and a report go to the developer. You see all of it before it is sent: no game titles, folders, names or passwords', 'bug.title': 'What happened?', 'bug.hint': 'Tell what you did and what went wrong. The next step shows everything that will be sent', 'bug.ph': 'For example: VALORANT does not start from the library', 'bug.next': 'Next', 'bug.check': 'This is what will be sent', 'bug.checkHint': 'Your text, the version, the system and the report. Game titles, folders, names and keys in the report are replaced. Nothing else is sent', 'bug.sendText': 'Send without the report', 'bug.back': 'Back to the text', 'bug.send': 'Send', 'bug.sending': 'Sending the report…', 'bug.sent': 'Report sent {id}. Thank you!', 'bug.fail': 'Could not send: no connection to the server. You can save the diagnostics as a file', 'bug.tooMany': 'Too many reports in a row. Try again in an hour', 'bug.offer': 'Send this report to the developer?', 'bug.sendIt': 'Send with a description', 'bug.notNow': 'Not now', 'set.d.diag': 'Save diagnostics', 'set.d.diagHint': 'A text file for a bug report: version, system, settings and the end of the log. Game titles, folders, names and keys are replaced. It is not sent anywhere', 'set.d.diagDone': 'Diagnostics saved',
+  'bug.report': 'Report a bug', 'bug.rowHint': 'Your description and a report go to the developer. You see all of it before it is sent: no game titles, folders, names or passwords', 'bug.title': 'What happened?', 'bug.hint': 'Tell what you did and what went wrong. The next step shows everything that will be sent', 'bug.ph': 'For example: VALORANT does not start from the library', 'bug.next': 'Next', 'bug.check': 'This is what will be sent', 'bug.checkHint': 'Your text, the version, the system and the report. Game titles, folders, names and keys in the report are replaced. Nothing else is sent', 'bug.sendText': 'Send without the report', 'bug.back': 'Back to the text', 'bug.send': 'Send', 'bug.sending': 'Sending the report…', 'bug.sent': 'Report sent {id}. Thank you!', 'bug.fail': 'Could not send: no connection to the server. You can save the diagnostics as a file', 'bug.tooMany': 'Too many reports in a row. Try again in an hour', 'bug.offer': 'Send this report to the developer?', 'bug.sendIt': 'Send with a description', 'bug.notNow': 'Not now', 'set.d.diagDone': 'Diagnostics saved',
   'bk.note': 'The saves of the games themselves are not included. Files are kept in {dir}',
   'prof.main': 'Main', 'prof.intro': 'Each profile has its own favourites, statuses, wishlist and settings. Installed games and account sign-ins are shared by all profiles.',
   'prof.current': 'Active now', 'prof.add': 'Add a profile…', 'prof.addTitle': 'New profile', 'prof.addHint': 'A short name, for example "Anna"', 'prof.placeholder': 'Name', 'prof.create': 'Create',
@@ -1052,7 +1050,7 @@ const en = {
   'det.friends': 'Friends', 'friends.summary': '{n} of {t} online', 'friends.same': 'Playing this game', 'friends.in': 'Playing: {g}',
   // optional data settings
   'set.cat.extras': 'Achievements and time to beat', 'set.cat.extrasHint': 'Data from Steam and HowLongToBeat',
-  'set.x.intro': 'Everything is off by default. The key is optional: for friends and trophies without a Steam sign-in. “What changed” on a game page comes from Steam news: only the game’s number is sent.',
+  'set.x.intro': 'Everything is off by default. The key is optional: for friends and trophies without a Steam sign-in.',
   'set.x.ach': 'Steam achievements and friends', 'set.x.achHint': 'Works with a closed profile too when you are signed in to Steam',
   'set.x.profile': 'Steam profile', 'set.x.profileHint': 'A link or ID. Empty: the Steam account on this PC', 'set.x.profileAsk': 'Steam profile',
   'set.x.profileAskHint': 'A link like steamcommunity.com/id/name or the long ID', 'set.x.profilePh': 'steamcommunity.com/id/...', 'set.x.profileAuto': 'Steam account on this PC',
@@ -1289,12 +1287,14 @@ Object.assign(ru, edits.ru); Object.assign(en, edits.en);
 Object.assign(ru, access.ru); Object.assign(en, access.en);
 Object.assign(ru, family.ru); Object.assign(en, family.en);
 Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
+Object.assign(ru, calm.ru); Object.assign(en, calm.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
 Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);
 Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
+Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }
@@ -1303,41 +1303,82 @@ const DICTS = { ru, en };
 let current = 'ru';
 
 let sysLang = null;
-/** The Windows UI language reported by get_environment; used for "auto" instead of the webview's own guess. */
-export const setSystemLang = (l) => { if (l === 'ru' || l === 'en') sysLang = l; };
+/** The UI language of the system reported by get_environment; used for "auto" instead of the webview's own guess. */
+export const setSystemLang = (l) => { if (langInfo(l)) sysLang = l; };
 
 export function resolveLang(setting) {
-  if (setting === 'ru' || setting === 'en') return setting;
-  if (sysLang) return sysLang;
-  const n = (navigator.language || 'en').toLowerCase();
-  return n.startsWith('ru') || n.startsWith('uk') || n.startsWith('be') ? 'ru' : 'en';
+  if (langInfo(setting)) return setting;
+  return sysLang || langOfTag(navigator.language) || 'en';
 }
+/** At once; a language in lang/ has to be there already (loadLang), else the texts are English. */
 export function setLang(setting) {
   current = resolveLang(setting);
   document.documentElement.lang = current;
   return current;
 }
+/** Fetches the texts of a language if they are not here yet, then switches to it. */
+export async function loadLang(setting) {
+  const id = resolveLang(setting);
+  if (!DICTS[id]) {
+    try { DICTS[id] = forThisOs(await import(`./lang/${id}.js`)); } catch (e) { console.error(e); }
+  }
+  try { if (id in OWN) localStorage.removeItem(LAST); else localStorage.setItem(LAST, id); } catch { /* no storage */ }
+  return setLang(setting);
+}
+const LAST = 'hex.lang', OWN = { ru, en };
+/** Reads the language file of the last start before the settings have answered. */
+export function warmLang() {
+  let id = null;
+  try { id = localStorage.getItem(LAST); } catch { /* no storage */ }
+  if (id && !(id in OWN) && langInfo(id)) import(`./lang/${id}.js`).catch(() => {});
+}
 export const lang = () => current;
+/** The second language of the keyboard: English, and next to English that of the system. */
+export const otherLang = () => (current !== 'en' ? 'en' : sysLang && sysLang !== 'en' ? sysLang : 'ru');
+/** The name of the language in Steam's addresses. */
+export const steamLang = () => langInfo(current).steam;
 
-/** t('home.openApp', { app: 'Steam' }). A missing key shows the key itself, so gaps are visible. */
+/** The texts of a file in lang/ with the wording of this system. What English says otherwise here and the file does not, is left to English:
+ *  the text for Windows would be wrong. */
+function forThisOs(m) {
+  const dict = { ...m.texts }, own = OS === 'win' ? {} : m[OS] || {};
+  for (const k of Object.keys(osTables()[OS]?.en || {})) if (!(k in own)) delete dict[k];
+  Object.assign(dict, own);
+  if (IS_MAC) mac.fixKeys(dict, m.macFix);
+  return dict;
+}
+/** What macOS and Linux say otherwise (tools/i18n.mjs reads it too). */
+export const osTables = () => ({ mac: { ru: { ...OS_TEXT.mac.ru, ...mac.ru }, en: { ...OS_TEXT.mac.en, ...mac.en } }, linux: { ru: linux.ru, en: linux.en } });
+
+/** Whose text `key` is: the current language, or English where that has none. */
+const source = (key) => (DICTS[current] && key in DICTS[current] ? current : key in en ? 'en' : 'ru');
+
+/** t('home.openApp', { app: 'Steam' }). A text missing in a language is English; a missing key shows the key itself, so gaps are visible. */
 export function t(key, vars) {
-  let s = (DICTS[current] || ru)[key] ?? ru[key] ?? key;
+  let s = DICTS[source(key)][key] ?? key;
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m));
   return s;
 }
 
-/** plural('u.game', 5) -> "игр" / "games". */
+const RULES = {}, ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
+/** plural('u.game', 5) -> "игр" / "games". The forms of a text stand in the order of ORDER, only those its language has; the last one also
+ *  serves the forms that are not written ("game|games" is enough for French, which has a third one for millions). */
 export function plural(key, n) {
-  const forms = t(key).split('|');
-  if (current !== 'ru') return n === 1 ? forms[0] : forms[1];
-  const a = Math.abs(n) % 100, b = a % 10;
-  if (a > 10 && a < 20) return forms[2];
-  if (b > 1 && b < 5) return forms[1];
-  if (b === 1) return forms[0];
-  return forms[2];
+  const forms = t(key).split('|'), id = source(key);
+  const r = RULES[id] ||= (() => { const pr = new Intl.PluralRules(langInfo(id).locale), has = pr.resolvedOptions().pluralCategories; return { pr, cats: ORDER.filter((c) => has.includes(c)) }; })();
+  return forms[Math.min(r.cats.indexOf(r.pr.select(Math.abs(n))), forms.length - 1)];
 }
 
-export const locale = () => (current === 'ru' ? 'ru-RU' : 'en-US');
+/** What somebody typed, in the quotation marks of the language. */
+export const quoted = (s) => { const q = langInfo(current).quotes; return q[0] + s + q[1]; };
+/** "Yesterday" as it stands within a sentence. Months and weekdays keep their capital in German. */
+export const midSentence = (s) => (current === 'de' && /^(Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez|Mon|Die|Mit|Don|Fre|Sam|Son)/.test(s) ? s : s.charAt(0).toLocaleLowerCase(locale()) + s.slice(1));
+
+/** For Intl: dates, numbers, money. The country of the system when it speaks the same language (German in Austria, Spanish in Mexico). */
+export function locale() {
+  const own = langInfo(current).locale, sys = navigator.language || '';
+  return ['de', 'fr', 'es'].includes(current) && /-[A-Z]{2}$/.test(sys) && sys.startsWith(current + '-') ? sys : own;
+}
 
 /** Dev check: keys present in one language only (both lists must be empty). */
 export function i18nGaps() {

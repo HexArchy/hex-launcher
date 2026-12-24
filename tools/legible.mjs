@@ -5,6 +5,8 @@
 //   node tools/legible.mjs --routes=home/0,settings/window --langs=ru --sizes=1280x800 --shots=<dir> [--text=largest] [--jobs=3]
 //   node tools/legible.mjs --contrast                      also measures every text against its real background, over a white picture
 //   node tools/legible.mjs --list                          only prints the routes
+//   node tools/legible.mjs --fit --langs=de,fr             does another language fit where English does? Every size is compared with English: new
+//                                                          cuts, buttons whose text takes a second line, rows of buttons that break
 // Node 22+. The browser profile goes to TEMP. The box checks are those of hex-e2e (crates/hex-e2e/js/checks.js).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,11 +30,11 @@ const ROUTES = [
   'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere', 'page/1&tmock&trolist&phonehere', 'page/1&help&helpwait', 'page/1&keys=ContextMenu', 'page/1&help&phonehere&keys=Enter',
   'stats', 'stats&yrart', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=1&yrlong', 'stats&year=2026&yp=2', 'stats&year=2026&yp=4&yrcover', 'stats&year=2026&yp=7', 'stats&year=2026&yp=8', 'stats/settings', 'stats&keys=ArrowRight', 'trophies&tmock', 'friends&fmock', 'friends/off&fmock',
   'friends&fmock&social&keys=ArrowDown.Enter', 'friends&fmock&keys=Enter.Enter', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter', 'friends&fmock&social&nowait&verdict=limited&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'home/0&fmock&social&joincard&kbd',
-  'library/all/28&keys=Enter.Enter', 'downloads', 'downloads&keys=ArrowDown.Enter', 'downloads&dlnone', 'home/0&manage&room', 'page/0&room', 'storage', 'storage&dskpaused', 'storage&dskfail', 'storage&dskempty', 'home/0&saves', 'home/0&saves&savesnone', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsstream', 'home/0&gamescreen&keys=ArrowDown.ArrowDown.Enter', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=mo2&keys=ArrowDown.Enter', 'home/0&mods=warn', 'home/0&mods=older', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&manage&hasmods', 'home/0&copies', 'home/8&copies', 'home/0&copies=join',
+  'library/all/28&keys=Enter.Enter', 'downloads', 'downloads&keys=ArrowDown.Enter', 'downloads&dlnone', 'home/0&manage&room', 'page/0&room', 'storage', 'storage&dskpaused', 'storage&dskfail', 'storage&dskempty', 'home/0&saves', 'home/0&saves&savesnone', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsothers', 'home/0&gamescreen&gsothers&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.Enter', 'home/0&gamescreen&gsstream', 'home/0&gamescreen&keys=ArrowDown.ArrowDown.Enter', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=mo2&keys=ArrowDown.Enter', 'home/0&mods=warn', 'home/0&mods=older', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&manage&hasmods', 'home/0&copies', 'home/8&copies', 'home/0&copies=join',
   'media', 'media&kbd&keys=ArrowRight', 'media&medianone', 'media&mediafail', 'media&keys=Enter', 'media/0', 'media&favs&phon&kbd&keys=ContextMenu', 'media&kbd&keys=ArrowUp.Enter.ArrowDown.Enter', 'media&nohdr&kbd&keys=ArrowRight.ArrowRight.ArrowRight.ArrowRight.ArrowRight.Enter', 'page/0&shotsnew', 'whatplay', 'whatplay&next', 'whatplay&next=9&kbd&keys=ContextMenu.ArrowRight', 'page/0&away', 'page/0&away&tmock', 'whatplay/60/new', 'whatplay&wpnone', 'whatplay&wpfew', 'stats&histp', 'home/0&system', 'home/0&gamerun&system', 'home/0&system=output', 'home/0&system=restart',
   'home/0&system=shutdown', 'library/all&colls&lfsmart=0', 'library/all&colls&lfg=3&lfs=open', 'library/all&colls&sheet', 'library/all&pick=3', 'home/0&rows&colls&keys=ArrowDown', 'arrange&colls&pins', 'padtest', 'padtest&fakepad=ps', 'padtest&fakepad=xbox', 'home/0&prompt=agreement&pad',
   'settings', 'settings&offer', 'wizard&more', 'page/0&manage&keys=ArrowDown.ArrowDown.Enter', ...['launchers', 'accounts', 'friends', 'shop', 'pictures', 'extras', 'mcp', 'addons', 'notifications', 'language', 'window', 'gamepad', 'library', 'data', 'profiles', 'setup', 'phone', 'phone&phon', 'phone&phpublic'].map((p) => 'settings/' + p),
-  'settings/addons&aupd&acat', 'settings/restore', 'settings/restore&keys=Enter', 'settings/restore&badbackup&keys=Enter', 'settings/sync', 'settings/sync&syncon', 'settings/stream&sm&vpgames&syncon', 'settings/stream&smnone&vpown', 'settings/streamgames&vpgames', 'home/8&sm&keys=ContextMenu', 'home/14&smsleep&smrun', 'settings/window&keys=ArrowDown.ArrowDown.ArrowDown.Enter', 'wizard', ...['launchers', 'accounts', 'friends', 'playnite', 'quality', 'window', 'prepare'].map((p) => 'wizard/' + p),
+  'settings/addons&aupd&acat', 'settings/restore', 'settings/restore&keys=Enter', 'settings/restore&badbackup&keys=Enter', 'settings/restore&pinbackup&keys=Enter', 'settings/sync', 'settings/sync&syncon', 'settings/stream&sm&vpgames&syncon', 'settings/stream&smnone&vpown', 'settings/streamgames&vpgames', 'home/8&sm&keys=ContextMenu', 'home/14&smsleep&smrun', 'settings/window&keys=ArrowDown.ArrowDown.ArrowDown.Enter', 'wizard', ...['launchers', 'accounts', 'friends', 'playnite', 'quality', 'window', 'prepare'].map((p) => 'wizard/' + p),
 ];
 
 // ---- runs in the page
@@ -113,11 +115,26 @@ function inPage() {
         while (p && !(p.scrollHeight > p.clientHeight + 1 && getComputedStyle(p).overflowY !== 'visible')) p = p.parentElement;
         el.toggleAttribute('data-in-scroller', !!p);
       }
-      const a = await E.run({ checks: ['clip', 'text', 'ellipsis'], lang, allow: [{ check: 'clip', selector: '[data-in-scroller]' }] });
+      // the last tile of a row looks in from outside the window on purpose: its caption is cut with it, at every text size
+      for (const el of E.layer().querySelectorAll('.tile')) { const r = el.getBoundingClientRect(); el.toggleAttribute('data-peek', r.left < innerWidth && r.right > innerWidth + 1); }
+      const a = await E.run({ checks: ['clip', 'text', 'ellipsis'], lang, allow: [{ check: 'clip', selector: '[data-in-scroller]' }, { check: 'text', selector: '[data-peek] *' }] });
       const below = new Set(a.findings), inside = (await E.run({ checks: ['text'], lang, allow: [{ check: 'text', selector: '[data-in-scroller], [data-in-scroller] *' }] })).findings.map((f) => f.sel + f.msg);
       a.findings = [...below].filter((f) => f.check !== 'text' || !/cut by the window: bottom/.test(f.msg) || inside.includes(f.sel + f.msg));
       const b = await E.run({ checks: ['clip'], focusOnly: true, lang });
       return [...a.findings, ...b.findings, ...overlaps(), ...spills(), ...lost()];
+    },
+    /** For --fit: button texts on more than one line, and buttons of one row that do not stand on one line. */
+    broken() {
+      const out = [], rng = document.createRange(), lines = (n) => { rng.selectNodeContents(n); const t = []; for (const r of rng.getClientRects()) if (r.width > 1 && !t.some((y) => Math.abs(y - r.top) < r.height * 0.6)) t.push(r.top); return t.length; };
+      for (const el of E.layer().querySelectorAll('button')) {
+        if (!shown(el)) continue;
+        for (const x of [el, ...el.querySelectorAll('span, b, div')]) for (const n of x.childNodes) if (n.nodeType === 3 && n.textContent.trim() && lines(n) > 1) out.push({ check: 'two-lines', sel: name(x), msg: el.textContent.trim().slice(0, 60) });
+      }
+      for (const row of E.layer().querySelectorAll('*')) {
+        const cs = getComputedStyle(row), kids = [...row.children].filter((k) => k.tagName === 'BUTTON' && shown(k));
+        if (cs.display === 'flex' && cs.flexDirection === 'row' && cs.flexWrap === 'wrap' && kids.length > 1 && new Set(kids.map((k) => Math.round(k.offsetTop + k.offsetHeight / 2))).size > 1) out.push({ check: 'row-breaks', sel: name(row), msg: kids.map((k) => k.textContent.trim()).join(' / ').slice(0, 90) });
+      }
+      return out;
     },
     mark() { sizes = new Map(texts().map((x) => [x.el, x.fs])); },
     /** Text under 60u that kept its size although the setting changed. */
@@ -185,7 +202,7 @@ const BLANK = '*, *::before, *::after { color: transparent !important; text-shad
 async function main() {
   if (arg('list', false)) { console.log(ROUTES.join('\n')); return; }   // for tools/mac
   const langs = list('langs', 'ru,en'), sizes = list('sizes', '1280x800,1920x1080').map((s) => s.split('x').map(Number)), texts = list('text', 'large,largest');
-  const routes = list('routes', ROUTES.join(',')), shots = arg('shots', null), contrast = !!arg('contrast', false), jobs = +arg('jobs', spare(3)), port = +arg('port', 8870);
+  const routes = list('routes', ROUTES.join(',')), shots = arg('shots', null), contrast = !!arg('contrast', false), fit = !!arg('fit', false), jobs = +arg('jobs', spare(3)), port = +arg('port', 8870);
   const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
   const checks = fs.readFileSync(path.join(ROOT, 'crates/hex-e2e/js/checks.js'), 'utf8');
   if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -200,10 +217,32 @@ async function main() {
         const { lang, route } = job, at = (w, x) => `${route} ${lang} ${w}${x ? ' ' + x : ''}`, seen = new Set(), put = (where, fs) => { for (const f of fs) { const k = where + f.check + f.sel + f.msg; if (!seen.has(k)) { seen.add(k); report.push({ where, ...f }); } } };
         b.logs.length = 0;
         await b.send('Emulation.setDeviceMetricsOverride', { width: sizes[0][0], height: sizes[0][1], deviceScaleFactor: 1, mobile: false });
-        await b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}&lang=${lang}`, 1700 + 230 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/sheet|ask|manage|artpick|artedit|off/.test(route) ? 900 : 0));
-        await b.js(`(${inPage})(); { const s = document.createElement('style'); s.textContent = ${JSON.stringify(FLAT)}; document.head.append(s); } 0`);
+        const open = async (l) => {
+          await b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}&lang=${l}`, 1700 + 230 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/sheet|ask|manage|artpick|artedit|off/.test(route) ? 900 : 0));
+          await b.js(`(${inPage})(); { const s = document.createElement('style'); s.textContent = ${JSON.stringify(FLAT)}; document.head.append(s); } 0`);
+        };
+        await open(lang);
         const text = (k) => b.js(`import('/js/scale.js').then((m) => { m.setTextSize('${k}'); return m.unitPx(); })`);
         const shot = async (tag) => { if (shots) await b.shot(path.join(shots, (route + '-' + lang + '-' + tag).replace(/[^\w.-]+/g, '_') + '.png')); };
+        if (fit) {
+          const look = async (l) => {
+            const all = {};
+            for (const [w, h] of sizes) {
+              await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+              for (const k of ['standard', ...texts]) { await text(k); await b.sleep(450); all[`${w}x${h} ${k}`] = await b.js(`(async () => [...await __leg.find('${l}'), ...__leg.broken()])()`); if (l !== 'en') await shot(`${w}x${h}-${k}`); }
+            }
+            return all;
+          };
+          const mine = await look(lang), same = (f) => f.check + '|' + f.sel.replace(/ "[^]*$/, '');
+          await b.send('Emulation.setDeviceMetricsOverride', { width: sizes[0][0], height: sizes[0][1], deviceScaleFactor: 1, mobile: false });
+          await open('en');
+          const english = await look('en'), told = new Set();
+          for (const [where, fs] of Object.entries(mine)) {
+            const left = english[where].map(same);
+            for (const f of fs) { const i = left.indexOf(same(f)); if (i >= 0) { left.splice(i, 1); continue; } const k = f.check + f.sel; if (!told.has(k)) { told.add(k); put(at(where), [f]); } }
+          }
+          continue;
+        }
         for (const [w, h] of sizes) {
           const sz = `${w}x${h}`;
           await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
