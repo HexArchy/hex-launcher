@@ -102,11 +102,13 @@
         });
       }());
     }, { once: true });
+    app.removeAttribute('tabindex');
     app.src = 'app/index.html';
   }
   if (big.matches || /[?&]demo\b/.test(location.search)) startDemo();
   else {
     intro.hidden = false;
+    app.tabIndex = -1;   // an empty frame is no stop for the Tab key
     veil.classList.add('gone');
     // a short film behind the text: it loads when the visitor asks for it, until then there is one picture
     var film = $('introVideo');

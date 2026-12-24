@@ -128,7 +128,7 @@ a { color: inherit; }
 .foot-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 650; font-size: 16px; }
 .foot-brand img { width: 26px; height: 26px; }
 .foot-links { display: flex; flex-wrap: wrap; gap: 8px 26px; justify-content: flex-end; }
-.foot-links a { color: var(--dim); text-decoration: none; font-size: 15px; }
+.foot-links a { color: var(--dim); padding: 3px 0; text-decoration: none; font-size: 15px; }
 .foot-links a:hover { color: var(--text); }
 .foot-note { grid-column: 1 / -1; margin: 10px 0 0; color: var(--faint); font-size: 13.5px; line-height: 1.6; max-width: 70em; }
 
