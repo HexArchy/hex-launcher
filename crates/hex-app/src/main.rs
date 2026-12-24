@@ -346,6 +346,10 @@ fn main() {
         // The stdio end of the MCP pipe: no window, no single-instance hand-over, nothing written.
         std::process::exit(mcp::run_companion());
     }
+    if args.get(1).map(String::as_str) == Some(hex_play::FLAG) {
+        // The helper beside a running game: no window, one summary at its end.
+        std::process::exit(hex_play::run());
+    }
     if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
         // The elevated step of "Add to Vibepollo": no window, only the file work.
         std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or(""), args.get(3).map(String::as_str).unwrap_or("")));

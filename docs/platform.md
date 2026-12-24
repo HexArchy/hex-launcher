@@ -26,7 +26,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
   (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `CloudPlay` (`geforcenow.rs`: is NVIDIA's app here, and the user's own shortcuts to games in it), `BluetoothPage` (`bluetooth.rs`: opens the system's page, pairs nothing), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
   `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients, their installers and, for "Back to game", of a running game; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
   `PadReader` (`padread.rs`: buttons and sticks while another program is in front) and `PointerControl` (`pointer.rs`: pointer, click, wheel, Escape, on-screen keyboard; it sends what it is told, `hex-app/src/padmouse` decides when),
-  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `LanInfo` (`lan.rs`: own addresses on Ethernet and Wi-Fi, private or public; `Partial` = the system does not say which), `KeepAwake` (`awake.rs`: no sleep by itself while a hold lives; how long nobody touched the computer), `Shortcuts` (`shortcut.rs`: a file on the desktop that starts one game through Hex), `VendorSetups` (`setups.rs`: who signed the setup of a launcher, and its window; [launchers.md](launchers.md)), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login, where it looks for versions of Proton).
+  `CloudFolders` (`clouds.rs`: folders a cloud program keeps, and files that are not on this disk yet), `Dialogs` and `Clipboard` (`desk.rs`), `LanInfo` (`lan.rs`: own addresses on Ethernet and Wi-Fi, private or public; `Partial` = the system does not say which), `KeepAwake` (`awake.rs`: no sleep by itself while a hold lives; how long nobody touched the computer), `Shortcuts` (`shortcut.rs`: a file on the desktop that starts one game through Hex), `VendorSetups` (`setups.rs`: who signed the setup of a launcher, and its window; [launchers.md](launchers.md)), `FrameSource` (`frames.rs`: the moments a running game shows its frames, told by the system; its reader lives in the helper `hex-play`), `SteamClient` (`steam/`: is Steam running, which game, shut down, start, automatic login, where it looks for versions of Proton).
   The tray is Tauri's own and is reported only as a support level.
 - **Typed "not here".** Every trait except `SteamClient` has `support() -> Support { Full | Partial(note) | Unsupported(Reason) }`; calls return
   `PlatformError::Unsupported { capability, reason }` with `Reason` = `NotOnThisOs`, `NotImplemented` or `MissingDependency`.
@@ -74,6 +74,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | `tray` | Partial; Unsupported in Game Mode | Full |
 | `streamingHost`, `userFolders`, `cloudFolders` | Full | Full |
 | `vendorSetups` | Unsupported (`NotOnThisOs`): Hex opens the page of the distribution's or Flathub's program | Full: disk images, `codesign` and `spctl`; never tried on a Mac |
+| `frames` | Unsupported (`NotImplemented`): MangoHud would have to be loaded into the game | Unsupported (`NotOnThisOs`): Metal tells nobody but the game's own picture |
 | `bluetoothPage` | Full with the settings of GNOME, Plasma, COSMIC or Budgie, or with `blueman-manager` or `blueberry`, else `MissingDependency`; Unsupported in Game Mode | Full: System Settings |
 | `streamClient` | Full: PATH, Flatpak, Snap; `Moonlight.conf` | Full: `/Applications`; the preferences file |
 
@@ -229,6 +230,7 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 | `shortcuts` false (Game Mode) | the row "Shortcut on the desktop" of "Manage game" hides |
 | `keepAwake` unsupported (Linux without logind) | nothing changes in the UI: the computer sleeps as its own settings say; the reason is in the log |
 | `steamSwitch` false (Steam runs the session or started Hex) | no switching between Steam accounts |
+| `frames` unsupported | the switch "How games run" and the line on a game's page are not there |
 | `bluetooth` false | "Connect a controller" in Settings hides |
 | `padWatch` false | "big screen when a controller connects" hides |
 | `streamingHost` not found or unsupported | the Moonlight section hides; the label is the product name (Vibepollo / Sunshine) |
