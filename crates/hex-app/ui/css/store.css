@@ -118,6 +118,8 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .call-in { display: grid; grid-auto-flow: column; gap: calc(14 * var(--u)); place-content: center; width: calc(490 * var(--u)); height: calc(229 * var(--u)); border-radius: calc(22 * var(--u));
   background: rgba(255, 255, 255, .1); font-size: var(--fs-row); font-weight: 600; transition: transform var(--dur-focus) var(--ease-spring), background-color 160ms ease, color 160ms ease; }
 .call-in .ico { width: calc(36 * var(--u)); height: calc(36 * var(--u)); transform: rotate(-90deg); align-self: center; }
+.cadd .call-in { width: 100%; }
+.cadd .call-in .ico { transform: none; }   /* a menu, not a page */
 .scard.call.focus .call-in { background: #fff; color: #0a0a0a; transform: scale(1.05); }
 .cgenres { display: grid; grid-template-columns: repeat(var(--genre-cols, 6), 1fr); gap: calc(18 * var(--u)); padding: calc(8 * var(--u)) var(--side) 0 calc(20 * var(--u)); }
 .cgenre { height: var(--h-btn); padding: 0 calc(24 * var(--u)); border-radius: calc(42 * var(--u)); background: rgba(255, 255, 255, .1); font-size: var(--fs-ctl); font-weight: 600;

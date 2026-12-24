@@ -212,10 +212,11 @@ export function mountSearch(root) {
     paint(true);
   }
   function focusInput() { fi = -1; paint(false); input.focus(); }
-  const showKeys = (press) => openOsk(input, { press: press === true, ondone: () => { if (flat().length) focusResult(0); } });
+  let keying = false;   // a key is being typed: the letters and digits of an address, no Cyrillic
+  const showKeys = (press) => openOsk(input, { press: press === true, kind: keying ? 'url' : 'text', ondone: () => { if (flat().length) focusResult(0); } });
   function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } const at = { q: input.value, id }; flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => pageFromOverlay(id, at)); }
   const openShop = (s) => openStorePage(s.key, s.title, s, { q: input.value, id: s.key });
-  function pasteKey() { input.value = ''; run(); hint.textContent = t('rk.placeHint'); say(hint.textContent); focusInput(); if (state.input === 'pad') showKeys(); }
+  function pasteKey() { keying = true; input.value = ''; run(); hint.textContent = t('rk.placeHint'); say(hint.textContent); focusInput(); if (state.input === 'pad') showKeys(); }
   function openSetting(s) {
     const at = { q: input.value, id: setId(s) };
     left = s.run ? { screen: state.screen, pageId: state.pageId, at, gone: false } : null;
@@ -268,14 +269,15 @@ export function mountSearch(root) {
     if (back && back.gone && !state.overlay && state.screen === back.screen && state.pageId === back.pageId) { set({ overlay: 'search', overlayAt: back.at }); return; }
     root.hidden = !on;
     const at = on && takeOverlayAt();
-    if (at) {   // back from a found game: the same results, the focus on that game
+    if (at && at.paste) { requestAnimationFrame(() => root.classList.add('shown')); pasteKey(); }   // "Redeem a game key" of a store page
+    else if (at) {   // back from a found game: the same results, the focus on that game
       requestAnimationFrame(() => root.classList.add('shown'));
       input.value = at.q; run();
       fi = flat().findIndex((x) => (x.kind === 'lib' || x.kind === 'set') && x.id === at.id);
       if (fi < 0) wanted = at.id; else paint(true);   // a store card: once the store has answered
     } else if (on) { warmSearch(); requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
     else {
-      ticket++; closeOsk();
+      ticket++; closeOsk(); keying = false;
       root.classList.remove('shown'); input.value = ''; input.blur(); learned = false; libList = []; setList = []; shopList = []; qList = []; renderSets(); qrow.replaceChildren(); qrow.hidden = true; shopState = 'idle';
       vg.setList([]); libHead.hidden = true; hint.hidden = false; renderShop();
     }

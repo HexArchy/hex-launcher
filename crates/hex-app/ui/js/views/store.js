@@ -87,7 +87,7 @@ export function mountStore(root) {
   function closeList() { landing = left; left = null; focusKey = null; backToFront(); }
 
   function itemMenu(item, ignorable = false, onWishlist = false) {
-    const rows = [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
+    const rows = onWishlist ? [] : [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
     const owned = item.ownership && item.ownership.owned;
     const steam = isSteamKey(item.key);
     if (item.freeNow && !owned) rows.push({ label: t('store.takeFree'), run: () => openExternal(item.freeNow.url) });
@@ -98,12 +98,14 @@ export function mountStore(root) {
     const u = storeUrl(item.key);
     if (u) rows.push({ label: t('store.menu.web'), run: () => openExternal(u) });
     if (ignorable && steam && !owned) rows.push({ label: item.ignored ? t('store.menu.unignore') : t('store.menu.ignore'), run: async () => { const on = !item.ignored; if (await ignoreItem(item.key, on)) { item.ignored = on; toast(t(on ? 'store.ignored' : 'store.unignored')); } } });
-    if (onWishlist) {
-      rows.push({ label: t('store.importLink'), run: importProfileLink });
-      if (state.store && state.store.steamSignedIn) rows.push({ label: t('store.importSteam'), run: () => importSteamWishlist() });
-    }
     return rows;
   }
+  /** The ways to fill the wishlist, the shortest first. */
+  const addWays = () => [
+    ...(state.store && state.store.steamSignedIn ? [{ label: t('store.importSteam'), run: () => importSteamWishlist() }] : []),
+    { label: t('store.importLink'), run: importProfileLink },
+    { label: t('store.addSearch'), run: () => set({ overlay: 'search' }) },
+  ];
   function itemCell(item, opts) {
     return { el: createStoreCard(item, opts), item, activate: () => openStorePage(item.key, item.title, item), menu: () => itemMenu(item, true) };
   }
@@ -377,14 +379,14 @@ export function mountStore(root) {
         const e = emptyBlock(t('cat.offline'), t('store.offlineHint'), [{ label: t('cat.retry'), run: retry }]);
         list.append(e.el); cells = [e.row];
       } else if (!items.length) {
-        const byLink = { label: t('store.importLink'), run: importProfileLink }, byName = { label: t('store.addSearch'), run: () => set({ overlay: 'search' }) };
-        const e = emptyBlock(t('store.emptyWish'), t('store.emptyWishHint'), home.steamSignedIn ? [{ label: t('store.importSteam'), run: () => importSteamWishlist() }] : [byLink, byName]);
+        const ways = addWays(), rest = () => ways.slice(1);
+        const e = emptyBlock(t('store.emptyWish'), t('store.emptyWishHint'), home.steamSignedIn ? ways.slice(0, 1) : ways);
         if (home.steamSignedIn) {   // the other two ways wait behind the dots
           const dots = h('button', { class: 'more ringable', type: 'button', tabindex: '-1', 'aria-label': t('hint.actions'), 'aria-haspopup': 'menu' }, ico('dots'));
-          const more = () => openMenu(dots, [byLink, byName], { title: t('store.emptyWish') });
+          const more = () => openMenu(dots, rest(), { title: t('store.emptyWish') });
           e.row[0].el.after(dots);
-          e.row[0].menu = () => [byLink, byName];
-          e.row.push({ el: dots, activate: more, menu: () => [byLink, byName] });
+          e.row[0].menu = rest;
+          e.row.push({ el: dots, activate: more, menu: rest });
         }
         list.append(e.el); cells = [e.row]; renderSales();   // the empty space shows the coming sales
       } else {
@@ -395,7 +397,9 @@ export function mountStore(root) {
           list.append(h('div', { class: 'ctool' }, btn));
           cells.push([{ el: btn, activate: () => openMenu(btn, ['best', 'release'].map((s) => ({ label: t('store.wsort.' + s), check: wishOrder === s, run: () => { wishOrder = s; focusKey = null; shownSig = ''; render(); } }))) }]);
         }
-        const cs = (soon && wishOrder === 'release' ? byRelease(items) : items).map(wishCell);
+        const add = pill('scard call cadd', h('span', { class: 'call-in' }, t('store.addGames'), ico('chevron')));
+        const cs = [...(soon && wishOrder === 'release' ? byRelease(items) : items).map(wishCell),
+          { el: add, id: 'add', activate: () => openMenu(add, addWays()), menu: addWays }];
         list.append(...cs.map((c) => c.el));
         cells.push(...chunk(cs, STORE_COLS));
       }

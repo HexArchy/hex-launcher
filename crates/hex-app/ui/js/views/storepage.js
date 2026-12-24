@@ -2,7 +2,7 @@
 // Nothing is bought here: an offer row opens the seller's page.
 import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, leavePage, subscribe } from '../state.js';
+import { state, set, leavePage, subscribe, isChild } from '../state.js';
 import { t, lang } from '../i18n.js';
 import { play } from '../actions.js';
 import { fillStoreFace, ownedText } from '../parts/storecard.js';
@@ -248,7 +248,7 @@ export function mountStorePage(root) {
     if (scrollIt && f >= 0 && rows[f]) reveal(rows[f].el);
   }
 
-  // The "..." menu: wishlist, ignore, the store site.
+  // The "..." menu: wishlist, ignore, the store site, a key bought elsewhere.
   function pageMenuItems() {
     if (!page) return [];
     const own = page.ownership && page.ownership.owned, steam = isSteamKey(page.key);
@@ -259,6 +259,7 @@ export function mountStorePage(root) {
     }
     const u = storeUrl(page.key);
     if (u) list.push({ label: t('store.menu.web'), run: () => openExternal(u) });
+    if (!own && !isChild()) list.push({ label: t('rk.place'), run: () => set({ overlay: 'search', overlayAt: { paste: true } }) });
     return list;
   }
   function openPageMenu() {
