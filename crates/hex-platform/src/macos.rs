@@ -55,6 +55,8 @@ pub fn parts() -> Parts {
         pads: Arc::new(crate::padread_macos::GcPads),
         pointer: Arc::new(crate::pointer_macos::MacPointer),
         lan: Arc::new(crate::lan::UnixLan),
+        awake: Arc::new(crate::awake_macos::MacAwake),
+        shortcuts: Arc::new(crate::shortcut::AppBundles),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
         moonlight: Arc::new(MacMoonlight { home: home.clone() }),
         steam: Arc::new(crate::steam_macos::MacSteam),

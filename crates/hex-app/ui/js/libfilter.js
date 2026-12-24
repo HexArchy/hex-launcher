@@ -119,9 +119,10 @@ function parts(r) {
 export const rulesText = (r) => parts(rulesOf(r)).join(' · ');
 
 /** "«dark» · Экшены · Играю" (at most three parts, then "+N"). */
-export function filterSummary() {
+/** At most `most` entries, whole ones; `+2` stands for the others. */
+export function filterSummary(most = 3) {
   const s = smartById(state.libFilter.smart), p = [...(s ? [s.name] : []), ...parts(rules())];
-  return p.length > 3 ? [...p.slice(0, 3), '+' + (p.length - 3)].join(' · ') : p.join(' · ');
+  return p.length > most ? [...p.slice(0, most), '+' + (p.length - most)].join(' · ') : p.join(' · ');
 }
 
 const HOURS = [{ max: 5 }, { max: 10 }, { min: 10, max: 30 }, { min: 30 }];

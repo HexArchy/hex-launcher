@@ -21,6 +21,13 @@ hex_core::lang_texts! {
     note_time_over_line: "Сохранитесь и закройте игру. Hex считает это время, и родители его увидят.", "Save and close the game. Hex counts this time, and your parents will see it.";
     note_update: "Доступно обновление", "Update available";
     note_more: "{title} и ещё {n}", "{title} and {n} more";
+    note_done: "Загрузка завершена", "Download finished";
+    note_done_one: "Можно играть", "A game is ready to play";
+    note_done_many: "Несколько игр готовы к запуску", "Several games are ready to play";
+    later_sleep: "Больше ничего не загружается. Через минуту компьютер уснёт", "Nothing is downloading any more. The computer sleeps in a minute";
+    later_shutdown: "Больше ничего не загружается. Через минуту компьютер выключится", "Nothing is downloading any more. The computer shuts down in a minute";
+    later_stop: "Чтобы этого не случилось, нажмите любую клавишу", "Press any key to stop it";
+    later_open: "Чтобы этого не случилось, откройте Hex Launcher", "Open Hex Launcher to stop it";
     note_answer: "{store} ждёт вашего ответа", "{store} needs your answer";
 
     pad_hint: "Правый стик двигает указатель, триггер нажимает", "The right stick moves the pointer, the trigger clicks";

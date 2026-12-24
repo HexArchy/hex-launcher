@@ -246,6 +246,10 @@ export const api = {
   couchStatus: () => call('couch_status'),
   couchVolume: ({ volume = null, muted = null }) => call('couch_volume', { volume, muted }),
   couchOutput: (id) => call('couch_output', { id }),
+  /** Sleep or shut down when the downloads are done; null forgets it. */
+  couchLater: (action) => call('couch_later', { action }),
+  /** A shortcut to a game on the desktop; answers its name. */
+  shortcutMake: (id) => call('shortcut_make', { id }),
   couchPower: (action, withGame) => call('couch_power', { action, withGame }),
   // what this OS can do: { os, capabilities: [{ capability, support }], features: { display, haptics, notifications, tray, streaming, mcp, playnite, webviewRepair, windowsGames, accounts, steamSwitch } }
   platformCapabilities: () => call('platform_capabilities'),

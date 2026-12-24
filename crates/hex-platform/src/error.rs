@@ -34,10 +34,12 @@ pub enum Capability {
     PadReader,
     Pointer,
     Lan,
+    KeepAwake,
+    Shortcuts,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 26] = [
+    pub const ALL: [Capability; 28] = [
         Capability::SecretStore,
         Capability::Paths,
         Capability::ProcessLauncher,
@@ -64,6 +66,8 @@ impl Capability {
         Capability::PadReader,
         Capability::Pointer,
         Capability::Lan,
+        Capability::KeepAwake,
+        Capability::Shortcuts,
     ];
 }
 

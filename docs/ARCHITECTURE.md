@@ -161,7 +161,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `display_set_pref` | `{id, pref: {hdr, mode, modeOn, screen, sound, plan}\|null}`; the three devices are `{id, name}` | `null`; error `untried` for a mode nobody has seen on that display |
 | `display_try` | `{screen, mode}` | seconds until it goes back by itself; errors `busy`, `streaming`, `gone`, `failed` |
 | `display_try_end` | `{keep}` | `true`: seen in time, may be saved. The old mode comes back either way |
-| `get_launch_mode` / `enter_big_screen_cmd` | none | `{bigScreen, play?}` (`play`: a game id from `--play=`, given once) / `null` |
+| `get_launch_mode` / `enter_big_screen_cmd` | none | `{bigScreen, play?}` (`play`: a game id from `--play=`, given once; `play-asked` tells a running page to ask) / `null` |
 | `vibepollo_status` | none | `{found, name, installed, games: id[], ownList}` (`ownList`: its configuration names another list of apps, which Hex leaves alone) |
 | `vibepollo_add` / `vibepollo_remove` | none | `{status, elevated}` (remove takes the single games off too) |
 | `stream_*` | | see [Playing from another PC](#playing-from-another-pc) |
@@ -226,7 +226,8 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   setupDone:boolean; setupOffer:string; language:"auto"|"ru"|"en"; downloadArt:boolean; artByTitle:boolean; autostart:boolean; disabledLaunchers:Source[] /*these six: next section*/;
   uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
-  idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/; idleFavs:boolean /*it shows the favourites of the gallery and nothing else, while there are any*/ }
+  idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/; idleFavs:boolean /*it shows the favourites of the gallery and nothing else, while there are any*/;
+  notifyUpdates:boolean /*"download finished" also for updates a store made by itself*/ }
 ```
 
 `LibraryPayload.launchers`, in `Source::ALL` order: Steam, Epic, EA, Riot, GOG, Battle.net, Ubisoft and Xbox always; itch.io, Amazon, Rockstar, the launchers of `hex-sources::more` and Hydra when installed or with games; Heroic, Lutris, CrossOver, third-party, emulators and custom only with games.
@@ -250,6 +251,9 @@ Events (Tauri `listen`):
 | `system-woke` | nothing; the computer slept and the network is back (or a minute has passed) |
 | `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
+| `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
+| `couch-later` | `{action, left}`: the countdown to a planned sleep or shutdown runs; `{action: null}`: it is over |
+| `play-asked` | none: a second start named a game, `get_launch_mode` has it |
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
 | `mcp-changed` / `mcp-confirm` | none / `{id, client, gameId, title}`: an assistant wants to start this game |
@@ -531,6 +535,14 @@ macOS / Linux: the same flow with Tauri's always-on-top instead of the z-order h
 Borderless (`decorations:false`) on Windows and Linux, own titlebar with `data-tauri-drag-region` and buttons calling `window_*` commands; macOS uses the overlay title bar. Default 1460x950, min 1100x700, background `#000000`. Single instance: a second start focuses the existing window. Optional tray (see `docs/system-batch.md`).
 CSP: `script-src 'self'`, so no inline scripts and no CDN. No bundler: the UI is plain files in `crates/hex-app/ui`.
 
+## Shortcut to one game
+
+"Manage game" puts a file on the desktop (`shortcut_make {id}`, `hex-app/src/shortcut.rs`, trait `Shortcuts`): `.lnk`, `.desktop` or a small `.app`. It runs Hex with `--play=<id>` and nothing else.
+The argument takes one id of the form `stream::host::good_id`; everything else on the command line is ignored. A running Hex gets it through the single-instance plugin, shows its window and emits
+`play-asked`; the page asks `get_launch_mode` and starts the game like a press on Play, so the PIN, a child's rules and time, launch options and played time hold. A game the library does not show is not started: with
+hidden games behind a PIN the PIN is asked first, otherwise the page says that the game is gone. Any program of the same user can do this, as it can start the game itself; no other command can be given this way.
+Hidden games get no shortcut. A file of somebody else with the same name is left alone (`Name (Hex)`), a shortcut to the same game is written again. Pictures: `<profile>/shortcuts` (macOS: inside the bundle).
+
 ## Downloads (hex-downloads + hex-app/src/downloads.rs)
 
 Types and `trait DownloadBackend` are in `hex-core/src/downloads.rs`. A backend reads the client's local files and returns data: what is
@@ -545,7 +557,14 @@ while something moves, up to 60 s when idle or while a game runs.
 | `downloads_plan {id, action, size, variant}` | `DownloadPlan {route, targets, preferred, sizeBytes, variants}`; changes nothing. `preferred` is the first drive to offer, a target has `fits` |
 | `downloads_request {id, action, target, size, variant}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
 | `downloads_clear` | forgets the finished ones |
+| `couch_later {action: sleep\|shutdown\|null}` | plans it for when the downloads are done, or forgets it; refused while nothing downloads |
 | `itch_games` | ids of the itch.io games Hex installed itself; only these can be deleted from Hex |
+
+**Awake** (`hex-app/src/awake.rs`). While a download moves, the computer does not fall asleep by itself (the screen may). Not counted: paused, failed, waiting for an answer or a closed client; no new bytes for 15 min;
+a step without bytes for more than 60 min; anything after 12 h without a break. On battery nothing is held, unless "sleep when done" was chosen, and then down to 20 %. The hold belongs to the process, so a crash ends it.
+**Sleep or shut down when done**: chosen in the system menu, in memory only. 90 s without a working download, then a countdown of 60 s on the screen, or as a system notification. Any input (system-wide where the system tells),
+a running game or a sleep in between cancels it; a new download only postpones it.
+**Finished** (`hex-app/src/dldone.rs`): gathered for 15 s (3 s in front), held while a game runs, told once: a quiet line in front, else a note of kind `done` with a system notification. Updates of a store's own need `notifyUpdates`.
 
 `route` tells the UI what will be seen: `quiet`, `clientRestart` (closed by its own exit, back in the tray), `clientClosed` (the user quits
 it), `clientStops` (closed by its own exit, stays closed until resume), `clientWindow` (the store's own window).

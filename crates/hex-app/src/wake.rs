@@ -97,6 +97,7 @@ pub fn tick(app: &AppHandle, w: &mut Watch, quiet: bool) {
         crate::diag::step("the computer slept (or the clock was set)");
         // a card can be exchanged and the charger pulled meanwhile
         w.power_in = 0;
+        crate::awake::woke(app);
         crate::sysmod::display_look();
         let app = app.clone();
         let _ = std::thread::Builder::new().name("after-sleep".into()).spawn(move || after_sleep(&app));

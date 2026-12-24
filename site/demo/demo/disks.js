@@ -31,6 +31,7 @@ export function makeDisks({ games, find, emit, changed, NOW, ru }) {
     const g = find(d.id);
     if (g) Object.assign(g, { installed: true, sizeBytes: d.size, disk: d.disk, installDir: pathOf(d.disk, g) });
     changed();
+    emit('download-done', { id: d.id, title: d.title, kind: d.kind, more: 0 });
   }
   function tick() {
     timer = 0;

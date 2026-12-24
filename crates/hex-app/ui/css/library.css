@@ -12,7 +12,12 @@
 html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opacity: 1; }
 .ldrops { display: flex; align-items: center; gap: calc(24 * var(--u)); min-width: 0; }
 .lib-head .cchip { max-width: calc(640 * var(--u)); }
-.cchip.bare .cchip-t { display: none; }
+/* the buttons under the tabs, when one line is too short for a chip (large text) */
+.lib-head.two { height: auto; flex-wrap: wrap; row-gap: calc(20 * var(--u)); }
+.lib-head.two .lsegs { height: calc(84 * var(--u)); align-items: center; }
+.lib-head.two .ldrops { flex: 1 0 100%; }
+.lib-head.two .cchip { max-width: none; }
+.lib-head.two ~ .lib-scroll { top: calc(394 * var(--u)); }
 .drop .trunc { max-width: calc(380 * var(--u)); overflow: hidden; text-overflow: ellipsis; }
 .drop:not(.on) .trunc { font-weight: 400; color: var(--text-dim); }
 .xreset { font-size: calc(48 * var(--ut)); line-height: 1; padding: 0 calc(6 * var(--u)); color: #fff; }
