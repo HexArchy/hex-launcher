@@ -107,10 +107,10 @@
 /* library tile focused: the last game's backdrop stays, one line says what Enter does */
 .home-libline { position: absolute; left: calc(500 * var(--u)); top: calc(412 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
 
-/* one ring at a time: while a top zone (tabs, hero button) has the focus, the content ring is off */
-html.kbd.in-zone .tile.focus .ring, html.kbd.in-zone .wtile.focus .wt-ring, html.kbd.in-zone .lcell.focus .lring, html.kbd.in-zone .scard.focus .sring { opacity: 0; }
-html.kbd.in-zone .ringable.focus::after, html.kbd.in-zone .ringable.is-focus::after { opacity: 0; }
-html.kbd.in-zone .play.focus, html.kbd.in-zone .play.is-focus { transform: none; }
+/* one ring at a time: while a top zone (tabs, hero button) has the focus, or the card about a friend (parts/joincard.js), the content ring is off */
+html.kbd:is(.in-zone, .in-card) .tile.focus .ring, html.kbd:is(.in-zone, .in-card) .wtile.focus .wt-ring, html.kbd:is(.in-zone, .in-card) .lcell.focus .lring, html.kbd:is(.in-zone, .in-card) .scard.focus .sring { opacity: 0; }
+html.kbd:is(.in-zone, .in-card) .ringable.focus::after, html.kbd:is(.in-zone, .in-card) .ringable.is-focus::after { opacity: 0; }
+html.kbd:is(.in-zone, .in-card) .play.focus, html.kbd:is(.in-zone, .in-card) .play.is-focus { transform: none; }
 
 /* ---- hero -> rows: Down (or the chevron / the wheel) fades the hero out and slides the list of rows in */
 .home .row, .home .titleline, .home .gblock, .home .card, .home .peek, .home .home-libline, .home .home-empty { transition: opacity 320ms ease, transform 460ms var(--ease); }
