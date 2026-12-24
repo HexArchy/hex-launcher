@@ -86,8 +86,16 @@ const watchBought = async () => bought || (bought = (await import('./shopback.js
   found: () => { loadStore(); boughtFns.forEach((fn) => fn()); },
 }));
 
+const lateFns = new Set();
+/** `fn(key)` runs when shops that were too slow for the page of this key have answered: what they said is on disk. */
+export const onLateShops = (fn) => { lateFns.add(fn); };
+
 export function bindShopEvents() {
-  onShopChanged(() => loadStore());
+  onShopChanged((c) => {
+    if (c && c.what === 'page') lateFns.forEach((fn) => fn(c.key));
+    else if (c && c.what === 'rates') api.shopRates().then((r) => { if (r) { set({ shopRates: r }); applyShownCurrency(); } }).catch((e) => console.error(e));
+    else loadStore();
+  });
   onShopTargetHit((hits) => {
     const d = (hits || [])[0];
     if (d) toast(d.to.minor === 0 ? t('store.wishFree', { title: d.title }) : t('store.targetHit', { title: d.title, price: moneyText(d.to) }));
@@ -113,7 +121,7 @@ export function bindShopEvents() {
 export function openStorePage(key, title = null, item = null, at = null) {
   const from = state.screen === 'storepage' ? state.storeFrom : state.screen;
   const cover = item && (item.image || item.cover), hero = item && item.hero;
-  const art = cover || hero ? { key, cover: cover || hero, hero: hero || cover } : null;
+  const art = item ? { key, cover: cover || hero, hero: hero || cover, item } : null;
   set({ ...(at ? { pageOver: { overlay: state.overlay, at } } : {}), overlay: null, storePageKey: key, storePageTitle: title, storePageArt: art, storeFrom: from === 'page' ? 'home' : from, screen: 'storepage' });
 }
 

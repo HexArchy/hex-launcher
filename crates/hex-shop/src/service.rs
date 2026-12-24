@@ -3,7 +3,7 @@
 
 use crate::cache::{Cache, Cached};
 use crate::money::{Money, Rates};
-use crate::net::{Http, NetError, UreqHttp};
+use crate::net::{next_by, Errand, Http, NetError, UreqHttp};
 use crate::offers::{best_offer, country, expected_currency, normalize_region, seller_trusted};
 use crate::pricebook::PriceBook;
 use crate::providers::steam::PriceEntry;
@@ -14,7 +14,9 @@ use hex_store::{now_unix, Paths};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
+use std::thread::{Scope, ScopedJoinHandle};
+use std::time::{Duration, Instant};
 
 /// Regions shown for reference on a game page (Steam sells in their own currency there).
 const REFERENCE_REGIONS: [&str; 5] = ["US", "KZ", "PL", "EU", "UA"];
@@ -46,6 +48,9 @@ pub struct ShopService {
     fixed_now: AtomicI64,
     /// Nothing was saved before this start (see `adopt_region`).
     fresh: AtomicBool,
+    /// The question for exchange rates.
+    rates: Arc<Errand>,
+    late: Arc<OnceLock<Listener>>,
 }
 
 pub fn steam_app_id(key: &str) -> Option<u32> {
@@ -54,6 +59,109 @@ pub fn steam_app_id(key: &str) -> Option<u32> {
 
 fn valid_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= 80 && key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '_' | '-' | '.'))
+}
+
+/// How long a command waits for the first exchange rates; without them prices are shown in their own currency only.
+const RATES_PATIENCE: Duration = Duration::from_secs(2);
+
+/// How long a page waits for the shops beside Steam.
+const SHOP_PATIENCE: Duration = Duration::from_secs(3);
+
+/// What a shop beside Steam said about one game.
+enum Quote {
+    Gog(Option<Offer>),
+    Epic(Option<Offer>),
+    Plati(PlatiBlock),
+}
+
+/// The question to the shops beside Steam. It owns all it needs, so a slow one can answer after the page has gone out.
+#[derive(Clone)]
+struct ShopQuestion {
+    http: Arc<dyn Http>,
+    cache: Cache,
+    now: i64,
+    rates: Option<Rates>,
+    settings: ShopSettings,
+    title: String,
+    gog_slug: Option<String>,
+}
+
+impl ShopQuestion {
+    fn ask(&self, shop: Source) -> Quote {
+        let ctx = Ctx { http: &*self.http, cache: &self.cache, now: self.now, rates: self.rates.as_ref(), settings: &self.settings };
+        let region = &self.settings.region;
+        match shop {
+            Source::Gog => Quote::Gog(gog::quote(&ctx, &self.title, self.gog_slug.as_deref(), region)),
+            Source::Epic => {
+                let (country, lang) = free_args(&ctx);
+                Quote::Epic(epic::quote(&ctx, &self.title, region, &country, lang))
+            }
+            _ => Quote::Plati(plati::block(&ctx, &self.title, region, true)),
+        }
+    }
+}
+
+/// The disk has an answer of this shop, be it "not sold here".
+fn shop_known(ctx: &Ctx, shop: Source, title: &str) -> bool {
+    let region = &ctx.settings.region;
+    match shop {
+        // nobody is asked for a title this short
+        _ if title.trim().chars().count() < 2 => true,
+        Source::Gog => gog::search(ctx, title, region, false).value.is_some(),
+        Source::Epic => {
+            let (country, lang) = free_args(ctx);
+            epic::find(ctx, title, &country, lang, false).value.is_some()
+        }
+        _ => plati::search(ctx, title, false).value.is_some(),
+    }
+}
+
+fn shop_name(shop: Source) -> &'static str {
+    match shop {
+        Source::Steam => "steam",
+        Source::Gog => "gog",
+        Source::Epic => "epic",
+        Source::Plati => "plati",
+    }
+}
+
+/// Something that arrived after the answer it belongs to had gone out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LateNews {
+    /// Exchange rates of another day than the ones shown so far.
+    Rates,
+    /// The shops that were `pending` on the page of this key have answered, or will not.
+    Page(String),
+}
+
+type Listener = Box<dyn Fn(LateNews) + Send + Sync>;
+
+/// Store, the rest of the key, and the app number of a Steam game.
+fn page_key(key: &str) -> Result<(&str, &str, Option<u32>), String> {
+    let (store, rest) = key.split_once(':').filter(|_| valid_key(key)).ok_or("bad store key")?;
+    match (store, steam_app_id(key)) {
+        ("steam", None) => Err("bad steam id".into()),
+        ("steam" | "gog" | "epic", id) => Ok((store, rest, id)),
+        _ => Err("unknown store".into()),
+    }
+}
+
+type RegionJob<'s> = (&'static str, ScopedJoinHandle<'s, Cached<PriceEntry>>);
+
+/// One call to Steam per reference region but the user's own, side by side.
+fn ask_regions<'s, 'e: 's>(sc: &'s Scope<'s, 'e>, ctx: &'e Ctx<'e>, id: u32) -> Vec<RegionJob<'s>> {
+    let other = REFERENCE_REGIONS.into_iter().filter(|r| !r.eq_ignore_ascii_case(&ctx.settings.region));
+    other.map(|r| (r, sc.spawn(move || steam::price_of(ctx, id, r, true)))).collect()
+}
+
+fn region_prices(ctx: &Ctx, jobs: Vec<RegionJob>) -> Vec<RegionPrice> {
+    let price = |(r, job): RegionJob| {
+        let c = job.join().ok()?;
+        // Steam answers in USD for regions it does not price: that is not this region's price
+        let raw = c.value.as_ref()?.price.as_ref().filter(|raw| expected_currency(r).is_some_and(|e| e == raw.currency))?;
+        Some(RegionPrice { region: r.to_string(), price: steam::to_price(raw, ctx, c.fetched_at, c.stale) })
+    };
+    jobs.into_iter().filter_map(price).collect()
 }
 
 impl ShopService {
@@ -95,7 +203,14 @@ impl ShopService {
             checked_at: AtomicI64::new(0),
             fixed_now: AtomicI64::new(0),
             fresh: AtomicBool::new(fresh),
+            rates: Arc::default(),
+            late: Arc::default(),
         }
+    }
+
+    /// `f` hears what arrives after an answer has gone out, on a thread of the shop. The first listener stays.
+    pub fn on_late_news(&self, f: impl Fn(LateNews) + Send + Sync + 'static) {
+        let _ = self.late.set(Box::new(f));
     }
 
     /// First start only: the region is the computer's country when Steam prices it in a known currency, else the United States.
@@ -158,11 +273,87 @@ impl ShopService {
 
     pub(crate) fn with_ctx<R>(&self, network: bool, f: impl FnOnce(&Ctx) -> R) -> R {
         let settings = self.settings();
+        let rates = self.known_rates(network, false);
+        f(&Ctx { http: &*self.http, cache: &self.cache, now: self.now(), rates: rates.as_ref(), settings: &settings })
+    }
+
+    /// `with_ctx` for an answer from the disk: whatever `f` asks of a store is refused.
+    fn with_disk<R>(&self, f: impl FnOnce(&Ctx) -> R) -> R {
+        self.with_ctx(false, |ctx| f(&Ctx { http: &NoNet, ..*ctx }))
+    }
+
+    /// The answers of these shops, side by side. `Short` waits for a moment only; who is still missing then is returned by name and
+    /// announced once all of them are through.
+    fn ask_shops(&self, ask: PageAsk, ctx: &Ctx, shops: Vec<Source>, title: &str, key: &str) -> (Vec<Quote>, Vec<Source>) {
+        let q = ShopQuestion {
+            http: if ask == PageAsk::Disk { Arc::new(NoNet) } else { self.http.clone() },
+            cache: self.cache.clone(),
+            now: ctx.now,
+            rates: ctx.rates.cloned(),
+            settings: ctx.settings.clone(),
+            title: title.to_string(),
+            gog_slug: key.strip_prefix("gog:").map(str::to_string),
+        };
+        if ask == PageAsk::Disk {
+            let (known, open) = shops.into_iter().partition(|s| shop_known(ctx, *s, title));
+            let known: Vec<Source> = known;
+            return (known.into_iter().map(|s| q.ask(s)).collect(), open);
+        }
+        let until = (ask == PageAsk::Short).then(|| Instant::now() + SHOP_PATIENCE);
+        let (send, answers) = mpsc::channel();
+        let mut open = shops;
+        for &shop in &open {
+            let (q, send) = (q.clone(), send.clone());
+            std::thread::spawn(move || {
+                // nobody hears it when the page has gone out and the program ends
+                let _ = send.send((shop, q.ask(shop)));
+            });
+        }
+        drop(send);
+        let mut got = Vec::new();
+        while !open.is_empty() {
+            let Some((shop, quote)) = next_by(&answers, until) else { break };
+            open.retain(|s| *s != shop);
+            got.push(quote);
+        }
+        if until.is_none() {
+            open.clear(); // nobody is left who could answer
+        }
+        if !open.is_empty() {
+            let (late, key) = (self.late.clone(), key.to_string());
+            std::thread::spawn(move || {
+                while next_by(&answers, None).is_some() {}
+                if let Some(tell) = late.get() {
+                    tell(LateNews::Page(key));
+                }
+            });
+        }
+        (got, open)
+    }
+
+    /// The rates on disk, however old: they carry their date. With `network` old ones are asked for again behind the answer, and only
+    /// who has none at all (or is `patient`) waits for a moment.
+    fn known_rates(&self, network: bool, patient: bool) -> Option<Rates> {
         let now = self.now();
-        let probe = Ctx { http: &*self.http, cache: &self.cache, now, rates: None, settings: &settings };
-        let rates: Option<Rates> = cbr::rates(&probe, network).value;
-        let ctx = Ctx { rates: rates.as_ref(), ..probe };
-        f(&ctx)
+        let known = cbr::stored(&self.cache, now);
+        if !network || (known.value.is_some() && !known.stale) {
+            return known.value;
+        }
+        let (http, cache, late, before) = (self.http.clone(), self.cache.clone(), self.late.clone(), known.value.as_ref().map(|r| r.date.clone()));
+        self.rates.start(move || {
+            let settings = ShopSettings::default();
+            let new = cbr::rates(&Ctx { http: &*http, cache: &cache, now, rates: None, settings: &settings }, true);
+            if new.value.map(|r| r.date) != before {
+                if let Some(tell) = late.get() {
+                    tell(LateNews::Rates);
+                }
+            }
+        });
+        if known.value.is_some() && !patient {
+            return known.value;
+        }
+        self.rates.wait(RATES_PATIENCE);
+        cbr::stored(&self.cache, now).value
     }
 
     pub fn settings(&self) -> ShopSettings {
@@ -175,9 +366,10 @@ impl ShopService {
         self.ui_lang.store(hex_core::Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0) as u8, Ordering::Relaxed);
     }
 
-    /// CBR rates (RUB per unit) for showing prices in the currency the owner picked; `None` offline with nothing cached.
+    /// CBR rates (RUB per unit) for showing prices in the currency the owner picked; `None` offline with nothing cached. The page keeps
+    /// them for as long as it is open, so new ones are given a moment even when there are old ones.
     pub fn rates(&self) -> Option<Rates> {
-        self.with_ctx(true, |ctx| ctx.rates.cloned())
+        self.known_rates(true, true)
     }
 
     /// Region is normalised to two uppercase letters; anything else is a programmer error.
@@ -452,6 +644,7 @@ impl ShopService {
         })
     }
 
+    /// Saves the game and answers with what is known about it here; the caller asks for its price with `wishlist` afterwards.
     pub fn wishlist_add(&self, key: &str, title: &str, owned: &Owned) -> Result<WishItem, String> {
         let appid = steam_app_id(key).filter(|_| valid_key(key)).ok_or("only steam:<appid> can be added to the wishlist")?;
         let title = title.trim();
@@ -466,7 +659,7 @@ impl ShopService {
             w.add(key, &name, self.now());
             self.save(&w);
         }
-        let items = self.wishlist(owned);
+        let items = self.with_ctx(false, |ctx| self.wish_items(ctx, owned, false));
         items.into_iter().find(|i| i.item.key == key).ok_or_else(|| "not added".to_string())
     }
 
@@ -513,77 +706,67 @@ impl ShopService {
     }
 
     pub fn game_page_lang(&self, key: &str, title_hint: Option<&str>, lang: &str, owned: &Owned) -> Result<StorePage, String> {
+        self.game_page_as(PageAsk::Whole, key, title_hint, lang, owned)
+    }
+
+    /// What a Steam game costs in the regions people compare with. Empty for a game of another store and with Steam prices off.
+    pub fn regions(&self, key: &str) -> Result<Vec<RegionPrice>, String> {
+        let Some(id) = page_key(key)?.2 else { return Ok(vec![]) };
+        if !self.settings().source_on(Source::Steam) {
+            return Ok(vec![]);
+        }
+        Ok(self.with_ctx(true, |ctx| std::thread::scope(|sc| region_prices(ctx, ask_regions(sc, ctx, id)))))
+    }
+
+    pub fn game_page_as(&self, ask: PageAsk, key: &str, title_hint: Option<&str>, lang: &str, owned: &Owned) -> Result<StorePage, String> {
         let lang = hex_core::Lang::from_tag(lang).unwrap_or(hex_core::Lang::Ru).code();
-        if !valid_key(key) {
-            return Err("bad store key".into());
-        }
-        let (store, rest) = key.split_once(':').ok_or("bad store key")?;
-        if !matches!(store, "steam" | "gog" | "epic") {
-            return Err("unknown store".into());
-        }
-        let appid = steam_app_id(key);
-        if store == "steam" && appid.is_none() {
-            return Err("bad steam id".into());
-        }
+        let (_, rest, appid) = page_key(key)?;
         let hint = title_hint.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
-        Ok(self.with_ctx(true, |ctx| {
+        let page = |ctx: &Ctx| {
             std::thread::scope(|sc| {
                 let region = ctx.settings.region.clone();
                 // a source switched off in the settings sends nothing at all
                 let on = |s: Source| ctx.settings.source_on(s);
                 let steam_ids = appid.filter(|_| on(Source::Steam));
                 // independent sources run side by side (Steam starts stay spaced by its rate gate, other hosts are not gated):
-                // the reference-region prices and the facts of the page start at once, GOG, Epic and plati as soon as the title is known
-                let region_jobs: Vec<_> = steam_ids
-                    .map(|id| {
-                        REFERENCE_REGIONS
-                            .iter()
-                            .filter(|r| !r.eq_ignore_ascii_case(&region))
-                            .map(|r| (*r, sc.spawn(move || steam::price_of(ctx, id, r, true))))
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                // the name, the price and the facts start at once, GOG, Epic and plati as soon as the title is known, other regions last
+                let steam_job = steam_ids.map(|id| {
+                    let region = region.clone();
+                    sc.spawn(move || steam::price_of(ctx, id, &region, true))
+                });
                 let info_job = appid.map(|id| {
                     let region = region.clone();
-                    sc.spawn(move || crate::providers::catalog::game_info(ctx, id, &region, lang, true).value)
+                    sc.spawn(move || crate::providers::catalog::game_info(ctx, id, &region, lang, true).value.map(|g| self.build_info(ctx, &g, lang)))
                 });
                 let meta = appid.and_then(|id| steam::meta(ctx, &[id], &region, lang, true).remove(&id));
                 let wl_title = self.lock().find(key).map(|e| e.title.clone());
                 let title = meta.as_ref().map(|m| m.name.clone()).or(hint).or(wl_title).unwrap_or_else(|| rest.replace('_', " "));
                 let ownership = owned.check(key, &title);
-                {
+                if ask != PageAsk::Disk {
                     let mut w = self.lock();
                     w.record_recent(key, &title, ctx.now);
                     self.save(&w);
                 }
 
-                let gog_slug = (store == "gog").then(|| rest.to_string());
-                let gog_job = on(Source::Gog).then(|| {
-                    let (t, region) = (title.clone(), region.clone());
-                    sc.spawn(move || gog::quote(ctx, &t, gog_slug.as_deref(), &region))
-                });
                 // owned game: nothing to buy, so no Epic / plati request at all
-                let epic_job = (on(Source::Epic) && !ownership.owned).then(|| {
-                    let (t, region) = (title.clone(), region.clone());
-                    sc.spawn(move || {
-                        let (country, lang) = free_args(ctx);
-                        epic::quote(ctx, &t, &region, &country, lang)
-                    })
-                });
-                let plati_job = (on(Source::Plati) && !ownership.owned).then(|| {
-                    let (t, region) = (title.clone(), region.clone());
-                    sc.spawn(move || plati::block(ctx, &t, &region, true))
-                });
-                let steam_c = steam_ids.map(|id| steam::price_of(ctx, id, &region, true));
+                let shops = [Source::Gog, Source::Epic, Source::Plati].into_iter().filter(|s| on(*s) && (*s == Source::Gog || !ownership.owned)).collect();
+                let region_jobs = steam_ids.filter(|_| ask == PageAsk::Whole).map(|id| ask_regions(sc, ctx, id)).unwrap_or_default();
+                let (quotes, mut pending) = self.ask_shops(ask, ctx, shops, &title, key);
+                let steam_c = steam_job.map(|j| j.join().unwrap_or_else(|_| Cached::none()));
                 let steam_offer = steam_ids.zip(steam_c.as_ref()).and_then(|(id, c)| steam::offer(ctx, id, &title, &region, c));
-                let gog_offer = gog_job.and_then(|j| j.join().ok().flatten());
-                let epic_offer = epic_job.and_then(|j| j.join().ok().flatten());
-                let plati_empty = |note| PlatiBlock { offers: vec![], hidden_count: 0, note };
-                let plati = match plati_job {
-                    Some(j) => j.join().unwrap_or_else(|_| plati_empty(PlatiNote::NoData)),
-                    None if !on(Source::Plati) => plati_empty(PlatiNote::Off),
-                    None => plati_empty(PlatiNote::NoData),
-                };
+                let (mut gog_offer, mut epic_offer) = (None, None);
+                let note = if on(Source::Plati) { PlatiNote::NoData } else { PlatiNote::Off };
+                let mut plati = PlatiBlock { offers: vec![], hidden_count: 0, note };
+                for q in quotes {
+                    match q {
+                        Quote::Gog(o) => gog_offer = o,
+                        Quote::Epic(o) => epic_offer = o,
+                        Quote::Plati(b) => plati = b,
+                    }
+                }
+                if ask == PageAsk::Disk && steam_c.as_ref().is_some_and(|c| c.value.is_none()) {
+                    pending.insert(0, Source::Steam);
+                }
 
                 // "best" only from trusted sellers (risky ones may stay in the list when the user shows them)
                 let mut all: Vec<Offer> = Vec::new();
@@ -593,20 +776,15 @@ impl ShopService {
                 all.extend(plati.offers.iter().filter(|o| o.seller.as_ref().is_none_or(seller_trusted)).cloned());
                 let best = if ownership.owned { None } else { best_offer(&all).cloned() };
 
-                self.note_page_price(key, &region, steam_ids, steam_c.as_ref());
+                if ask != PageAsk::Disk {
+                    self.note_page_price(key, &region, steam_ids, steam_c.as_ref());
+                }
                 let steam_raw = steam_c.as_ref().and_then(|c| c.value.as_ref()).and_then(|v| v.price.as_ref());
                 let past = steam_raw.map(|r| self.past_prices(&region, key, r, ctx.now)).unwrap_or_default();
                 let low = past.low.zip(steam_raw).map(|((m, _), r)| Money::new(m, &r.currency));
                 let official = official_rows(on(Source::Gog).then_some(gog_offer), on(Source::Epic).then_some(epic_offer));
 
-                let mut regions = Vec::new();
-                for (r, job) in region_jobs {
-                    let Ok(c) = job.join() else { continue };
-                    // Steam answers in USD for regions it does not price: that is not this region's price
-                    if let Some(raw) = c.value.as_ref().and_then(|v| v.price.as_ref()).filter(|raw| expected_currency(r).is_some_and(|e| e == raw.currency)) {
-                        regions.push(RegionPrice { region: r.to_string(), price: steam::to_price(raw, ctx, c.fetched_at, c.stale) });
-                    }
-                }
+                let regions = region_prices(ctx, region_jobs);
                 let info = info_job.and_then(|j| j.join().ok().flatten());
 
                 let (history, history_currency, history_seen_at) = match self.book().track(&region, key) {
@@ -637,14 +815,16 @@ impl ShopService {
                     regions,
                     rates_date: ctx.rates.map(|r| r.date.clone()).filter(|d| !d.is_empty()),
                     settings: ctx.settings.clone(),
-                    info: info.map(|g| self.build_info(ctx, &g, lang)),
+                    info,
                     history,
                     history_seen_at,
                     history_currency,
                     target,
+                    pending: pending.into_iter().map(|s| shop_name(s).to_string()).collect(),
                 }
             })
-        }))
+        };
+        Ok(if ask == PageAsk::Disk { self.with_disk(page) } else { self.with_ctx(true, page) })
     }
 
     /// A fresh Steam price goes into the price book, and into the wishlist history when the game is listed.
@@ -660,10 +840,6 @@ impl ShopService {
                 self.save(&w);
             }
         }
-    }
-
-    pub fn refresh_rates(&self) {
-        self.with_ctx(true, |_| ());
     }
 
     /// When the last network pass ended, 0 before the first one.

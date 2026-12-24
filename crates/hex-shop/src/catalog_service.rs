@@ -1,6 +1,7 @@
 //! Catalogue side of [`ShopService`]: paged catalogue with filters, store-front rows, tag lists, facts and related games of one
 //! game, and the local "не интересует" list.
 
+use crate::cache::Cached;
 use crate::offers::expected_currency;
 use crate::providers::catalog::{self, RawGame, GENRE_IDS, HIDDEN_TAGS, MAX_TAGS};
 use crate::providers::{steam, Ctx};
@@ -250,12 +251,44 @@ impl ShopService {
         let wl = self.lock().clone();
         Ok(self.with_ctx(true, |ctx| {
             let region = ctx.settings.region.clone();
-            let ids = catalog::related_ids(ctx, appid, &region, lang, true);
-            let rel = ids.value.clone().unwrap_or_default();
-            let mut want: Vec<u32> = rel.dlc.iter().copied().take(12).collect();
-            let demo_id = rel.demos.first().copied();
-            want.extend(demo_id);
-            let games = catalog::games_by_id(ctx, &want, &region, lang, true);
+            let add_ons = || {
+                let ids = catalog::related_ids(ctx, appid, &region, lang, true);
+                let rel = ids.value.clone().unwrap_or_default();
+                let mut want: Vec<u32> = rel.dlc.iter().copied().take(12).collect();
+                let demo_id = rel.demos.first().copied();
+                want.extend(demo_id);
+                (ids, demo_id, catalog::games_by_id(ctx, &want, &region, lang, true))
+            };
+            let makers_games = |developer: &str| {
+                let makers = catalog::developer_ids(ctx, developer, &region, true).value.unwrap_or_default();
+                let wanted: Vec<u32> = makers.iter().copied().filter(|id| *id != appid).take(25).collect();
+                let games = if wanted.is_empty() { vec![] } else { catalog::games_by_id(ctx, &wanted, &region, lang, true) };
+                (makers, games)
+            };
+            let hidden = |g: &RawGame| g.id == appid || wl.is_ignored(&format!("steam:{}", g.id)) || owned.check(&format!("steam:{}", g.id), &g.name).owned;
+            let tagged = |tags: Vec<u32>| {
+                let q = CatalogQuery { tags, lang: lang.to_string(), ..Default::default() };
+                catalog::page(ctx, &q, &region, true, &hidden).games
+            };
+            // three branches side by side: the add-ons, the makers' other games, and games with the same tags; the last two need the facts first
+            let ((ids, demo_id, games), info, developer, (makers, mut by_makers), alike) = std::thread::scope(|sc| {
+                let add_ons = sc.spawn(add_ons);
+                let info = catalog::game_info(ctx, appid, &region, lang, true).value;
+                let developer = info.as_ref().and_then(|g| g.developers.first().cloned()).filter(|d| !d.trim().is_empty());
+                let makers = developer.clone().map(|d| sc.spawn(move || makers_games(&d)));
+                // similar: what shares two of the game's three most telling tags, put in order by all of them
+                let tags = info.as_ref().map(catalog::similar_tags).unwrap_or_default();
+                let pairs: Vec<Vec<u32>> = match tags[..] {
+                    [a, b, c] => vec![vec![a, b], vec![a, c], vec![b, c]],
+                    [] => vec![],
+                    _ => vec![tags],
+                };
+                let alike: Vec<_> = pairs.into_iter().map(|p| sc.spawn(|| tagged(p))).collect();
+                let alike: Vec<RawGame> = alike.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect();
+                let makers = makers.and_then(|j| j.join().ok()).unwrap_or_default();
+                let add_ons = add_ons.join().unwrap_or_else(|_| (Cached::none(), None, vec![]));
+                (add_ons, info, developer, makers, alike)
+            });
             let to_item = |g: &RawGame| {
                 let c = self.catalog_item(ctx, g, owned, &wl, ctx.now, false);
                 let mut it = c.item;
@@ -268,30 +301,14 @@ impl ShopService {
                 it.free = true;
                 it
             });
-            let info = catalog::game_info(ctx, appid, &region, lang, true).value;
-            let hidden = |g: &RawGame| g.id == appid || wl.is_ignored(&format!("steam:{}", g.id)) || owned.check(&format!("steam:{}", g.id), &g.name).owned;
             let row = |v: Vec<RawGame>| -> Vec<CatalogItem> { v.iter().map(|g| self.catalog_item(ctx, g, owned, &wl, ctx.now, false)).collect() };
             // the makers' other games have a row of their own and are left out of the similar ones
-            let developer = info.as_ref().and_then(|g| g.developers.first().cloned()).filter(|d| !d.trim().is_empty());
-            let makers: Vec<u32> = developer.as_deref().and_then(|d| catalog::developer_ids(ctx, d, &region, true).value).unwrap_or_default();
-            let wanted: Vec<u32> = makers.iter().copied().filter(|id| *id != appid).take(25).collect();
-            let mut games = if wanted.is_empty() { vec![] } else { catalog::games_by_id(ctx, &wanted, &region, lang, true) };
-            games.retain(|g| !hidden(g));
-            let by_developer = row(catalog::rank_makers(info.as_ref(), games));
-            // similar: what shares two of the game's three most telling tags, put in order by all of them
-            let tags = info.as_ref().map(catalog::similar_tags).unwrap_or_default();
-            let pairs: Vec<Vec<u32>> = match tags[..] {
-                [a, b, c] => vec![vec![a, b], vec![a, c], vec![b, c]],
-                [] => vec![],
-                _ => vec![tags],
-            };
+            by_makers.retain(|g| !hidden(g));
+            let by_developer = row(catalog::rank_makers(info.as_ref(), by_makers));
             let mut found: Vec<RawGame> = Vec::new();
-            for tags in pairs {
-                let q = CatalogQuery { tags, lang: lang.to_string(), ..Default::default() };
-                for g in catalog::page(ctx, &q, &region, true, &hidden).games {
-                    if !makers.contains(&g.id) && !found.iter().any(|f| f.id == g.id) {
-                        found.push(g);
-                    }
+            for g in alike {
+                if !makers.contains(&g.id) && !found.iter().any(|f| f.id == g.id) {
+                    found.push(g);
                 }
             }
             let best = info.as_ref().map(|g| catalog::rank_similar(g, found)).unwrap_or_default();

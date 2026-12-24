@@ -214,7 +214,7 @@ export function mountStats(root) {
   function lead(label, period) {
     const el = h('button', { class: 'stt-lead ringable', type: 'button', onclick: () => { stand(el); openYearOf(period); } }, h('span', null, label), ico('chevron'));
     el.addEventListener('pointerenter', () => stand(el));
-    games.push({ el, run: () => openYearOf(period) });
+    games.push({ el, run: () => openYearOf(period), way: true });
     return el;
   }
 
@@ -227,11 +227,11 @@ export function mountStats(root) {
     });
   }
 
-  /** One stretch of time: { label, secs, line, days, top, ways: [[label, period]] }. */
+  /** One stretch of time: { label | name (it already stands above), secs, line, days, top, ways: [[label, period]] }. */
   function panel(p) {
     const list = withLabels(p.top.slice(0, 6)), line = h('p', { class: 'stt-line' }, p.line);
-    const left = h('div', { class: 'stt-col stt-sum' }, h('p', { class: 'stt-l' }, p.label), bigTime(p.secs), line,
-      dayChart(p.days, p.label, line), p.ways.length ? h('div', { class: 'stt-ways' }, p.ways.map((w) => lead(...w))) : null);
+    const left = h('div', { class: 'stt-col stt-sum' }, p.label ? h('p', { class: 'stt-l' }, p.label) : null, bigTime(p.secs), line,
+      dayChart(p.days, p.label || p.name, line), p.ways.length ? h('div', { class: 'stt-ways' }, p.ways.map((w) => lead(...w))) : null);
     const right = h('div', { class: 'stt-col' }, h('section', { class: 'stt-sec' }, h('h2', null, t('stats.often')),
       list.length ? h('div', { class: 'stt-games' }, list.map(gameRow)) : h('p', { class: 'stt-none' }, t('stats.none'))));
     const g = list[0] && gameOf(list[0]), src = g ? heroSrc(g) : null;
@@ -240,9 +240,11 @@ export function mountStats(root) {
   }
 
   const dot = (...parts) => cap(parts.filter(Boolean).join('  ·  '));
+  const yearWay = (y) => [t('yr.title', { y }), String(y)];
+  /** The year the overview tells: this one, in December. The rest of the year nothing. */
+  const toldYear = (d) => { const now = new Date(), y = now.getFullYear(); return now.getMonth() === 11 && (d.years || []).includes(y) ? y : null; };
   function overview(d) {
-    const now = new Date(), y = now.getFullYear();
-    const ways = now.getMonth() === 11 && (d.years || []).includes(y) ? [[t('yr.title', { y }), String(y)]] : [];   // in December one line, the rest of the year nothing
+    const y = toldYear(d), ways = y ? [yearWay(y)] : [];
     if (!d.month.secs) return idle(d.recent[0], ways);
     return panel({ label: t('stats.last30'), secs: d.month.secs, line: dot(t('stats.lineToday', { a: fmtDur(d.today.secs) }), t('stats.lineWeek', { b: fmtDur(d.week.secs) })), days: d.days, top: d.top, ways });
   }
@@ -294,9 +296,9 @@ export function mountStats(root) {
     const m = d.monthly;
     // the picker lives in the top row (see render); here: numbers, days of the month, top games
     if (!m.sessions) return [nothing(t('stats.noMonth', { m: monthName(m.month) }))];
-    const y = +m.month.slice(0, 4);
-    return [panel({ label: monthName(m.month), secs: m.secs, line: dot(t('stats.daysPlayed', { n: m.activeDays, w: plural('u.day', m.activeDays) }), t('stats.gamesPlayed', { n: m.games, w: plural('u.game', m.games) })), days: m.days, top: m.top,
-      ways: [d.monthTold ? [t('yr.seeMonth'), m.month] : null, (d.years || []).includes(y) ? [t('yr.seeYear', { y }), String(y)] : null].filter(Boolean) })];
+    const y = +m.month.slice(0, 4), name = monthName(m.month);
+    return [panel({ name, secs: m.secs, line: dot(t('stats.daysPlayed', { n: m.activeDays, w: plural('u.day', m.activeDays) }), t('stats.gamesPlayed', { n: m.games, w: plural('u.game', m.games) })), days: m.days, top: m.top,
+      ways: [d.monthTold ? [t('yr.titleM', { m: name }), m.month] : null, (d.years || []).includes(y) && y !== toldYear(d) ? yearWay(y) : null].filter(Boolean) })];
   }
 
   // ---- render
@@ -400,6 +402,7 @@ export function mountStats(root) {
   /** One row down (1) or up (-1). */
   function down(d) {
     if (d > 0) { if (fi < segs.length) { if (games.length) fi = segs.length; } else if (fi < segs.length + games.length - 1) fi++; }
+    else if (games[fi - segs.length] && games[fi - segs.length].top && !(games[fi - segs.length - 1] || {}).top) fi = PAGES.indexOf(page);   // the first game stands under them too
     else if (fi > segs.length || fi === segs.length && newer()) fi--;
     else if (fi === segs.length) fi = PAGES.indexOf(page);   // from the first row back to the section buttons
     paint();
@@ -416,13 +419,15 @@ export function mountStats(root) {
       switch (cmd) {
         case 'left':
           if (here && here.chart) stepDay(-1);
+          else if (here && here.way) { if (games[fi - segs.length - 1].way) { fi--; paint(); } }
           else if (here && here.top) { fi = segs.length; paint(); }   // from the games to what stands left of them
           else if (fi > 0 && fi < segs.length) { do fi--; while (dim(fi)); paint(); if (!isPick(fi)) segs[fi].run(); }
           return true;
         case 'right': {
           const held = performance.now() - stepAt < 300;   // a held arrow stops at the last day
           const first = games.findIndex((x) => x.top);
-          if (here && here.chart ? !stepDay(1) && !held : here && !here.top) { if (first >= 0) { fi = segs.length + first; paint(); } }
+          if (here && here.way && (games[fi - segs.length + 1] || {}).way) { fi++; paint(); }   // the link beside it
+          else if (here && here.chart ? !stepDay(1) && !held : here && !here.top) { if (first >= 0) { fi = segs.length + first; paint(); } }
           else if (fi < segs.length - 1) { let i = fi + 1; while (dim(i)) i++; if (segs[i]) { fi = i; paint(); if (!isPick(fi)) segs[fi].run(); } }
           return true;
         }

@@ -228,14 +228,14 @@ async function walk(b, open, route, lang, put) {
 }
 
 async function main() {
-  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = SAY ? 1 : +arg('jobs', 2), port = +arg('port', 9050), t0 = Date.now();
-  const srv = await serve(arg('ui', path.join(ROOT, 'crates/hex-app/ui')), { port, base: '/' });
+  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = SAY ? 1 : +arg('jobs', 2), at = +arg('port', 0), t0 = Date.now();
+  const srv = await serve(arg('ui', path.join(ROOT, 'crates/hex-app/ui')), { port: at, base: '/' }), port = srv.address().port;
   const todo = routes.map((route, i) => ({ route, lang: langs[i % langs.length] })), report = new Map();
   let nr = 0, steps = 0;
   const browsers = new Set();   // a run that is stopped leaves no browser behind
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { for (const b of browsers) b.close(); process.exit(1); });
   const worker = async (n) => {
-    const b = await launch({ port: port + 1 + n, browser: 'edge', width: 1920, height: 1080 });
+    const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: 1920, height: 1080 });
     browsers.add(b);
     try {
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });

@@ -1,14 +1,14 @@
 // LB / RB on every screen (docs/ui-rules.md): they switch the sections of the screen one is on, stop at the first and the last, bring the
 // focus into the section or back to where one was, and do nothing on a screen without sections or behind a menu, a sheet or a viewer.
-//   node tools/sections.mjs [--port=9820]      Node 22+. One headless Edge on the mock UI, about two minutes. The profile goes to TEMP.
+//   node tools/sections.mjs [--port=<n>]      Node 22+. One headless Edge on the mock UI, about two minutes. The profile goes to TEMP.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const port = +(process.argv.find((x) => x.startsWith('--port='))?.slice(7) || 9820);
-const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port, base: '/' });
-const b = await launch({ port: port + 1, browser: 'edge', width: 1280, height: 800 });
+const at = +(process.argv.find((x) => x.startsWith('--port='))?.slice(7) || 0);
+const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: at, base: '/' }), port = srv.address().port;
+const b = await launch({ port: at && at + 1, browser: 'edge', width: 1280, height: 800 });
 let failed = 0, nr = 0;
 const ok = (name, yes, note = '') => { if (!yes) failed++; console.log(`${yes ? 'ok  ' : 'FAIL'} ${name}${note ? '  ' + note : ''}`); };
 const open = (route) => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&lang=en&kbd`, 2200);
