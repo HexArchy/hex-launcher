@@ -26,6 +26,7 @@ class Node {
   set innerHTML(_) { this.children = []; }
   querySelectorAll(s) { const hit = (n) => (s[0] === '.' ? n.names.has(s.slice(1)) : s[0] === '#' ? n.attrs.id === s.slice(1) : n.tag === s); return this.children.flatMap((c) => [...(hit(c) ? [c] : []), ...c.querySelectorAll(s)]); }
   querySelector(s) { return this.querySelectorAll(s)[0] ?? null; }
+  closest() { return null; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; }
   get offsetWidth() { return 0; }
   focus() {}

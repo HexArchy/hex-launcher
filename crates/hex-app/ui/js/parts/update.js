@@ -207,9 +207,9 @@ export function restorePlace(p) {
   else if (p.screen === 'library' || p.screen === 'store') set({ screen: p.screen });
 }
 
-/** What the page needs before it draws: how the last update ended. */
-export async function loadUpdate() {
-  const v = await api.updateView().catch(() => null);
+/** What the page needs before it draws: how the last update ended. `asked`: the answer of `updateView`, on its way. */
+export async function loadUpdate(asked) {
+  const v = await asked.catch(() => null);
   if (v && v.outcome) { news = v.outcome; restorePlace(v.outcome.place); }
   if (v && v.state) upd = v.state;
   if (v && v.check) set({ updCheck: v.check });

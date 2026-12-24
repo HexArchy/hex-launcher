@@ -48,7 +48,7 @@ const entering = new WeakMap();
 export function enter(els, order = 0) {
   if (reducedMotion()) return;
   els.forEach((e, i) => {
-    if (!e) return;
+    if (!e || e.closest('.screen.first')) return;   // the first screen of a start stands still
     entering.get(e)?.cancel();
     entering.set(e, e.animate(
       [{ opacity: 0, transform: 'translate3d(0, calc(12 * var(--u)), 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],

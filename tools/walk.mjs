@@ -52,7 +52,7 @@ function inPage() {
   const seen = (e) => e.isConnected && !e.closest('[inert],[hidden],.no-games .row') && e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const words = (e) => (e.getAttribute('aria-label') || e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const MOCK_NAMES = /Аня|Рыцарь|Маша|Артём|Дима|Кооператив|На вечер|Русский|Українська|Космические/;   // names the mock's people and collections have
-  const LAYERS = ['couch', 'osk', 'ask', 'fsheet', 'menu'];
+  const LAYERS = ['stage', 'couch', 'osk', 'ask', 'fsheet', 'menu'];
   const el = (id) => { const e = document.getElementById(id) || document.querySelector('.' + id + '.shown'); return e && !e.hidden && seen(e) ? e : null; };
   function look() {
     const app = document.getElementById('app').dataset, open = LAYERS.filter(el);
@@ -124,8 +124,11 @@ async function walk(b, open, route, lang, put) {
       await holes();
       if (VERBOSE) console.log(`   ${route} ${at} -> ${a.place} ${a.layers} "${(a.focus || '').slice(0, 40)}" ${a.toast}`);
       if (inSheet && !a.layers) break;   // the sheet was closed on purpose
-      if (a.place !== s.place || a.layers !== inSheet) {
-        if (!a.focus && a.controls > 1 && !/osk/.test(a.layers) && !/>media$/.test(a.place)) put(`${at} opens ${a.place} ${a.layers} without a focus`);
+      if (a.layers === 'stage') {   // the tile started its game: the launch screen has no focus, and it goes by itself
+        a = await b.js("new Promise((ok) => { const t = setInterval(() => { const x = __walk.look(); if (x.layers !== 'stage') { clearInterval(t); setTimeout(() => ok(__walk.look()), 300); } }, 200); })");
+        if (a.focus !== s.focus) put(`${at}: after the launch screen the focus is on "${a.focus}"`);
+      } else if (a.place !== s.place || a.layers !== inSheet) {
+        if (!a.focus && a.controls > 1 && !/osk|stage/.test(a.layers) && !/>media$/.test(a.place)) put(`${at} opens ${a.place} ${a.layers} without a focus`);
         let r = a, n = 0;
         const max = /osk|ask/.test(a.layers) ? 2 : 1;   // the on-screen keyboard first, then its question
         const home = () => r.place === s.place && r.layers === inSheet;
