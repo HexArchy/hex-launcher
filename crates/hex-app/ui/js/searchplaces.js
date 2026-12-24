@@ -47,7 +47,7 @@ export const PLACES = {
   favorites: ['lib.favorites', tab('favorites'), null, 'lib.title'],
   hidden: ['lib.hidden', tab('hidden'), () => hiddenCount() > 0 || hiddenWaiting(), 'lib.title'],
   add: ['cg.add', () => { set({ overlay: null }); import('./custom.js').then((m) => m.addGameFlow()).catch((e) => console.error(e)); }, adult, 'lib.title'],
-  folder: ['fs.menu', () => { set({ overlay: null }); import('./views/folderscan.js').then((m) => m.openFolderScan()).catch((e) => console.error(e)); }, adult, 'lib.title'],
+  folder: ['fs.menu', ({ q = '', id = null } = {}) => { import('./views/folderscan.js').then((m) => m.openFolderScan(null, { overlay: 'search', at: { q, id } })).catch((e) => console.error(e)); }, adult, 'lib.title'],
   wishlist: ['store.wishlist', store('wishlist'), adult, 'tab.store'],
   free: ['store.free', store('free'), adult, 'tab.store'],
   deals: ['store.deals', store('deals'), adult, 'tab.store'],

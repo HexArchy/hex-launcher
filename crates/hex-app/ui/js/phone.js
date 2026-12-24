@@ -91,7 +91,7 @@ export function onStep({ step, screen, overlay, layer: at }) {
   // the steps before this one may have led to a hidden game, and the report about that is still on its way
   if (now.hidden && step !== 'back') return false;
   // under the idle pictures nobody sees what a step does: the first one only wakes the screen, as with a gamepad
-  if (!idleInput(step === 'ok')) remoteCommand(COMMANDS[step]);
+  if (!idleInput()) remoteCommand(COMMANDS[step]);
   report();
   return true;
 }

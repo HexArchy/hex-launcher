@@ -30,7 +30,7 @@ const ROUTES = ['settings', 'settings/system&updcheck=newest', 'settings/system&
   // commands that never answer (&wait: seconds until js/patience.js gives up)
   'settings/stores&hang=get_accounts&wait=1', 'stats&hang=get_stats&wait=1', 'media&hang=media_&wait=1', 'page/7&hang=get_game_details&wait=1&info'];
 /** Rows that start a game or leave the page for good; the pictures of "What to play?" start one too (`starts`). */
-const SKIP = /^(Переключиться|Switch to it|История$|History$|Проверить обновления|Check for updates|Обновить до|Update to|Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Jak w |Oyna|Kilitle|Çık|Oyundan çık|Yeniden başlat|Türkçe|Windows ile aynı|Грати|Заблокувати|Вийти|Перезапустити|Перезавантажити|Українська|Як у |Hex Launcher'dan çık|Zamknij Hex)/;
+const SKIP = /^(Переключиться|Switch to it|История$|History$|Вернуться в игру|Back to game|Проверить обновления|Check for updates|Обновить до|Update to|Играть|Play|Заблокировать|Lock|Выйти|Quit|Exit|Перезагруз|Restart|Русский|English|Как в |Same as|System|Deutsch|Français|Español|Português|Wie in|Comme|Igual|Sperren|Verrouiller|Bloquear|Spielen|Jouer|Jugar|Jogar|Spiel beenden|Quitter|Salir|Sair|Neu starten|Redémarrer|Reiniciar|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Jak w |Oyna|Kilitle|Çık|Oyundan çık|Yeniden başlat|Türkçe|Windows ile aynı|Грати|Заблокувати|Вийти|Перезапустити|Перезавантажити|Українська|Як у |Hex Launcher'dan çık|Zamknij Hex)/;
 /** Rows with nothing to see here: they act outside of Hex, change only a glyph (the heart of a picture, play and pause), or answer with what is already on the screen. */
 const OUTSIDE = /^(Ветка, язык и DLC|Branch, language and DLC|Версия Proton|Proton version|Начало|Start|Конец|End|В избранное|Add to fav|Убрать из избр|Remove from fav|Перемотка|Seek|Пауза|Pause|Показать в папке|Show in folder|Написать в|Message on|Профиль в|Profile on|Скопировать|Copy|Повторить|Try again|Retry|Обновить|Refresh|Обзор|Overview|По месяцам|By month|Открыть|Open|Указать|Choose|Проверить виб|Test vib|Карты|Maps|Как получить|How to get|Через Hex|Via Hex|Рекомендует|Не рекомендует|Recommended|Not recommended|Сохранения|Save files|Początek|Koniec|Başlangıç|Bitiş|Початок|Кінець|Poleca|Nie poleca|Tavsiye e|Рекомендує|Не рекомендує|Otwórz|Відкрити|.*(Could not load|Не удалось загрузить)|.* (Открыть|Open)$|.*(вход\sне\sнужен|no sign-in needed)|.* (Открыть|Open) .*Launcher$)/;
 /** Rows that go to another part of Hex on purpose: Back leads from there to Home. */
@@ -106,14 +106,18 @@ async function walk(b, open, route, lang, put) {
   }
   // (a row of the kind "item" is text to read: it takes the focus so that a gamepad can scroll to it)
   // the system menu opens over everything and leaves everything as it was, only the menu of a thing goes; undo with nothing to undo does nothing
-  const sys = await press('R3');
+  const sys = /couch/.test(inSheet) ? s : await press('R3');   // it may be what the route opens
   if (!/couch/.test(sys.layers)) put('R3 does not open the system menu');
-  else if (/menu/.test(inSheet)) { await press('B'); await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); s = await b.js('__walk.look()'); } else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
-  const undo = await press('L3');
+  else if (/couch/.test(inSheet)) { /* walked below */ } else if (/menu/.test(inSheet)) { await press('B'); await open(); await b.js('document.documentElement.classList.add("kbd"); 0'); s = await b.js('__walk.look()'); } else { const r = await press('B'); if (r.place !== s.place || r.layers !== s.layers || s.focus && r.focus !== s.focus && r.nr !== s.nr) put(`the system menu leaves ${r.place} ${r.layers} "${r.focus}" instead of "${s.focus}"`); s = r; }
+  // (a card of a friend is what L3 marks; a running update takes every button)
+  const alone = await b.js(`!document.querySelector('.joincard') && !document.querySelector('.upd:not([hidden]), .upd-full:not([hidden])')`);
+  const undo = alone ? await press('L3') : s;
   if (undo.place !== s.place || undo.layers !== s.layers || undo.focus !== s.focus) put('L3 changes something with nothing to undo');
   // Start opens the menu over every screen, and Back leads to the row it was pressed on; in the settings and on the steps of NO_MENU it has its own meaning
-  if (!s.layers && s.focus && !/>(settings|wizard|edges|padtest|kidgames|year|pictures)/.test(s.place)) {
-    const d = await press('D'), menu = await press('S');
+  if (alone && !s.layers && s.focus && !/>(settings|wizard|edges|padtest|kidgames|year|pictures)/.test(s.place)) {
+    let d = await press('D');
+    if (!d.focus) { await b.sleep(1500); d = await b.js('__walk.look()'); }   // the second screen of a game, or a list that is read
+    const menu = await press('S');
     if (!/>settings/.test(menu.place)) put('Start does not open the menu');
     else {
       let r = await press('B');

@@ -468,7 +468,7 @@ function mountGamepad(dispatch, root, stick) {
   // false: the press only woke the interface (parts/idle.js), so holding it on does nothing either
   function fire(cmd) {
     lastPadAt = performance.now();
-    if (idleInput(cmd === 'accept')) return false;
+    if (idleInput()) return false;
     if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
     try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
