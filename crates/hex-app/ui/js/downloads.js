@@ -160,11 +160,18 @@ const targetLabel = (x) => [x.path, x.freeBytes == null ? null : t('dl.free', { 
 const installAnchor = (el) => el || [...document.querySelectorAll('.screen.active .play')].find((b) => b.offsetParent) || null;
 const installPlace = (el) => (installAnchor(el) ? {} : { at: { x: innerWidth / 2 - 300 * unitPx(), y: innerHeight * 0.35 } });
 
-/** "Needs 12 GB of memory, this PC has 8" for the question where to install; null when nothing speaks against it. The page of the game has
- * mostly asked already; a slow answer is left out, the question does not wait for it. */
+const fits = new Map();   // "id|language" -> what is known about the game on this computer
+/** Asked once: by the page of a game that is not installed, so that the question where to install has the answer at once. */
+export function askFit(id, language = lang() === 'ru' ? 'russian' : 'english') {
+  const k = id + '|' + language;
+  if (!fits.has(k)) fits.set(k, api.shopHardware(id, language).catch((e) => { fits.delete(k); throw e; }));
+  return fits.get(k);
+}
+/** "Needs 12 GB of memory, this PC has 8" for the question where to install; null when nothing speaks against it. The question opens
+ * without delay: an answer nobody has yet gets a moment (kept pages are read from disk), a slower one is left out. */
 async function warning(id) {
-  const ask = api.shopHardware(id, lang() === 'ru' ? 'russian' : 'english').then(async (fit) => fit && (await import('./parts/willrun.js')).fitWarning(fit)).catch(() => null);
-  return Promise.race([ask, new Promise((r) => { setTimeout(() => r(null), 900); })]);
+  const fit = await Promise.race([askFit(id).catch(() => null), new Promise((r) => { setTimeout(() => r(null), 150); })]);
+  return fit ? import('./parts/willrun.js').then((m) => m.fitWarning(fit)).catch(() => null) : null;
 }
 
 /** Install in Hex when the store allows it. False: the caller opens the store's own dialog. */
