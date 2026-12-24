@@ -79,7 +79,7 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 - **Controller instead of a mouse** in store windows that Hex opens. On by default; macOS asks for permission first.
 - **Big-screen mode when a controller connects,** if you switch it on.
 - **Twelve languages.** German, French, Spanish, Brazilian Portuguese, Polish, Turkish, Ukrainian, simplified Chinese, Japanese and Korean join English and Russian.
-- **Easier to see and hear.** Larger text and higher contrast follow the system at first, so text may look larger after the update. Every screen has names for screen readers, and Hex can read the screen aloud (Settings → Window and startup). Texts on Home and the game page stay readable over very bright pictures.
+- **Easier to see and hear.** Larger text and higher contrast follow the system at first, so text may look larger after the update. Every screen has names for screen readers, and Hex can read the screen aloud (Settings → Window and startup). Texts stay readable over very bright pictures.
 - **Touch.** Hold a game for its menu, swipe from the edge to go back. On a handheld the first start picks a text size that can be read.
 - **Pictures while idle.** After some minutes Hex can show pictures of your games or your favourite screenshots. Off by default.
 
