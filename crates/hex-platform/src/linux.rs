@@ -477,6 +477,9 @@ impl SystemInfo for LinuxSystem {
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)
     }
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        Ok(crate::hardware::Hardware { ram_bytes: self.total_ram_bytes().ok(), ..crate::hardware::read_linux(Path::new("/")) })
+    }
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
         crate::drives::linux::list()
     }

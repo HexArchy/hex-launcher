@@ -13,8 +13,10 @@ import { openExternal, toggleWish, setBackdrop, openStorePage, openTargetMenu, s
 import { openMenu } from '../parts/menu.js';
 import { ignoreItem } from '../catalog.js';
 import { toast } from '../parts/toast.js';
-import { createDetails } from './details.js';
+import { fitText, fitDetails } from '../parts/willrun.js';
+import { createDetails, storeLang } from './details.js';
 import { reveal } from '../nav.js';
+import { unitPx } from '../scale.js';
 
 const TYPE_KEY = { key: 'store.typeKey', gift: 'store.typeGift', official: 'store.typeOfficial' };
 const PROVIDER = { steam: 'Steam', gog: 'GOG', epic: 'Epic Games Store', plati: 'plati.ru' };
@@ -43,7 +45,7 @@ export function mountStorePage(root) {
   right.addEventListener('scroll', () => right.classList.toggle('scrolled', right.scrollTop > 2), { passive: true });
   let inDetails = false;
 
-  let page = null, token = 0, regOpen = false, hw = null;
+  let page = null, token = 0, regOpen = false, hw = null, hwOpen = false;
   let rows = [];             // focusable rows of the right column: { el, activate }
   let f = 0;                 // focused row; -1 = wishlist button, -2 = "..." button
   let lastRight = 0;
@@ -126,21 +128,20 @@ export function mountStorePage(root) {
     ], () => openTargetMenu({ key: page.key, title: page.title, priceNow: page.steam.price, target: t0 }, rows.find((r) => r.el.classList.contains('starget')).el));
   }
 
-  // This PC next to the requirements: memory is compared, CPU and GPU are shown side by side.
+  // Will it run here: one sentence, the published requirements behind it. Nothing when the game is installed or was played here.
   function hwBlock() {
     if (!hw) return null;
-    const { pc, min, rec, verdict } = hw;
-    const need = min.ramGb || rec.ramGb;
-    // with hideUnknown, a line whose own value is unknown shows nothing instead of "unknown"
-    const line = (label, mine, theirs, hideUnknown) => (mine || theirs) ? h('div', { class: 'shw' }, h('b', null, label), h('span', null, mine ? t('store.hwYou', { v: mine }) : hideUnknown ? '' : t('store.hwUnknown')), h('span', { class: 'sdim' }, theirs ? t('store.hwNeed', { v: theirs }) : '')) : null;
-    const diskNeed = min.storageGb || rec.storageGb;
-    const status = verdict === 'ok' ? t('store.hwOk') : verdict === 'lowRam' ? t('store.hwLow') : verdict === 'lowGpu' ? t('store.hwLowGpu') : verdict === 'lowDisk' ? t('store.hwLowDisk', { n: diskNeed }) : t('store.hwNoVerdict');
-    const gb = (n) => (n ? t('store.hwGb', { n }) : null);
-    return section(t('store.hwTitle'), h('p', { class: 'sinfo shw-v ' + verdict }, status),
-      line(t('store.hwRam'), gb(pc.ramGb), gb(need)),
-      line(t('store.hwCpu'), pc.cpu, niceReq(min.cpu || rec.cpu, lang() === 'ru')),
-      line(t('store.hwGpu'), pc.gpu ? pc.gpu + (pc.vramGb ? ' · ' + gb(pc.vramGb) : '') : null, niceReq(min.gpu || rec.gpu, lang() === 'ru')),
-      diskNeed ? line(t('store.hwDisk'), gb(pc.freeGb), gb(diskNeed), true) : null);
+    const full = fitDetails(hw), text = h('b', null, fitText(hw));
+    const row = full
+      ? rowBtn('sreq', [h('span', { class: 'srow-l' }, text), h('span', { class: 'srow-r sdim' }, h('span', { class: 'schev' + (hwOpen ? ' open' : '') }, ico('chevron')))], () => { hwOpen = !hwOpen; build(f); if (hwOpen) showSection(); })
+      : h('p', { class: 'sinfo' }, text);
+    return section(t('fit.title'), row, hwOpen ? full : null);
+  }
+
+  // the opened text is read without a step: its section goes to the top of the column
+  function showSection() {
+    const s = rows[f] && rows[f].el.closest('.sblock');
+    if (s) right.scrollTo({ top: s.offsetTop - 40 * unitPx(), behavior: document.documentElement.classList.contains('reduce-motion') ? 'auto' : 'smooth' });
   }
 
   // Owned game: plain text only.
@@ -205,6 +206,8 @@ export function mountStorePage(root) {
     if (owned) {
       kids.push(ownedBlock());
       if (steamOn) kids.push(refBlock());
+      const hwb = hwBlock();
+      if (hwb) kids.push(hwb);
     }
     if (!owned) {
       kids.push(bestBlock());
@@ -366,7 +369,7 @@ export function mountStorePage(root) {
       || (app ? { cover: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/header.jpg`, hero: `https://cdn.akamai.steamstatic.com/steam/apps/${app[1]}/library_hero.jpg` } : null);
     if (seed) setBackdrop({ key, hero: seed.hero || seed.cover, image: seed.cover || seed.hero });
     const my = ++token;
-    page = null; hw = null; loadingFailed = false; regOpen = false; lastRight = 0;
+    page = null; hw = null; hwOpen = false; loadingFailed = false; regOpen = false; lastRight = 0;
     peek.style.display = 'none';
     closeDetails();
     paintHeader(); paintInfo(); build(0);
@@ -379,8 +382,8 @@ export function mountStorePage(root) {
     build(0);
     fresh = true; settleFirst();
     if (p) setBackdrop({ key: p.key, hero: p.hero || p.image || (seed && (seed.hero || seed.cover)), image: p.image || (seed && (seed.cover || seed.hero)) });
-    if (p && String(p.key).startsWith('steam:') && !(p.ownership && p.ownership.owned)) {
-      api.shopHardware(key).then((r) => { if (my === token && r) { hw = r; build(f); if (fresh) settleFirst(); } }).catch(() => {});
+    if (p && String(p.key).startsWith('steam:')) {
+      api.shopHardware(key, storeLang()).then((r) => { if (my === token && r) { hw = r; build(f); if (fresh) settleFirst(); } }).catch(() => {});
     }
     if (state.screen === 'storepage') enter([...blocks.children].slice(0, 6), 0);
   }
@@ -430,22 +433,3 @@ export function mountStorePage(root) {
   };
   return self;
 }
-// Steam publishes some requirement lines in capitals: tidy the case, and say "или" in Russian.
-const REQ_UPPER = new Set(['AMD', 'NVIDIA', 'GPU', 'CPU', 'GTX', 'RTX', 'GT', 'RX', 'HD', 'UHD', 'APU', 'FX', 'XT', 'TI', 'SLI', 'DDR', 'DX', 'GB', 'MB', 'SSE', 'AVX', 'II', 'III', 'IV', 'VR', 'LE', 'SE', 'OR', 'AND']);
-const REQ_NAMES = { GEFORCE: 'GeForce', RADEON: 'Radeon', RYZEN: 'Ryzen', THREADRIPPER: 'Threadripper', BIT: 'bit', WINDOWS: 'Windows', CORE: 'Core', INTEL: 'Intel' };
-export function niceReq(text, ru) {
-  if (!text) return text;
-  let s = String(text).trim();
-  const letters = s.replace(/[^A-Za-z]/g, '');
-  if (letters.length > 5 && s.replace(/[^A-Z]/g, '').length / letters.length > 0.6) {
-    s = s.replace(/[A-Za-z][A-Za-z0-9]*/g, (w) => {
-      if (/\d/.test(w)) return /^I[3579]$/.test(w) ? w.toLowerCase() : w;
-      const u = w.toUpperCase();
-      if (REQ_NAMES[u]) return REQ_NAMES[u];
-      if (REQ_UPPER.has(u)) return u === 'OR' || u === 'AND' ? u.toLowerCase() : u;
-      return u[0] + u.slice(1).toLowerCase();
-    });
-  }
-  return ru ? s.replace(/(\s)or(\s)/gi, '$1или$2').replace(/(\s)and(\s)/gi, '$1и$2') : s;
-}
-

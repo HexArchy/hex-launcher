@@ -313,6 +313,17 @@ impl SystemInfo for MacSystem {
     fn free_bytes(&self, path: &Path) -> Result<u64> {
         unix::free_bytes(path)
     }
+    fn hardware(&self) -> Result<crate::hardware::Hardware> {
+        use crate::hardware::{mac_gpus, one_line, version, Hardware};
+        let ask = |program: &str, args: &[&str]| unix::run_capture(program, args, Duration::from_secs(8)).unwrap_or_default();
+        Ok(Hardware {
+            os_version: version(&ask("/usr/bin/sw_vers", &["-productVersion"])),
+            cpu: one_line(&ask("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"])),
+            ram_bytes: self.total_ram_bytes().ok(),
+            gpus: mac_gpus(&ask("/usr/sbin/system_profiler", &["SPDisplaysDataType", "-json"])),
+            ..Hardware::new(Os::Macos)
+        })
+    }
     fn drives(&self) -> Result<Vec<crate::drives::DriveInfo>> {
         crate::drives::macos::list()
     }

@@ -21,6 +21,7 @@ import * as emulators from './i18nemulators.js';
 import * as controller from './i18ncontroller.js';
 import * as phone from './i18nphone.js';
 import * as year from './i18nyear.js';
+import * as willrun from './i18nwillrun.js';
 import * as next from './i18nnext.js';
 const ru = {
   // top bar / tabs
@@ -274,8 +275,6 @@ const ru = {
   'sale.steam': 'Steam', 'sale.epic': 'Epic', 'sale.gog': 'GOG', 'sale.steamWinter': 'Зимняя распродажа Steam', 'sale.epicHoliday': 'Праздничная распродажа Epic', 'sale.gogWinter': 'Зимняя распродажа GOG',
   'sale.steamNextFest': 'Steam Next Fest', 'sale.steamSpring': 'Весенняя распродажа Steam', 'sale.epicMega': 'Мегараспродажа Epic', 'sale.steamSummer': 'Летняя распродажа Steam',
   'sale.steamAutumn': 'Осенняя распродажа Steam', 'sale.steamWinter27': 'Зимняя распродажа Steam',
-  'store.hwTitle': 'Мой компьютер', 'store.hwOk': 'Компьютер подходит под требования', 'store.hwLow': 'Оперативной памяти меньше, чем в требованиях', 'store.hwLowGpu': 'Видеопамяти меньше, чем в требованиях', 'store.hwLowDisk': 'Не хватает места на диске (нужно {n} ГБ)', 'store.hwNoVerdict': 'Сравнить автоматически нельзя: сверьте строки ниже',
-  'store.hwRam': 'Память', 'store.hwCpu': 'Процессор', 'store.hwGpu': 'Видеокарта', 'store.hwDisk': 'Диск', 'store.hwYou': 'у вас: {v}', 'store.hwNeed': 'нужно: {v}', 'store.hwUnknown': 'у вас: не определено', 'store.hwGb': '{n} ГБ',
   'set.shop.gog': 'Каталог GOG', 'set.shop.gogHint': 'Строка с популярными играми GOG в каталоге (публичные данные, без входа)', 'set.shop.epic': 'Каталог Epic (неофициальный)', 'set.shop.epicHint': 'Скидки Epic Games Store в каталоге. Источник неофициальный и может не отвечать: тогда строки просто не будет',
   'set.shop.hSources': 'Где смотреть цены', 'set.shop.src.steam': 'Steam', 'set.shop.src.steamHint': 'Цена Steam на странице игры и цены других регионов для справки. Каталог и желаемое всегда берутся из Steam',
   'set.shop.src.gog': 'GOG', 'set.shop.src.gogHint': 'Цена в GOG (публичные данные, без входа)',
@@ -888,8 +887,6 @@ const en = {
   'sale.steam': 'Steam', 'sale.epic': 'Epic', 'sale.gog': 'GOG', 'sale.steamWinter': 'Steam Winter Sale', 'sale.epicHoliday': 'Epic Holiday Sale', 'sale.gogWinter': 'GOG Winter Sale',
   'sale.steamNextFest': 'Steam Next Fest', 'sale.steamSpring': 'Steam Spring Sale', 'sale.epicMega': 'Epic Mega Sale', 'sale.steamSummer': 'Steam Summer Sale',
   'sale.steamAutumn': 'Steam Autumn Sale', 'sale.steamWinter27': 'Steam Winter Sale',
-  'store.hwTitle': 'My PC', 'store.hwOk': 'This PC meets the requirements', 'store.hwLow': 'Less RAM than the requirements ask for', 'store.hwLowGpu': 'Less video memory than the requirements ask for', 'store.hwLowDisk': 'Not enough disk space (needs {n} GB)', 'store.hwNoVerdict': 'Cannot be compared automatically: check the lines below',
-  'store.hwRam': 'Memory', 'store.hwCpu': 'Processor', 'store.hwGpu': 'Graphics', 'store.hwDisk': 'Disk', 'store.hwYou': 'you: {v}', 'store.hwNeed': 'needs: {v}', 'store.hwUnknown': 'you: unknown', 'store.hwGb': '{n} GB',
   'set.shop.gog': 'GOG catalog', 'set.shop.gogHint': 'A row of popular GOG games in the catalog (public data, no sign-in)', 'set.shop.epic': 'Epic catalog (unofficial)', 'set.shop.epicHint': 'Epic Games Store discounts in the catalog. The source is unofficial and may not answer: then the row is simply absent',
   'set.shop.hSources': 'Price sources', 'set.shop.src.steam': 'Steam', 'set.shop.src.steamHint': 'The Steam price on the game page, and other regions for reference. The catalogue and wishlist always come from Steam',
   'set.shop.src.gog': 'GOG', 'set.shop.src.gogHint': 'The GOG price (public data, no sign-in)',
@@ -1298,6 +1295,7 @@ Object.assign(ru, family.ru); Object.assign(en, family.en);
 Object.assign(ru, ambient.ru); Object.assign(en, ambient.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
+Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 export const IS_MAC = OS === 'mac';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
