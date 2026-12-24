@@ -103,7 +103,11 @@ export function createMediaGrid({ scroll, space, caption }) {
   }
   scroll.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => render()); }, { passive: true });
   window.addEventListener('resize', () => {
-    if (measure()) { setGroups(all, { keep: true }); if (focus >= 0 && scroll.clientHeight) reveal(focus); } else if (scroll.clientHeight) render(true);
+    const top = lastTop;   // in units: the pixels of the old window mean another place now
+    if (measure()) { setGroups(all, { keep: true }); if (focus >= 0 && scroll.clientHeight) reveal(focus); return; }
+    if (!scroll.clientHeight) return;
+    scroll.scrollTop = top * unitPx();
+    if (focus >= 0 && document.documentElement.classList.contains('kbd')) reveal(focus); else render(true);
   });
 
   const rowOf = (i) => { let a = 0, b = rows.length - 1; while (a < b) { const m = (a + b + 1) >> 1; const r = rows[m]; if ((r.title != null ? firstUnder(m) : r.from) <= i) a = m; else b = m - 1; } return a; };
