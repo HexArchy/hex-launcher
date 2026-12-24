@@ -173,6 +173,11 @@ Scenarios: `lint` (static CSS check: what is animated, `will-change`, `backdrop-
 `idle-visible`, `idle-visible-nopad`, `idle-hidden` (window hidden like in the tray), `idle-anim` (which infinite animations cost CPU), `soak` (default 20 minutes,
 `--soak-min`). No scenario names = everything but `soak`.
 
+Three more run only when named, also not with `all`: `idle-behind-game` (the real launch screen hands over to a black dummy window), `idle-minimised`,
+`idle-foreign-full` (the dummy over a Hex that knows nothing of it). They put real windows on the main screen for about two minutes each and take the foreground,
+so nobody can use the PC meanwhile; start them from a console that is in front. They run without the switches that keep a covered page drawing and note
+`visibilityState`, CPU, memory (`before_*`: in front) and frames.
+
 * `--data <dir>`: a data folder with a real library (only `library.json`, settings and the small caches are copied; art paths are read in place, nothing is written
   there). Without it `tests/e2e/fixture` is multiplied into `--games` (150) fake games without art.
 * `--trace` records a Chrome trace per scenario and reports forced layouts and layout thrash (a script task that forces layout more than once).

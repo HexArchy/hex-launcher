@@ -76,13 +76,13 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     screen_reader: async () => false, speak_aloud: async () => false,
     platform_capabilities: async () => ({
       os: OS, capabilities: [],
-      features: { display: OS !== 'macos', haptics: false, notifications: false, tray: false, streaming: false, phone: true, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
+      features: { display: OS !== 'macos', frames: false, haptics: false, notifications: false, tray: false, streaming: false, phone: true, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
     }),
   };
 }
 
 /** Rows of Settings and "Manage game" that need the installed launcher. A section title left without rows goes with them. */
-const GONE = new Set(['nav-accounts', 'nav-friends', 'nav-friends-list', 'nav-addons', 'nav-trophies', 'nav-data', 'nav-setup', 'nav-devices', 'start', 'update', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'toast', 'verify', 'app', 'exe', 'fire']);
+const GONE = new Set(['add', 'friends', 'ach', 'steam-key', 'nav-friends', 'nav-friends-list', 'nav-addons', 'nav-trophies', 'nav-backups', 'nav-start', 'notices', 'updates', 'bug', 'master', 'social', 'art', 'outside', 'nav-setup', 'nav-devices', 'start', 'update', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'verify', 'app', 'exe', 'fire']);
 const GONE_CUSTOM = new Set(['disp', 'cfile', 'set', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
 export function visibleRows(rows) {
   const custom = rows.some((r) => r.key === 'cfile' || r.key === 'set');

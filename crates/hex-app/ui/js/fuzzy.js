@@ -21,7 +21,7 @@ function skeletons(w) {
 }
 
 /** Damerau-Levenshtein (optimal string alignment) with an early exit above `max`. */
-function within(a, b, max) {
+export function within(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return false;
   if (max === 0) return a === b;
   let pp = null, p = Array.from({ length: b.length + 1 }, (_, j) => j);

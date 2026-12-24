@@ -159,7 +159,7 @@ You need Hex Launcher and a text editor. No build step, no packages, no account.
 3. **Allow it.** The add-on's page opens. "Allow and turn on" grants what the manifest asks for, here one row on Home. Permissions work
    in developer mode exactly as they do for everybody.
 4. **Look at it.** On Home go to the last tile (Library) and press Down, or click the arrow that opens the rows. For everybody else the row is
-   off until they turn it on in Settings > Home.
+   off until they turn it on in Settings > Look > Home.
 5. **Change it.** Open `main.js`, change a title, save. In under a second Hex says it restarted the add-on, and the row is new. No version
    bump and no reinstall. If Hex refuses the new files (a mistake in the manifest, a file type that is not allowed), it says why and the last good
    version keeps running. A mistake inside the script is not seen at that point: the script does not start, and the Log says where.
@@ -201,7 +201,7 @@ To try one, copy it out of the repository and use "Run from a folder…".
 | `... is not in "permissions" of hexaddon.json` | add it to `permissions` in `hexaddon.json` |
 | `... is not granted by the user` | the user has not allowed it. `hex.permissions.has(name)` tells without failing. |
 | `needs "apiVersion": 2` | the manifest says 1 and asks for a permission that came with API 2 |
-| The row is not on Home | an installed add-on's row is off until the user turns it on in Settings > Home |
+| The row is not on Home | an installed add-on's row is off until the user turns it on in Settings > Look > Home |
 | A tile is missing | Log says how many entries were dropped and shows one. Usually an `id` with spaces or used twice, no `title`, or more than 30 tiles. A library game is also dropped when Hex does not open its `launch`; a tile stays and only loses it. |
 | "Hex did not open this link" (Hex не открыл эту ссылку) | the `launch` is a store link that does more than show a page, see [Links and programs](#links-and-programs) |
 | `api_version` | a call that came with API 2, and the manifest says 1. Write `"apiVersion": 2`. |
@@ -432,7 +432,7 @@ do not read anything out of it.
 
 `contributes.homeSections: [{ "id": "random", "title": "..." }]`, permission `home.sections`, handler `home.section`.
 
-The user turns the row on in Settings > Home (off by default; on for an add-on connected from a folder in developer mode). It then opens
+The user turns the row on in Settings > Look > Home (off by default; on for an add-on connected from a folder in developer mode). It then opens
 with Down on the Library tile or with "Rows" in the corner. Handler input `{ section, lang }`, answer `{ items: [tile, ...] }` (or a bare
 array), up to 30 tiles.
 
@@ -637,7 +637,7 @@ Values are validated by the host on every change; the add-on reads them with `he
 <folder> --theme` starts one.
 
 A theme sets at least one of them; the channels are separated by one space. Anything else (other names, `url(...)`, `;`, `{}`, other
-formats) makes the manifest invalid. The user picks an add-on theme in Settings > Look and pictures (Оформление) > Theme; picking a built-in
+formats) makes the manifest invalid. The user picks an add-on theme in Settings > Look (Оформление) > Theme; picking a built-in
 theme switches it off.
 
 ## Replacing an integration
@@ -691,9 +691,9 @@ reduced to plain data by the host.
 | manifest (`contributes.`) | handler | what the user gets |
 |---|---|---|
 | `gamePanels: [{id, title}]` | `game.panel` `{ panel, game, action?, lang }` -> UI-kit tree | a block in "Manage game", with the add-on's name |
-| `storeSources: [{id, title, kind: "deals" \| "prices"}]` | `store.data` `{ source, lang }` -> `{ items: [{ id, title, url?, art?, currency?, price?, regular? }] }`, up to 60 | `deals`: a row on Home with your title, price and discount under each tile; off until the user turns it on in Settings > Home (on in developer mode). Pressing a tile opens `url`. `prices`: nothing yet, it is not asked. `url` is a page as in [Links and programs](#links-and-programs), `currency` three capital letters |
+| `storeSources: [{id, title, kind: "deals" \| "prices"}]` | `store.data` `{ source, lang }` -> `{ items: [{ id, title, url?, art?, currency?, price?, regular? }] }`, up to 60 | `deals`: a row on Home with your title, price and discount under each tile; off until the user turns it on in Settings > Look > Home (on in developer mode). Pressing a tile opens `url`. `prices`: nothing yet, it is not asked. `url` is a page as in [Links and programs](#links-and-programs), `currency` three capital letters |
 | `metadata: [{id, title}]` | `metadata.get` `{ provider, game, lang }` -> `{ description, developer, publisher, release, genres, art }` | developer, publisher, release, up to 8 genres and the first 200 characters of the description in "Manage game". `art` is not used yet. Needs `games.read` too |
-| `wallpapers: [{id, name, image}]` | none | entries in Settings > Look and pictures > Custom wallpaper (the image is copied into the wallpapers folder) |
+| `wallpapers: [{id, name, image}]` | none | entries in Settings > Look > Wallpaper (the image is copied into the wallpapers folder) |
 | `launchHooks: [{id, when: "before" \| "after", timeoutMs}]` | `launch.before` / `launch.after` `{ hook, game, lang }` -> `{ toast? }` | `timeoutMs` 100-3000 (default 1500); "before" hooks share 3 s in total, not counting the time an add-on that is not running yet needs to start (up to 6 s); failures are ignored (a slow one gets a strike). "after" runs right after the start, not when the game ends. Not for games that come from add-ons |
 | `commands: [{id, title}]` | `command.run` `{ command, lang }` -> `{ toast?, launch?, play? }` | buttons on the add-on's page |
 | `tasks: [{id, everyMinutes}]` | `task.run` `{ task, lang }` | `everyMinutes` 15-1440. The **host** decides what is due (never more often than 15 min, none in the first minute, at most 2 per check, one check a minute, none while the window is hidden or a game is in front). Every task is due at the first check after Hex starts. A run may take 8 s. One timer exists only while an enabled add-on has tasks |

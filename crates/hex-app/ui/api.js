@@ -330,6 +330,10 @@ export const api = {
   /** `id`: the copy it was played on; `secs`: how long the session counts from now on (0 takes it out). */
   sessionFix: (id, start, secs, pin = null) => call('session_fix', { id, start, secs, pin }),
   gamesRunning: () => call('games_running'),
+  /** How games run (src/frames.rs): `{ available, on, access }`; the last time of one game, or null. */
+  framesView: () => call('frames_view'),
+  framesSet: (on) => call('frames_set', { on }),
+  framesLast: (id) => call('frames_last', { id }),
   // game saves (src/saves.rs)
   savesInfo: (id) => call('saves_info', { id }),
   savesBackup: (id, allowLarge) => call('saves_backup', { id, allowLarge: !!allowLarge }),
