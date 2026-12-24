@@ -454,7 +454,7 @@ pub fn recover_display(app: &AppHandle) {
         let games = display_lock().games();
         let state = app.state::<AppState>();
         for id in games {
-            let Some(game) = state.store.lock().ok().and_then(|s| s.game(&id)) else { continue };
+            let Some(game) = state.store.lock().ok().and_then(|s| s.any_game(&id)) else { continue };
             let Ok(cmd) = crate::commands::plain_cmd(&state, &game) else { continue };
             if !state.launch.seen_running(&game, &cmd) {
                 continue;

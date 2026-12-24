@@ -160,13 +160,24 @@ struct Ctx {
     guard: Guard,
     /// Windows paths make sense here (Windows itself, or the game's Wine prefix was found).
     windows: bool,
+    /// Nothing about this game may be asked for on the network.
+    quiet: bool,
 }
 
+/// For the page: only a game this profile shows now.
 fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
+    context_of(app, id, false)
+}
+
+/// `after`: nobody asked, the game was played. Then it does not matter whether Hex shows it now, and for a hidden game nothing is sent.
+fn context_of(app: &AppHandle, id: &str, after: bool) -> CmdResult<Ctx> {
     let state = app.state::<AppState>();
-    let (game, custom) = {
+    let (game, quiet, custom) = {
         let st = state.store.lock().map_err(|e| e.to_string())?;
-        (st.game(id).ok_or("unknown game")?, st.custom_def(id).filter(|d| d.is_exe()).map(|d| PathBuf::from(&d.target)))
+        let game = if after { st.any_game(id) } else { st.game(id) };
+        let game = game.ok_or("unknown game")?;
+        let quiet = after && (game.hidden || st.is_veiled(id));
+        (game, quiet, st.custom_def(id).filter(|d| d.is_exe()).map(|d| PathBuf::from(&d.target)))
     };
     // a game added by hand: the folder of its file, watched by the file's own name (the folder may be a shared one)
     let exe = if game.install_dir.is_none() { custom.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()) } else { None };
@@ -210,7 +221,8 @@ fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
     let mut forbidden = vec![hex_store::Paths::default_root()];
     forbidden.extend(known.system.iter().cloned());
     let guard = Guard { shared, programs: folder.iter().cloned().collect(), forbidden };
-    Ok(Ctx { appid: crate::details::details_appid(app, id), windows: os == Os::Windows || !pfx.is_empty(), game, folder, exe, steam, folders: f, guard })
+    let appid = if quiet { crate::details::known_appid(app, id) } else { crate::details::details_appid(app, id) };
+    Ok(Ctx { appid, quiet, windows: os == Os::Windows || !pfx.is_empty(), game, folder, exe, steam, folders: f, guard })
 }
 
 /// Does a wiki row (its "system" column) speak about this copy of the game?
@@ -464,12 +476,10 @@ pub struct BackupResult {
 }
 
 fn backup_now(app: &AppHandle, id: &str, kind: Kind, allow_large: bool) -> Result<BackupResult, SaveError> {
-    let ctx = context(app, id).map_err(SaveError::Io)?;
+    let ctx = context_of(app, id, kind == Kind::Auto).map_err(SaveError::Io)?;
     let c = cfg();
     let g = c.games.get(id).cloned().unwrap_or_default();
-    // after a session of a hidden game nothing about it is sent
-    let ask = kind != Kind::Auto || !ctx.game.hidden;
-    let locs = wanted(&find(app, &ctx, &g, ask));
+    let locs = wanted(&find(app, &ctx, &g, !ctx.quiet));
     let req = Request { game_id: id, title: &ctx.game.title, kind, locs: &locs, keep: c.keep as usize, allow_large: allow_large || g.large_ok };
     match store().backup(&req, &ctx.guard, &Env { free: &free, may_write: &|| !running(app, &ctx), fault: &no_fault }) {
         Ok(Outcome::Done(m)) => {
@@ -670,12 +680,14 @@ pub fn start(app: &AppHandle) {
         }
         let s = store();
         for id in s.interrupted_games() {
-            if let (Ok(ctx), Some(_op)) = (context(&app, &id), Op::begin(&app, &id, "restore")) {
+            if let (Ok(ctx), Some(_op)) = (context_of(&app, &id, true), Op::begin(&app, &id, "restore")) {
                 recover(&app, &s, &id, &ctx);
             }
         }
         std::thread::sleep(Duration::from_secs(15));
-        for id in cfg().pending {
+        // the list is that of all profiles: a game of another one waits for it
+        let mine = |id: &String| app.state::<AppState>().store.lock().is_ok_and(|s| s.any_game(id).is_some());
+        for id in cfg().pending.into_iter().filter(mine) {
             auto_backup(&app, &id);
         }
     });
