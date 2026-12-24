@@ -123,9 +123,10 @@ export function mountSearch(root) {
     // nothing anywhere: one plain line
     const term2 = input.value.trim();
     const none = !!term2 && !(holdsKey(term2) && !isChild()) && !libList.length && !setList.length && !shopList.length && shopState !== 'loading';
-    noneBtn = none ? h('button', { class: 'play ringable s-none-btn', type: 'button', tabindex: '-1', onclick: openCatalog }, t('search.openCatalog')) : null;
+    const shop = !isChild() && !state.offline;   // a child has no store, and without network it has no answer
+    noneBtn = none && shop ? h('button', { class: 'play ringable s-none-btn', type: 'button', tabindex: '-1', onclick: openCatalog }, t('search.openCatalog')) : null;
     if (noneBtn) noneBtn.addEventListener('pointerenter', () => { fi = 0; paint(false); });
-    note.replaceChildren(...(none ? [h('b', { role: 'heading', 'aria-level': '2' }, t('search.none')), h('span', null, t('search.noneHint')), noneBtn] : []));   // same look as the other empty states, plus the one way on
+    note.replaceChildren(...(none ? [h('b', { role: 'heading', 'aria-level': '2' }, t('search.none')), h('span', null, t(shop ? 'search.noneHint' : isChild() ? 'search.noneChild' : 'search.noneOffline')), noneBtn].filter(Boolean) : []));   // same look as the other empty states, plus the one way on
     if (none) storeNote.hidden = true, storeHead.hidden = true;
     // the focus stays in the field: a reader is told what Enter opens, or that there is nothing
     const word = none ? t('search.none') : term2 && libList.length ? t('search.inLibrary') + ': ' + libList[0].title : term2 && setList.length ? (setList[0].run ? '' : t('search.inSettings') + ': ') + setList[0].label : '';
