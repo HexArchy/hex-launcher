@@ -15,7 +15,7 @@ const STUBS = {
   './parts/toast.js': G + 'export const toast = (m) => x.toasts.push(m);',
   './undo.js': G + 'export const offerUndo = (text, how) => { x.toasts.push(text); x.state.undo = how; };',
 };
-registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && ctx.parentURL.endsWith('/js/playnext.js') ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });
+registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && /\/js\/(playnext|nextlist)\.js$/.test(ctx.parentURL) ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });
 const { nextGames, addNext, removeNext, placeNext } = await import('../../crates/hex-app/ui/js/playnext.js');
 
 const ids = () => nextGames().map((g) => g.id).join('');

@@ -98,6 +98,28 @@ try {
   await until(() => b.js(`!document.querySelector('#sheetBody .note').hidden`));
   await fits('game');
   await shot('game');
+  // "Play next": from a game's sheet, then its own page
+  check('without games in it there is no "Play next"', !(await seen('tabNext')));
+  await tap('#sheetBody .plain'); check('added to "Play next"', await said('place demo:0 true last'));
+  for (const id of [1, 2]) {
+    await b.js(`(() => { const q = document.getElementById('query'); q.value = ${JSON.stringify(['', "baldur", 'balatro'][id])}; q.dispatchEvent(new Event('input')); })()`);
+    await until(() => b.js(`document.querySelector('.game')?.dataset.id === 'demo:${id}'`));
+    await tap('.game'); await tap('#sheetBody .plain'); check('and another', await said(`place demo:${id} true last`));
+  }
+  await until(() => seen('tabNext'));
+  await tap('#tabNext');
+  const order = () => b.js(`[...document.querySelectorAll('#queue li .open')].map((e) => e.textContent).join('|')`);
+  check('it has its own page, in order', await until(async () => (await order()) === "Hades II|Baldur's Gate 3|Balatro"), await order());
+  await b.sleep(2300); await fits('play next'); await shot('next');
+  await tap('#queue li:nth-child(3) .icon'); check('one up', await said("place demo:2 true demo:1") && (await order()) === "Hades II|Balatro|Baldur's Gate 3", await order());
+  await tap('#queue li:nth-child(1) .icon:last-child'); check('one down', await said('place demo:0 true demo:1') && (await order()) === "Balatro|Hades II|Baldur's Gate 3", await order());
+  await tap('#queue li:nth-child(2) .icon:last-child'); check('down to the end', await said('place demo:0 true last'));
+  await b.sleep(400); check('the PC agrees', (await order()) === "Balatro|Baldur's Gate 3|Hades II", await order());
+  for (const id of [2, 1, 0]) { await tap('#queue .open'); await tap('#sheetBody .plain'); check('taken off', await said(`place demo:${id} false`)); await b.sleep(400); }
+  check('an empty list is gone', !(await seen('tabNext')) && (await seen('games')));
+  await b.js(`(() => { const q = document.getElementById('query'); q.value = 'hades'; q.dispatchEvent(new Event('input')); })()`);
+  await until(() => b.js(`document.querySelector('.game')?.dataset.id === 'demo:0'`));
+  await tap('.game');
   await tap('#sheetBody .main'); check('play', await said('play demo:0'));
   show('game');
   check('a running game takes the place of the pad', await until(async () => (await seen('playing')) && !(await seen('pad'))));

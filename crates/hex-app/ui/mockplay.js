@@ -1,7 +1,7 @@
 // Mock of the play log and "What to play" (crates/hex-app/src/{stats,suggest}.rs, crates/hex-store/src/{playlog,suggest}.rs).
 // Design-time: #stats&histp (the history page), #...&nostats (empty play log), #whatplay[/<minutes>[/continue|new]],
 // #whatplay&next[=<n>] (n games in "Play next"), #page/<n>&away (last played two months earlier),
-// #whatplay&wpnone (nothing fits), &wpempty (empty library), &wpfew (two games only).
+// #whatplay&wpalone (no games for several), #whatplay&wpnone (nothing fits), &wpempty (empty library), &wpfew (two games only).
 import { playLog } from './mockextras.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -48,11 +48,11 @@ export function makePlayCommands({ games }) {
       await sleep(120);
       if (a.mode) { mode = a.mode; minutes = a.minutes ?? null; }
       const lib = flag('wpempty') ? [] : games.filter((g) => !g.hidden);
-      const fit = flag('wpnone') ? [] : lib.filter((g) => !['done', 'dropped'].includes(g.status) && g.playNext == null && (mode === 'any' || (mode === 'continue') === started(g)));
+      const fit = flag('wpnone') ? [] : lib.filter((g) => !['done', 'dropped'].includes(g.status) && g.playNext == null && (mode === 'any' || (mode === 'together' ? games.indexOf(g) % 2 === 0 : (mode === 'continue') === started(g))));
       const old = fit.filter(started).sort((x, y) => (y.lastPlayed || 0) - (x.lastPlayed || 0)), fresh = fit.filter((g) => !started(g));
       const mixed = []; for (let i = 0; i < Math.max(old.length, fresh.length); i++) mixed.push(...[old[i], fresh[i]].filter(Boolean));
       const ok = mixed.filter((g) => !refused.has(g.id)).slice(0, flag('wpfew') ? 2 : 8).sort((x, y) => y.installed - x.installed);
-      return { picks: ok.map((g) => ({ id: g.id, installed: g.installed, reason: reasonOf(g, games.indexOf(g)) })), minutes, mode, refused: fit.filter((g) => refused.has(g.id)).length, library: lib.length, learned: learned || refused.size > 0 };
+      return { picks: ok.map((g) => ({ id: g.id, installed: g.installed, reason: mode === 'together' ? { kind: 'together', with: ['online', 'coop', 'local'][(games.indexOf(g) >> 1) % 3] } : reasonOf(g, games.indexOf(g)) })), minutes, mode, refused: fit.filter((g) => refused.has(g.id)).length, library: lib.length, together: !flag('wpalone'), learned: learned || refused.size > 0 };
     },
     suggest_refuse: async ({ id }) => { refused.add(id); learned = true; },
     suggest_reset: async () => { refused.clear(); learned = false; },

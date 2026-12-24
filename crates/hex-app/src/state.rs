@@ -232,6 +232,7 @@ impl AppState {
         let sources = all_sources_with(&SourceOptions {
             ea_offer_cache: Some(offers),
             thirdparty_choice: Some(choice_file.clone()),
+            game_folders: Some(root.join("gamefolders.json")),
             itch_library: Some(root.join("itch").join("library.json")),
         });
         let images = store.lock().map_err(|_| "store lock")?.image_index();

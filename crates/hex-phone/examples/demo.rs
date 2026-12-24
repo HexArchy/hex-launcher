@@ -3,7 +3,7 @@
 //! `child` (a child asks for time), `childgame` (for a game), `childshut` (this phone may not answer), `grown` (back in a grown-up profile).
 //! Everything the phone does is printed. tools/phone-page.mjs drives it.
 #![allow(clippy::unwrap_used, clippy::print_stdout)]
-use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Reply, Step, Ui, Volume};
+use hex_phone::{Action, Backend, Field, GameCard, Limits, Link, Phone, Playing, PowerCan, Question, Refusal, Reply, Step, Ui, Volume};
 use hex_platform::lan::LanNet;
 use hex_platform::secret::{KeySealer, MemoryStore};
 use std::io::BufRead;
@@ -29,6 +29,7 @@ struct Demo {
     ui: Mutex<Ui>,
     game: Mutex<bool>,
     link: Mutex<Option<Link>>,
+    next: Mutex<Vec<String>>,
     child: Mutex<bool>,
     question: Mutex<Option<Question>>,
     volume: Mutex<Volume>,
@@ -83,6 +84,9 @@ impl Backend for Demo {
         let kind = if p.extension()? == "png" { "image/png" } else { "image/jpeg" };
         Some((kind, std::fs::read(p).ok()?))
     }
+    fn next(&self) -> Vec<GameCard> {
+        self.next.lock().unwrap().iter().filter_map(|id| self.game(id)).collect()
+    }
     fn link(&self) -> Option<Link> {
         self.link.lock().unwrap().clone()
     }
@@ -101,6 +105,19 @@ impl Backend for Demo {
     fn play(&self, id: &str) -> bool {
         println!("play {id}");
         true
+    }
+    fn place(&self, id: &str, on: bool, before: Option<&str>) -> Result<(), Refusal> {
+        println!("place {id} {on} {}", before.unwrap_or("last"));
+        let mut n = self.next.lock().unwrap();
+        if on && n.len() >= 10 && !n.iter().any(|x| x == id) {
+            return Err(Refusal::Full);
+        }
+        n.retain(|x| x != id);
+        if on {
+            let at = before.and_then(|b| n.iter().position(|x| x == b)).unwrap_or(n.len());
+            n.insert(at, id.into());
+        }
+        Ok(())
     }
     fn set_volume(&self, level: u8) -> bool {
         println!("volume {level}");
@@ -144,6 +161,7 @@ fn main() {
         ui: Mutex::default(),
         game: Mutex::new(false),
         link: Mutex::default(),
+        next: Mutex::default(),
         child: Mutex::default(),
         question: Mutex::default(),
         volume: Mutex::new(Volume { level: 46, muted: false }),
