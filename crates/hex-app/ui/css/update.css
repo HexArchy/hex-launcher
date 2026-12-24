@@ -7,10 +7,9 @@
 .upd-news li::before { content: ""; position: absolute; left: calc(4 * var(--u)); top: calc(16 * var(--ut)); width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, .5); }
 .upd-news li.more { color: var(--text-dim); }
 .upd-news li.more::before { display: none; }
-.upd-why { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 
 /* the same picture as crates/hex-setup draws while the installer works: same places, same sizes (1280 x 720 there, 2560 x 1440 here) */
-.upd-full { position: absolute; inset: 0; z-index: 60; background: #08090c; opacity: 0; transition: opacity 240ms ease; text-align: center; overflow: hidden; }
+.upd-full { position: absolute; inset: 0; z-index: 58; background: #08090c; opacity: 0; transition: opacity 240ms ease; text-align: center; overflow: hidden; }
 .upd-full.shown { opacity: 1; }
 .upd-full[hidden] { display: none; }
 .upd-room { position: absolute; left: 50%; top: 50%; width: calc(3440 * var(--u)); height: calc(1440 * var(--u)); transform: translate(-50%, -50%); }
@@ -19,9 +18,7 @@
 /* a window taller than the picture: no edge above and below */
 @media (max-aspect-ratio: 175/100) { .upd-room { -webkit-mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent); } }
 .upd-full h1 { position: absolute; left: 0; right: 0; top: calc(50% + 98 * var(--u)); font-size: calc(80 * var(--u)); font-weight: 300; line-height: 1.3; letter-spacing: -.01em; }
-.upd-line, .upd-admin { position: absolute; left: 0; right: 0; font-size: calc(36 * var(--u)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, max(.78, var(--dim))); }
-.upd-line { top: calc(50% + 220 * var(--u)); font-size: calc(40 * var(--u)); }
-.upd-admin { top: calc(50% + 352 * var(--u)); font-size: calc(30 * var(--u)); color: rgba(255, 255, 255, max(.62, var(--dim))); }
+.upd-line { position: absolute; left: 0; right: 0; top: calc(50% + 220 * var(--u)); font-size: calc(40 * var(--u)); font-weight: 400; line-height: 1.4; color: rgba(255, 255, 255, max(.78, var(--dim))); }
 .upd-bar { position: absolute; left: 50%; top: calc(50% + 320 * var(--u)); width: calc(600 * var(--u)); height: calc(8 * var(--u)); margin-left: calc(-300 * var(--u)); border-radius: calc(4 * var(--u)); background: rgba(255, 255, 255, .16); overflow: hidden; }
 .upd-bar.off { opacity: 0; }
 .upd-bar i { display: block; height: 100%; border-radius: inherit; background: #fff; transform: scaleX(0); transform-origin: 0 50%; transition: transform 160ms linear; }
