@@ -904,7 +904,7 @@ A static JSON file at the `updateUrl` of the manifest. `hex-addon pack` writes i
 
 ## The catalogue
 
-A signed list of add-ons that a Hex can show under Settings > Connections and add-ons > Add-ons > Catalogue. **No build has one yet**, and then there is no such row.
+A signed list of add-ons that a Hex can show under Settings > Connections and add-ons > Add-ons > Catalog. **No build has one yet**, and then there is no such row.
 Debug and selftest builds take one from `HEX_ADDONS_REGISTRY` (its address) together with `HEX_ADDONS_REGISTRY_KEY` (its public key).
 
 ```json

@@ -245,7 +245,7 @@ const ru = {
   'set.shop.regionHint': 'Цены и скидки показываются для покупки с аккаунта этого региона.', 'set.shop.risky': 'Скрывать сомнительных продавцов',
   'set.shop.riskyHint': 'Продавцы с низкой долей положительных отзывов и аккаунты вместо ключей не показываются',
   'set.shop.note': 'Покупка всегда происходит на сайте магазина: приложение только показывает цены.',
-  // store catalogue
+  // store catalog
   'store.catalog': 'Каталог', 'cat.topSellers': 'Топ продаж', 'cat.new': 'Новинки', 'cat.soon': 'Скоро выйдут', 'cat.genres': 'Жанры', 'cat.all': 'Все',
   'cat.more': 'Показать ещё', 'cat.loadingMore': 'Загружаю ещё...', 'cat.filters': 'Фильтры', 'cat.sortBy': 'Сортировка: {s}', 'cat.reset': 'Сбросить',
   'cat.sort.popular': 'Популярные', 'cat.sort.new': 'Новые', 'cat.sort.discount': 'Со скидкой', 'cat.sort.rating': 'По рейтингу',
@@ -662,7 +662,7 @@ const en = {
   'fmt.unknown': 'Unknown', 'size.approx': '≈ {s}',
   'det.loading': 'Loading game data...', 'det.noData': 'No data for this game', 'det.fail': 'Could not load game data',
   'det.noDataHint': 'The stores gave no description or screenshots. The game still starts as usual',
-  'det.about': 'About', 'det.srcWiki': 'Source: Wikipedia and Wikidata (CC BY-SA)', 'det.srcRiot': 'Source: the official Riot Games site', 'det.srcEpic': 'Source: the Epic Games Store', 'det.srcGog': 'Source: the GOG catalogue', 'det.enOnlyStore': 'This description is English only in the store', 'det.enOnlyWiki': 'There is no article in this language: the text is from the English Wikipedia', 'det.enOnly': 'This description is English only in Steam', 'det.full': 'Show full text', 'det.short': 'Collapse', 'det.developer': 'Developer', 'det.publisher': 'Publisher',
+  'det.about': 'About', 'det.srcWiki': 'Source: Wikipedia and Wikidata (CC BY-SA)', 'det.srcRiot': 'Source: the official Riot Games site', 'det.srcEpic': 'Source: the Epic Games Store', 'det.srcGog': 'Source: the GOG catalog', 'det.enOnlyStore': 'This description is English only in the store', 'det.enOnlyWiki': 'There is no article in this language: the text is from the English Wikipedia', 'det.enOnly': 'This description is English only in Steam', 'det.full': 'Show full text', 'det.short': 'Collapse', 'det.developer': 'Developer', 'det.publisher': 'Publisher',
   'det.release': 'Release date', 'det.genres': 'Genres', 'det.trailers': 'Trailers', 'det.screens': 'Screenshots', 'det.shotN': 'Screenshot {i} of {n}', 'det.reviews': 'Reviews',
   'det.score.1': 'Overwhelmingly Negative', 'det.score.2': 'Very Negative', 'det.score.3': 'Negative', 'det.score.4': 'Mostly Negative', 'det.score.5': 'Mixed', 'det.score.6': 'Mostly Positive', 'det.score.7': 'Positive', 'det.score.8': 'Very Positive', 'det.score.9': 'Overwhelmingly Positive',
   'det.positive': '{p}% positive', 'det.total': '{n} in total', 'det.hours': '{h} h played', 'det.up': 'Recommended', 'det.down': 'Not recommended',
@@ -841,11 +841,11 @@ const en = {
   'store.menu.open': 'Game page', 'store.menu.web': 'Open in the store ↗', 'store.menu.epic': 'Claim on Epic ↗',
   'store.openFail': 'Could not open the link', 'store.wishAdded': 'Added to the wishlist', 'store.wishRemoved': 'Removed from the wishlist',
   'search.inLibrary': 'In your library', 'search.inStore': 'In the store', 'search.storeNone': 'Nothing in the store', 'search.storeLoading': 'Searching the store...',
-  'set.cat.shop': 'Store', 'set.cat.shopHint': 'Price region and offers', 'set.shop.region': 'Store region', 'set.shop.hPrices': 'Prices', 'set.shop.hCatalog': 'Catalogue', 'set.shop.currency': 'Show prices in', 'set.shop.currencyHint': 'Converted at the CBR rate, marked ≈', 'set.shop.curAuto': 'As in Steam ({cur})', 'set.shop.curOffline': 'Exchange rates have not loaded yet: no network', 'set.shop.find': 'Search', 'set.shop.findHint': 'Name or code', 'set.shop.findNone': 'Nothing found. Search again',
+  'set.cat.shop': 'Store', 'set.cat.shopHint': 'Price region and offers', 'set.shop.region': 'Store region', 'set.shop.hPrices': 'Prices', 'set.shop.hCatalog': 'Catalog', 'set.shop.currency': 'Show prices in', 'set.shop.currencyHint': 'Converted at the CBR rate, marked ≈', 'set.shop.curAuto': 'As in Steam ({cur})', 'set.shop.curOffline': 'Exchange rates have not loaded yet: no network', 'set.shop.find': 'Search', 'set.shop.findHint': 'Name or code', 'set.shop.findNone': 'Nothing found. Search again',
   'set.shop.regionHint': 'Prices and deals are shown for buying with an account of this region.', 'set.shop.risky': 'Hide doubtful sellers',
   'set.shop.riskyHint': 'Sellers with few positive reviews, and accounts instead of keys, are not shown',
   'set.shop.note': 'You always buy on the store\'s own site: the app only shows prices.',
-  // store catalogue
+  // store catalog
   'store.catalog': 'Catalog', 'cat.topSellers': 'Top sellers', 'cat.new': 'New releases', 'cat.soon': 'Coming soon', 'cat.genres': 'Genres', 'cat.all': 'All',
   'cat.more': 'Show more', 'cat.loadingMore': 'Loading more...', 'cat.filters': 'Filters', 'cat.sortBy': 'Sort: {s}', 'cat.reset': 'Reset',
   'cat.sort.popular': 'Popular', 'cat.sort.new': 'Newest', 'cat.sort.discount': 'On sale', 'cat.sort.rating': 'Best rated',

@@ -1,4 +1,4 @@
-// Strings of updates, signatures and the catalogue of add-ons (js/addonupdates.js, js/parts/addonrows.js); i18n.js adds them to its two dictionaries.
+// Strings of updates, signatures and the catalog of add-ons (js/addonupdates.js, js/parts/addonrows.js); i18n.js adds them to its two dictionaries.
 export const ru = {
   'set.cat.addonupd': 'Обновления', 'set.cat.addoncat': 'Каталог', 'set.cat.addonmore': 'Подробности',
   'adu.rowHint': 'Новые версии ваших дополнений', 'adu.has': 'Есть версия {v}', 'adu.nothing': 'Новых версий нет.',
@@ -22,7 +22,7 @@ export const ru = {
   'addon.state.otherAuthor': 'В папке дополнений одно из них заменили чужим. Оно выключено и начнёт с нуля',
 };
 export const en = {
-  'set.cat.addonupd': 'Updates', 'set.cat.addoncat': 'Catalogue', 'set.cat.addonmore': 'Details',
+  'set.cat.addonupd': 'Updates', 'set.cat.addoncat': 'Catalog', 'set.cat.addonmore': 'Details',
   'adu.rowHint': 'New versions of your add-ons', 'adu.has': 'Version {v} is ready', 'adu.nothing': 'No new versions.',
   'adu.all': 'Update all', 'adu.do': 'Update', 'adu.to': 'Update to {v}', 'adu.wants': 'Asks for more', 'adu.working': 'Updating…',
   'adu.look': 'Check now', 'adu.looking': 'Checking…', 'adu.daily': 'Look once a day', 'adu.dailyHint': 'Hex asks the authors\' sites only whether there is a new version. Nothing about you is sent, and you install the updates yourself',
@@ -34,12 +34,12 @@ export const en = {
   'adu.new': 'What\'s new', 'adu.by': '{a} · version {v}',
   'adu.more': 'Details', 'adu.moreHint': 'Version, author, signature',
   'adu.authorHint': 'The name the author chose. Hex does not check it', 'adu.sign': 'Author\'s signature', 'adu.signHint': 'It tells Hex that an update comes from the same author', 'adu.unsigned': 'None', 'adu.unsignedHint': 'Hex cannot tell an update from somebody else\'s file and does not look for new versions',
-  'adu.unsignedWarn': 'The author did not sign this add-on. Hex cannot confirm who made it.', 'adu.from': 'Updates', 'adu.fromNone': 'From a file only', 'adu.fromCat': 'From the catalogue',
-  'adu.catHint': 'Add-ons you can install from here', 'adu.catEmpty': 'The catalogue is empty so far.', 'adu.catLost': 'The catalogue did not open.', 'adu.newLost': 'The add-on did not open.', 'adu.catHave': 'Installed', 'adu.install': 'Install', 'adu.installHint': 'It is off at first: you allow what it needs in the next step', 'adu.openIt': 'Open', 'adu.needs': 'Will ask for',
+  'adu.unsignedWarn': 'The author did not sign this add-on. Hex cannot confirm who made it.', 'adu.from': 'Updates', 'adu.fromNone': 'From a file only', 'adu.fromCat': 'From the catalog',
+  'adu.catHint': 'Add-ons you can install from here', 'adu.catEmpty': 'The catalog is empty so far.', 'adu.catLost': 'The catalog did not open.', 'adu.newLost': 'The add-on did not open.', 'adu.catHave': 'Installed', 'adu.install': 'Install', 'adu.installHint': 'It is off at first: you allow what it needs in the next step', 'adu.openIt': 'Open', 'adu.needs': 'Will ask for',
   'adu.key': 'Author\'s signature', 'adu.keyMake': 'Create your author\'s signature', 'adu.keyMakeHint': 'One for all your add-ons. With it Hex recognises your updates', 'adu.keyFile': 'Keep a copy of this file and show it to nobody: {p}', 'adu.keyMade': 'The signature is ready. Keep a copy of the file in a safe place',
-  'adu.stop.stolen-key': 'Stopped: the author\'s key was stolen', 'adu.stop.harmful': 'Stopped: this add-on does harm', 'adu.stop.unsafe': 'Stopped: this version has a dangerous flaw', 'adu.stop.other': 'Stopped by the owner of the catalogue',
+  'adu.stop.stolen-key': 'Stopped: the author\'s key was stolen', 'adu.stop.harmful': 'Stopped: this add-on does harm', 'adu.stop.unsafe': 'Stopped: this version has a dangerous flaw', 'adu.stop.other': 'Stopped by the owner of the catalog',
   'adu.stopHint': 'It cannot be switched on. Its data is still there, and only you can remove it.',
-  'adu.dailyCat': 'Hex asks the authors\' sites and the catalogue whether there is a new version and whether an add-on was stopped. Nothing about you is sent, and you install the updates yourself',
+  'adu.dailyCat': 'Hex asks the authors\' sites and the catalog whether there is a new version and whether an add-on was stopped. Nothing about you is sent, and you install the updates yourself',
   'adu.packed': 'Done, signed: {p}', 'adu.packedBare': 'Done, not signed: {p}',
   'addon.state.otherAuthor': 'One of the add-ons in the add-ons folder was replaced by somebody else\'s. It is off and starts from nothing',
 };

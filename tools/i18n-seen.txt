@@ -30,7 +30,7 @@ ui:det.about 4efca0
 ui:det.srcWiki 63a895
 ui:det.srcRiot 1dcfa5
 ui:det.srcEpic ff2e09
-ui:det.srcGog 4fd931
+ui:det.srcGog ce366f
 ui:det.enOnlyStore 6f4bfb
 ui:det.enOnlyWiki ae6e20
 ui:det.enOnly 1b849a
@@ -611,7 +611,7 @@ ui:set.cat.shop ee7da9
 ui:set.cat.shopHint 4fedb1
 ui:set.shop.region 56b156
 ui:set.shop.hPrices 5a6e4f
-ui:set.shop.hCatalog 103451
+ui:set.shop.hCatalog 3877d1
 ui:set.shop.currency 35cdd0
 ui:set.shop.currencyHint 3bb59d
 ui:set.shop.curAuto ceae46
@@ -2358,7 +2358,7 @@ ui:phone.help 5ef7c0
 ui:phone.unknown 32f299
 ui:phone.paired 5b105b
 ui:set.cat.addonupd 22e2ba
-ui:set.cat.addoncat 103451
+ui:set.cat.addoncat 3877d1
 ui:set.cat.addonmore 45989d
 ui:adu.rowHint 52ebc0
 ui:adu.has 8ea3b2
@@ -2398,10 +2398,10 @@ ui:adu.unsignedHint 917daf
 ui:adu.unsignedWarn 94287c
 ui:adu.from 22e2ba
 ui:adu.fromNone 0cf8b9
-ui:adu.fromCat d9d47c
+ui:adu.fromCat d674ad
 ui:adu.catHint b2c15c
-ui:adu.catEmpty 8a29bb
-ui:adu.catLost ba0cc4
+ui:adu.catEmpty b49706
+ui:adu.catLost a0d863
 ui:adu.newLost d9744a
 ui:adu.catHave f8b32f
 ui:adu.install 569ca4
@@ -2416,9 +2416,9 @@ ui:adu.keyMade fe913c
 ui:adu.stop.stolen-key f3c538
 ui:adu.stop.harmful fe17c3
 ui:adu.stop.unsafe ebb2d6
-ui:adu.stop.other ec841a
+ui:adu.stop.other e8d637
 ui:adu.stopHint 41aedb
-ui:adu.dailyCat 7c6fc7
+ui:adu.dailyCat 65e923
 ui:adu.packed b6ecdf
 ui:adu.packedBare a16ad8
 ui:addon.state.otherAuthor 53d35c
