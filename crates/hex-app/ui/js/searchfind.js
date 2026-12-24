@@ -228,7 +228,7 @@ function search(query, max) {
     const covered = known.reduce((a, x, k) => a + Math.max(fit[k], understood.has(x.i) ? phrase : 0) * x.weight, 0) / sum;
     const share = 0.9 * known.reduce((a, x, k) => a + Math.max(fit[k], understood.has(x.i) ? phrase : 0), 0) / (known.length || 1);
     const all = plain ? n === known.length : known.every((x, k) => x.weak || fit[k] || (phrase && understood.has(x.i)));
-    const second = lone && l.second.has(q[0].m.s);
+    const second = lone && (l.second.has(q[0].m.s) || q[0].m.hits.some(([e, v]) => v > 0.8 && l.second.has(e.s)));
     const names = (w, x) => w.w === x.w || w.s === x.m.s || (x === last && open && x.w.length > 2 && w.w.startsWith(x.w)) || x.m.hits.some(([e, v]) => v > 0.6 && e.s === w.s);
     const starts = second || (q.length <= l.own.length && q.every((x, k) => names(l.own[k], x)));
     const rank = (starts ? (l.kind === 'place' ? 0.33 : 0.3) : 0) + (all ? 0.2 : 0) + (phrase ? 0.15 + 0.05 * spokenOf.get(i) : 0) + (!plain && known.some((x, k) => x.weak && fit[k]) ? 0.15 : 0)

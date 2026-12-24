@@ -6,8 +6,8 @@ import { normalize } from './util.js';
 // A word after "=" is a second name, worth as much as the first (what the page was called before).
 export const WORDS = {
   // pages of the settings
-  'set.cat.launchers': 'магазины лаунчер выключить отключить включить убрать_лаунчер убрать_магазин спрятать_лаунчер не видит steam epic gog игры launcher stores turn off disable remove_store remove_launcher games',
-  'set.cat.accounts': 'вход логин войти залогиниться авторизация учётная запись пароль выйти steam epic gog ubisoft battle_net epic_games xbox itch amazon подключить login log in sign account out connect link password',
+  'set.cat.launchers': 'магазины лаунчер выключить отключить включить убрать_лаунчер убрать_магазин спрятать_лаунчер не видит =steam =epic =gog игры launcher stores turn off disable remove_store remove_launcher games',
+  'set.cat.accounts': 'вход логин войти залогиниться авторизация учётная запись пароль выйти =steam =epic =gog ubisoft battle_net epic_games xbox itch amazon подключить login log in sign account out connect link password',
   'set.cat.friends': 'онлайн друг показывать online friend show',
   'set.cat.shop': 'скидки цены настройки магазина deals prices settings',
   'set.cat.devices': 'подключения устройства connections devices',
