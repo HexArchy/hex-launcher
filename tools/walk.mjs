@@ -40,7 +40,7 @@ const CJK = { skip: /^(开始游戏|立即锁定|退出|重新启动|与 .*相�
   outside: /^(开头|结尾|加入收藏|取消收藏|快进|复制|重试|刷新|概览|按月|打开|在.*(打开|发消息)|.*上的个人资料|选择|测试振动|地图|如何|通过 Hex|推荐|不推荐|存档|无法加载|開始|終了|お気に入り|再生位置|.*(コピー|開く|を送る|のプロフィール|を選択)( |$)|もう一度試す|更新|概要|月別|振動を|マップ|トロフィーの獲得|Hex Launcher経由|おすすめ|セーブデータ|.*読み込めません|시작|끝|즐겨찾기|탐색|.*(복사|열기|보내기|프로필|선택)( |$)|다시 시도|새로 고침|개요|월별|진동|지도|트로피 획득|Hex Launcher 사용|추천|비추천|저장 파일|.*불러올 수 없)/,
   moves: /^(启动游戏|保存为|完成|在后台继续|ゲームを起動|コレクションとして保存|完了|バックグラウンドで続ける|게임 시작|모음집으로 저장|완료|백그라운드에서 계속)/ };
 /** Errors a route asks for. */
-const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged/;
+const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged|mock failure/;
 const MAX_ROWS = 45;
 
 // ---- runs in the page

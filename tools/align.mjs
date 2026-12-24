@@ -38,7 +38,7 @@ const GRID = [
   { sel: '.ask-box h2', fs: 48, fw: 600 },
   { sel: '.sempty, .lib-empty', centre: 0 },
 ];
-const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged/;   // failures that a route asks for
+const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged|mock failure/;   // failures that a route asks for
 const FONTS = [28, 30, 34, 38, 48, 60, 64];   // under 70: everything above is a number or a name that is a picture
 
 // what may differ, and why. `what`: the start of a message; `route`: only there

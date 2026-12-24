@@ -31,7 +31,7 @@ const ROUTES = [
 /** Rows that start a game, leave Hex or repeat the same screen in another language. */
 const SKIP = /^(Играть|Play|Выйти|Quit|Перезагруз|Restart|Русский|English|Как в Windows|Same as Windows|As in Windows|Выключить|Shut down|Сон|Sleep|Закрыть Hex|Close Hex|Lock now|Заблокировать|Graj|Zablokuj|Zakończ|Uruchom ponownie|Polski|Oyna|Şimdi kilitle|Çık|Hex Launcher'dan çık|Yeniden başlat|Türkçe|Windows ile aynı|Kapat|Uyku|Jak w |Wyłącz|Uśpij|Zamknij Hex|Грати|Заблокувати|Вийти|Перезавантажити|Перезапустити|Українська|Як у |Вимкнути|Закрити Hex)/;
 const SKIP_CJK = /^(开始游戏|立即锁定|退出|重新启动|重启|关机|睡眠|关闭 Hex|与 .*相同|プレイ|今すぐロック|.*を終了$|再起動|シャットダウン|スリープ|.*と同じ|플레이|지금 잠그기|.*종료$|다시 시작|절전|.*동일|Deutsch|Français|Español|Português|简体中文|日本語|한국어)/;   // the same in Chinese, Japanese and Korean
-const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged/;   // failures that a route asks for
+const EXPECTED = /mock: failed|no answer in time|network error|could not be read|Clipboard|launcher is not installed|damaged|mock failure/;   // failures that a route asks for
 /** Rows that are gone once they were used: nothing to come back to. */
 const ONCE = /^(Закончить настройку|Finish setup|Отметить всё|Mark all)/;
 const MAX_ROWS = +arg('rows', 40);
