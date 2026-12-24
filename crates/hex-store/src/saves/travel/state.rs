@@ -191,12 +191,17 @@ pub fn write(game: &str, h: &Head) -> Result<Vec<u8>, crate::StoreError> {
 }
 
 pub fn read(game: &str, device: &str, bytes: &[u8]) -> Result<Head, Bad> {
+    read_key(&game_key(game), device, bytes)
+}
+
+/// `key`: the [`game_key`].
+pub fn read_key(key: &str, device: &str, bytes: &[u8]) -> Result<Head, Bad> {
     if bytes.len() as u64 > MAX_HEAD {
         return Err(Bad::TooBig);
     }
     let (mut o, sealed) = sealed::unseal(bytes).map_err(|_| Bad::Damaged)?;
     let text = |o: &Map<String, serde_json::Value>, k: &str| o.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
-    if !sealed || text(&o, "kind") != KIND || text(&o, "game") != game_key(game) || text(&o, "device") != device {
+    if !sealed || text(&o, "kind") != KIND || text(&o, "game") != key || text(&o, "device") != device {
         return Err(Bad::Damaged);
     }
     if o.get("minFormat").and_then(|v| v.as_u64()).unwrap_or(u64::MAX) > FORMAT {

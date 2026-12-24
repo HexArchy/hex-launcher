@@ -1,7 +1,7 @@
 //! Pairs of made-up PCs with a cloud between them that is late, cuts files off and makes conflict copies. Only temporary folders.
 
 use super::line::Step;
-use super::shelf::{PlainShelf, RawHead};
+use super::shelf::{FolderShelf, Open, RawHead};
 use super::spots::{spots, Family, NoFit};
 use super::*;
 use crate::saves::paths::Folders;
@@ -106,7 +106,7 @@ impl World {
 impl Pc<'_> {
     fn with<T>(&self, f: impl FnOnce(&Kit, &mut Rec) -> Result<T>) -> Result<T> {
         let clouds = FixedClouds::default();
-        self.with_shelf(&PlainShelf { folder: self.folder.clone(), clouds: &clouds }, f)
+        self.with_shelf(&FolderShelf { cover: &Open, folder: self.folder.clone(), clouds: &clouds }, f)
     }
 
     fn with_shelf<T>(&self, shelf: &dyn Shelf, f: impl FnOnce(&Kit, &mut Rec) -> Result<T>) -> Result<T> {
@@ -519,20 +519,6 @@ fn nothing_happens_while_the_game_runs() {
     assert!(b.tree().is_empty());
 }
 
-#[test]
-fn a_locked_folder_is_seen() {
-    let w = world();
-    let a = w.pc(1);
-    let clouds = FixedClouds::default();
-    let shelf = PlainShelf { folder: a.folder.clone(), clouds: &clouds };
-    assert!(!shelf.is_locked().unwrap());
-    fs::create_dir_all(a.folder.join("Hex Launcher").join("Sync")).unwrap();
-    fs::write(a.folder.join("Hex Launcher").join("Sync").join("0123456789abcdef.json"), "{}").unwrap();
-    assert!(!shelf.is_locked().unwrap());
-    fs::write(a.folder.join("Hex Launcher").join("Sync").join("lock-0123456789abcdef.json"), "{}").unwrap();
-    assert!(shelf.is_locked().unwrap());
-}
-
 // ---- input from outside
 
 /// A state of a stranger's PC, well formed except for what the test does to it.
@@ -846,7 +832,7 @@ fn a_place_the_other_pc_does_not_know_stops_everything() {
 
 // ---- a folder that fails in the middle
 
-struct Weak<'a>(PlainShelf<'a>, Cell<u32>);
+struct Weak<'a>(FolderShelf<'a>, Cell<u32>);
 
 impl Weak<'_> {
     fn step(&self) -> io::Result<()> {
@@ -888,7 +874,7 @@ fn a_folder_that_goes_away_in_the_middle() {
     let w = world();
     let (a, b) = (w.pc(1), w.pc(2));
     let clouds = FixedClouds::default();
-    let weak = |p: &Pc, n| Weak(PlainShelf { folder: p.folder.clone(), clouds: &clouds }, Cell::new(n));
+    let weak = |p: &Pc, n| Weak(FolderShelf { cover: &Open, folder: p.folder.clone(), clouds: &clouds }, Cell::new(n));
     (0..3).for_each(|i| a.write(&format!("{i}"), &format!("file {i}")));
     for n in 1..=4 {
         assert!(a.with_shelf(&weak(&a, n), |k, r| k.send(r)).is_err());
