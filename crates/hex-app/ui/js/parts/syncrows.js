@@ -6,8 +6,11 @@ import { lostRows } from './lost.js';
 import { toast } from './toast.js';
 import { dateText } from './backuprows.js';
 import { fmtLastPlayed } from '../util.js';
+import { openMenu } from './menu.js';
+import { askNewPassword, askPassword } from './syncpass.js';
 
-const ERRORS = ['noFolder', 'noWrite', 'safety', 'full', 'inHex', 'otherProfile', 'failed'];
+const ERRORS = ['noFolder', 'noWrite', 'safety', 'full', 'inHex', 'otherProfile', 'failed', 'askPassword', 'passwordChanged', 'passwordGone', 'lockWait', 'notYet'];
+const ASKS = ['askPassword', 'passwordChanged'];
 const errorText = (e) => { const k = String((e && e.message) || e); return t('sync.e.' + (ERRORS.includes(k) ? k : 'failed')); };
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
@@ -42,16 +45,45 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
   const chooseMenu = (key) => pickCloud({ at: rl.el(key), offers: offers(), folder: s.folder, title: t('sync.pick'), choose });
   const flip = () => (s.enabled ? act(() => api.syncEnable(false)) : s.folder ? act(() => api.syncEnable(true)) : chooseMenu('on'));
 
+  // ---- the password of the folder
+  async function enter() {
+    if (busy) return;
+    const work = (on) => { busy = on; rerender(); };
+    try {
+      const n = await askPassword(async (p) => { work(true); try { return await api.syncUnlock(p); } finally { work(false); } });
+      if (n) { s = n; turn++; lost = reading = false; rerender(); }
+    } catch (e) { console.error(e); toast(errorText(e), 7000); }
+  }
+  async function setPassword(title, hint) {
+    const p = await askNewPassword(title, hint);
+    if (p) await act(async () => { const n = await api.syncProtect(p); if (!n.error) toast(t('sync.lockDone'), 9000); return n; });
+  }
+  /** One question before the folder is open again; the way back is first. */
+  const openUp = (key, title, note, label) => openMenu(rl.el(key), [{ label: t('ask.cancel'), run: () => {} }, { label, run: () => act(() => api.syncUnprotect()) }], { title, note, full: true });
+  const lockMenu = () => openMenu(rl.el('lock'), [
+    { label: t('sync.p.change'), run: () => setPassword(t('sync.p.change'), t('sync.p.changeHint')) },
+    { label: t('sync.p.off'), run: () => openUp('lock', t('sync.p.offTitle'), t('sync.p.offNote'), t('sync.p.off')) },
+  ], { title: t('sync.p.enter') });
+  function lockRow() {
+    if (ASKS.includes(s.error)) return { key: 'lost', kind: 'action', label: t('sync.lost'), desc: t('sync.lostHint'), run: () => setPassword(t('sync.lostTitle'), t('sync.lostText')) };
+    if (s.error === 'passwordGone') return null;
+    const desc = !s.protected ? 'sync.lockHint' : s.askAgain ? 'sync.lockAgain' : 'sync.lockOn';
+    return { key: 'lock', kind: 'toggle', label: t('sync.lock'), desc: t(desc), on: s.protected, run: () => (s.protected ? lockMenu() : setPassword(t('sync.lock'), t('sync.p.newHint'))) };
+  }
+
   /** One line for the whole state: what is, since when, and the one thing that helps when something is wrong. */
   function stateRow() {
     const again = () => act(() => api.syncNow());
     const row = (label, desc, run = again) => ({ key: 'now', kind: 'action', label, desc, value: s.lastOk ? fmtLastPlayed(s.lastOk) : '', run });
     if (busy || (s.running && !lost)) return { ...row(t('sync.st.run'), ''), value: '' };
     const bad = (e, desc, run) => ({ ...row(errorText(e), desc, run), value: s.lastOk ? t('sync.st.last', { d: midSentence(fmtLastPlayed(s.lastOk)) }) : '' });
+    if (ASKS.includes(s.error)) return bad(s.error, t('sync.act.enter'), enter);
+    if (s.error === 'passwordGone') return bad(s.error, t('sync.act.gone'), () => openUp('now', t('sync.e.passwordGone'), t('sync.p.goneNote'), t('sync.p.goneGo')));
+    if (s.error === 'lockWait') return row(t('sync.st.wait'), t('sync.act.wait'));
     if (s.error) return ['noFolder', 'inHex', 'otherProfile'].includes(s.error) ? bad(s.error, t('sync.act.folder'), () => chooseMenu('now')) : bad(s.error, t('sync.act.again'));
     if (s.newer) return row(t('sync.st.new'), t('sync.act.new'));
     if (s.away || s.waiting) return row(t('sync.st.wait'), t('sync.act.wait'));
-    return row(t(s.lastOk ? 'sync.st.ok' : 'sync.st.soon'), t('sync.act.now'));
+    return row(t(s.lastOk ? 'sync.st.ok' : 'sync.st.soon'), t(s.open ? 'sync.act.open' : 'sync.act.now'));
   }
 
   return {
@@ -63,11 +95,13 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
       const rows = [
         { key: 'intro', kind: 'info', label: t('sync.intro') },
         ...bad,
-        { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t('sync.switchHint'), on: s.enabled, run: flip },
+        { key: 'on', kind: 'toggle', label: t('sync.switch'), desc: t(s.enabled && (ASKS.includes(s.error) || (s.protected && s.error !== 'passwordGone')) ? 'sync.switchLocked' : 'sync.switchHint'), on: s.enabled, run: flip },
         ...(s.enabled ? [stateRow()] : []),
       ];
       if (!s.folder && adviceText()) rows.push({ key: 'advice', kind: 'info', quiet: true, label: adviceText() });
       if (s.folder) rows.push({ key: 'folder', kind: 'action', chev: true, label: t('sync.folder'), desc: folderName(offers(), s.folder), run: () => chooseMenu('folder') });
+      const lock = s.enabled && lockRow();
+      if (lock) rows.push(lock);
       if (s.enabled) {
         if (s.devices.length) {
           rows.push({ key: 'h-pcs', kind: 'head', label: t('sync.pcs') });

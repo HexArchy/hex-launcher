@@ -8,7 +8,7 @@ import { state } from '../state.js';
 let el = null, open = false, done = null;
 let input = null, items = [], f = 0;   // items: the field (or the text to read), then the buttons; f = the focused one
 let reading = false;
-let kindNow = 'text', emptyOk = false, quick = false;
+let kindNow = 'text', emptyOk = false, quick = false, secretNow = false;
 
 /** The on-screen keyboard types into the field; its Done key moves to OK, or is OK already (`quick`). */
 function openKeys(press = true) {
@@ -35,7 +35,7 @@ function finish(value) {
   cb && cb(value);
 }
 
-const submit = () => { const v = input.value.trim(); finish(v || (emptyOk ? '' : null)); };
+const submit = () => { const v = secretNow ? input.value : input.value.trim(); finish(v || (emptyOk ? '' : null)); };
 
 function prepare() {
   if (open) finish(null);
@@ -75,12 +75,12 @@ function scrollText(dir) {
   return true;
 }
 
-/** Resolves with the trimmed text, or null when cancelled / left empty. `lines`: a field that tall, Shift+Enter starts a new line. `empty`: an emptied field answers '' (the text was removed). `oneStep`: Done on the on-screen keyboard is OK. */
-export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '', lines = 1, empty = false, oneStep = false } = {}) {
+/** Resolves with the trimmed text, or null when cancelled / left empty. `lines`: a field that tall, Shift+Enter starts a new line. `empty`: an emptied field answers '' (the text was removed). `oneStep`: Done on the on-screen keyboard is OK. `secret`: a password, shown as dots and taken letter for letter. */
+export function askText({ title, hint = '', placeholder = '', okLabel = t('ask.ok'), kind = 'text', maxLength = 200, value = '', lines = 1, empty = false, oneStep = false, secret = false } = {}) {
   prepare();
-  emptyOk = empty; reading = false; quick = oneStep;
+  emptyOk = empty; reading = false; quick = oneStep; secretNow = secret;
   input = lines > 1 ? h('textarea', { class: 'ask-input area', rows: String(lines), spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, 'aria-label': title })
-    : h('input', { class: 'ask-input', type: 'text', 'aria-label': title, spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, inputmode: kind === 'number' ? 'decimal' : null });
+    : h('input', { class: 'ask-input', type: secret ? 'password' : 'text', 'aria-label': title, spellcheck: 'false', autocomplete: 'off', maxlength: String(maxLength), placeholder, inputmode: kind === 'number' ? 'decimal' : null });
   input.value = value;
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.shiftKey && lines > 1) return;

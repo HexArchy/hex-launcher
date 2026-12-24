@@ -1,10 +1,11 @@
 //! The shared folder of `sync`: where Hex's files are in it, which of them can be read now, and reading them without ever hanging.
 //!
 //! `<folder>/Hex Launcher/Sync/<device id>.json` for sync, `Pictures/<sha256>.jpg|png` beside it for the pictures the user gave to games,
-//! `Backups/` for copies of backups. Cloud programs
+//! `Backups/` for copies of backups. With a password (`synclock`) the files are `<32 hex digits>.hex` in the same places. Cloud programs
 //! make this harder than it looks: two computers that create "Hex Launcher" at the same time get a second "Hex Launcher 2", a file can
 //! be listed but not downloaded, and a drive that sleeps answers never. All of them are read, asked for, and given up on in time.
 
+use crate::synckey;
 use hex_platform::clouds::{list_folders, own_folders, stub_target};
 use hex_platform::{CloudFolders, FileState};
 use std::path::{Path, PathBuf};
@@ -15,10 +16,10 @@ use std::time::Duration;
 pub const HOME: &str = "Hex Launcher";
 /// See `hex_accounts::handover::DIR`.
 const SIGN_IN: &str = "Sign-in";
-const SYNC: &str = "Sync";
-const BACKUPS: &str = "Backups";
-const PICTURES: &str = "Pictures";
-const MAX_FILES: usize = 200;
+pub const SYNC: &str = "Sync";
+pub const BACKUPS: &str = "Backups";
+pub const PICTURES: &str = "Pictures";
+pub const MAX_FILES: usize = 200;
 
 /// Runs `f` on a thread of its own and stops waiting after `secs`. `None`: no answer. While earlier calls still hang, the folder is
 /// not asked again.
@@ -96,32 +97,64 @@ pub fn pictures_dir(folder: &Path) -> std::io::Result<PathBuf> {
 /// A picture in the shared folder.
 #[derive(Debug, PartialEq)]
 pub struct SharedPicture {
-    /// `<sha256>.jpg` or `.png`.
+    /// `<sha256>.jpg` or `.png`, or the name of the sealed file.
     pub name: String,
     pub path: PathBuf,
     /// The cloud program has not downloaded it.
     pub away: bool,
 }
 
+pub fn is_picture_name(n: &str) -> bool {
+    n.split_once('.').is_some_and(|(h, x)| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(x, "jpg" | "png"))
+}
+
 /// Every picture there, also in doubled folders. Conflict copies are no names of ours and stay out.
-pub fn pictures(folder: &Path, clouds: &dyn CloudFolders) -> Vec<SharedPicture> {
+pub fn pictures(folder: &Path, locked: bool, clouds: &dyn CloudFolders) -> Vec<SharedPicture> {
+    let ours = |n: &str| if locked { n.len() == synckey::NAME + 4 && synckey::is_sealed_name(n) } else { is_picture_name(n) };
+    let all = entries_named(folder, PICTURES, &ours, clouds).unwrap_or_default();
+    all.into_iter().map(|e| SharedPicture { name: e.name, path: e.path, away: e.away }).collect()
+}
+
+/// A file in the shared folder.
+pub struct Entry {
+    /// Its name; for one that is only in the cloud the one it will have.
+    pub name: String,
+    pub path: PathBuf,
+    pub away: bool,
+}
+
+/// All files in all places of `what`.
+pub fn entries(folder: &Path, what: &str, clouds: &dyn CloudFolders) -> std::io::Result<Vec<Entry>> {
+    entries_named(folder, what, &|_| true, clouds)
+}
+
+fn entries_named(folder: &Path, what: &str, ours: &dyn Fn(&str) -> bool, clouds: &dyn CloudFolders) -> std::io::Result<Vec<Entry>> {
     let mut out = Vec::new();
-    for dir in all_dirs(folder, PICTURES).unwrap_or_default() {
-        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+    for dir in all_dirs(folder, what)? {
+        for e in std::fs::read_dir(&dir)?.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             let real = stub_target(&name).unwrap_or(&name).to_string();
-            let ours = real.split_once('.').is_some_and(|(h, x)| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(x, "jpg" | "png"));
-            if !ours || real != name && dir.join(&real).exists() {
+            let path = dir.join(&real);
+            // `._x.json` is what macOS leaves on disks that cannot keep its extra data
+            if real.starts_with('.') || !ours(&real) || real != name && path.exists() {
                 continue;
             }
-            let path = dir.join(&real);
             match clouds.state(&path) {
                 FileState::Missing => {}
-                s => out.push(SharedPicture { name: real, path, away: s == FileState::CloudOnly }),
+                s => out.push(Entry { name: real, path, away: s == FileState::CloudOnly }),
             }
         }
     }
-    out
+    Ok(out)
+}
+
+/// Deletes a file, also one that only the cloud has.
+pub fn remove(path: &Path) {
+    if std::fs::remove_file(path).is_err() {
+        if let Some(n) = path.file_name() {
+            let _ = std::fs::remove_file(path.with_file_name(format!(".{}.icloud", n.to_string_lossy())));
+        }
+    }
 }
 
 pub fn backups_dir(folder: &Path) -> std::io::Result<PathBuf> {
@@ -142,52 +175,34 @@ pub struct Listing {
     pub away: Vec<PathBuf>,
 }
 
-/// `.json` files in all places of `what`. `mine` (a file name) is left out while it is only in the cloud: it is written anew anyway.
-fn list(folder: &Path, what: &str, mine: &str, clouds: &dyn CloudFolders) -> std::io::Result<Listing> {
+/// The files of the computers, without the lock of the folder. `mine` (a file name) is left out while it is only in the cloud: it is
+/// written anew anyway.
+pub fn sync_files(folder: &Path, mine: &str, locked: bool, clouds: &dyn CloudFolders) -> std::io::Result<Listing> {
     let mut out = Listing::default();
-    for dir in all_dirs(folder, what)? {
-        for e in std::fs::read_dir(&dir)?.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let stub = stub_target(&name);
-            let real = stub.unwrap_or(&name);
-            // `._x.json` is what macOS leaves on disks that cannot keep its extra data
-            if real.starts_with('.') || !Path::new(real).extension().is_some_and(|x| x.eq_ignore_ascii_case("json")) {
-                continue;
-            }
-            let path = dir.join(real);
-            if stub.is_some() && path.exists() {
-                continue;
-            }
-            match clouds.state(&path) {
-                FileState::Here => out.here.push(path),
-                FileState::CloudOnly if real.eq_ignore_ascii_case(mine) => {}
-                FileState::CloudOnly => out.away.push(path),
-                FileState::Missing => {}
-            }
+    let json = |n: &str| Path::new(n).extension().is_some_and(|x| x.eq_ignore_ascii_case("json")) && synckey::lock_name(n).is_none();
+    let ours = |n: &str| if locked { synckey::is_sealed_name(n) } else { json(n) };
+    for e in entries_named(folder, SYNC, &ours, clouds)? {
+        match e.away {
+            false => out.here.push(e.path),
+            true if e.name.eq_ignore_ascii_case(mine) => {}
+            true => out.away.push(e.path),
         }
     }
-    let plain = |p: &PathBuf| p.file_stem().is_some_and(|s| s.len() == 16 && s.to_string_lossy().chars().all(|c| c.is_ascii_hexdigit()));
+    let len = if locked { synckey::NAME } else { 16 };
+    let plain = |p: &PathBuf| p.file_stem().is_some_and(|s| s.len() == len && s.to_string_lossy().chars().all(|c| c.is_ascii_hexdigit()));
     out.here.sort_by_key(|p| (!plain(p), p.clone()));
     out.here.truncate(MAX_FILES);
     out.away.sort();
     Ok(out)
 }
 
-pub fn sync_files(folder: &Path, mine: &str, clouds: &dyn CloudFolders) -> std::io::Result<Listing> {
-    list(folder, SYNC, mine, clouds)
-}
-
-pub fn backup_files(folder: &Path, clouds: &dyn CloudFolders) -> std::io::Result<Listing> {
-    list(folder, BACKUPS, "", clouds)
-}
-
 pub type Seen = Vec<(PathBuf, u64, Option<std::time::SystemTime>)>;
 
 /// Names, sizes and times of what can be read: enough to see that something changed or arrived.
 pub fn seen(folder: &Path, clouds: &dyn CloudFolders) -> Seen {
-    let mut files = sync_files(folder, "", clouds).unwrap_or_default().here;
-    files.extend(pictures(folder, clouds).into_iter().filter(|p| !p.away).map(|p| p.path));
-    files.into_iter().filter_map(|p| std::fs::metadata(&p).ok().map(|m| (p, m.len(), m.modified().ok()))).collect()
+    let files = [SYNC, PICTURES].into_iter().flat_map(|what| entries(folder, what, clouds).unwrap_or_default());
+    let ours = |n: &str| Path::new(n).extension().is_some_and(|x| ["json", "jpg", "png", synckey::EXT].iter().any(|k| x.eq_ignore_ascii_case(k)));
+    files.filter(|e| !e.away && ours(&e.name)).map(|e| e.path).filter_map(|p| std::fs::metadata(&p).ok().map(|m| (p, m.len(), m.modified().ok()))).collect()
 }
 
 /// Has another computer put Hex's files here already? Two questions to the file system, no listing.
@@ -214,7 +229,7 @@ mod tests {
             std::fs::write(f, "{}").unwrap();
         }
         fn list(&self, mine: &str) -> (Vec<String>, Vec<String>) {
-            let l = sync_files(&self.0, mine, &FixedClouds::default()).unwrap();
+            let l = sync_files(&self.0, mine, false, &FixedClouds::default()).unwrap();
             let names = |v: Vec<PathBuf>| v.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
             (names(l.here), names(l.away))
         }
