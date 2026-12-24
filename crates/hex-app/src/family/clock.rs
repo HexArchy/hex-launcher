@@ -59,6 +59,12 @@ pub struct Ledger {
     /// A game runs. Still set when the file is read again: Hex was ended in the middle of it, and `cut_at` keeps the moment.
     playing: bool,
     pub cut_at: Option<i64>,
+    /// A game was started outside Hex, which nothing can refuse there, when the time was over already: when, and how many seconds were
+    /// played like that. Shown to a parent.
+    pub late_at: Option<i64>,
+    pub late: u64,
+    /// Such a game runs.
+    late_now: bool,
 }
 
 fn midnight(utc: i64, offset: i32) -> i64 {
@@ -106,6 +112,8 @@ impl Ledger {
                 zone_at: self.zone_at,
                 playing: self.playing,
                 cut_at: self.cut_at,
+                late_at: self.late_at,
+                late: self.late,
                 ..Default::default()
             };
         }
@@ -113,6 +121,7 @@ impl Ledger {
 
     /// Hex starts and reads what the last one left.
     pub fn wake(&mut self) {
+        self.late_now = false;
         if std::mem::take(&mut self.playing) {
             self.cut_at = Some(self.high);
         }
@@ -124,6 +133,7 @@ impl Ledger {
 
     /// A game started or ended. True when that is news.
     pub fn set_playing(&mut self, on: bool) -> bool {
+        self.late_now &= on;
         std::mem::replace(&mut self.playing, on) != on
     }
 
@@ -139,7 +149,19 @@ impl Ledger {
         (of(self.high), of(self.high - MORNING))
     }
 
+    /// A game was noticed that Hex did not start.
+    pub fn noticed(&mut self, l: Limits) {
+        if self.left(l).is_some_and(|x| x.0 == 0) {
+            self.late_now = true;
+            self.late_at = Some(self.high);
+            self.told = self.told.min(2);
+        }
+    }
+
     pub fn spend(&mut self, secs: u64) {
+        if self.late_now {
+            self.late = self.late.saturating_add(secs);
+        }
         self.used = self.used.saturating_add(secs);
     }
 
@@ -171,6 +193,7 @@ impl Ledger {
             self.open_until = self.high.saturating_add_unsigned(self.evening_left(u) + more);
         }
         self.told = 0;
+        self.late_now = false;
     }
 
     /// A parent is at the computer and vouches for its clock. Never by an answer from a phone: from there nobody sees it.
@@ -181,13 +204,15 @@ impl Ledger {
         }
         (self.high, self.offset, self.zone) = (now.utc, now.offset, now.offset);
         (self.back_at, self.zone_at, self.cut_at) = (None, None, None);
+        (self.late_at, self.late) = (None, 0);
     }
 
-    /// The minutes to tell the player about, once for ten and once for one.
+    /// The minutes to tell the player about, once for ten and once for one. None left: only for a game Hex could not refuse.
     pub fn notice(&mut self, l: Limits) -> Option<(u64, Why)> {
-        let (left, why) = self.left(l).filter(|x| x.0 > 0)?;
+        let (left, why) = self.left(l).filter(|x| x.0 > 0 || self.late_now)?;
         let step = match left {
-            0..=60 => 2,
+            0 => 3,
+            1..=60 => 2,
             61..=600 => 1,
             _ => return None,
         };
@@ -264,6 +289,41 @@ mod tests {
         assert_eq!((read.ahead(at(14, 0)), read.cut_at.is_some()), (Some(at(24 * 300, 0).utc), true));
         read.trust(at(14, 0));
         assert_eq!((read.ahead(at(14, 0)), read.cut_at), (None, None));
+    }
+
+    #[test]
+    fn a_game_started_past_hex_after_the_time_is_counted_told_and_shown() {
+        let mut l = start(12, 0);
+        // with time left it is a game like any other
+        l.set_playing(true);
+        l.noticed(HOUR_A_DAY);
+        l.spend(3600);
+        assert_eq!((l.late_at, l.late, l.notice(HOUR_A_DAY)), (None, 0, None));
+        l.set_playing(false);
+        // now the time is up
+        for n in 1..3 {
+            l.set_playing(true);
+            l.noticed(HOUR_A_DAY);
+            assert_eq!((l.notice(HOUR_A_DAY), l.notice(HOUR_A_DAY)), (Some((0, Why::Day)), None), "once a game");
+            l.spend(600);
+            l.set_playing(false);
+            assert_eq!((l.late, l.used), (n * 600, 3600 + n * 600));
+        }
+        // the next day a parent can still see it, until the clock and the day are settled with the PIN
+        l.sync(at(30, 0), 0);
+        assert_eq!((left(&l), l.late, l.late_at), (3600, 1200, Some(at(12, 0).utc)));
+        l.trust(at(30, 0));
+        assert_eq!((l.late, l.late_at), (0, None));
+        // more time given while it runs: it is allowed now
+        l.spend(3600);
+        l.set_playing(true);
+        l.noticed(HOUR_A_DAY);
+        l.grant(30, HOUR_A_DAY);
+        l.spend(60);
+        assert_eq!((l.late, l.late_at.is_some()), (0, true));
+        l.sync(at(31, 0), 0);
+        l.noticed(Limits::default());
+        assert_eq!(l.notice(Limits::default()), None, "no limit, nothing to tell");
     }
 
     #[test]

@@ -85,6 +85,10 @@ fn hands_off() -> io::Result<()> {
     Ok(())
 }
 
+fn steam_plays(steam: Option<&RealEnv>) -> bool {
+    steam.is_some_and(|s| s.running() && s.running_app_id() != 0)
+}
+
 impl Host for RealHost {
     fn client_running(&self, s: Source) -> bool {
         if s == Source::Steam {
@@ -98,7 +102,7 @@ impl Host for RealHost {
         c.as_ref().is_some_and(|(_, names)| names.iter().any(|n| client_names(s).contains(&n.as_str())))
     }
     fn game_running(&self) -> bool {
-        self.app.state::<AppState>().launch.any_active() || self.steam.as_ref().is_some_and(|s| s.running() && s.running_app_id() != 0)
+        self.app.state::<AppState>().launch.any_active() || steam_plays(self.steam.as_ref())
     }
     fn game_running_now(&self) -> bool {
         if self.game_running() {
@@ -159,11 +163,13 @@ impl Host for RealHost {
         std::thread::sleep(d);
     }
     fn changed(&self, view: &DownloadsView) {
+        crate::awake::seen(&self.app, view);
         crate::prompts::downloads(&self.app, view);
         let _ = self.app.emit(EVENT_DOWNLOADS_CHANGED, view);
     }
     fn finished(&self, item: &DownloadItem) {
         crate::diag::note(&format!("download finished: {}", item.id));
+        crate::dldone::ended(&self.app, item);
         // the game is installed or lives elsewhere now: read the libraries again
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
@@ -233,6 +239,21 @@ pub fn working() -> bool {
     SERVICE.get().is_some_and(|s| s.working())
 }
 
+fn real_host(app: &AppHandle) -> RealHost {
+    let steam = hex_store::steamart::steam_root_from(&app.state::<AppState>().sources).map(RealEnv::new);
+    RealHost { app: app.clone(), steam, procs: Mutex::default(), drives: Mutex::default() }
+}
+
+/// A game Hex has started, or one Steam says it runs.
+pub(crate) fn game_running(app: &AppHandle) -> bool {
+    real_host(app).game_running()
+}
+
+/// The same with a look at every process.
+pub(crate) fn game_running_now(app: &AppHandle) -> bool {
+    real_host(app).game_running_now()
+}
+
 fn service(app: &AppHandle) -> Arc<DownloadService> {
     SERVICE
         .get_or_init(|| {
@@ -240,8 +261,7 @@ fn service(app: &AppHandle) -> Arc<DownloadService> {
             let steam_root = hex_store::steamart::steam_root_from(&st.sources);
             let backends = Source::ALL.iter().filter_map(|&s| backend_for(app, s, steam_root.as_deref())).collect();
             let dir: PathBuf = st.store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|_| hex_store::Paths::default_root());
-            let host = RealHost { app: app.clone(), steam: steam_root.map(RealEnv::new), procs: Mutex::default(), drives: Mutex::default() };
-            Arc::new(DownloadService::new(Arc::new(host), backends, dir))
+            Arc::new(DownloadService::new(Arc::new(real_host(app)), backends, dir))
         })
         .clone()
 }

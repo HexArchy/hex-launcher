@@ -46,6 +46,7 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
     const g = !issue && find(d.id);
     if (g) { if (d.kind === 'install') { g.installed = true; g.installDir = `${d.folder || 'D:\\Games'}\\${g.title}`; g.sizeBytes = d.bytesTotal; } emit('library-changed', library()); }
     push();
+    if (!issue) emit('download-done', { id: d.id, title: d.title, kind: d.kind, more: 0 });
   };
 
   const steam = (id) => id.startsWith('steam:');

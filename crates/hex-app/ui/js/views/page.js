@@ -12,12 +12,13 @@ import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { createDetails, storeLang } from './details.js';
 import { askFit } from '../downloads.js';
 import { dateText } from '../parts/priceline.js';
-import { trophiesOf, cup, lineText } from '../trophies.js';
+import { trophiesOf, pinsOf, pinnedOf, cup, lineText } from '../trophies.js';
 import { openGameTrophies, openStorage } from '../open.js';
 import { ownedGameFor } from '../friends.js';
 import { createNoteLine } from '../parts/noteline.js';
 import { checkRoom, shortageText } from '../room.js';
 import { ownerOf, forgetOwners, steamList, loadSteamAccounts, canSwitchSteam } from '../steam.js';
+import { isOutside } from '../copies.js';
 
 export function mountPage(root) {
   const app = document.getElementById('app');
@@ -150,13 +151,15 @@ export function mountPage(root) {
   function fillTro(g) {
     if (troFor !== g.id) showLine(tline, false);
     troFor = g.id;
-    trophiesOf(g.id).then((r) => {
+    Promise.all([trophiesOf(g.id), pinsOf(g.id)]).then(([r, pins]) => {
       if (troFor !== g.id) return;
       tline.replaceChildren();
       showLine(tline, !!r && !!r.total);
       if (tline.hidden) return;
       tline.append(cup(r.platinum ? 'platinum' : 'common', 'big'), h('b', null, lineText(r)),
         h('span', { class: 'tbar' }, h('i', { style: `width:${Math.max(r.unlocked ? 3 : 0, r.percent)}%` })), ...(r.platinum ? [h('em', null, t('tro.platinum'))] : []));
+      const next = pinnedOf(r, pins).find((x) => x.name);   // a secret one is not named
+      if (next) tline.append(h('span', { class: 'ptro-next' }, t('tro.next', { n: next.name })));
     });
   }
 
@@ -228,7 +231,7 @@ export function mountPage(root) {
     tile.textContent = '';
     tile.append(fillFace(h('span', { class: 'pface' }), g, { square: true }));
     block.update(g, { animate });
-    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing';
+    quit.hidden = !state.running[g.id] || state.running[g.id] === 'closing' || isOutside(g.id);
     if (quit.hidden && fi > 1) setFocus(1);
     const pt = playtimeInfo(g);
     colTime.firstChild.textContent = pt.label;

@@ -47,6 +47,7 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 
 | store | hosts | used for |
 |---|---|---|
+| RetroAchievements, only with your own key, entered in Accounts | `retroachievements.org`, pictures from `media.retroachievements.org` | your name there and the key, the console and the number of the game; the checksum of a game file is compared on this PC and not sent |
 | Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com`, `steamcdn-a.akamaihd.net` | owned games, play time, trophies; friends if switched on; which games a friend has if "Invitations and playing together" is on |
 | Epic Games | `www.epicgames.com`, `account-public-service-prod03`, `catalog-public-service-prod06`, `friends-public-service-prod` (`.ol.epicgames.com`), `library-service.live.use1a.on.epicgames.com` | owned games, play time, friends if switched on |
 | GOG | `login.gog.com`, `auth.gog.com`, `embed.gog.com`, `users.gog.com`, `api.gog.com`, `galaxy-library.gog.com`, `gameplay.gog.com` | owned games, play time |
@@ -66,9 +67,19 @@ A phone you chose for it also gets a child's question (the name of the child's p
 
 The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
 computer, small copies into its cache (Settings > Data empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
-while a game ran through Hex are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
+while a game ran that Hex counted are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
 and the name of the trophy. "Open on the phone" shows the link on the paired phone, whose own browser opens it when you tap it.
+
+## Which games run
+
+Hex looks at the list of running programs to see whether a game it started still runs. With "Notice games started outside Hex" (Settings > Data, on by default) it also looks from time to time, while it is open or in the tray, whether a game of
+your library was started elsewhere, and counts its time. It compares names and folders of programs with the folders of your installed games. About any other program nothing is shown, stored or logged. No program is opened, read or changed.
+The result is a line in your play history. It stays on this PC; it leaves it only the ways the history always could and only if you turned them on: sync through your own folder, your paired phone. Hidden games are counted for you and named nowhere. Switched off, Hex counts only what it starts.
+It is on by default because the history and the year would otherwise be silently wrong, and because nothing is read that Hex does not read anyway.
+
+In a child's profile this is always on. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex never does),
+see programs that are not in the library, or count while Hex is closed. It is an agreement with a reminder, not a lock; for a lock use the family settings of the system.
 
 ## The diagnostics report
 
@@ -89,7 +100,7 @@ installed games, because that is what a fault in finding them is about. Account 
 
 Everything is in the data folder (see the [README](../README.md#-faq)).
 
-* Access keys of the stores and the optional Steam Web API key: `accounts.dat`, encrypted with Windows DPAPI, or with a key in the macOS Keychain or the Linux Secret Service.
+* Access keys of the stores and the optional keys of the Steam Web API and of RetroAchievements: `accounts.dat`, encrypted with Windows DPAPI, or with a key in the macOS Keychain or the Linux Secret Service.
   The sign-in windows keep the cookies of the store's site in their own browser profile (`webview/accounts/<store>`) until you sign out.
 * **Exception: itch.io.** Its tool butler keeps the access key itself, **unencrypted**, in `itch/butler.db`. Hex closes that folder to other users of the
   computer and overwrites the key when you sign out. A program running as you can read it.
@@ -124,6 +135,7 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Move a Steam game | the game's folder, its manifest and workshop record; on Linux also its Proton prefix |
 | Move an Epic game (classic launcher) | the game's folder, its and its add-ons' `.item` files, `LauncherInstalled.dat`; you quit the Epic launcher yourself |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
+| Shortcut on the desktop (Manage game) | one file on your desktop per game you choose; its picture in Hex's own folder |
 | Show Hex in your Steam library (Settings, Window) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
 | Restore a game's saves | the save files; the current ones are backed up first |
 | Press Play on a game whose saves go on from another PC (off by default) | the save files; the current ones are backed up first |

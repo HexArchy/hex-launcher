@@ -6,7 +6,7 @@
 use crate::state::AppState;
 use hex_core::{Game, GameRunState};
 use hex_phone::{Action, Backend, GameCard, Limits, Link, Phone, Playing, PowerCan, Refusal, Step, Ui, Volume};
-use hex_platform::couch::PowerAction;
+use hex_platform::couch::{NetworkKind, PowerAction};
 use hex_platform::lan::{LanKind, LanNet};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -146,6 +146,11 @@ pub fn start_if_enabled(app: &AppHandle) {
 
 pub(crate) fn read_cfg(root: &Path) -> Cfg {
     std::fs::read(root.join(CFG_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Games that are starting (`false`) or running.
+pub fn playing() -> Vec<(String, bool)> {
+    lock(&PLAYING).iter().map(|(id, since)| (id.clone(), since.is_some())).collect()
 }
 
 /// The launch service told that a game starts, runs or ended.
@@ -540,7 +545,7 @@ impl Backend for Shared {
             .name("hex-phone-power".into())
             .spawn(move || {
                 std::thread::sleep(Duration::from_millis(400));
-                if let Err(e) = crate::couch::couch_power(app.clone(), app.state(), action, with_game) {
+                if let Err(e) = crate::couch::couch_power(app.clone(), action, with_game) {
                     crate::diag::note(&format!("phone: {action:?} refused: {e}"));
                 }
             })
@@ -678,7 +683,17 @@ pub fn phone_network_settings() -> CmdResult<()> {
     if hex_platform::Platform::shared().os() != hex_platform::Os::Windows || dry() {
         return Ok(());
     }
-    hex_platform::Platform::shared().launcher().open_uri("ms-settings:network-status").map_err(|e| e.to_string())
+    let p = hex_platform::Platform::shared();
+    let page = network_page(p.status().network().map(|n| n.kind));
+    p.launcher().open_uri(page).map_err(|e| e.to_string())
+}
+
+/// With a cable the switch "private" is on the page of the cable itself, one step nearer.
+fn network_page(kind: Option<NetworkKind>) -> &'static str {
+    match kind {
+        Some(NetworkKind::Wired) => "ms-settings:network-ethernet",
+        Some(NetworkKind::Wifi | NetworkKind::Other | NetworkKind::Offline) | None => "ms-settings:network-status",
+    }
 }
 
 #[cfg(test)]
