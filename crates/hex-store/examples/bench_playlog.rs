@@ -29,6 +29,6 @@ fn main() {
     let zone = Zone::fixed(180);
     time("play_log", &mut || st.play_log().rows.len());
     let log = st.play_log();
-    time("history", &mut || playlog::history(&log, &zone, 60).days.len());
+    time("history", &mut || playlog::history(&log, &zone, 60, None).days.len());
     time("years", &mut || wrapup::years(&log, &zone, now).len());
 }
