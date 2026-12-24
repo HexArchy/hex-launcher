@@ -44,6 +44,7 @@ pub struct Settings {
     pub launcher: Option<Source>,
     /// Library cover width in CSS px (clamped 120..=360 by `clamped`).
     pub cover_size: u32,
+    /// Hidden games in the lists: 0.4 and older. Read once, to say that they are in their own tab now, then off.
     pub show_hidden: bool,
     pub start_fullscreen: bool,
     pub rescan_on_start: bool,

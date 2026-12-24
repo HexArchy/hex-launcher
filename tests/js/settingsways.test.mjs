@@ -32,7 +32,7 @@ const OLD = {
   setup: 'nav-setup',
 };
 /** Rows that are gone on purpose. */
-const GONE = new Set([]);
+const GONE = new Set(['launchers/hidden']);
 
 test('every old way arrives at its row', async () => {
   const lost = [];

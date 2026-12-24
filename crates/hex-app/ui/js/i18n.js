@@ -140,7 +140,7 @@ const ru = {
   'set.w.fullscreen': 'Во весь экран',
   'set.w.autostart': 'Запускать вместе с Windows',
   'set.w.motion': 'Меньше движения',
-  'set.lib.rescan': 'Обновлять библиотеку при запуске', 'set.lib.hidden': 'Показывать скрытые игры',
+  'set.lib.rescan': 'Обновлять библиотеку при запуске',
   'set.lib.scanning': 'Сканирую...',
   'set.setup.run': 'Пройти настройку заново', 'set.setup.hint': 'Язык, лаунчеры, картинки и окно. Игры и данные не удаляются',
   // toast / actions
@@ -738,7 +738,7 @@ const en = {
   'set.w.fullscreen': 'Full screen',
   'set.w.autostart': 'Start with Windows',
   'set.w.motion': 'Reduce motion',
-  'set.lib.rescan': 'Rescan library on start', 'set.lib.hidden': 'Show hidden games',
+  'set.lib.rescan': 'Rescan library on start',
   'set.lib.scanning': 'Scanning...',
   'set.setup.run': 'Run the setup again', 'set.setup.hint': 'Language, launchers, pictures and window. Games and data are kept',
   'toast.installOpen': 'Opening the installer for "{t}"', 'toast.installLauncher': 'The launcher is open: install "{t}" from there', 'toast.installFail': 'Could not open the installer for "{t}"',

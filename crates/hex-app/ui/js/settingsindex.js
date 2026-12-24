@@ -53,7 +53,6 @@ export const ROWS = {
   launchers: {
     'lib-now': ['set.lib.now'],
     'lib-start': ['set.lib.rescan'],
-    hidden: ['set.lib.hidden', () => !(state.family && state.family.hidden)],
     outside: ['set.d.outside'],
     hltb: ['set.x.hltb'],
     report: ['set.l.report'],

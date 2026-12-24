@@ -277,8 +277,7 @@ export function mountSettings(root) {
       rows.push({ key: 'h-lib', kind: 'head', label: t('set.cat.library') },
         { key: 'lib-now', kind: 'action', value: scanning || state.refreshing ? t('set.lib.scanning') : '', run: rescan },
         { key: 'lib-start', kind: 'toggle', on: !!cfg.rescanOnStart, run: () => patchSettings({ rescanOnStart: !cfg.rescanOnStart }) },
-        ...(state.family && state.family.hidden ? [] : [{ key: 'hidden', kind: 'toggle', on: !!cfg.showHidden, run: () => patchSettings({ showHidden: !cfg.showHidden }) }]),
-          { key: 'outside', kind: 'toggle', desc: t('set.d.outsideHint'), on: cfg.noticeOutside, run: () => patchSettings({ noticeOutside: !cfg.noticeOutside }) });   // with a PIN on them they show only in their own tab
+        { key: 'outside', kind: 'toggle', desc: t('set.d.outsideHint'), on: cfg.noticeOutside, run: () => patchSettings({ noticeOutside: !cfg.noticeOutside }) });   // with a PIN on them they show only in their own tab
       const x = data.extras;
       if (x) rows.push({ key: 'hltb', kind: 'toggle', desc: t('set.x.hltbHint'), on: !!x.hltb, run: () => saveExtras({ hltb: !x.hltb }) });
       rows.push(...partRow('launchers', 'extras', t('set.x.hltb')), { key: 'report', kind: 'action', desc: t('set.l.reportHint'), run: copyDetectionReport });

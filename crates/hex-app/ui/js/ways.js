@@ -9,7 +9,7 @@ export const PARENT = { restore: 'data', restoreone: 'restore', sync: 'devices',
 /** What moved: 'page' or 'page/row' -> [page, row]. The page `root` is the menu. */
 export const MOVED = {
   library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'], extras: ['accounts', 'ach'],
-  links: ['devices', null], 'links/nav-addons': ['root', 'nav-addons'], 'links/nav-mcp': ['addons', 'nav-mcp'], 'links/steamentry': ['addons', 'steamentry'],
+  links: ['devices', null], 'launchers/hidden': ['launchers', null], 'links/nav-addons': ['root', 'nav-addons'], 'links/nav-mcp': ['addons', 'nav-mcp'], 'links/steamentry': ['addons', 'steamentry'],
   'root/nav-links': ['root', 'nav-devices'], 'data/bk-sync': ['devices', 'nav-sync'], 'accounts/signins': ['devices', 'nav-signins'], 'extras/signins': ['devices', 'nav-signins'],
   'window/scale': ['screen', 'scale'], 'window/text': ['screen', 'text'], 'window/contrast': ['screen', 'contrast'], 'window/motion': ['screen', 'motion'], 'window/read': ['screen', 'read'], 'window/edges': ['screen', 'edges'],
 };

@@ -30,7 +30,6 @@ export const WORDS = {
   // launchers and library
   'set.lib.now': 'сканировать обновить поиск найти игры не видит не нашёл нет игр новые rescan refresh scan find missing games new',
   'set.lib.rescan': 'сканировать refresh scan',
-  'set.lib.hidden': 'спрятанные show',
   'set.d.outside': 'замечать слежение notice outside track count time',
   'set.l.report': 'не найдена missing',
   // friends
