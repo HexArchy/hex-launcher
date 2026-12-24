@@ -948,6 +948,7 @@ A part of the catalogue, under the same signature and the same `serial`. So it c
 * An entry names an `id`, a `key` (of an author) or both, and may narrow an `id` with `below`: only versions under this one. All that is given has to
   fit. `reason` is `stolen-key`, `harmful` or `unsafe`. The words the user reads are Hex's own: the list carries no text and no link.
 * `newKey`: the one key the stolen one may have handed over to. A package with any other handover from the stolen key is refused, because the thief can sign one too.
+  An add-on that is installed already and came to its present key that way is switched off as well.
 * **It can only stop.** An add-on that is on is switched off, with one line that says which and why; it cannot be switched on, installed or updated to a
   stopped version. Files, data and permissions stay, and the user can remove it. A repaired version is offered as always, and the user switches it on.
   Lifting a stop switches nothing on either.
