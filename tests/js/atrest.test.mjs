@@ -22,3 +22,26 @@ test('every repeating timer of the page is in the list', () => {
   const open = missing(find('crates/hex-app/ui/js', '.js'), /setInterval\(|everySeen\(/, (f) => f.replace('crates/hex-app/ui/js/', ''));
   assert.deepEqual(open, [], 'docs/performance.md, "At rest"; what only draws takes everySeen() of parts/quiet.js, which stands still while the window is hidden');
 });
+
+test('a timer of the page stands still while the window is hidden and runs once when it is back', async (t) => {
+  let shown = () => {}, hidden = false, n = 0;
+  globalThis.window ??= globalThis;
+  globalThis.document = { documentElement: {}, get hidden() { return hidden; }, addEventListener: (_, f) => { shown = f; }, removeEventListener: () => { shown = () => {}; } };
+  globalThis.location ??= { hash: '', search: '' };
+  globalThis.localStorage ??= { getItem: () => null, setItem: () => {} };
+  globalThis.matchMedia ??= () => ({ matches: false, addEventListener: () => {} });
+  globalThis.addEventListener ??= () => {};
+  const { everySeen } = await import('../../crates/hex-app/ui/js/parts/quiet.js');
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const end = everySeen(() => n++, 1000);
+  t.mock.timers.tick(2000);
+  assert.equal(n, 2);
+  hidden = true; shown(); t.mock.timers.tick(60000);
+  assert.equal(n, 2);
+  hidden = false; shown();
+  assert.equal(n, 3);
+  t.mock.timers.tick(1000);
+  assert.equal(n, 4);
+  end(); t.mock.timers.tick(5000);
+  assert.equal(n, 4);
+});

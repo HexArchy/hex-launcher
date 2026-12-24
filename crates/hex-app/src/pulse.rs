@@ -2,14 +2,20 @@
 //! and wake together, on the same half minutes, so that a laptop in the tray is woken twice a minute and not once per loop.
 //! Every loop is listed in docs/performance.md, "At rest"; tests/js/atrest.test.mjs asks for a new one.
 
+use std::cell::Cell;
 use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 /// The moments at which hidden loops wake.
 const GRID: Duration = Duration::from_secs(30);
 
-/// Counts the rings: a ring during the work of a loop is not lost, it finds the new state before it naps.
+/// Counts the rings.
 static BELL: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
+
+thread_local! {
+    /// How many of them this loop has heard: one that came during its work ends the next rest at once.
+    static HEARD: Cell<Option<u64>> = const { Cell::new(None) };
+}
 
 /// Something changed that a resting loop should not sleep through: Hex is looked at again, a game came or went, a switch was turned.
 pub fn ring() {
@@ -30,8 +36,9 @@ pub fn nap(seen: Duration, away: Duration) -> (bool, Duration) {
 fn rest_for(d: impl FnOnce() -> Duration) -> (bool, Duration) {
     let g = BELL.0.lock().unwrap_or_else(PoisonError::into_inner);
     // asked under the lock: whoever changes the answer rings after it
-    let (d, from) = (d(), *g);
+    let (d, from) = (d(), HEARD.get().unwrap_or(*g));
     let (g, _) = BELL.1.wait_timeout_while(g, d, |n| *n == from).unwrap_or_else(PoisonError::into_inner);
+    HEARD.set(Some(*g));
     (*g != from, d)
 }
 
@@ -77,6 +84,15 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(t.into_iter().all(|t| t.join().unwrap()));
+        assert!(from.elapsed() < Duration::from_secs(20));
+    }
+
+    #[test]
+    fn a_ring_during_the_work_is_not_lost() {
+        rest(Duration::ZERO);
+        ring();
+        let from = Instant::now();
+        assert!(rest(Duration::from_secs(60)));
         assert!(from.elapsed() < Duration::from_secs(20));
     }
 }
