@@ -1,26 +1,9 @@
-//! Every sentence of the setup, in both languages. No exclamation marks, no promises.
+//! Every sentence of the setup: Russian and English here, the other languages in `lang/<code>.txt` (`docs/languages.md`).
+//! No exclamation marks, no promises.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lang {
-    Ru,
-    En,
-}
+pub use crate::lang::{fill, Lang, Words};
 
-macro_rules! texts {
-    ($($name:ident: $ru:literal, $en:literal;)*) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        #[allow(non_camel_case_types)]
-        pub enum T { $($name),* }
-        impl T {
-            pub const ALL: &'static [T] = &[$(T::$name),*];
-        }
-        pub fn t(lang: Lang, key: T) -> &'static str {
-            match (key, lang) { $((T::$name, Lang::Ru) => $ru, (T::$name, Lang::En) => $en),* }
-        }
-    };
-}
-
-texts! {
+crate::lang_texts! {
     name: "Hex Launcher", "Hex Launcher";
     pitch: "Игры из всех ваших лаунчеров\nв одном месте.", "The games of all your launchers\nin one place.";
     install: "Установить", "Install";
@@ -116,26 +99,23 @@ texts! {
     pick_folder: "Папка для Hex Launcher", "Folder for Hex Launcher";
 }
 
-/// Puts values into `{name}` places.
-pub fn fill(text: &str, values: &[(&str, &str)]) -> String {
-    values.iter().fold(text.to_string(), |s, (k, v)| s.replace(&format!("{{{k}}}"), v))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn both_languages_have_the_same_places() {
+    fn every_language_has_the_same_places() {
         let places = |s: &str| {
             let mut v: Vec<String> = s.split('{').skip(1).map(|p| p.split('}').next().unwrap().to_string()).collect();
             v.sort();
             v
         };
         for &k in T::ALL {
-            let (ru, en) = (t(Lang::Ru, k), t(Lang::En, k));
-            assert_eq!(places(ru), places(en), "{k:?}");
-            assert!(!ru.is_empty() && !en.is_empty() && !ru.contains('!') && !en.contains('!'), "{k:?}");
+            for l in Lang::ALL {
+                let s = t(l, k);
+                assert_eq!(places(s), places(t(Lang::En, k)), "{l:?} {k:?}");
+                assert!(!s.is_empty() && !s.contains('!'), "{l:?} {k:?}");
+            }
         }
     }
 }

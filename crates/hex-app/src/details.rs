@@ -185,9 +185,9 @@ pub fn clean_review(s: &str, max: usize) -> String {
 
 fn to_bytes(value: f64, unit: &str) -> Option<u64> {
     let mul = match unit {
-        "tb" | "\u{442}\u{431}" => 1024f64.powi(4),
-        "gb" | "\u{433}\u{431}" => 1024f64.powi(3),
-        "mb" | "\u{43c}\u{431}" => 1024f64.powi(2),
+        "tb" | "to" | "\u{442}\u{431}" => 1024f64.powi(4),
+        "gb" | "go" | "\u{433}\u{431}" => 1024f64.powi(3),
+        "mb" | "mo" | "\u{43c}\u{431}" => 1024f64.powi(2),
         _ => return None,
     };
     let v = value * mul;
@@ -223,7 +223,11 @@ pub(crate) fn number_with_unit(s: &str) -> Option<u64> {
 
 /// "Storage: 50 GB available space" and friends (English and Russian labels) -> bytes.
 pub fn storage_bytes(html: &str) -> Option<u64> {
-    const LABELS: [&str; 12] = [
+    const LABELS: [&str; 16] = [
+        "speicherplatz",
+        "espace disque",
+        "almacenamiento",
+        "armazenamento",
         "storage",
         "hard drive",
         "hard disk space",
@@ -391,12 +395,9 @@ pub(crate) fn write_cache(path: &Path, body: &Value) {
     }
 }
 
+/// The language of a request in Steam's words; the page sends exactly these.
 pub(crate) fn safe_lang(l: &str) -> &'static str {
-    if l == "english" {
-        "english"
-    } else {
-        "russian"
-    }
+    hex_core::Lang::from_tag(l).unwrap_or_default().steam()
 }
 
 /// One lock per cache file, so a second caller for the same file waits for the first and then reads its result.
@@ -440,6 +441,21 @@ pub(crate) fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
         return None;
     }
     let title = st.game(id)?.title;
+    appid_of_title(st, id, &title)
+}
+
+/// [`details_appid`] for work after a game: the view does not matter, and nobody is asked, so no title leaves this computer.
+pub(crate) fn known_appid(app: &AppHandle, id: &str) -> Option<u32> {
+    let state = app.state::<AppState>();
+    let st = state.store.lock().ok()?;
+    if let Some(n) = id.strip_prefix("steam:") {
+        return n.parse::<u32>().ok().filter(|n| *n > 0);
+    }
+    let title = st.any_game(id).filter(|_| !hex_store::group::own_tile(id))?.title;
+    appid_of_title(st, id, &title).or_else(|| if on_steam_too(id) { crate::gamelookup::steam_appid(&cache_dir(app)?, None, &title) } else { None })
+}
+
+fn appid_of_title(st: std::sync::MutexGuard<'_, hex_store::Store>, id: &str, title: &str) -> Option<u32> {
     // The title map costs O(library), so it is rebuilt only after the library changed.
     static TITLES: std::sync::Mutex<Option<(u64, std::sync::Arc<std::collections::BTreeMap<String, u32>>)>> = std::sync::Mutex::new(None);
     let rev = st.revision();
@@ -455,7 +471,7 @@ pub(crate) fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
         }
     };
     drop(st);
-    appid_for(id, &title, &titles)
+    appid_for(id, title, &titles)
 }
 
 pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -470,14 +486,18 @@ pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
     if let Some(a) = resolve_appid(app, id) {
         return Some(a);
     }
-    // Only these stores mostly overlap with Steam. Battle.net, Riot and own launchers keep their own pages.
-    if !matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog" | "xbox")) {
+    if !on_steam_too(id) {
         return None;
     }
     let title = game_title(app, id)?;
     let dir = cache_dir(app)?;
     let gated = crate::extras::http().map(|h| crate::extras::Gated { http: h, gate: crate::extras::gate("steam") });
     crate::gamelookup::steam_appid(&dir, gated.as_ref().map(|g| g as &dyn hex_shop::net::Http), &title)
+}
+
+/// Only these stores mostly overlap with Steam. Battle.net, Riot and own launchers keep their own pages.
+fn on_steam_too(id: &str) -> bool {
+    matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog" | "xbox"))
 }
 
 /// Steam's own answer about an app, as the game page keeps it.
@@ -521,7 +541,7 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
     }
     // Last resort: the game's own store catalogue (Epic, GOG).
     let http = crate::extras::http().map(|h| h as &dyn hex_shop::net::Http);
-    Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, lang != "en").filter(|d| d.has_data).unwrap_or_default())
+    Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, hex_core::Lang::from_tag(lang).unwrap_or_default()).filter(|d| d.has_data).unwrap_or_default())
 }
 
 fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, String> {
@@ -546,9 +566,14 @@ struct LibApp {
 fn library_appids(app: &AppHandle) -> Vec<LibApp> {
     let state = app.state::<AppState>();
     let Ok(st) = state.store.lock() else { return Vec::new() };
-    let titles = steam_titles(&st);
+    apps_of(&st)
+}
+
+fn apps_of(st: &hex_store::Store) -> Vec<LibApp> {
+    let titles = steam_titles(st);
     st.games()
         .into_iter()
+        .filter(|g| !hex_store::group::own_tile(&g.id)) // see `resolve_appid`
         .filter_map(|g| appid_for(&g.id, &g.title, &titles).map(|appid| LibApp { appid, installed: g.installed, hidden: g.hidden, id: g.id }))
         .collect()
 }
@@ -706,7 +731,13 @@ static PLAT_MEMO: std::sync::Mutex<Option<PlatMemo>> = std::sync::Mutex::new(Non
 /// Platforms from an already cached `appdetails` answer (any age, any language), never from the network. Memoized like
 /// the genres.
 pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Platforms> {
-    let path = [lang, "english", "russian"].iter().map(|l| dir.join(format!("{appid}-{l}.json"))).find(|p| p.is_file())?;
+    let path = [lang]
+        .into_iter()
+        .chain(hex_core::Lang::ALL.map(|l| l.steam()))
+        .collect::<Vec<_>>()
+        .iter()
+        .map(|l| dir.join(format!("{appid}-{l}.json")))
+        .find(|p| p.is_file())?;
     let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())))?;
     if let Ok(g) = PLAT_MEMO.lock() {
         if let Some((k, v)) = g.as_ref().and_then(|m| m.get(&path)) {
@@ -878,6 +909,27 @@ pub fn open_external(url: String) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// The link gives a console game its pictures. "Runs on a Mac", "for several players" and the genres of the PC version are not about it.
+    #[test]
+    fn a_picture_link_makes_no_steam_game_of_an_emulated_one() {
+        use hex_core::{LauncherInfo, ScannedGame, Source};
+        let d = std::env::temp_dir().join(format!("hex-libapps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut st = hex_store::Store::open(hex_store::Paths::new(&d)).unwrap();
+        let scan = |source, id: &str, t: &str| hex_sources::ScanReport {
+            source,
+            info: LauncherInfo { installed: true, exe: None },
+            result: Ok(vec![ScannedGame::new(source, id, t, true)]),
+        };
+        st.apply_scan(vec![scan(Source::Steam, "7", "Doom"), scan(Source::Gog, "9", "Quake"), scan(Source::Emulators, "snes/sonic.sfc", "Sonic")]).unwrap();
+        st.set_art_link("gog:9", Some(2310)).unwrap();
+        st.set_art_link("emulators:snes/sonic.sfc", Some(71113)).unwrap();
+        let mut apps: Vec<(String, u32)> = apps_of(&st).into_iter().map(|a| (a.id, a.appid)).collect();
+        apps.sort();
+        assert_eq!(apps, [("gog:9".to_string(), 2310), ("steam:7".to_string(), 7)]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn prune_keeps_library_store_data_and_fresh_files() {

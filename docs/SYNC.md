@@ -49,4 +49,4 @@ The settings in this table are checked by a test (`every_setting_says_whether_it
 
 ## How long it takes
 
-Hex looks every 10 seconds, but runs at most every 30: a change is written after 10 seconds typically and 40 at most, and noticed on the other PC as fast once the cloud program has brought the file. On top comes the time of that program, mostly seconds. Nothing runs while a game does; the session goes out when it ends. Closing Hex sends what is left, for at most two seconds.
+Hex looks every 10 seconds, but runs at most every 30: a change is written after 10 seconds typically and 40 at most, and noticed on the other PC as fast once the cloud program has brought the file. On top comes the time of that program, mostly seconds. Nothing runs while a game does; the session goes out when it ends. While the window is hidden or minimised Hex leaves the folder alone, so no disk or network drive is kept awake: only what changed here goes out, and what the other PCs wrote is fetched as soon as the window is looked at again (or once an hour). Closing Hex sends what is left, for at most two seconds.

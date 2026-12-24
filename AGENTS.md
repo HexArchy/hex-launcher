@@ -58,7 +58,7 @@ Never look at the user's screen and never start the installed launcher. Use a **
 * Calm screens: one primary row of controls; secondary actions go into the existing "..." menus, sheets and second screens.
 * Match what exists: white and grey only, current fonts, radii and focus rings, sizes in `calc(N * var(--u))`, nothing meaningful under 28u.
 * Mouse, keyboard and gamepad on every screen; no focus traps; Back always leaves.
-* Every string in both dictionaries of `ui/js/i18n.js` (`i18nGaps()` must be empty). Every command in `generate_handler!` (`src/main.rs`) has an answer in `ui/mock*.js`.
+* Every string in both dictionaries of `ui/js/i18n.js` (`i18nGaps()` must be empty); what the native side says itself in `src/texts.rs`. The other languages follow from these two (`docs/languages.md`, `node tools/i18n.mjs`). Every command in `generate_handler!` (`src/main.rs`) has an answer in `ui/mock*.js`.
 * Animate only `transform` and `opacity`, honour `reduceMotion`. No inline scripts (CSP `script-src 'self'`), no CDN.
 
 ## Security and privacy

@@ -53,7 +53,6 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     couch_power: async () => { say('power'); },
     quit_app: async () => { say('quit'); },
     ...saves,
-    mods_info: async () => ({ waiting: false, groups: [], ways: [], chosen: '', gone: false, warning: null }),   // no mods here, so no row leads to them
     media_list: async () => { const r = shots(); return { ...r, favourites: r.items.flatMap((it, i) => (favs.has(r.dirs[it[0]] + r.sep + it[1]) ? [i] : [])) }; },
     media_favourite: async ({ path, on }) => { if (on) favs.add(path); else favs.delete(path); },
     media_seen: async () => {},
@@ -75,14 +74,14 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     screen_reader: async () => false, speak_aloud: async () => false,
     platform_capabilities: async () => ({
       os: OS, capabilities: [],
-      features: { display: false, haptics: false, notifications: false, tray: false, streaming: false, phone: false, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
+      features: { display: OS !== 'macos', haptics: false, notifications: false, tray: false, streaming: false, phone: true, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
     }),
   };
 }
 
 /** Rows of Settings and "Manage game" that need the installed launcher. A section title left without rows goes with them. */
-const GONE = new Set(['nav-accounts', 'nav-friends', 'nav-friends-list', 'nav-extras', 'nav-addons', 'nav-trophies', 'nav-profiles', 'nav-data', 'nav-setup', 'nav-links', 'start', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'toast', 'verify', 'app', 'exe']);
-const GONE_CUSTOM = new Set(['cfile', 'set', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
+const GONE = new Set(['nav-accounts', 'nav-friends', 'nav-friends-list', 'nav-extras', 'nav-addons', 'nav-trophies', 'nav-data', 'nav-setup', 'nav-links', 'start', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'toast', 'verify', 'app', 'exe', 'fire']);
+const GONE_CUSTOM = new Set(['disp', 'cfile', 'set', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
 export function visibleRows(rows) {
   const custom = rows.some((r) => r.key === 'cfile' || r.key === 'set');
   const left = rows.filter((r) => !GONE.has(r.key) && !/^(vp-|vib-|h-vib|test$|light$|sandbox$)/.test(r.key) && !(custom && GONE_CUSTOM.has(r.key)) && !(r.key === 'auto' && rows.some((x) => x.key === 'fs')));

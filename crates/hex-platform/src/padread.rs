@@ -193,12 +193,15 @@ pub fn xinput_frame(word: u16, triggers: (u8, u8), left: (i16, i16), right: (i16
 /// A trigger counts as pressed about halfway.
 const TRIGGER: u8 = 110;
 
-/// Linux: what a button code of the kernel means. The kernel names them by place (`BTN_SOUTH`...), whatever the pad prints on them.
-pub fn linux_button(code: u16) -> u32 {
+/// Linux: what a button code of the kernel means. The kernel names them by place (`BTN_SOUTH`...), whatever the pad prints on them, but
+/// the drivers of Xbox pads go by the letter: their X, on the left, is `BTN_X`, which is the same number as `BTN_NORTH`.
+pub fn linux_button(family: PadFamily, code: u16) -> u32 {
     use btn::*;
     match code {
         0x130 => BOTTOM,
         0x131 => RIGHT,
+        0x133 if family == PadFamily::Xbox => LEFT,
+        0x134 if family == PadFamily::Xbox => TOP,
         0x133 => TOP,
         0x134 => LEFT,
         0x136 => L1,
@@ -330,6 +333,9 @@ mod tests {
         linux_axis(&mut f, 0x05, -32767);
         linux_axis(&mut f, 0x11, 0);
         assert_eq!(f.buttons, 0);
-        assert_eq!((linux_button(0x130), linux_button(0x13B), linux_button(0x2C0)), (btn::BOTTOM, btn::START, 0));
+        let [xbox, sony] = [PadFamily::Xbox, PadFamily::Sony].map(|f| move |code| linux_button(f, code));
+        assert_eq!((xbox(0x130), xbox(0x13B), xbox(0x2C0)), (btn::BOTTOM, btn::START, 0));
+        assert_eq!((xbox(0x133), xbox(0x134)), (btn::LEFT, btn::TOP), "X is on the left of an Xbox pad");
+        assert_eq!((sony(0x133), sony(0x134)), (btn::TOP, btn::LEFT));
     }
 }

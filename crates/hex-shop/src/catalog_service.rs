@@ -17,7 +17,7 @@ const FRONT_PATIENCE: Duration = Duration::from_secs(15);
 const MIN_ROW: usize = 4;
 
 fn lang_ok(l: &str) -> bool {
-    matches!(l, "ru" | "en")
+    hex_core::Lang::ALL.iter().any(|x| x.code() == l)
 }
 
 pub fn validate(q: &CatalogQuery) -> Result<(), String> {
@@ -31,7 +31,7 @@ pub fn validate(q: &CatalogQuery) -> Result<(), String> {
         return Err("bad filter value".into());
     }
     if !lang_ok(&q.lang) {
-        return Err("lang must be ru or en".into());
+        return Err("unknown lang".into());
     }
     Ok(())
 }
@@ -119,7 +119,7 @@ impl ShopService {
     /// Genres, tags and price steps for the filter sheet.
     pub fn catalog_meta(&self, lang: &str) -> Result<CatalogMeta, String> {
         if !lang_ok(lang) {
-            return Err("lang must be ru or en".into());
+            return Err("unknown lang".into());
         }
         Ok(self.with_ctx(true, |ctx| {
             let list = catalog::tag_list(ctx, lang, true);
@@ -136,7 +136,7 @@ impl ShopService {
     /// Rows of the catalogue front: top sellers, new releases, coming soon, and genres.
     pub fn store_front(&self, lang: &str, owned: &Owned, network: bool) -> Result<StoreFront, String> {
         if !lang_ok(lang) {
-            return Err("lang must be ru or en".into());
+            return Err("unknown lang".into());
         }
         let wl = self.lock().clone();
         // three requests in a row, each with its own long timeout: after a slow one the rest comes from the cache, so the rows that arrived are shown
@@ -204,9 +204,9 @@ impl ShopService {
                 }
             }
         }
-        // Russian first: it is the one that matters here
-        let ru = catalog::language_name(catalog::LANG_RUSSIAN as u16, lang).unwrap_or("");
-        languages.sort_by_key(|l| l != ru);
+        // the player's own first: it is the one that matters
+        let own = catalog::language_name(catalog::wanted_language(lang) as u16, lang).unwrap_or("");
+        languages.sort_by_key(|l| l != own);
         languages.truncate(12);
         GameInfo {
             genres,
@@ -245,7 +245,7 @@ impl ShopService {
     pub fn related(&self, key: &str, lang: &str, owned: &Owned) -> Result<Related, String> {
         let appid = steam_app_id(key).ok_or("only steam:<appid> has related games")?;
         if !lang_ok(lang) {
-            return Err("lang must be ru or en".into());
+            return Err("unknown lang".into());
         }
         let wl = self.lock().clone();
         Ok(self.with_ctx(true, |ctx| {
@@ -318,7 +318,7 @@ impl ShopService {
 
     /// Cache fill for the background pass: store rows and the tag list in both UI languages.
     pub(crate) fn prefetch_catalog(&self, ctx: &Ctx) {
-        for lang in ["ru", "en"] {
+        for lang in ["ru", "en", "de", "pt-BR"] {
             let _ = catalog::featured(ctx, &ctx.settings.region, lang, true);
             let _ = catalog::tag_list(ctx, lang, true);
         }

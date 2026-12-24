@@ -329,6 +329,9 @@ export const api = {
   steamGameOwner: (id) => call('steam_game_owner', { id }).catch(() => null),
   steamSwitch: (steamId, playId) => call('steam_switch', { steamId, playId: playId || null }),
   steamForget: (steamId) => call('steam_forget', { steamId }),
+  // Hex as an entry of the Steam library: { available, installed, running }
+  steamEntryStatus: () => call('steam_entry_status'),
+  steamEntrySet: (on) => call('steam_entry_set', { on }),
   getTrophies: (id, lang) => call('get_trophies', { id, lang }),
   trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
   getFriends: (id) => call('get_friends', { id }),

@@ -26,8 +26,10 @@ import { openFriends, loadFriendsCfg, setFriendsCfg, xboxSignOut, loadSteamKey, 
 import { setSocial } from '../social.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { forgetOptional } from './details.js';
-import { t, plural } from '../i18n.js';
+import { t, plural, lang } from '../i18n.js';
+import { LANGS, langInfo } from '../langs.js';
 import { loadSteamAccounts } from '../steam.js';
+import { createSteamRow } from '../parts/steamrow.js';
 import { buzz } from '../haptics.js';
 import { createAddonPages } from '../parts/addonrows.js';
 import { createBackupPages } from '../parts/backuprows.js';
@@ -43,16 +45,15 @@ import { loadAddons, applyAddonTheme, loc, addonWallpapers, applyAddonWallpaper 
 
 const AI = 'realesrgan';
 const KNOWN = LAUNCHER_ORDER;
-const LANGS = ['auto', 'ru', 'en'];
 // the store's countries: the ones first in the menu, then every country Steam prices in a known currency (hex-shop offers.rs STEAM_REGIONS)
 const REGIONS = ['RU', 'KZ', 'UZ', 'BY', 'UA', 'TR', 'AR', 'US', 'DE', 'PL'];
 const ALL_REGIONS = Object.keys(REGION_CURRENCY);
 const CURRENCIES = ['RUB', 'USD', 'EUR', 'KZT', 'UZS', 'BYN', 'UAH', 'TRY'];   // first in the menu; the rest come from the CBR list
-const uiLang = () => document.documentElement.lang || 'ru';
+const uiLang = lang;
 const regionName = (r) => { try { return new Intl.DisplayNames([uiLang()], { type: 'region' }).of(r); } catch { return r; } };
 const currencyName = (c) => { let n = c; try { n = new Intl.DisplayNames([uiLang()], { type: 'currency' }).of(c); } catch { /* the code */ } return n === c ? c : `${n[0].toUpperCase()}${n.slice(1)} (${c})`; };
 const byName = (name) => (a, b) => name(a).localeCompare(name(b), uiLang());
-const langName = (l) => (l === 'auto' ? t('set.lang.auto') : l === 'ru' ? 'Русский' : 'English');   // endonyms
+const langName = (l) => (l === 'auto' ? t('set.lang.auto') : langInfo(l)?.name || l);
 
 /**
  * A long list in the popup menu: "Найти..." on top (types into the usual text box, works with the on-screen keyboard), then the frequent
@@ -88,7 +89,7 @@ const MOVED = { library: ['launchers', 'lib-now'], setup: ['data', 'nav-setup'] 
 
 /** What a child profile keeps of Settings: how Hex looks and feels, its own numbers and the way to other profiles (the backend refuses the rest). */
 const CHILD_KEEPS = new Set(['nav-whatplay', 'nav-stats', 'nav-notifications', 'nav-home', 'nav-pictures', 'nav-language', 'nav-window', 'nav-gamepad', 'nav-profiles', 'quit', 'about']);
-const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'bigpad'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
+const CHILD_HAS_NOT = { pictures: ['wall', 'steam', 'bytitle', 'ai', 'comp', 'remove'], window: ['auto', 'tray', 'bigpad', 'steamentry'], gamepad: ['mouse'], notifications: ['toast', 'about'] };
 const childRows = (rows, page = '') => {
   if (!isChild()) return rows;
   const left = page ? rows.filter((r) => !(CHILD_HAS_NOT[page] || []).includes(r.key))
@@ -143,7 +144,7 @@ export function mountSettings(root) {
       await Promise.all([each('pads', readPads), each('padMouse', askPadMouse)]);
     },
     stream: () => away.load(),
-    window: async () => { try { const l = (await loadMedia()).items.filter((x) => !x.clip); data.hasShots = !isChild() && l.length > 0; data.hasFavs = l.some((x) => x.fav && x.game); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
+    window: async () => { if (!isChild()) steamRow.load(); try { const l = (await loadMedia()).items.filter((x) => !x.clip); data.hasShots = !isChild() && l.length > 0; data.hasFavs = l.some((x) => x.fav && x.game); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     data: async () => {
       sync.load();
       await Promise.all([part('cache', async () => { data.cache = await api.cacheInfo(); }), part('saves', async () => { data.saves = await api.savesSettings(); }), bk.load()]);
@@ -182,6 +183,7 @@ export function mountSettings(root) {
   onMcpChanged(() => { if (state.overlay === 'settings' && (page === 'mcp' || page === 'mcplog')) load[page](); });
   const confirm = (anchor, title, doLabel, run) => openMenu(anchor, [{ label: t('ask.cancel'), run: () => {} }, { label: doLabel, run }], { title });
   const fp = createFamilyPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, confirm });
+  const steamRow = createSteamRow({ rl, rerender: () => { if (page === 'window') render(); }, confirm });
   const sizeText = (b) => (b == null ? '' : b <= 0 ? t('set.d.empty') : fmtSize(b));
 
   const onComp = () => state.components[AI] || null;
@@ -382,7 +384,7 @@ export function mountSettings(root) {
     },
 
     language: () => [
-      ...LANGS.map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), on: (state.settings.language || 'auto') === l,
+      ...['auto', ...LANGS.map((l) => l.id)].map((l) => ({ key: 'lang-' + l, kind: 'radio', label: langName(l), on: (state.settings.language || 'auto') === l,
         run: () => { if ((state.settings.language || 'auto') !== l) patchSettings({ language: l }).then(() => location.reload()); } })),
       { key: 'note', kind: 'info', quiet: true, label: t('set.lang.note') },
     ],
@@ -397,6 +399,7 @@ export function mountSettings(root) {
       ] : []),
       ...(feature('padWatch') ? [{ key: 'bigpad', kind: 'toggle', label: t('set.w.bigPad'), desc: t('set.w.bigPadHint'), on: !!state.settings.bigScreenOnPad, run: () => patchSettings({ bigScreenOnPad: !state.settings.bigScreenOnPad }) }] : []),
       ...(feature('tray') ? [{ key: 'tray', kind: 'toggle', label: t('set.w.tray'), desc: t('set.w.trayHint'), on: !!state.settings.tray, run: () => patchSettings({ tray: !state.settings.tray }) }] : []),
+      ...steamRow.rows(),
       { key: 'h-screen', kind: 'head', label: t('set.w.screen') },
       { key: 'scale', kind: 'action', chev: true, label: t('set.w.scale'), desc: t('set.w.scaleHint'), value: (state.settings.uiScale || 100) + '%',
         run: () => openMenu(rl.el('scale'), UI_SCALES.map((p) => ({ check: (state.settings.uiScale || 100) === p, label: p + '%' + (p === 100 ? '  ·  ' + t('set.w.scaleStd') : ''), run: () => patchSettings({ uiScale: p }) })), { title: t('set.w.scale') }) },

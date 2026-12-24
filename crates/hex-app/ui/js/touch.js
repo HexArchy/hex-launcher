@@ -39,6 +39,7 @@ export function mountTouch({ back, swipe }) {
   let ready = false;
   function arm() { if (!ready) { ready = true; document.getElementById('app').append(edge); document.documentElement.classList.add('touch'); } }
   if (gameMode()) arm();
+  else if (navigator.maxTouchPoints > 0) document.getElementById('app').append(edge);   // the first touch of all may be a swipe back
 
   const stopGlide = () => { cancelAnimationFrame(glide); glide = 0; };
   const drop = () => { if (g) clearTimeout(g.timer); g = null; };

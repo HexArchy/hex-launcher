@@ -34,7 +34,7 @@ test('both languages of the phone page say the same things, and every text it as
   assert.deepEqual(Object.keys(ALL.ru), Object.keys(ALL.en));
   const page = ['app.js', 'index.html'].map((f) => fs.readFileSync(new URL(WEB + f, import.meta.url), 'utf8')).join('\n');
   for (const [, k] of page.matchAll(/data-(?:t|label|hint)="(\w+)"|\bt\('([\w.]+)'[,)]/g)) if (k) assert.ok(ALL.en[k], k);
-  setLang('en');
+  await setLang('en');
   assert.deepEqual([0, 59, 60, 3600, 4385].map(span), ['0 min', '0 min', '1 min', '1 h', '1 h 13 min']);
 });
 

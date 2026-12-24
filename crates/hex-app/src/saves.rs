@@ -17,7 +17,7 @@ use hex_store::saves::{measure, no_fault, Env, Guard, Kind, Loc, Outcome, Reques
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -77,21 +77,41 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-static CFG: Mutex<Option<Cfg>> = Mutex::new(None);
+/// The choices, on disk and in memory. All profiles share them.
+struct Book {
+    file: PathBuf,
+    cfg: Mutex<Option<Cfg>>,
+}
 
-fn load_cfg() -> Cfg {
-    persist::read_json_lenient::<Cfg>(&root().join("config.json")).ok().and_then(|(v, _)| v).unwrap_or_default()
+static BOOK: LazyLock<Book> = LazyLock::new(|| Book::new(&root()));
+
+impl Book {
+    fn new(root: &Path) -> Book {
+        Book { file: root.join("config.json"), cfg: Mutex::new(None) }
+    }
+
+    fn load(&self) -> Cfg {
+        persist::read_json_lenient::<Cfg>(&self.file).ok().and_then(|(v, _)| v).unwrap_or_default()
+    }
+
+    fn cfg(&self) -> Cfg {
+        lock(&self.cfg).get_or_insert_with(|| self.load()).clone()
+    }
+
+    fn edit(&self, f: impl FnOnce(&mut Cfg)) -> CmdResult<()> {
+        let mut g = lock(&self.cfg);
+        let c = g.get_or_insert_with(|| self.load());
+        f(c);
+        persist::write_json_atomic(&self.file, c).map_err(|e| e.to_string())
+    }
 }
 
 fn cfg() -> Cfg {
-    lock(&CFG).get_or_insert_with(load_cfg).clone()
+    BOOK.cfg()
 }
 
 fn edit_cfg(f: impl FnOnce(&mut Cfg)) -> CmdResult<()> {
-    let mut g = lock(&CFG);
-    let c = g.get_or_insert_with(load_cfg);
-    f(c);
-    persist::write_json_atomic(&root().join("config.json"), c).map_err(|e| e.to_string())
+    BOOK.edit(f)
 }
 
 fn edit_game(id: &str, f: impl FnOnce(&mut GameCfg)) -> CmdResult<()> {
@@ -160,13 +180,29 @@ struct Ctx {
     guard: Guard,
     /// Windows paths make sense here (Windows itself, or the game's Wine prefix was found).
     windows: bool,
+    /// Nothing about this game may be asked for on the network.
+    quiet: bool,
 }
 
+/// For the page: only a game this profile shows now.
 fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
+    context_of(app, id, false)
+}
+
+/// The game and whether nothing about it may be asked for on the network. `after`: nobody asked, the game was played. Then it does not
+/// matter whether Hex shows it now, and for a hidden game nothing is sent.
+fn game_of(st: &hex_store::Store, id: &str, after: bool) -> Option<(Game, bool)> {
+    let game = if after { st.any_game(id) } else { st.game(id) }?;
+    let quiet = after && (game.hidden || st.is_veiled(id));
+    Some((game, quiet))
+}
+
+fn context_of(app: &AppHandle, id: &str, after: bool) -> CmdResult<Ctx> {
     let state = app.state::<AppState>();
-    let (game, custom) = {
+    let (game, quiet, custom) = {
         let st = state.store.lock().map_err(|e| e.to_string())?;
-        (st.game(id).ok_or("unknown game")?, st.custom_def(id).filter(|d| d.is_exe()).map(|d| PathBuf::from(&d.target)))
+        let (game, quiet) = game_of(&st, id, after).ok_or("unknown game")?;
+        (game, quiet, st.custom_def(id).filter(|d| d.is_exe()).map(|d| PathBuf::from(&d.target)))
     };
     // a game added by hand: the folder of its file, watched by the file's own name (the folder may be a shared one)
     let exe = if game.install_dir.is_none() { custom.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()) } else { None };
@@ -210,7 +246,8 @@ fn context(app: &AppHandle, id: &str) -> CmdResult<Ctx> {
     let mut forbidden = vec![hex_store::Paths::default_root()];
     forbidden.extend(known.system.iter().cloned());
     let guard = Guard { shared, programs: folder.iter().cloned().collect(), forbidden };
-    Ok(Ctx { appid: crate::details::details_appid(app, id), windows: os == Os::Windows || !pfx.is_empty(), game, folder, exe, steam, folders: f, guard })
+    let appid = if quiet { crate::details::known_appid(app, id) } else { crate::details::details_appid(app, id) };
+    Ok(Ctx { appid, quiet, windows: os == Os::Windows || !pfx.is_empty(), game, folder, exe, steam, folders: f, guard })
 }
 
 /// Does a wiki row (its "system" column) speak about this copy of the game?
@@ -464,12 +501,10 @@ pub struct BackupResult {
 }
 
 fn backup_now(app: &AppHandle, id: &str, kind: Kind, allow_large: bool) -> Result<BackupResult, SaveError> {
-    let ctx = context(app, id).map_err(SaveError::Io)?;
+    let ctx = context_of(app, id, kind == Kind::Auto).map_err(SaveError::Io)?;
     let c = cfg();
     let g = c.games.get(id).cloned().unwrap_or_default();
-    // after a session of a hidden game nothing about it is sent
-    let ask = kind != Kind::Auto || !ctx.game.hidden;
-    let locs = wanted(&find(app, &ctx, &g, ask));
+    let locs = wanted(&find(app, &ctx, &g, !ctx.quiet));
     let req = Request { game_id: id, title: &ctx.game.title, kind, locs: &locs, keep: c.keep as usize, allow_large: allow_large || g.large_ok };
     match store().backup(&req, &ctx.guard, &Env { free: &free, may_write: &|| !running(app, &ctx), fault: &no_fault }) {
         Ok(Outcome::Done(m)) => {
@@ -604,38 +639,78 @@ pub async fn saves_pick_folder(app: AppHandle, id: String, title: String) -> Cmd
 
 // ------------------------------------------------------------------ after playing
 
+/// What the automatic backup needs of the app.
+trait Host {
+    fn plays(&self, id: &str) -> bool;
+    /// Is it a game of the open profile, shown now or not?
+    fn knows(&self, id: &str) -> bool;
+    /// `None`: something else is being copied right now.
+    fn backup(&self, id: &str) -> Option<Result<(), SaveError>>;
+    fn changed(&self, _id: &str) {}
+}
+
+impl Host for AppHandle {
+    fn plays(&self, id: &str) -> bool {
+        self.state::<AppState>().launch.is_active(id)
+    }
+    fn knows(&self, id: &str) -> bool {
+        self.state::<AppState>().store.lock().is_ok_and(|s| game_of(&s, id, true).is_some())
+    }
+    fn backup(&self, id: &str) -> Option<Result<(), SaveError>> {
+        let _op = Op::begin(self, id, "backup")?;
+        Some(backup_now(self, id, Kind::Auto, false).map(drop))
+    }
+    fn changed(&self, id: &str) {
+        let _ = self.emit(EVENT, serde_json::json!({ "id": id }));
+    }
+}
+
+struct Pace {
+    /// The game's last writes and the store's cloud upload.
+    settle: Duration,
+    again: Duration,
+    /// Hex has just started.
+    start: Duration,
+}
+
+const PACE: Pace = Pace { settle: Duration::from_secs(10), again: Duration::from_secs(30), start: Duration::from_secs(15) };
+
 /// A play session ended. The wish is written down first: Hex may be closing right now.
 pub fn on_session_end(app: &AppHandle, id: &str) {
-    if !auto_on(&cfg(), id) {
+    if !note_played(&BOOK, id) {
         return;
     }
-    let _ = edit_cfg(|c| {
+    let (app, id) = (app.clone(), id.to_string());
+    std::thread::spawn(move || {
+        std::thread::sleep(PACE.settle);
+        auto_backup(&BOOK, &app, &PACE, &id);
+    });
+}
+
+fn note_played(book: &Book, id: &str) -> bool {
+    if !auto_on(&book.cfg(), id) {
+        return false;
+    }
+    let _ = book.edit(|c| {
         if !c.pending.iter().any(|p| p == id) {
             c.pending.push(id.to_string());
         }
     });
-    let (app, id) = (app.clone(), id.to_string());
-    std::thread::spawn(move || {
-        // the game's last writes and the store's cloud upload
-        std::thread::sleep(Duration::from_secs(10));
-        auto_backup(&app, &id);
-    });
+    true
 }
 
-fn auto_backup(app: &AppHandle, id: &str) {
+fn auto_backup(book: &Book, host: &impl Host, pace: &Pace, id: &str) {
     let mut last = None;
     for n in 0..4 {
         if n > 0 {
-            std::thread::sleep(Duration::from_secs(30));
+            std::thread::sleep(pace.again);
         }
-        if app.state::<AppState>().launch.is_active(id) {
+        if host.plays(id) {
             return; // played again: the end of that session comes back here
         }
-        let Some(op) = Op::begin(app, id, "backup") else { continue };
-        let r = backup_now(app, id, Kind::Auto, false);
-        drop(op);
+        let Some(r) = host.backup(id) else { continue };
         match r {
-            Ok(_) => {
+            Ok(()) => {
                 last = None;
                 break;
             }
@@ -652,13 +727,20 @@ fn auto_backup(app: &AppHandle, id: &str) {
     if let Some(c) = last {
         crate::diag::note(&format!("saves {id}: automatic backup failed: {c}"));
     }
-    let _ = edit_cfg(|c| {
+    let _ = book.edit(|c| {
         c.pending.retain(|p| p != id);
         if last.is_some() || c.games.contains_key(id) {
             c.games.entry(id.to_string()).or_default().last_error = last.map(|code| LastError { code: code.into(), at: hex_store::now_unix() });
         }
     });
-    let _ = app.emit(EVENT, serde_json::json!({ "id": id }));
+    host.changed(id);
+}
+
+/// The backups the last run had no time for. The list is that of all profiles: a game of another one waits for it.
+fn catch_up(book: &Book, host: &impl Host, pace: &Pace) {
+    for id in book.cfg().pending.into_iter().filter(|id| host.knows(id)) {
+        auto_backup(book, host, pace, &id);
+    }
 }
 
 /// At start: undo a restore that was cut off, then the backups the last run had no time for.
@@ -670,20 +752,114 @@ pub fn start(app: &AppHandle) {
         }
         let s = store();
         for id in s.interrupted_games() {
-            if let (Ok(ctx), Some(_op)) = (context(&app, &id), Op::begin(&app, &id, "restore")) {
+            if let (Ok(ctx), Some(_op)) = (context_of(&app, &id, true), Op::begin(&app, &id, "restore")) {
                 recover(&app, &s, &id, &ctx);
             }
         }
-        std::thread::sleep(Duration::from_secs(15));
-        for id in cfg().pending {
-            auto_backup(&app, &id);
-        }
+        std::thread::sleep(PACE.start);
+        catch_up(&BOOK, &app, &PACE);
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hex_core::{LauncherInfo, ScannedGame};
+    use hex_store::Store;
+    use std::sync::Arc;
+
+    struct Pc {
+        dir: PathBuf,
+        store: Arc<Mutex<Store>>,
+    }
+
+    impl Pc {
+        /// A profile with one game, whose saves lie in `game`.
+        fn new(base: &Path, profile: &str, source: Source, id: &str) -> Pc {
+            let mut st = Store::open(hex_store::Paths::new(base.join(profile))).unwrap();
+            let info = LauncherInfo { installed: true, exe: None };
+            st.apply_scan(vec![hex_sources::ScanReport { source, info, result: Ok(vec![ScannedGame::new(source, id, "Doom", true)]) }]).unwrap();
+            std::fs::create_dir_all(base.join("game")).unwrap();
+            std::fs::write(base.join("game/slot1.sav"), profile).unwrap();
+            Pc { dir: base.to_path_buf(), store: Arc::new(Mutex::new(st)) }
+        }
+        fn saves(&self) -> SaveStore {
+            SaveStore::new(self.dir.join("save-backups"))
+        }
+    }
+
+    impl Host for Pc {
+        fn plays(&self, _: &str) -> bool {
+            false
+        }
+        fn knows(&self, id: &str) -> bool {
+            game_of(&lock(&self.store), id, true).is_some()
+        }
+        fn backup(&self, id: &str) -> Option<Result<(), SaveError>> {
+            let Some((game, _)) = game_of(&lock(&self.store), id, true) else { return Some(Err(SaveError::Io("unknown game".into()))) };
+            let locs = [Loc::folder(self.dir.join("game"))];
+            let req = Request { game_id: id, title: &game.title, kind: Kind::Auto, locs: &locs, keep: 5, allow_large: false };
+            let guard = Guard { shared: vec![], programs: vec![], forbidden: vec![] };
+            Some(self.saves().backup(&req, &guard, &Env { free: &|_| None, may_write: &|| true, fault: &no_fault }).map(drop))
+        }
+    }
+
+    fn base(name: &str) -> (PathBuf, Book) {
+        let d = std::env::temp_dir().join(format!("hex-test-saves-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("save-backups")).unwrap();
+        let book = Book::new(&d.join("save-backups"));
+        book.edit(|c| c.auto_all = true).unwrap();
+        (d, book)
+    }
+
+    const FAST: Pace = Pace { settle: Duration::from_millis(100), again: Duration::ZERO, start: Duration::ZERO };
+
+    /// Hex waits in the tray for the end of a hidden game and locks itself soon after; the backup comes later than that.
+    #[test]
+    fn a_hidden_game_is_backed_up_although_hex_locked_itself_meanwhile() {
+        let (d, book) = base("locked");
+        let pc = Pc::new(&d, "me", Source::Epic, "doom");
+        lock(&pc.store).set_hidden("epic:doom", true).unwrap();
+        assert!(note_played(&book, "epic:doom"));
+        let store = pc.store.clone();
+        let locks = std::thread::spawn(move || {
+            std::thread::sleep(FAST.settle / 5);
+            lock(&store).set_view(hex_store::View::NoHidden);
+        });
+        std::thread::sleep(FAST.settle);
+        locks.join().unwrap();
+        assert!(game_of(&lock(&pc.store), "epic:doom", false).is_none(), "the page does not show it");
+        auto_backup(&book, &pc, &FAST, "epic:doom");
+        assert_eq!(pc.saves().backups("epic:doom").len(), 1);
+        let c = Book::new(&d.join("save-backups")).cfg();
+        assert!(c.pending.is_empty() && c.games.is_empty(), "no error is noted: {c:?}");
+        assert!(game_of(&lock(&pc.store), "epic:doom", true).unwrap().1, "its name is sent nowhere");
+        lock(&pc.store).set_view(hex_store::View::All);
+        assert!(game_of(&lock(&pc.store), "epic:doom", true).unwrap().1, "neither while it is shown");
+        lock(&pc.store).set_hidden("epic:doom", false).unwrap();
+        assert!(!game_of(&lock(&pc.store), "epic:doom", true).unwrap().1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_waiting_backup_of_another_profile_stays_on_the_list() {
+        let (d, book) = base("profiles");
+        let (a, b) = (Pc::new(&d, "a", Source::Epic, "doom"), Pc::new(&d, "b", Source::Gog, "9"));
+        assert!(note_played(&book, "epic:doom") && note_played(&book, "gog:9") && note_played(&book, "gog:9"));
+        assert!(!note_played(&book, "emulators:snes/x"));
+        // Hex was closed before; now the other profile is opened, and it is a child's with nothing on its list
+        lock(&b.store).set_view(hex_store::View::Only(["gog:1".to_string()].into()));
+        let book = Book::new(&d.join("save-backups"));
+        catch_up(&book, &b, &FAST);
+        assert_eq!(book.cfg().pending, ["epic:doom"]);
+        assert!(book.cfg().games.is_empty());
+        assert_eq!((b.saves().backups("gog:9").len(), b.saves().backups("epic:doom").len()), (1, 0));
+        catch_up(&book, &a, &FAST);
+        assert!(book.cfg().pending.is_empty());
+        assert_eq!(a.saves().backups("epic:doom").len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn the_games_own_switch_wins_over_the_one_for_all() {

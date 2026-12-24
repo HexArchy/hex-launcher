@@ -139,6 +139,22 @@ $version = ([regex]::Match((Read-Text (Join-Path $root 'Cargo.toml')), '(?m)^ver
 if (-not $version) { throw 'no version in Cargo.toml' }
 Edit-Text (Join-Path $app 'mock.js') '__HEX_VERSION__' $version
 
+# the demo's own words in the languages the launcher loads one by one (site/demo/demo/texts.js)
+foreach ($f in Get-ChildItem (Join-Path $app 'js\lang') -Filter *.js) {
+    $s = [IO.File]::ReadAllText($f.FullName)
+    [IO.File]::WriteAllText($f.FullName, $s + "`nimport { demoTexts } from '../../demo/texts.js';`ndemoTexts(texts, '$($f.BaseName)');`n")
+}
+
+# "Hex on the phone": the page the launcher serves to a phone, with a link to the demo around it instead of the encrypted one
+$phone = Join-Path $Out 'phone'
+Copy-Tree (Join-Path $root 'crates\hex-phone\web') $phone -Only @('index.html', 'app.css', 'app.js', 'texts.js', 'sent.js', 'lang')
+Copy-Tree (Join-Path $root 'site\phone') $phone
+$p = Join-Path $phone 'index.html'
+Edit-Text $p '<link rel="icon" href="/icon.png">' '<meta name="robots" content="noindex">'
+Edit-Text $p '<link rel="apple-touch-icon" href="/icon.png">' ''
+Edit-Text $p 'href="/app.css"' 'href="app.css"'
+Edit-Text $p 'src="/app.js"' 'src="app.js"'
+
 # 3. the games
 $games = Join-Path $Out 'games'
 New-Dir $games

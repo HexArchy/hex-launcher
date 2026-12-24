@@ -12,6 +12,10 @@ const FILES: &[File] = &[
     ("/secure.js", JS, include_bytes!("../web/secure.js")),
     ("/sent.js", JS, include_bytes!("../web/sent.js")),
     ("/texts.js", JS, include_bytes!("../web/texts.js")),
+    ("/lang/de.js", JS, include_bytes!("../web/lang/de.js")),
+    ("/lang/es.js", JS, include_bytes!("../web/lang/es.js")),
+    ("/lang/fr.js", JS, include_bytes!("../web/lang/fr.js")),
+    ("/lang/pt-BR.js", JS, include_bytes!("../web/lang/pt-BR.js")),
     ("/vendor/noble.js", JS, include_bytes!("../web/vendor/noble.js")),
     ("/icon.png", "image/png", include_bytes!("../web/icon.png")),
 ];

@@ -8,10 +8,16 @@
   function show(msg) {
     var f = document.getElementById('fatal');
     if (!f || !f.hidden) return;
-    var ru = (navigator.language || '').toLowerCase().indexOf('ru') === 0;
+    var words = {
+      en: ['Hex Launcher could not open its interface.', 'Log: .hex-launcher\\logs\\startup.log in your user folder.'],
+      ru: ['Hex Launcher не смог открыть интерфейс.', 'Журнал: папка .hex-launcher\\logs\\startup.log в папке пользователя.'],
+      de: ['Die Oberfläche von Hex Launcher konnte nicht geöffnet werden.', 'Protokoll: .hex-launcher\\logs\\startup.log in deinem Benutzerordner.'],
+      fr: ['Hex Launcher n’a pas pu ouvrir son interface.', 'Journal : .hex-launcher\\logs\\startup.log dans votre dossier utilisateur.'],
+      es: ['Hex Launcher no ha podido abrir su interfaz.', 'Registro: .hex-launcher\\logs\\startup.log en tu carpeta de usuario.'],
+      pt: ['O Hex Launcher não conseguiu abrir a interface.', 'Registro: .hex-launcher\\logs\\startup.log na sua pasta de usuário.']
+    }, say = words[(navigator.language || '').toLowerCase().slice(0, 2)] || words.en;
     f.hidden = false;
-    f.textContent = (ru ? 'Hex Launcher не смог открыть интерфейс.\nЖурнал: папка .hex-launcher\\logs\\startup.log в папке пользователя.\n\n'
-      : 'Hex Launcher could not open its interface.\nLog: .hex-launcher\\logs\\startup.log in your user folder.\n\n') + msg;
+    f.textContent = say.join('\n') + '\n\n' + msg;
   }
   window.__hexReady = function () { window.__hexIsReady = true; log('ready', location.href); };
   window.addEventListener('error', function (e) {

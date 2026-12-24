@@ -246,6 +246,8 @@ mod tests {
         "steam_game_owner",
         "steam_switch",
         "steam_forget",
+        "steam_entry_status",
+        "steam_entry_set",
         "signin_share_status",
         "signin_share_enable",
         "signin_share_folder",

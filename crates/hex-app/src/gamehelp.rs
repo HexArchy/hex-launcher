@@ -68,7 +68,7 @@ fn title_of(app: &AppHandle, id: &str) -> CmdResult<String> {
 
 fn places_blocking(app: &AppHandle, id: &str, lang: &str) -> CmdResult<Help> {
     let title = title_of(app, id)?;
-    let (ru, now) = (lang != "english", hex_store::now_unix());
+    let (ru, now) = (lang == "russian", hex_store::now_unix());
     let cache = Cache::new(crate::details::cache_dir(app).ok_or("store unavailable")?);
     let mut help = Help::default();
     if let Some(number) = id_of(app, id, &title) {
@@ -111,7 +111,7 @@ pub async fn help_places(app: AppHandle, id: String, lang: String) -> CmdResult<
 pub fn help_open(app: AppHandle, id: String, kind: Option<Kind>, achievement: Option<String>, to: To, lang: String) -> CmdResult<()> {
     let title = title_of(&app, &id)?;
     let url = match kind {
-        None => guides::search_url(&title, achievement.as_deref(), lang != "english"),
+        None => guides::search_url(&title, achievement.as_deref(), lang == "russian"),
         Some(k) => {
             let shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
             let place = shown.as_ref().filter(|(of, _)| *of == id).and_then(|(_, list)| list.iter().find(|p| p.kind == k));

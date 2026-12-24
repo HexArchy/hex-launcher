@@ -1,7 +1,7 @@
 // Release notes (a section of CHANGELOG.md, Markdown) turned into what fits on a small card: the opening sentence and one line per change.
 // The section holds the news twice, as "### In short" and "### Коротко"; tools/release-notes.mjs refuses a release without them.
 const plain = (s) => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}/g, '').replace(/\s+/g, ' ').trim();
-export const NEWS = { en: 'In short', ru: 'Коротко' };
+export const NEWS = { en: 'In short', ru: 'Коротко' };   // written in these two; readers of other languages get the English news
 
 /** The lines under a heading, up to the next one; null without that heading. */
 function under(lines, title) {
@@ -13,7 +13,8 @@ function under(lines, title) {
 
 /** { intro, items: string[] } in `lang`. A change is told by its bold opening, or by its first sentence. Without a text in that language
  *  both are empty: foreign words are not news. The rest of the section is English, so English can do without its own block. */
-export function shortNotes(text, lang = 'en') {
+export function shortNotes(text, want = 'en') {
+  const lang = NEWS[want] ? want : 'en';
   let lines = String(text || '').split(/\r?\n/);
   const own = under(lines, NEWS[lang]);
   if (own) lines = lines.slice(own.from + 1, own.to);
