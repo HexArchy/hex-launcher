@@ -52,7 +52,7 @@ test('an old page alone arrives as well', async () => {
     if (page === 'root') continue;
     await open(page);
     const to = arrive(page);
-    if (to.page !== 'root') assert.equal(title(), nameOf(to.page), page);   // the first screen has its two sections there
+    assert.equal(title(), to.page === 'root' ? t('set.title') : nameOf(to.page), page);
     if (to.key) assert.equal(focused(), to.key, page);
   }
 });
