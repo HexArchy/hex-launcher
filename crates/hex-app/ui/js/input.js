@@ -4,7 +4,7 @@ import { unitPx } from './scale.js';
 import { onBattery } from './power.js';
 import { state, set, subscribe, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
-import { isMenuOpen, menuCommand, blurMenu, openMenu } from './parts/menu.js';
+import { isMenuOpen, menuCommand, blurMenu, openMenu, closeMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
 import { isPinOpen, pinCommand } from './parts/pinpad.js';
@@ -105,8 +105,11 @@ export function mountInput(v) {   // v: the mounted views by name
     return true;
   }
 
-  /** B / Esc on Home: a small menu instead of quitting by accident, hanging under the right end of the top bar. */
+  let leaving = false;   // the menu below is open
+  /** B / Esc on Home: a small menu instead of quitting by accident, hanging under the right end of the top bar. With a controller it is mostly
+   *  one Back too many on the way home, and the next press must not send Hex away: it starts on Cancel, and Start leads on to the menu. */
   function exitDialog() {
+    const onclose = () => { leaving = false; }, index = state.input === 'pad' ? 0 : 1;
     const bar = document.getElementById('topbar');
     const last = bar && [...bar.querySelectorAll('button, .clock, time, span')].filter((e) => e.offsetParent && e.getBoundingClientRect().width).pop();
     const r = last ? last.getBoundingClientRect() : null;
@@ -115,7 +118,8 @@ export function mountInput(v) {   // v: the mounted views by name
       openMenu(null, [
         { label: t('ask.cancel'), run: () => {} },
         { label: t('exit.leaveMode'), run: () => api.quitApp().catch(() => {}) },
-      ], { at, title: t('exit.title'), index: 1 });
+      ], { at, title: t('exit.title'), index, onclose });
+      leaving = true;
       return;
     }
     openMenu(null, [
@@ -123,7 +127,8 @@ export function mountInput(v) {   // v: the mounted views by name
       { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
       { label: inTray() ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
       ...(inTray() ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
-    ], { at, title: t('exit.title'), index: 1 });
+    ], { at, title: t('exit.title'), index, onclose });
+    leaving = true;
   }
 
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */
@@ -156,6 +161,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isUpdateOpen()) return updateCommand(cmd);
     if (isOskOpen()) return oskCommand(cmd);
     if (isAskOpen()) return askCommand(cmd);
+    if (leaving && cmd === 'settings') { closeMenu(); return set({ overlay: 'settings' }), true; }
     if (isMenuOpen()) return menuCommand(cmd);   // before the sheet: a long choice of the sheet is a menu
     if (isSheetOpen()) return sheetCommand(cmd);
     if (isPinOpen()) return pinCommand(cmd);

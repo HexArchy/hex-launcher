@@ -1,0 +1,47 @@
+// The ways of a controller that js/input.js decides: a surplus Back on Home. A fake pad on the small page of the helper. Run: npm test (node only, no browser).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { app } from './helpers/dom.mjs';
+
+const { setInterval: every } = globalThis;
+globalThis.setInterval = (...a) => { const t = every(...a); t.unref(); return t; };
+const Node = Object.getPrototypeOf(app);
+Object.assign(Node, { animate: () => ({ cancel() {} }), after() {}, scrollIntoView() {}, contains: () => false, matches: () => false, hasAttribute: () => false });
+Object.assign(globalThis, { devicePixelRatio: 1, MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } } });
+Object.assign(document, { hidden: false, hasFocus: () => true, activeElement: null });
+document.documentElement.append(document.body);
+const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [{ id: 'test (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons, timestamp: 0 }] }, configurable: true });
+
+const ui = '../../crates/hex-app/ui/js/';
+location.hash = '#home&nonotes';
+const { api } = await import(ui + 'ipc.js');
+const { state, set } = await import(ui + 'state.js');
+const { mountInput } = await import(ui + 'input.js');
+const { isMenuOpen, closeMenu } = await import(ui + 'parts/menu.js');
+const { t } = await import(ui + 'i18n.js');
+Object.assign(state, { settings: { ...await api.getSettings(), vibration: 'off', uiSounds: false }, screen: 'home' });
+for (const id of ['topbar', 'menu']) { const e = document.createElement('div'); e.setAttribute('id', id); app.append(e); }
+const view = () => ({ command: (cmd) => { heard.push(cmd); return false; }, here: () => ({}), cycle: () => false });
+let heard = [];
+const views = Object.fromEntries(['home', 'library', 'store', 'settings', 'downloads', 'search'].map((k) => [k, view()]));
+mountInput(views);
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const BTN = { A: 0, B: 1, Y: 3, start: 9, up: 12, down: 13 };
+const press = async (b, ms = 40) => { buttons[BTN[b]].pressed = true; await wait(ms); buttons[BTN[b]].pressed = false; await wait(60); };
+const marked = () => document.querySelectorAll('.menu-item').find((x) => x.names.has('on'))?.textContent;
+
+test('one Back too many on Home: the next press sends nothing away', async () => {
+  let gone = 0;
+  Object.assign(api, { windowMinimize: async () => { gone++; }, windowClose: async () => { gone++; } });
+  await press('B');
+  assert.equal(marked(), t('ask.cancel'));
+  await press('A');
+  assert.deepEqual([isMenuOpen(), gone], [false, 0]);
+  await press('B');
+  await press('start');
+  assert.deepEqual([isMenuOpen(), state.overlay], [false, 'settings'], 'Start leads to the menu from here too');
+  set({ overlay: null });
+  closeMenu();
+});
