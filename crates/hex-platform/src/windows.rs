@@ -34,7 +34,7 @@ mod setups;
 mod shortcut;
 mod steam;
 pub mod streaming;
-mod surface;
+pub(crate) mod surface;
 pub mod sysdir;
 pub mod toast;
 
