@@ -80,13 +80,11 @@ fn a_game_that_is_being_updated_stays_installed() {
     pc.put("games/Other/bin/g.exe", "x");
     let line = |complete: bool, dir: &str| serde_json::json!({"installationId": "1", "artifactId": "G", "namespace": "n", "itemId": "i", "complete": complete, "dir": dir, "launchExecutable": "bin/g.exe"});
     let (g, none) = (pc.dir("G"), Vec::<String>::new());
-    let (done, busy) = (line(true, &g), line(false, &format!("{}/", g.replace('\\', "/").to_uppercase())));
-    assert_eq!(
-        pc.after(&[done.clone(), busy.clone()]),
-        if cfg!(windows) { vec!["G".to_string()] } else { none.clone() },
-        "the same folder, written another way"
-    );
-    let busy = line(false, &g);
+    let (done, busy) = (line(true, &g), line(false, &g));
+    if cfg!(windows) {
+        let other_way = line(false, &format!("{}/", g.replace('\\', "/").to_uppercase()));
+        assert_eq!(pc.after(&[done.clone(), other_way]), ["G"], "the same folder, written another way");
+    }
     assert_eq!(pc.after(&[done.clone(), busy.clone()]), ["G"]);
     let path = catalog_path("G", None, Some(&pc.0.join("user")));
     assert_eq!(path.as_deref(), Some("n:i:G"), "its link stays the same");

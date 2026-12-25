@@ -474,7 +474,8 @@ pub fn uninstall_cmd(game: &Game) -> Option<LaunchCmd> {
 }
 
 /// Games of the classic launcher's `Data` folder, plus the app names of the manifests that are not games (DLC, add-ons, plugins, engines).
-pub fn scan_data(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
+/// An error when the manifests are there and cannot be listed: "no games" would empty the library.
+pub fn scan_data(data: &Path) -> Result<(Vec<ScannedGame>, Vec<String>), SourceError> {
     let mut by_id: BTreeMap<String, ScannedGame> = BTreeMap::new();
     let mut rejected: Vec<String> = Vec::new();
     let manifests = data.join("Manifests");
@@ -521,7 +522,11 @@ pub fn scan_data(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
                     }
                 }
             }
-            Err(e) => report::unreadable("Manifests folder", &e),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                report::unreadable("Manifests folder", &e);
+                return Err(e.into());
+            }
         }
         report::not_understood("Manifests/*.item", bad, all);
     }
@@ -543,7 +548,7 @@ pub fn scan_data(data: &Path) -> (Vec<ScannedGame>, Vec<String>) {
     let mut v: Vec<_> = by_id.into_values().collect();
     v.sort_by_key(|g| g.title.to_lowercase());
     rejected.retain(|a| !v.iter().any(|g| g.native_id == *a));
-    (v, rejected)
+    Ok((v, rejected))
 }
 
 /// Installs listed in `LauncherInstalled.dat` complete the manifests: a game whose manifest points at a missing folder (or has
@@ -609,7 +614,7 @@ impl LibrarySource for EpicSource {
         let mut out: Vec<ScannedGame> = Vec::new();
         let mut rejected: Vec<String> = Vec::new();
         for d in self.data_dirs() {
-            let (games, rej) = scan_data(&d);
+            let (games, rej) = scan_data(&d)?;
             rejected.extend(rej);
             for g in games {
                 match out.iter_mut().find(|o| o.native_id == g.native_id) {
@@ -759,6 +764,9 @@ mod tests {
         assert_eq!(games[0].title, "Alan Wake II");
         let empty = tmp("empty");
         assert!(EpicSource::with_data_root(&empty).scan().unwrap().is_empty());
+        // there, but not to be listed
+        std::fs::write(empty.join("Manifests"), "x").unwrap();
+        assert!(matches!(EpicSource::with_data_root(&empty).scan(), Err(SourceError::Io(_))));
         let _ = std::fs::remove_dir_all(root);
         let _ = std::fs::remove_dir_all(empty);
     }
