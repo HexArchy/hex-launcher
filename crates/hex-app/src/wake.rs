@@ -154,6 +154,7 @@ pub fn tick(app: &AppHandle, w: &mut Watch, quiet: bool, meant: Duration) {
         let app = app.clone();
         let _ = std::thread::Builder::new().name("after-sleep".into()).spawn(move || after_sleep(&app));
     }
+    crate::xboxinstall::keep_products(app);
     let sees = || Sees { quiet, awaited: crate::xboxinstall::is_awaited(), off: crate::xboxinstall::is_off(app) };
     if w.packages_changed(meant, sees, hex_platform::packages::key) {
         crate::xboxinstall::look(app);

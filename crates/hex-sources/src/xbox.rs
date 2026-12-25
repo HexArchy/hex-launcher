@@ -18,7 +18,8 @@ use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source
 use hex_platform::packages::{self, AppPackage};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError, RwLock};
 use std::time::Instant;
 
 const XBOX_APP: &str = "Microsoft.GamingApp_8wekyb3d8bbwe";
@@ -131,6 +132,13 @@ pub struct GameConfig {
     pub apps: Vec<String>,
     /// Logo files relative to the game folder, biggest first.
     pub logos: Vec<String>,
+    /// Its number in the Microsoft Store.
+    pub store_id: Option<String>,
+}
+
+/// The number of a game in the Microsoft Store (`9NZTKMP36L8J`): it goes into a link.
+pub fn valid_product_id(id: &str) -> bool {
+    id.len() == 12 && id.starts_with('9') && id.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
 pub fn parse_config(xml: &str) -> Option<GameConfig> {
@@ -146,6 +154,7 @@ pub fn parse_config(xml: &str) -> Option<GameConfig> {
                     c.apps.push(attr(t.attrs, "Id").unwrap_or_else(|| "Game".into()));
                 }
             }
+            "StoreId" => c.store_id = Some(t.text.trim().to_ascii_uppercase()).filter(|s| valid_product_id(s)),
             "ShellVisuals" => {
                 c.title = attr(t.attrs, "DefaultDisplayName");
                 c.logos = ["Square480x480Logo", "Square150x150Logo", "StoreLogo"].iter().filter_map(|n| attr(t.attrs, n)).collect();
@@ -274,6 +283,8 @@ impl Pc for RealPc {
 pub struct Found {
     pub game: ScannedGame,
     pub app: String,
+    /// Its number in the Microsoft Store, where its files say it.
+    pub product: Option<String>,
 }
 
 fn read_in(dir: &Path, name: &str) -> Option<String> {
@@ -408,7 +419,7 @@ fn found(pc: &dyn Pc, p: &AppPackage, folder: Option<&(PathBuf, String)>, servic
         }
         let mut game = ScannedGame::new(Source::Xbox, family, "", true);
         game.install_dir = p.root.clone();
-        return Some(Found { game, app: String::new() });
+        return Some(Found { game, app: String::new(), product: None });
     }
     let dirs: Vec<&Path> = folder.map(|f| f.0.as_path()).into_iter().chain(p.root.as_deref()).collect();
     let config = dirs.iter().find_map(|d| read_in(d, "MicrosoftGame.config"));
@@ -451,9 +462,10 @@ fn found(pc: &dyn Pc, p: &AppPackage, folder: Option<&(PathBuf, String)>, servic
     };
     let mut g = ScannedGame::new(Source::Xbox, family, clean_title(&title), true);
     g.install_dir = Some(dir.to_path_buf());
+    let product = config.as_ref().and_then(|c| c.store_id.clone());
     let logos: Vec<String> = config.into_iter().flat_map(|c| c.logos).chain(manifest.into_iter().flat_map(|m| m.logos)).collect();
     g.icon = dirs.iter().find_map(|d| logo_file(d, &logos));
-    Some(Found { game: g, app })
+    Some(Found { game: g, app, product })
 }
 
 /// The sizes of its games are measured by the app when no game runs (`hex_store::diskuse`): Windows does not state them.
@@ -493,6 +505,54 @@ fn gone(family: &str) -> SourceError {
     SourceError::Other(format!("game not found: {family}"))
 }
 
+/// Store numbers by family, of every game that was ever seen here: a removed one can be installed again.
+static PRODUCTS: RwLock<BTreeMap<String, String>> = RwLock::new(BTreeMap::new());
+/// Counts the changes of [`PRODUCTS`].
+static LEARNED: AtomicU64 = AtomicU64::new(0);
+const MANY: usize = 2000;
+
+/// True: something was new or different.
+fn take_in(map: &mut BTreeMap<String, String>, pairs: impl IntoIterator<Item = (String, String)>) -> bool {
+    let mut new = false;
+    for (family, id) in pairs {
+        let room = map.len() < MANY || map.contains_key(&family);
+        if room && packages::valid_family(&family) && valid_product_id(&id) && map.get(&family) != Some(&id) {
+            map.insert(family, id);
+            new = true;
+        }
+    }
+    new
+}
+
+pub fn learn(pairs: impl IntoIterator<Item = (String, String)>) {
+    if take_in(&mut PRODUCTS.write().unwrap_or_else(PoisonError::into_inner), pairs) {
+        LEARNED.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+pub fn product_of(family: &str) -> Option<String> {
+    PRODUCTS.read().unwrap_or_else(PoisonError::into_inner).get(family).cloned()
+}
+
+/// All of them, and a number that is another one after every change.
+pub fn products() -> (u64, BTreeMap<String, String>) {
+    let map = PRODUCTS.read().unwrap_or_else(PoisonError::into_inner);
+    (LEARNED.load(Ordering::SeqCst), map.clone())
+}
+
+/// How often something was learned.
+pub fn learned() -> u64 {
+    LEARNED.load(Ordering::SeqCst)
+}
+
+/// The game's page in the Store. Microsoft recommends the link with the number; the one with the family is deprecated and still works.
+fn store_page(family: &str, product: Option<&str>) -> String {
+    match product.filter(|id| valid_product_id(id)) {
+        Some(id) => format!("ms-windows-store://pdp/?ProductId={id}"),
+        None => format!("ms-windows-store://pdp/?PFN={family}"),
+    }
+}
+
 /// Games whose install page was asked for through Hex, by family, and when.
 static ASKED: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
 
@@ -519,7 +579,9 @@ impl LibrarySource for XboxSource {
         LauncherInfo { installed: !app.is_empty(), exe: None }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        Ok(discover(&RealPc).into_iter().map(|f| f.game).collect())
+        let all = discover(&RealPc);
+        learn(all.iter().filter_map(|f| Some((f.game.native_id.clone(), f.product.clone()?))));
+        Ok(all.into_iter().map(|f| f.game).collect())
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         let family = game.native_id();
@@ -535,7 +597,7 @@ impl LibrarySource for XboxSource {
         if !game.installed {
             asked_lock().insert(family.to_string(), Instant::now());
         }
-        Ok(packages::shell_cmd(format!("ms-windows-store://pdp/?PFN={family}")))
+        Ok(packages::shell_cmd(store_page(family, product_of(family).as_deref())))
     }
     /// The Xbox app; without it the Microsoft Store, which its games came from.
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
@@ -582,6 +644,34 @@ mod tests {
         assert!(u.protocols.iter().any(|p| is_title_protocol(p)));
         assert_eq!(u.apps, ["App"], "an entry hidden from the Start menu does not count");
         assert!(!is_title_protocol("ms-xbl-multiplayer"));
+    }
+
+    #[test]
+    fn the_store_number_makes_the_link_and_nothing_else_gets_into_it() {
+        let with = |id: &str| parse_config(&CONFIG.replace("9NCONTOSO000", id)).unwrap().store_id;
+        assert_eq!(parse_config(CONFIG).unwrap().store_id.as_deref(), Some("9NCONTOSO000"));
+        assert_eq!(parse_config("<Game/>").unwrap().store_id, None);
+        assert_eq!(with(" 9nztkmp36l8j "), Some("9NZTKMP36L8J".into()));
+        for bad in ["9NZTKMP36L8", "BNZTKMP36L8J", "9NZTKMP36L&amp;", "9NZTKMP36L 8", "9NZTKMP36L8JX", ""] {
+            assert_eq!(with(bad), None, "{bad}");
+        }
+        assert!(valid_product_id("9NZTKMP36L8J") && !valid_product_id("9NZTKMP36L8&"));
+        let family = "Contoso.Racer_8wekyb3d8bbwe";
+        assert_eq!(store_page(family, Some("9NZTKMP36L8J")), "ms-windows-store://pdp/?ProductId=9NZTKMP36L8J");
+        assert_eq!(store_page(family, None), "ms-windows-store://pdp/?PFN=Contoso.Racer_8wekyb3d8bbwe");
+        assert_eq!(store_page(family, Some("9&x")), store_page(family, None));
+    }
+
+    #[test]
+    fn store_numbers_are_kept_and_bounded() {
+        let pair = |f: &str, id: &str| [(f.to_string(), id.to_string())];
+        let mut m = BTreeMap::new();
+        assert!(take_in(&mut m, pair("Contoso.Racer_x", "9NZTKMP36L8J")));
+        assert!(!take_in(&mut m, pair("Contoso.Racer_x", "9NZTKMP36L8J")), "known");
+        assert!(!take_in(&mut m, pair("Contoso Racer", "9NZTKMP36L8J")) && !take_in(&mut m, pair("Contoso.Cards_x", "short")));
+        take_in(&mut m, (0..MANY).map(|n| (format!("Contoso.G{n}_x"), "9NZTKMP36L8J".to_string())));
+        assert_eq!(m.len(), MANY);
+        assert!(take_in(&mut m, pair("Contoso.Racer_x", "9NZTKMP36L8K")), "a known one can still change");
     }
 
     #[test]
