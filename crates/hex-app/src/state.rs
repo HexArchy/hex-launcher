@@ -64,6 +64,30 @@ impl Drop for PassGuard {
     }
 }
 
+/// A pass for the covers that ended because nothing answered. It runs once per start, so it has to be made up for, or the games of this evening
+/// have no covers until Hex is started again.
+pub struct CutShort(AtomicBool);
+pub static ART_CUT: CutShort = CutShort(AtomicBool::new(false));
+
+impl CutShort {
+    /// A pass is over. `back`: the network came back while it ran. `true`: run it again now.
+    pub fn over(&self, cut: bool, back: bool) -> bool {
+        self.0.store(cut && !back, std::sync::atomic::Ordering::SeqCst);
+        cut && back
+    }
+
+    fn take(&self) -> bool {
+        self.0.swap(false, std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// The network is back, or the stores answer again: a pass for the covers that was cut short runs again.
+pub fn art_when_back(app: &AppHandle) {
+    if ART_CUT.take() {
+        rerun_art_passes(app);
+    }
+}
+
 /// After the cache was cleared: run the passes again now, or (when one is still running) once the last one has finished.
 pub fn rerun_art_passes(app: &AppHandle) {
     ART_RERUN.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -440,8 +464,12 @@ pub fn start_art_pass(app: &AppHandle) {
     // then the enhancer (Lanczos, or the AI upscaler when installed and enabled), installed games first
     let art = state.art.clone();
     let sq_app = app.clone();
+    let times = crate::online::times_back();
     std::thread::spawn(move || {
-        let _ = pass.join();
+        let cut = pass.join().is_ok_and(|r| r.cut_short);
+        if ART_CUT.over(cut, crate::online::times_back() != times) {
+            ART_RERUN.store(true, std::sync::atomic::Ordering::SeqCst); // looked at below
+        }
         start_square_pass(&sq_app, true);
         art.kick();
         drop(guard);
@@ -520,6 +548,23 @@ fn apple_locale() -> Option<String> {
 #[cfg(not(target_os = "macos"))]
 fn apple_locale() -> Option<String> {
     None
+}
+
+#[cfg(test)]
+mod cut_tests {
+    use super::*;
+
+    #[test]
+    fn a_pass_for_the_covers_that_was_cut_short_is_made_up_for_once() {
+        let c = CutShort(AtomicBool::new(false));
+        assert!(!c.over(false, true) && !c.take(), "it got everything");
+        assert!(!c.over(true, false), "nothing answers: not again at once");
+        assert!(c.take() && !c.take(), "once, when the network is back");
+        assert!(c.over(true, true) && !c.take(), "back while it ran: now");
+        c.over(true, false);
+        c.over(false, false);
+        assert!(!c.take(), "a later one got everything");
+    }
 }
 
 #[cfg(test)]

@@ -123,6 +123,7 @@ fn say(app: &AppHandle, now: bool, shut_in: bool) {
         }
         BACK.fetch_add(1, Ordering::Relaxed);
         crate::wake::network_back();
+        crate::state::art_when_back(app);
     }
     let _ = app.emit(EVENT, now);
 }

@@ -314,6 +314,8 @@ pub struct Report {
     pub low_or_missing: u32,
     pub new_misses: u32,
     pub aborted_offline: bool,
+    /// The last questions got no answer, be it only a few: something may be missing that is there.
+    pub cut_short: bool,
 }
 
 struct Kind {
@@ -1212,6 +1214,7 @@ pub fn run_pass_progress(
     news.all();
     let mut r = total.into_inner().unwrap_or_default();
     r.aborted_offline = stop.load(Ordering::Relaxed);
+    r.cut_short = r.aborted_offline || offline.load(Ordering::Relaxed) > 0;
     r
 }
 
@@ -1276,7 +1279,7 @@ pub fn spawn_pass_progress(
     on_step: impl Fn(u32, u32, Option<String>, bool) + Send + Sync + 'static,
 ) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
-        let Ok(f) = HttpFetcher::new() else { return Report { aborted_offline: true, ..Report::default() } };
+        let Ok(f) = HttpFetcher::new() else { return Report { aborted_offline: true, cut_short: true, ..Report::default() } };
         link_titles(&store, &f, &manners, Duration::from_millis(250));
         let opts = Options { manners, ..Options::default() };
         run_pass_progress(&store, steam_root, Arc::new(f), &opts, &on_change, &on_step)
@@ -1541,10 +1544,11 @@ mod tests {
         for f in KINDS.iter().flat_map(|k| k.remote) {
             steam.files.insert((20, f.to_string()), b"\r\n<!DOCTYPE html><title>Hotel Wi-Fi</title>".to_vec());
         }
-        run_pass(&store, None, Arc::new(steam), &one_by_one(), &|| {});
+        let rep = run_pass(&store, None, Arc::new(steam), &one_by_one(), &|| {});
         for k in ["20:cover", "20:logo", "20:hero"] {
             assert!(store.lock().unwrap().art_failed_at(k).is_none(), "{k}: asked again next time");
         }
+        assert!(rep.cut_short && !rep.aborted_offline, "one game is too little to give up, and still something is missing");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1553,7 +1557,7 @@ mod tests {
         let (d, store) = library("items-down", &[20]);
         let steam = Arc::new(Steam { items_down: true, ..Steam::default().file(20, "library_600x900_2x.jpg", 600, 900) });
         let rep = run_pass(&store, None, steam.clone(), &one_by_one(), &|| {});
-        assert!(!rep.aborted_offline && store.lock().unwrap().game("steam:20").unwrap().cover.is_some());
+        assert!(!rep.aborted_offline && !rep.cut_short && store.lock().unwrap().game("steam:20").unwrap().cover.is_some());
         assert!(store.lock().unwrap().art_failed_at("20:assets").is_none(), "asked again next time");
         // now it answers, and the miss of the plain hero is no obstacle
         let steam = Arc::new(Steam::default().file(20, &format!("{H}/library_hero_2x.jpg"), 3840, 1240).items(&item(20)));

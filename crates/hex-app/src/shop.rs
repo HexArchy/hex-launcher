@@ -450,6 +450,7 @@ pub fn start_background(app: &AppHandle) {
                 if due || again_in(failed, age()) == Some(0) {
                     run_refresh(&app);
                     failed = if !shop(&app).pass_failed() {
+                        crate::state::art_when_back(&app);
                         0
                     } else if due {
                         1
