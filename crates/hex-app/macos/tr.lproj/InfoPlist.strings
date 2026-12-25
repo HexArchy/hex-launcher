@@ -5,3 +5,4 @@
 "NSRemovableVolumesUsageDescription" = "Bu diskteki oyunların Hex Launcher içinde görünür.";
 "NSNetworkVolumesUsageDescription" = "Hex Launcher bu ağ sürücüsünde yalnızca senin seçtiğin klasörü okur.";
 "NSFileProviderDomainUsageDescription" = "Hex Launcher kütüphaneni, bulutta senin seçtiğin klasör üzerinden eşitler.";
+"NSLocalNetworkUsageDescription" = "Hex Launcher, oyun oynadığın bilgisayarı ev ağında arar ve uyandırır.";

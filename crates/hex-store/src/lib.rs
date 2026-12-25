@@ -36,6 +36,7 @@ mod shelves;
 pub mod smart;
 pub mod squareart;
 pub mod steamart;
+mod steamassets;
 mod store;
 pub mod suggest;
 pub mod syncmore;

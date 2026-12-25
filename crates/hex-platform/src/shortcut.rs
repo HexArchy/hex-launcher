@@ -152,7 +152,7 @@ impl Shortcuts for DesktopFiles {
         #[cfg(target_os = "linux")]
         if let Some(gio) = crate::linux::which("gio") {
             // GNOME's "Allow Launching": the user has just asked for this file
-            let _ = std::process::Command::new(gio).arg("set").arg(&place).args(["metadata::trusted", "true"]).status();
+            let _ = crate::host::host_command(gio).arg("set").arg(&place).args(["metadata::trusted", "true"]).status();
         }
         Ok(place)
     }

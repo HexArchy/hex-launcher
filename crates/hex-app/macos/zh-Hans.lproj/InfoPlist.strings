@@ -5,3 +5,4 @@
 "NSRemovableVolumesUsageDescription" = "这个磁盘上的游戏会显示在 Hex Launcher 中。";
 "NSNetworkVolumesUsageDescription" = "Hex Launcher 只读取你在这个网络磁盘上选择的文件夹。";
 "NSFileProviderDomainUsageDescription" = "Hex Launcher 会通过你选择的云端文件夹同步你的游戏库。";
+"NSLocalNetworkUsageDescription" = "Hex Launcher会在家庭网络中查找你用来串流游戏的电脑并将其唤醒。";

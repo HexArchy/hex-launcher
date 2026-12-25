@@ -305,8 +305,8 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
         .inner_size(520.0, 760.0)
         .min_inner_size(420.0, 560.0)
         .visible(visible)
-        .focused(visible && !gate.offscreen)
-        .data_directory(profile.clone());
+        .focused(visible && !gate.offscreen);
+    b = crate::webprofile::keep_in(b, &profile);
     b = if gate.offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { b.center() };
     let (g, my_label) = (gate.clone(), label.to_string());
     b = b.on_navigation(move |u| g.navigation(&my_label, u));
@@ -317,11 +317,6 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
     // The page helper runs only on the store's own helper pages (`nav::page_script`), never on a provider's page or in a frame.
     if let Some(js) = nav::page_script(s, nonce) {
         b = b.initialization_script(js);
-    }
-    // WebKit on macOS ignores `data_directory`, so a named profile (macOS 14+) keeps each store's cookies apart.
-    #[cfg(target_os = "macos")]
-    {
-        b = b.profile_identifier(profile_store_id(&profile));
     }
     let win = b.build().map_err(|e| e.to_string())?;
     let flag = closed.clone();
@@ -581,6 +576,22 @@ fn steam_known_names(app: &AppHandle) -> BTreeMap<u32, String> {
     store.copy_ids().into_iter().filter_map(|id| Some((id.strip_prefix("steam:")?.parse::<u32>().ok()?, store.title_of(&id)?))).collect()
 }
 
+/// The store wants a new sign-in. Asked while nothing runs for it: a busy card says something else.
+fn expired(acc: &Accounts, s: Source) -> bool {
+    acc.info(s, false, None).state == AccountState::Expired
+}
+
+const SIGNIN_NOTE: &str = "signin";
+
+/// The note about an ended sign-in after a sync: `Some(true)` told now, `Some(false)` taken back, `None` already told.
+fn signin_note(was: bool, now: bool) -> Option<bool> {
+    match (was, now) {
+        (false, true) => Some(true),
+        (true, true) => None,
+        (_, false) => Some(false),
+    }
+}
+
 /// Fetches the owned games with the stored key (refreshing it first) and merges them into the library. Blocking.
 /// One sync per store at a time: a second request while one runs just returns the card, and sign-out waits for it and
 /// then clears what it may have stored.
@@ -596,6 +607,7 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
         Err(std::sync::TryLockError::WouldBlock) => return Ok(card(app, s)),
     };
     let epoch = acc.epoch(s);
+    let was = expired(&acc, s);
     acc.set_busy(s, Some(AccountState::Syncing));
     emit_card(app, s);
     let http = match UreqHttp::new(s) {
@@ -635,6 +647,14 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
         }
     }
     acc.set_busy(s, None);
+    // a sign-out in the meantime takes the note back itself
+    if acc.epoch(s) == epoch {
+        match signin_note(was, expired(&acc, s)) {
+            Some(true) => crate::sysmod::announce(app, SIGNIN_NOTE, s.as_str(), s.display_name(), ""),
+            Some(false) => crate::sysmod::withdraw(app, SIGNIN_NOTE, s.as_str()),
+            None => {}
+        }
+    }
     match res {
         // Checked under the sync lock: a sign-out bumps the epoch first and only then waits for this lock.
         Ok(out) if acc.epoch(s) == epoch => {
@@ -671,10 +691,16 @@ impl Drop for SlotGuard {
     }
 }
 
+/// The web session of a store goes: what the engine keeps by itself first, then the folder. `false`: still there.
+fn drop_session(app: &AppHandle, s: Source) -> bool {
+    let acc = accounts(app);
+    crate::webprofile::forget(app, &acc.profile_dir(s), &|host| hex_accounts::hosts::login_host_allowed(s, host)) && acc.remove_profile(s).is_ok()
+}
+
 fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let acc = accounts(app);
     // A profile left behind by an earlier sign-out would sign the old account straight back in.
-    if !acc.purge_stale_profile(s) {
+    if acc.credential(s).is_none() && !drop_session(app, s) {
         acc.note_failure(s, "profile-locked", false);
         return Ok(emit_card(app, s));
     }
@@ -727,6 +753,7 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     match stored {
         Ok(()) => {
             acc.set_busy(s, None);
+            crate::sysmod::withdraw(app, SIGNIN_NOTE, s.as_str());
             sync_blocking(app, s)
         }
         // Signed out while the window was open, so nothing was stored.
@@ -840,9 +867,9 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
         }
         let _ = crate::commands::emit_library_changed(&app);
         crate::friends::on_sign_out(&app, s);
+        crate::sysmod::withdraw(&app, SIGNIN_NOTE, s.as_str());
         // 3. The session itself (WebView profile).
-        let removed = acc.remove_profile(s);
-        if removed.is_err() || old.is_err() {
+        if !drop_session(&app, s) || old.is_err() {
             // Still there: the next sign-in refuses to start on it and says why.
             acc.note_failure(s, "profile-locked", false);
         }
@@ -921,8 +948,9 @@ pub fn start_background_sync(app: &AppHandle) {
     std::thread::spawn(move || {
         // A failed sign-out may have left a session folder behind. Clean it before it can sign anybody in.
         for s in hex_accounts::card_sources() {
-            if hex_accounts::can_sign_in(s) {
-                let _ = accounts(&app).purge_stale_profile(s);
+            let acc = accounts(&app);
+            if hex_accounts::can_sign_in(s) && acc.credential(s).is_none() && acc.profile_dir(s).exists() {
+                drop_session(&app, s);
             }
         }
         std::thread::sleep(Duration::from_secs(6));
@@ -970,18 +998,42 @@ pub fn probe_from_env(app: &AppHandle) {
     });
 }
 
-/// A stable 16-byte WebKit profile id from the profile folder name (FNV-1a, two lanes), so each store keeps its own
-/// cookies on macOS.
-#[cfg(target_os = "macos")]
-fn profile_store_id(profile: &std::path::Path) -> [u8; 16] {
-    let name = profile.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let (mut a, mut b) = (0xcbf2_9ce4_8422_2325_u64, 0x8422_2325_cbf2_9ce4_u64);
-    for byte in format!("hex-launcher/{name}").bytes() {
-        a = (a ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-        b = (b ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3).rotate_left(5);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Plain;
+    impl hex_platform::Sealer for Plain {
+        fn seal(&self, plain: &[u8]) -> hex_platform::Result<Vec<u8>> {
+            Ok(plain.to_vec())
+        }
+        fn open(&self, sealed: &[u8]) -> hex_platform::Result<Vec<u8>> {
+            Ok(sealed.to_vec())
+        }
     }
-    let mut id = [0u8; 16];
-    id[..8].copy_from_slice(&a.to_le_bytes());
-    id[8..].copy_from_slice(&b.to_le_bytes());
-    id
+
+    /// What a sync does to the card between the two looks, and what the bell hears of it.
+    #[test]
+    fn the_bell_hears_once_that_a_sign_in_has_ended() {
+        let d = std::env::temp_dir().join(format!("hex-test-signin-note-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let acc = Accounts::open_with(&d, Arc::new(Plain));
+        let s = Source::Epic;
+        let sign_in = || acc.store_credential(s, Credential { refresh_token: Some("made-up".into()), ..Default::default() }).unwrap();
+        let sync = |what: &dyn Fn()| {
+            let was = expired(&acc, s);
+            what();
+            signin_note(was, expired(&acc, s))
+        };
+        sign_in();
+        assert_eq!(sync(&|| {}), Some(false), "a good sync: no note may stand");
+        assert_eq!(sync(&|| acc.note_soft_failure(s, "network")), Some(false), "no connection says nothing about the account");
+        assert_eq!(sync(&|| acc.note_failure(s, "session-expired", true)), Some(true));
+        assert_eq!(sync(&|| acc.note_failure(s, "session-expired", true)), None, "told already, also when the list was cleared since");
+        assert_eq!(sync(&|| acc.note_soft_failure(s, "network")), None, "still ended: the note stays");
+        assert_eq!(sync(&sign_in), Some(false));
+        assert_eq!(sync(&|| acc.note_failure(s, "session-expired", true)), Some(true), "ended again");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

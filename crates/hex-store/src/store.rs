@@ -870,6 +870,10 @@ impl Store {
     pub fn art_failed_at(&self, key: &str) -> Option<i64> {
         self.lib.art_failed.get(key).copied()
     }
+    /// How many misses of pictures are remembered, for the diagnostics.
+    pub fn art_misses(&self) -> usize {
+        self.lib.art_failed.len()
+    }
     pub fn mark_art_failed(&mut self, key: &str) {
         self.lib.art_failed.insert(key.to_string(), now_unix());
     }

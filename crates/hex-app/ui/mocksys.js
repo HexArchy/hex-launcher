@@ -1,5 +1,5 @@
 // Mock of the system commands (caches, diagnostics, backup, wallpapers, notes, profiles, display), see crates/hex-app/src/sysmod.rs.
-// Design-time: #nonotes, #oneprofile, #nobackups, #nowalls.
+// Design-time: #nonotes, #signinnote (a store wants a new sign-in), #oneprofile, #nobackups, #nowalls.
 
 import { makeBackupCommands } from './mockbackup.js';
 import { makeSyncCommands } from './mocksync.js';
@@ -31,6 +31,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     { id: 2, kind: 'found', key: 'x', title: 'Hades', body: '2', at: NOW - 1 * D, read: true },
     { id: 1, kind: 'update', key: '0.3.0', title: '0.3.0', body: '', at: NOW - 3 * D, read: true },
   ];
+  if (flag('signinnote')) notes.unshift({ id: 6, kind: 'signin', key: 'gog', title: 'GOG', body: '', at: NOW - 6 * 60, read: false });
   if (flag('child')) notes = notes.length ? [{ id: 5, kind: 'time', key: 'day', title: '15', body: 'day', at: NOW - 300, read: false }, ...notes.filter((n) => n.kind === 'update')] : [];   // the backend keeps the rest from a child
   const unread = () => notes.filter((n) => !n.read).length;
   let cache = { storeBytes: 38 * MB + 400 * 1024, artBytes: 912 * MB };
@@ -90,7 +91,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
         os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
         capabilities: [],
         // #linux&deck: Game Mode of a Steam Deck
-        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), frames: win, streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), bluetooth: !flag('deck'), windowed: !flag('deck'), shortcuts: !flag('deck') },
+        features: { display: win || flag('kde'), haptics: true, notifications: !flag('deck'), tray: !flag('deck'), frames: win, streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), bluetooth: !flag('deck'), windowed: !flag('deck'), shortcuts: !flag('deck') },
       };
     },
     // design-time: #screens = two displays, #screenaway = the chosen one is switched off, #oddscreens = displays without names
@@ -110,7 +111,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },
     mac_pads: async () => (flag('macos') && !flag('nopad') ? [{ name: 'Xbox Wireless Controller', battery: 80, charging: false }, { name: 'DualSense Wireless Controller', battery: 35, charging: true }] : []),
     // design-time: #nopadmouse = not possible here (Wayland), #macos&noax = the permission is missing
-    pad_mouse_view: async () => { const usable = !flag('nopadmouse'), allowed = usable && !flag('noax'); return { usable, allowed, ready: allowed && getSettings().padMouse }; },
+    pad_mouse_view: async () => { const usable = !flag('nopadmouse') && !flag('deck'), allowed = usable && !flag('noax'); return { usable, allowed, ready: allowed && getSettings().padMouse }; },
     pad_mouse_ask: async () => {},
     pad_is_ours: async () => true,
     haptic_status: async () => (flag('nopad') ? [] : flag('xpad') ? [{ kind: 'xbox', conn: '' }] : [{ kind: 'dualsense', conn: 'usb' }]),
