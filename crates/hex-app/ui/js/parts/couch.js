@@ -14,6 +14,7 @@ import { gameNow, canReturn, returnToGame, lookForWindows } from '../gamereturn.
 import { isOutside } from '../copies.js';
 import { isQuitting } from '../actions.js';
 import { openGameHelp } from '../open.js';
+import { unhide } from './a11y.js';
 import { leftText, readLeft } from './timeleft.js';
 
 const STEP = 5;
@@ -293,7 +294,9 @@ export function closeCouch() {
   root.classList.remove('couch-open');
   const back = returnTo; returnTo = null;
   if (el.contains(document.activeElement)) document.activeElement.blur();
-  if (back && back !== document.body && back.isConnected) back.focus({ preventScroll: true });
+  // the focus in a part that is hidden from screen readers would show it to them for good, also under the next screen
+  unhide();
+  if (back && back !== document.body && back.isConnected && !back.closest('[aria-hidden]')) back.focus({ preventScroll: true });
   setTimeout(() => { if (!open) { el.hidden = true; box.replaceChildren(); } }, 200);
 }
 

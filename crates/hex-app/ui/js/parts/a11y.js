@@ -86,6 +86,8 @@ function enterLayer(layer) {
   const under = layer.parentElement.closest('.overlay');   // a viewer inside it opened at once
   if (under) named(under, under);
 }
+/** After a layer closed, before the focus goes back under it: what it hid is there again. */
+export const unhide = () => { const l = top(); if (l) enterLayer(l); };
 function named(box, layer) {
   const head = !box.hasAttribute('aria-label') && layer.querySelector('h1, h2');
   if (head) { head.id ||= 'a11y-h' + ++nr; put(box, 'aria-labelledby', head.id); }

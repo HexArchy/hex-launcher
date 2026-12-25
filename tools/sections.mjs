@@ -20,7 +20,7 @@ const look = () => b.js(`(() => {
   const tabs = [...layer.querySelectorAll('.lseg, #store-tabs button, .st-tab, [role=tab]')].filter(seen), on = tabs.find((e) => e.classList.contains('active'));
   const mark = [...layer.querySelectorAll('.focus, .is-focus, .on')].filter((e) => seen(e) && e.matches('button, [role=option], .mcell, .stt-day'))[0], r = mark && mark.getBoundingClientRect();
   return { place: a.screen + '>' + (a.overlay || ''), tabs: tabs.length, at: on ? tabs.indexOf(on) : -1, mark: text(mark), inTab: !!mark && tabs.includes(mark), inView: !r || r.top >= 0 && r.bottom <= innerHeight,
-    top: [...layer.querySelectorAll('*')].filter((e) => e.scrollTop > 0).map((e) => Math.round(e.scrollTop)).join(), said: document.getElementById('hints').innerText.includes('Tabs') };
+    top: [...layer.querySelectorAll('*')].filter((e) => e.scrollTop > 0).map((e) => Math.round(e.scrollTop)).join(), said: document.getElementById('hints').innerText.match(/Tabs|Month/) !== null };
 })()`);
 const same = (x, y) => JSON.stringify([x.place, x.at, x.mark, x.top]) === JSON.stringify([y.place, y.at, y.mark, y.top]);
 const say = (x) => `${x.place} section ${x.at + 1}/${x.tabs} "${x.mark}"`;

@@ -22,7 +22,7 @@ html.kbd.in-zone .ringable.on::after, html.kbd.in-zone .stt-tab.on::after, html.
 .st-list { position: absolute; left: var(--side); top: calc(190 * var(--u)); width: calc(1560 * var(--u)); bottom: calc(110 * var(--u)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; padding-bottom: calc(60 * var(--u)); scroll-padding: calc(60 * var(--u)) 0; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--fade-top, 0px), #000 calc(100% - 60 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 var(--fade-top, 0px), #000 calc(100% - 60 * var(--u)), transparent); display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
 .st-list.scrolled { --fade-top: calc(60 * var(--u)); }   /* begins in a soft edge too, once it is scrolled (js/parts/rows.js) */
 /* rows below the edge that show no trace: in the soft edge of the list, over the hint bar (js/parts/rows.js) */
-.st-below { --w: 1560; left: calc(var(--side) + var(--w) / 2 * var(--u)); bottom: calc(114 * var(--u)); height: calc(50 * var(--u)); }
+.st-below { --w: 1560; left: calc(var(--side) + var(--w) / 2 * var(--u)); bottom: calc(98 * var(--u)); height: calc(50 * var(--u)); }
 .st-list.tiled + .st-below { --w: 2100; }
 .st-list[hidden] + .st-below { display: none; }
 .st-row { position: relative; display: flex; align-items: center; gap: calc(28 * var(--u)); min-height: var(--h-row); padding: calc(14 * var(--u)) calc(40 * var(--u)); border-radius: var(--r-plate);
