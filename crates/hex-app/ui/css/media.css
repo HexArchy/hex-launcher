@@ -61,8 +61,7 @@ html.reduce-motion .mv-top::before, html.reduce-motion .mv-bottom::before { tran
 .mv .vbtn { pointer-events: auto; background: rgba(10, 13, 18, .8); }   /* as the hint bar: white signs on a white picture are none */
 .mv .vbtn:hover, html.kbd .mv .vbtn:focus-visible, .mv .vbtn.is-focus { background: #f2f2f2; color: #000; }
 .mv.idle .vbtn, .mv.idle .mv-seek { pointer-events: none; }
-.mv-fail { background: #000; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(44 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); }
-.mv-fail p { font-weight: 400; }
+.mv-fail { background: #000; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 html.reduce-motion .mv-media, html.reduce-motion .mv-chrome, html.reduce-motion .mcap { transition: none; }
 
 .pshot.pall { display: grid; place-items: center; font-size: var(--fs-ctl); background: rgba(255, 255, 255, .1); }
@@ -91,4 +90,5 @@ html.reduce-motion .mv-media, html.reduce-motion .mv-chrome, html.reduce-motion 
 .tr-times b { margin-left: calc(14 * var(--u)); font-weight: 600; color: #fff; }
 .tr-save { flex: none; width: auto; min-width: calc(520 * var(--u)); padding: 0 calc(56 * var(--u)); }
 .tr-save:not(.is-focus) { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: none; }
+.tr-save[aria-disabled="true"] { background: rgba(255, 255, 255, .08); color: var(--text-quiet); }
 @media (forced-colors: active) { .tr-grip, .tr-head { forced-color-adjust: none; background: CanvasText; } }

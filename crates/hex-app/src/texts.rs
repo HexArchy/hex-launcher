@@ -72,7 +72,7 @@ hex_core::lang_texts! {
     in_back: "Назад", "Back";
     in_choose: "Выбрать", "Select";
     in_chat: "Чат Steam", "Steam chat";
-    in_pictures: "Снимки игры", "Game captures";
+    in_pictures: "Скриншоты игры", "Game screenshots";
     in_sound: "Громкость", "Volume";
     in_quit: "Закрыть игру", "Quit game";
     in_mute: "Выключить звук", "Mute";

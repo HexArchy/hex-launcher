@@ -15,6 +15,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
   const starts = info.starts.filter((s) => s <= info.secs - SHORTEST);
   let first = 0, to = info.secs, cur = 0, playing = 0, saving = false, gone = false;
   const from = () => starts[first];
+  const whole = () => first === 0 && tenth(to) >= tenth(info.secs);   // nothing is cut off yet: there is nothing to save. By tenths: the mouse sets the end so
 
   const video = h('video', { class: 'tr-video', playsinline: true, preload: 'auto' });
   video.muted = muted;
@@ -49,6 +50,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
     place();
     for (const [g, s] of [[gFrom, from()], [gTo, to]]) { g.setAttribute('aria-valuenow', String(tenth(s))); g.setAttribute('aria-valuetext', clock(s)); }
     length.textContent = t('tr.length', { n: clock(to - from()) });
+    save.setAttribute('aria-disabled', String(whole()));
   }
 
   // one seek at a time: a held stick asks for more than a decoder can do
@@ -91,7 +93,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
   function move(steps) { if (saving) return; if (cur === 0) setFrom(first + steps); else if (cur === 1) setTo((to === info.secs && steps < 0 ? Math.ceil(to / STEP) * STEP : to) + steps * STEP); }
 
   async function keep() {
-    if (saving) return;
+    if (saving || whole()) return;
     stop();
     saving = true;
     save.textContent = t('tr.saving');
@@ -103,7 +105,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
     if (gone) return;
     if (made) { close(made); return; }
     save.textContent = t('tr.save');
-    save.removeAttribute('aria-disabled');
+    paint();
   }
 
   function close(made = null) {
@@ -161,7 +163,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
 
   return {
     dispose,
-    hints: () => (cur < 2 ? [['sides', 'tr.h.move'], ['updown', 'tr.h.ends'], ['accept', playing ? 'tr.h.stop' : 'tr.h.play'], ['back', 'hint.back']] : [['accept', 'hint.select'], ['back', 'hint.back']]),
+    hints: () => (cur < 2 ? [['sides', 'tr.h.move'], ['updown', 'tr.h.ends'], ['accept', playing ? 'tr.h.stop' : 'tr.h.play'], ['back', 'hint.back']] : [...(whole() ? [] : [['accept', 'hint.select']]), ['back', 'hint.back']]),
     command(cmd) {
       switch (cmd) {
         case 'left': move(-1); break;

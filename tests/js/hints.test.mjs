@@ -71,6 +71,13 @@ test('Moving a row: the bar has the arrows and "done", nothing about leaving', (
   assert.deepEqual(at('moving', 'hr-a', 'hr-a', 'hr-b'), { move: 'set.h.move', accept: 'hint.done' });
 });
 
+test('"What to play?": a queued game moves sideways only, and X says when there is no other game', () => {
+  const at = (cls) => bar({ overlay: 'whatplay' }, h('div', { id: 'whatplay', class: cls }, h('button', { class: 'wp-art focus', dataset: { id: 'steam:1' } })));
+  assert.deepEqual(at('next moving'), { sides: 'nx.move', accept: 'hint.done' });
+  assert.equal(at('').menu, 'wp.another');
+  assert.equal(at('last').menu, 'wp.putOff');
+});
+
 test('The search: a controller in the field is told how to get the keyboard back, nothing found has nothing to open', () => {
   const field = h('input', {}), page = (...x) => h('div', { id: 'search' }, field, ...x), at = (input, ...x) => bar({ overlay: 'search', input }, page(...x));
   document.activeElement = field;

@@ -128,7 +128,7 @@ export function mountWhatPlay(root) {
     const p = shown[i];
     if (!p) return;
     gone.add(p.id);
-    const next = data.picks.find((x) => usable(x) && !shown.some((s) => s.id === x.id));   // by id: every refusal fetches the list again
+    const next = spare();
     if (next) shown[i] = next; else shown.splice(i, 1);
     k = Math.max(0, Math.min(i, shown.length - 1));
     render();
@@ -139,9 +139,12 @@ export function mountWhatPlay(root) {
       const d = await api.suggestGames(null, steamLang());
       if (my !== seq || state.overlay !== 'whatplay') return;
       data = d;   // more games to swap in; the cards on screen stay
-      if (shown.length < shownMax() && (fill() || !shown.length)) render();
+      if (shown.length < shownMax() && (fill() || !shown.length)) render(); else paint();
     } catch (e) { console.error(e); }
   }
+
+  /** A game to swap in: it fits and has no card yet. */
+  const spare = () => data.picks.find((x) => usable(x) && !shown.some((s) => s.id === x.id));   // by id: every refusal fetches the list again
 
   /** Puts more games beside those on the screen while there is room; how many came. */
   function fill() {
@@ -173,7 +176,7 @@ export function mountWhatPlay(root) {
     const art = h('button', { class: 'wp-art', type: 'button', dataset: { id: p.id }, 'aria-label': `${g.title}. ${text}`, onclick: () => start(p) }, face, h('span', { class: 'wp-ring' }));
     fillFace(face, g, { lazy: false, wide: true });
     const go = h('button', { class: 'play ringable', type: 'button', dataset: { id: p.id }, onclick: () => start(p) }, h('span', { class: 'plbl' }, t(g.installed ? 'play.play' : 'play.install')));
-    const no = h('button', { class: 'wp-no ringable', type: 'button', onclick: () => another(shown.indexOf(p)) }, t('wp.another'));
+    const no = h('button', { class: 'wp-no ringable', type: 'button', onclick: () => another(shown.indexOf(p)) });   // paint() names it
     const el = h('div', { class: 'wp-card' }, art, h('div', { class: 'wp-t' }, g.title), h('div', { class: 'wp-w' }, text), h('div', { class: 'wp-btns' }, go, no));
     el.addEventListener('pointerenter', () => { if (state.input !== 'mouse') return; zone = 'card'; k = i; paint(); });
     return { el, art, btns: [go, no], game: g };
@@ -239,6 +242,9 @@ export function mountWhatPlay(root) {
     askEls.forEach((e, i) => e.classList.toggle('on', zone === 'ask' && i === k));
     const above = zone === 'ask' || zone === 'tab';
     if (!above) paint.cur = k;
+    const last = !!cards.length && !spare();   // no other game: the button only puts this one off
+    root.classList.toggle('last', last);
+    cards.forEach((c) => { c.btns[1].textContent = t(last ? 'wp.putOff' : 'wp.another'); });
     const cur = Math.max(0, Math.min(cards.length - 1, above ? paint.cur || 0 : k));
     cards.forEach((c, i) => {
       c.el.classList.toggle('cur', i === cur);

@@ -52,7 +52,8 @@ html.hc .stage-shade { background: rgba(0, 0, 0, .66); }
 html.hc .couch { background: rgba(4, 6, 10, .8); }
 html.hc .dsk-drive.on { background: rgba(255, 255, 255, .3); }
 html.hc .wp-scrim { background: linear-gradient(180deg, rgba(6, 8, 13, .84) 0%, rgba(6, 8, 13, .66) 26%, rgba(6, 8, 13, .7) 52%, rgba(6, 8, 13, .94) 76%); }
-html.hc .wp-ask:not(.on):not(:hover), html.hc .wp-no { background: rgba(10, 13, 18, .92); }
+html.hc .wp-ask:not(.on):not(:hover) { background: rgba(10, 13, 18, .92); }
+html.hc .wp-no { background: rgba(255, 255, 255, .2); }
 html.hc .mcap { background: linear-gradient(transparent, rgba(0, 0, 0, .84) 34%); }
 html.hc .mclip { background: rgba(0, 0, 0, .84); }
 html.hc .mv-top { background: linear-gradient(rgba(0, 0, 0, .84) 60%, transparent); }

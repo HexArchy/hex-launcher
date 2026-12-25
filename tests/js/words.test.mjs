@@ -13,6 +13,7 @@ const GONE = {
     [/копи[яиюей]+ (этой )?игры|эту копию (один|игр)/i, 'версия: the same game from two stores; a копия is a backup'],
     [/^(как есть|как обычно|как задумано|как решит .*|как в системе)$/i, 'Авто, Как в Windows, Не менять'],
     [/^(понятно|не надо|остаться|подождать( ещё)?|не запускать|ясно)$/i, 'Отмена, Позже, Закрыть'],
+    [/снимок|снимк|галере/i, 'скриншот; the page is "Скриншоты и клипы"'],
     [/м[её]ртв\S+ зон|акцент|vulkan/i, 'a word of everyday life'],
   ],
   en: [
@@ -20,11 +21,13 @@ const GONE = {
     [/copy of (the|a|this) game|copies of the game|store's copy|this copy (once)?$/i, 'version; a backup is a backup'],
     [/^(as it is|as usual|as designed|as steam decides|auto)$/i, 'Automatic, Same as Windows, Leave as is'],
     [/^(got it|stay|keep waiting|do not start|no thanks)$/i, 'Cancel, Later, Close'],
+    [/\bcaptures?\b|gallery/i, 'screenshot; the page is "Screenshots and clips"'],
     [/dead zone|accent|vulkan/i, 'a word of everyday life'],
   ],
 };
-// Linux has no name of its own to follow; "Cancel" in the setup program would leave open what is cancelled, the question or the setup
-const FREE = new Set(['linux:set.lang.auto', 'setup:leave_stay']);
+// Linux has no name of its own to follow; "Cancel" in the setup program would leave open what is cancelled, the question or the setup;
+// "общая папка снимков" is the system's own
+const FREE = new Set(['linux:set.lang.auto', 'setup:leave_stay', 'mac:md.emptyHint', 'linux:md.emptyHint']);
 
 test('words Hex has given up do not come back', () => {
   const bad = [];

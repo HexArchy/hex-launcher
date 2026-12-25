@@ -21,7 +21,7 @@ pub fn setup() -> Setup {
         choose: s("Выбрать"),
         home: s("Открыть Hex"),
         chat: s("Чат Steam"),
-        pictures: s("Снимки игры"),
+        pictures: s("Скриншоты игры"),
         sound: s("Громкость"),
         quit: s("Закрыть игру"),
         mute: s("Выключить звук"),

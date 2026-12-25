@@ -11,6 +11,7 @@ import { mediaMenu, madeText, gameTitle, setFav, reveal, startClip, canShow } fr
 import { isChild } from '../state.js';
 import { isQuiet } from './quiet.js';
 import { isMenuOpen } from './menu.js';
+import { emptyState } from './empty.js';
 import { lightOf, brightness, CORS } from './art.js';
 import { TILE_W } from './mediagrid.js';
 
@@ -111,13 +112,15 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
     stage.textContent = '';
   }
 
-  function broken(key) {
+  function broken(key, hint = '') {
     free();
     edge();
     prog.hidden = bPlay.hidden = bMute.hidden = true;
     const it = list[idx];
-    if (!isChild()) bShow = h('button', { class: 'play empty-btn ringable', type: 'button', tabindex: '-1', onclick: () => reveal(it), onpointerdown: (e) => e.stopPropagation() }, t('md.reveal'));   // the stage would take the press for itself
-    stage.append(h('div', { class: 'mv-fail' }, h('p', null, t(key)), bShow));
+    const say = emptyState({ title: t(key), hint: hint && !isChild() ? t(hint) : '', acts: isChild() ? [] : [{ label: t('md.reveal'), run: () => reveal(it) }] });
+    bShow = say.btns[0] || null;
+    if (bShow) bShow.addEventListener('pointerdown', (e) => e.stopPropagation());   // the stage would take the press for itself
+    stage.append(h('div', { class: 'mv-fail' }, say.el));
     focus(cur && first());
     wake();
   }
@@ -138,13 +141,13 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
       if (CORS) v.crossOrigin = 'anonymous';   // its frames are measured
       v.muted = muted;
       const mine = (fn) => () => { if (video === v) fn(); };
-      v.addEventListener('error', mine(() => broken('md.brokenVideo')));
+      v.addEventListener('error', mine(() => broken('md.brokenVideo', 'md.fromFolder')));
       for (const ev of ['play', 'pause', 'ended']) v.addEventListener(ev, mine(() => { paint(); wake(); onHints(); }));
       for (const ev of ['timeupdate', 'loadedmetadata']) v.addEventListener(ev, mine(paintTime));
       for (const ev of ['loadeddata', 'timeupdate', 'seeked']) v.addEventListener(ev, mine(frame));
       stage.append(v);
-      startClip(v, it).then((p) => { if (video !== v) { p.destroy(); return; } playing = p; if (!isQuiet() && !only) v.play().catch(() => {}); }, mine(() => broken('md.brokenVideo')));
-    } else if (!canShow(it)) broken('md.brokenHdr');
+      startClip(v, it).then((p) => { if (video !== v) { p.destroy(); return; } playing = p; if (!isQuiet() && !only) v.play().catch(() => {}); }, mine(() => broken('md.brokenVideo', 'md.fromFolder')));
+    } else if (!canShow(it)) broken('md.brokenHdr', 'md.fromFolder');
     else {
       // the small copy of the grid is there at once, the full picture takes its place when it is decoded
       const low = h('img', { class: 'mv-media', alt: '', draggable: 'false' });
