@@ -130,3 +130,20 @@ test('a child has nothing of this', async () => {
   for (const p of ['stores', 'store-steam']) { await open(p); assert.deepEqual(keys(), [], p); }
   state.family = family; api.familyState = ask;
 });
+
+test('a store that asks for a sign-in opens on the row that signs in, not on the switch that hides its games', async () => {
+  const at = () => { const r = rows().find((x) => x.classList.contains('on')); return r && r.dataset.key; };
+  const here = [store('epic', 1), store('gog', 2)];
+  await on('stores', { accounts: { gog: inn('Old', { state: 'expired' }) }, launchers: here });
+  row('nav-store-gog').el.click(); await wait(20);
+  assert.equal(at(), 'acc-Old');
+  row('acc-Old').el.click(); await wait(20);
+  assert.equal(at(), 'act-relogin');
+  view.command('back'); view.command('back'); await wait(20);
+  assert.equal(at(), 'nav-store-gog', 'Back is where it was');
+  row('nav-store-epic').el.click(); await wait(20);
+  assert.equal(at(), 'add-epic');
+  await on('stores', { accounts: { epic: inn('KnightX') }, launchers: here });
+  row('nav-store-epic').el.click(); await wait(20);
+  assert.equal(at(), 'show', 'nothing to do: the page from its top');
+});
