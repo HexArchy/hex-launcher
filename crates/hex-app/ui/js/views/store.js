@@ -4,7 +4,7 @@ import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, set, settingsFrom, isChild, subscribe, backToOverlay } from '../state.js';
 import { t, steamLang } from '../i18n.js';
-import { createStoreCard, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
+import { createStoreCard, storeArt, keepFaces, ownedText, spokenPrice } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
 import { soonText, releaseRank } from '../parts/release.js';
 import { openMenu } from '../parts/menu.js';
@@ -399,9 +399,10 @@ export function mountStore(root) {
     if (changed && state.storeTab === tab && state.screen === 'store') render();
   }
 
+  const rowName = (el) => el.previousElementSibling && el.previousElementSibling.textContent;
   function renderBody() {
     const home = state.store;
-    const tab = state.storeTab, old = grid;
+    const tab = state.storeTab, old = grid, faces = [...list.querySelectorAll('.sface')], aside = new Map([...list.querySelectorAll('.crow-items')].map((el) => [rowName(el), el.scrollLeft]));
     cells = []; grid = null;
     list.className = 'sbody ' + tab + (tab === 'catalog' ? ' ' + cat.mode : '');
     list.replaceChildren();
@@ -447,6 +448,9 @@ export function mountStore(root) {
     } else {
       renderDeals(home);
     }
+    keepFaces(faces, list);
+    // a row that stands scrolled sideways stays so when another one joins below
+    for (const el of list.querySelectorAll('.crow-items')) if (aside.get(rowName(el))) el.scrollLeft = aside.get(rowName(el));
     // rows scroll by mouse drag; letting go focuses what is in view
     list.querySelectorAll('.crow-items').forEach((rowEl) => dragScroll(rowEl, { onEnd: () => focusInView(rowEl) }));
     wire();

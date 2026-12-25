@@ -3,6 +3,7 @@ import { api, isTauri, onGenresUpdated } from './ipc.js';
 import { mountParallax } from './parts/parallax.js';
 import { staggerIn } from './parts/stagger.js';
 import { landOnTile } from './parts/fly.js';
+import { mountGround } from './parts/ground.js';
 import { loadGenres, loadGoodFor, homeNeedsData } from './libdata.js';
 import { bindOffline, onNetworkBack } from './offline.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
@@ -87,6 +88,7 @@ async function boot() {
   const renderWin = mountWinctl($('winctl'));
   const bg = mountBackground($('bg'));
   mountParallax($('bg'));
+  mountGround($('ground'));   // before the views: it asks what is seen of a page that is about to go
   const home = mountHome($('home'));
   const page = lazyView('screen', 'page', () => import('./views/page.js'), 'mountPage', { early: true });
   const store = lazyView('screen', 'store', () => import('./views/store.js'), 'mountStore');

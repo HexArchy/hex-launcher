@@ -1,5 +1,5 @@
 /* Library (PS5 Game Library): deep blue-grey black, dimmed art, text tabs, square tiles. Also the tile cells used by Search. */
-.library { background: linear-gradient(180deg, rgba(5, 7, 12, .92), rgba(16, 21, 31, .93)); }
+.library, .g-library { background: linear-gradient(180deg, rgba(5, 7, 12, .92), rgba(16, 21, 31, .93)); }
 [data-screen="library"] .library { }
 .lib-head { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(176 * var(--u)); height: calc(84 * var(--u));
   display: flex; align-items: center; justify-content: space-between; gap: calc(56 * var(--u)); }

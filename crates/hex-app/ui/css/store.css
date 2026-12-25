@@ -1,8 +1,9 @@
 /* Store tab: sub-tabs, tiles and the store game page. */
 
 /* ---- screen frame */
-.store { display: flex; flex-direction: column; padding-top: calc(176 * var(--u)); background: linear-gradient(180deg, rgba(5, 7, 12, .78), rgba(10, 13, 20, .88)); }
-.storepage { background: linear-gradient(90deg, rgba(5, 7, 12, .9), rgba(8, 11, 17, .8)); }
+.store { display: flex; flex-direction: column; padding-top: calc(176 * var(--u)); }
+.store, .g-store { background: linear-gradient(180deg, rgba(5, 7, 12, .78), rgba(10, 13, 20, .88)); }
+.storepage, .g-storepage { background: linear-gradient(90deg, rgba(5, 7, 12, .9), rgba(8, 11, 17, .8)); }
 
 /* ---- sub-tabs */
 .shead { flex: none; display: flex; align-items: center; margin: 0 calc(230 * var(--u)); height: calc(84 * var(--u)); }   /* where the Library tabs sit */
