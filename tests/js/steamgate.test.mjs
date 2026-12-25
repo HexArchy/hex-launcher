@@ -30,3 +30,28 @@ test('a disk that sleeps does not hold the game back for longer than 1.5 s', asy
   const took = performance.now() - from;
   assert.ok(took > 1300 && took < 1900, String(took));
 });
+
+test('joining a friend in a game of another account: the account changes first, then the start that joins goes on', async () => {
+  const { menuCommand, isMenuOpen } = await import('../../crates/hex-app/ui/js/parts/menu.js');
+  const { app } = await import('./helpers/dom.mjs');
+  const layer = Object.assign(document.createElement('div'), { after() {}, hidden: true });
+  layer.attrs.id = 'menu';
+  app.append(layer, Object.assign(document.createElement('div'), { attrs: { id: 'toast' } }));
+  Object.getPrototypeOf(app).animate = () => ({});
+  slow = 0;
+  const pick = async (id, own, status) => {
+    known();
+    active = 'b'; asked.length = 0;
+    state.steamAcc.accounts.forEach((a) => { a.active = a.steamId === 'b'; });
+    answer.steam_switch = () => { if (status === 'switched') active = 'a'; return { status, played: !own }; };
+    const gate = steamPlayGate({ ...game, id }, () => true, own);
+    for (let i = 0; i < 50 && !isMenuOpen(); i++) await new Promise((r) => { setTimeout(r, 10); });
+    await new Promise((r) => { setTimeout(r, 700); });   // a menu that came late takes no choice at first
+    menuCommand('accept');
+    const goes = await gate;
+    return [goes, asked.filter(([c]) => c === 'steam_switch').map(([, a]) => a.playId)];
+  };
+  assert.deepEqual(await pick('steam:3', true, 'switched'), [true, [null]]);
+  assert.deepEqual(await pick('steam:4', true, 'login'), [false, [null]], 'Steam waits for a password: no start');
+  assert.deepEqual(await pick('steam:5', false, 'switched'), [false, ['steam:5']], 'a normal start stays with the switch');
+});

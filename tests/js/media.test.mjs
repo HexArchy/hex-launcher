@@ -49,3 +49,22 @@ test('one menu over the tile and in the viewer; an answer that never comes takes
 });
 
 test('both languages have the same words', () => assert.deepEqual(Object.keys(words.ru), Object.keys(words.en)));
+
+test('Up from the buttons of the viewer: nothing is marked, and the focus of the browser does not stay on the button either', async () => {
+  const { createMediaViewer } = await import('../../crates/hex-app/ui/js/parts/mediaviewer.js');
+  const proto = Object.getPrototypeOf(document.body), was = proto.focus;
+  proto.focus = function () { document.activeElement = this; };
+  Object.assign(globalThis, { devicePixelRatio: 1 });
+  proto.decode = () => new Promise(() => {});
+  const v = createMediaViewer({ onClose() {}, onEdit() {}, onAdd() {}, onHints() {} });
+  v.open([{ path: 'C:/a.png', name: 'a.png', at: 1, size: 1 }], 0);
+  v.command('down');
+  const heart = v.el.querySelector('.is-focus');
+  assert.ok(heart);
+  heart.focus();   // parts/a11y.js follows the mark
+  v.command('up');
+  assert.equal(v.el.querySelector('.is-focus'), null);
+  assert.equal(document.activeElement, v.el);
+  v.close();
+  proto.focus = was; delete document.activeElement;
+});
