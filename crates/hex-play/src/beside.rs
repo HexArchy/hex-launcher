@@ -1,23 +1,33 @@
 //! The pictures over the game: the counter, and the overlay while it is open.
 //!
-//! What costs the game something is a new picture, so a picture is handed over only when it differs from the one that is there. The
-//! counter looks for new numbers once a second. While the overlay is closed there is no window, no picture and nothing that draws one;
-//! what is left are looks at the pads.
+//! What costs the game something is a new picture, so only those sheets are drawn and handed over that differ from the ones that are
+//! there. The counter looks for new numbers once a second. While the overlay is closed there is no window, no picture and nothing that
+//! draws one, and nobody looks at anything until the keys call; only a pad that is plugged in has to be asked.
 
-use crate::menu::{Menu, Press};
+use crate::menu::{Inner, Menu, Press};
 use crate::paint::{self, Hand, Look};
-use crate::wire::{Call, Confirm, Corner, Page, Said, Setup, Tell};
+use crate::wire::{Answer, Call, Confirm, Corner, Page, Said, Setup, Tell};
 use hex_frames::Live;
 use hex_platform::padcall::{CallBy, PadCall};
 use hex_platform::padread::{btn, PadFrame, PadReader, PadSession};
-use hex_platform::surface::{Area, Artist, Key, Keys, OverlaySurface, Scene, Seen, Surface};
+use hex_platform::surface::{Area, Artist, Bell, Key, Keys, OverlaySurface, Scene, Seen, Surface};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Open: every press is answered at once.
 const OPEN: Duration = Duration::from_millis(16);
-/// Closed: often enough for [`PadCall`].
-const CLOSED: Duration = Duration::from_millis(60);
+/// Open without a pad: the keys come by themselves, only the window in front is looked for.
+const OPEN_KEYS: Duration = Duration::from_millis(100);
+/// Closed with a pad: often enough for [`PadCall`], and to see how long its buttons are held.
+const CLOSED: Duration = Duration::from_millis(100);
+const NEAR: Duration = Duration::from_millis(30);
+/// The middle button calls when it was pressed for a moment.
+const MIDDLE: Duration = Duration::from_millis(60);
+/// The page may be hours old when a key calls: that long the overlay waits for a new one.
+const FRESH: Duration = Duration::from_millis(60);
+const OLD: Duration = Duration::from_secs(20);
+/// Something was asked for a friend and nobody answers.
+const SILENT: Duration = Duration::from_secs(12);
 /// How often a closed overlay looks which window is in front.
 const FRONT: Duration = Duration::from_millis(250);
 const COUNT: Duration = Duration::from_secs(1);
@@ -38,11 +48,16 @@ impl Shown {
         Ok(Shown { surface: desk.open(area, focus)?, artist, area, scene: None })
     }
     fn show(&mut self, scene: Scene) -> hex_platform::Result<()> {
-        if self.scene.as_ref() != Some(&scene) {
-            let surface = &mut self.surface;
-            self.artist.draw(&scene, &mut |p| surface.show(p))?;
-            self.scene = Some(scene);
+        if self.scene.as_ref() == Some(&scene) {
+            return Ok(());
         }
+        let (surface, old) = (&mut self.surface, self.scene.take().unwrap_or_default());
+        for s in scene.sheets.iter().filter(|s| !old.sheets.contains(s)) {
+            self.artist.draw(s, &mut |p| surface.put(s, p))?;
+        }
+        old.sheets.iter().map(|s| s.part).filter(|o| scene.sheets.iter().all(|s| s.part != *o)).for_each(|o| surface.remove(o));
+        surface.commit()?;
+        self.scene = Some(scene);
         Ok(())
     }
     fn clear(&mut self) {
@@ -56,7 +71,12 @@ struct Open {
     menu: Menu,
     shown: Shown,
     hand: Hand,
+    /// What the picture was made of besides the menu; `None`: the menu is another one since.
+    of: Option<Made>,
+    /// Until then something that was asked for a friend may be answered.
+    asked: Option<Instant>,
 }
+type Made = (Hand, Option<hex_frames::Word>, i64);
 
 struct Counter {
     shown: Shown,
@@ -71,6 +91,11 @@ pub struct Beside<'a> {
     wall: fn() -> i64,
     setup: Setup,
     page: Page,
+    paged: Option<Instant>,
+    /// Called by a key; it opens with the new page, or then.
+    due: Option<Instant>,
+    /// Said already that it is about to open.
+    near: bool,
     /// The game, and Hex itself: with the keyboard the open overlay is in front.
     of: Vec<u32>,
     keys: Option<Box<dyn Keys>>,
@@ -94,6 +119,9 @@ impl<'a> Beside<'a> {
             wall,
             setup: Setup::default(),
             page: Page::default(),
+            paged: None,
+            due: None,
+            near: false,
             of: Vec::new(),
             keys: None,
             session: None,
@@ -113,12 +141,14 @@ impl<'a> Beside<'a> {
             Tell::Page(p) => {
                 if let Some(o) = &mut self.open {
                     o.menu.renew(p.clone());
+                    o.of = None;
                 }
-                self.page = p;
+                (self.page, self.paged) = (p, Some(Instant::now()));
             }
+            Tell::Answer(a) => self.answer(a),
             Tell::Setup(s) => {
                 self.close();
-                self.counter = None;
+                (self.counter, self.due) = (None, None);
                 self.setup = *s;
                 self.no_counter = false;
                 let by = if self.setup.call == Call::Middle { CallBy::Middle } else { CallBy::Both };
@@ -131,7 +161,18 @@ impl<'a> Beside<'a> {
                 if self.keys.is_some() && self.setup.open {
                     self.session = self.pads.open().ok();
                 }
+                if let (Some(k), Some(s)) = (&self.keys, &mut self.session) {
+                    s.wake_by(k.bell());
+                }
             }
+        }
+    }
+
+    fn answer(&mut self, a: Answer) {
+        let Some(o) = &mut self.open else { return };
+        o.of = None;
+        if o.menu.answer(a) {
+            self.close();
         }
     }
 
@@ -148,30 +189,65 @@ impl<'a> Beside<'a> {
     pub fn is_wanted(&self) -> bool {
         self.setup.open || self.setup.counter.is_some()
     }
-    /// How long nobody has to look, `None`: there is nothing to look for.
+    /// How long nobody has to look, `None`: until the keys or their bell say so.
     pub fn wait(&self) -> Option<Duration> {
+        let pad = self.session.as_ref().is_some_and(|s| !s.sleeps());
+        let near = self.call.is_near();
+        let counter = self.setup.counter.filter(|_| !self.no_counter).map(|_| FRONT);
         match () {
-            () if self.open.is_some() => Some(OPEN),
-            () if self.setup.open => Some(CLOSED),
-            () => self.setup.counter.map(|_| FRONT),
+            () if self.due.is_some() => Some(OPEN),
+            () if self.open.is_some() => Some(if pad { OPEN } else { OPEN_KEYS }),
+            () if pad && near => Some(NEAR),
+            () if pad => Some(if self.setup.call == Call::Middle { MIDDLE } else { CLOSED }),
+            () => counter,
         }
+    }
+
+    /// Sleeps until there may be something for [`Beside::step`], or the bell rings. False: there are no keys to wait for, and it did not.
+    pub fn sleep(&mut self, at_most: Option<Duration>) -> bool {
+        let long = [self.wait(), at_most].into_iter().flatten().min();
+        self.keys.as_mut().map(|k| k.wait(long)).is_some()
+    }
+    pub fn bell(&self) -> Option<Bell> {
+        self.keys.as_ref().map(|k| k.bell())
     }
 
     pub fn step(&mut self, now: Instant, live: Option<Live>, say: &mut dyn FnMut(Said)) {
         let keys = self.keys.as_mut().map(|k| k.take()).unwrap_or_default();
         let pads = self.session.as_mut().map(|s| s.read()).unwrap_or_default();
         let presses = self.hands.step(now, &pads, self.setup.confirm);
-        let called = self.call.step(now, &pads) | keys.contains(&Key::Call);
-        if called || self.open.is_some() || self.looked.is_none_or(|t| now.saturating_duration_since(t) >= FRONT) {
+        let by_key = keys.contains(&Key::Call);
+        let called = self.call.step(now, &pads) | by_key;
+        if !std::mem::replace(&mut self.near, self.call.is_near()) && self.near && self.open.is_none() && self.setup.open {
+            say(Said::Soon); // half a second before it opens: the page is there by then
+        }
+        let counts = self.setup.counter.is_some() && self.looked.is_none_or(|t| now.saturating_duration_since(t) >= FRONT);
+        if called || self.due.is_some() || counts || self.open.is_some() {
             self.looked = Some(now);
             self.front = self.desk.front(&self.of);
         }
+        // a key calls at once: is the page old, a new one is worth a moment
+        let old = self.paged.is_none_or(|t| t.elapsed() >= OLD);
+        if by_key && self.front.is_some() && self.open.is_none() && self.due.is_none() && self.setup.open && old {
+            self.due = Some(now + FRESH);
+            say(Said::Soon);
+        }
+        let ready = self.due.is_some_and(|t| now >= t || !old);
+        if ready {
+            self.due = None;
+        }
         if called && self.open.is_some() || self.front.is_none() {
             self.close();
-        } else if called && self.setup.open {
-            self.show(live, pads.first().filter(|_| !keys.contains(&Key::Call)), say);
+        } else if (called || ready) && self.setup.open && self.due.is_none() {
+            self.show(live, pads.first().filter(|_| !by_key && !ready), say);
         } else {
-            self.steer(&keys, &presses, say);
+            self.steer(now, &keys, &presses, say);
+        }
+        if let Some(o) = self.open.as_mut().filter(|o| o.asked.is_some_and(|t| now >= t)) {
+            (o.asked, o.of) = (None, None);
+            if let Some(Inner::Wait { who, .. }) = o.menu.inner() {
+                o.menu.answer(Answer { who, head: self.setup.words.silent.clone(), ..Answer::default() });
+            }
         }
         self.paint(live);
         self.count(now, live);
@@ -182,7 +258,8 @@ impl<'a> Beside<'a> {
         let Some(seen) = self.front.filter(|s| !s.exclusive) else { return };
         let hand = pad.map_or(Hand::Keys, |p| Hand::Pad(p.family));
         let menu = Menu::new(self.page.clone());
-        let look = Look { menu: &menu, setup: &self.setup, hand, live, now: (self.wall)() };
+        let wall = (self.wall)();
+        let look = Look { menu: &menu, setup: &self.setup, hand, live, now: wall };
         // drawn before there is a window: it appears with its picture, never empty
         let made = self.desk.artist().and_then(|mut artist| {
             let scene = paint::overlay(&look, (seen.screen.width, seen.screen.height), &mut |t, s, b| artist.width(t, s, b));
@@ -197,7 +274,7 @@ impl<'a> Beside<'a> {
         if let Some(k) = &mut self.keys {
             k.steer(true);
         }
-        self.open = Some(Open { menu, shown, hand });
+        self.open = Some(Open { menu, shown, hand, of: Some(made_of(hand, live, wall)), asked: None });
         say(Said::Opened);
     }
 
@@ -209,7 +286,7 @@ impl<'a> Beside<'a> {
         }
     }
 
-    fn steer(&mut self, keys: &[Key], pads: &[(Press, hex_platform::padread::PadFamily)], say: &mut dyn FnMut(Said)) {
+    fn steer(&mut self, now: Instant, keys: &[Key], pads: &[(Press, hex_platform::padread::PadFamily)], say: &mut dyn FnMut(Said)) {
         let keys = keys.iter().filter_map(|k| {
             Some(match k {
                 Key::Call => return None,
@@ -223,8 +300,11 @@ impl<'a> Beside<'a> {
         });
         for (press, hand) in keys.map(|p| (p, Hand::Keys)).chain(pads.iter().map(|(p, f)| (*p, Hand::Pad(*f)))) {
             let Some(o) = &mut self.open else { return };
-            o.hand = hand;
+            (o.hand, o.of) = (hand, None);
             let out = o.menu.press(press);
+            if matches!(out.say, Some(Said::Join { .. } | Said::Invite { .. })) {
+                o.asked = Some(now + SILENT);
+            }
             if out.close {
                 self.close();
             }
@@ -236,11 +316,18 @@ impl<'a> Beside<'a> {
 
     fn paint(&mut self, live: Option<Live>) {
         let Some(o) = &mut self.open else { return };
-        let look = Look { menu: &o.menu, setup: &self.setup, hand: o.hand, live, now: (self.wall)() };
+        if self.front.is_some_and(|s| s.screen != o.shown.area) {
+            return self.close();
+        }
+        let wall = (self.wall)();
+        let made = made_of(o.hand, live, wall);
+        if o.of.replace(made) == Some(made) {
+            return;
+        }
+        let look = Look { menu: &o.menu, setup: &self.setup, hand: o.hand, live, now: wall };
         let (size, artist) = ((o.shown.area.width, o.shown.area.height), &mut o.shown.artist);
         let scene = paint::overlay(&look, size, &mut |t, s, b| artist.width(t, s, b));
-        let moved = self.front.is_some_and(|s| s.screen != o.shown.area);
-        if moved || o.shown.show(scene).is_err() {
+        if o.shown.show(scene).is_err() {
             self.close();
         }
     }
@@ -277,6 +364,11 @@ impl<'a> Beside<'a> {
             (self.counter, self.no_counter) = (None, true);
         }
     }
+}
+
+/// `wall`: only its minute is seen.
+fn made_of(hand: Hand, live: Option<Live>, wall: i64) -> Made {
+    (hand, live.and_then(|l| l.word), wall.div_euclid(60))
 }
 
 /// Buttons of pads turned into steps.
@@ -334,7 +426,7 @@ mod tests {
     use super::*;
     use crate::wire::{Button, Sound, Words};
     use hex_platform::padread::PadFamily;
-    use hex_platform::surface::FakeSurface;
+    use hex_platform::surface::{FakeSurface, Part};
     use std::sync::{Arc, Mutex};
 
     #[derive(Clone, Default)]
@@ -495,15 +587,92 @@ mod tests {
                 r.pad(b);
                 r.pass(40);
             }
-            assert_eq!(r.said, [Said::Opened, Said::Volume { percent: 55 }]);
+            assert_eq!(r.said, [Said::Soon, Said::Opened, Said::Volume { percent: 55 }], "asked for the page while it is held");
             r.pass(1000);
-            assert!((3..=8).contains(&(r.said.len() - 1)), "held, it goes on: {:?}", r.said);
+            assert!((3..=8).contains(&(r.said.len() - 2)), "held, it goes on: {:?}", r.said);
             for b in [0, btn::RIGHT, 0, btn::RIGHT, 0] {
                 r.pad(b);
                 r.pass(40);
             }
             assert!(!r.b.is_open(), "back, and back to the game");
         });
+    }
+
+    #[test]
+    fn a_step_hands_over_only_the_sheets_it_changes() {
+        let words = Words { choose: "choose".into(), quit: "quit".into(), ..Words::default() };
+        room(Setup { words, ..on() }, |r| {
+            r.b.tell(Tell::Page(Page { cards: vec![crate::menu::tests::friends(4)], buttons: vec![Button::Home, Button::Quit], sound: None }));
+            r.key(Key::Call);
+            r.desk.desk().put.clear();
+            r.key(Key::Down);
+            assert_eq!(r.desk.desk().put, [Part::Cards, Part::Buttons, Part::Hints]);
+            r.key(Key::Up);
+            r.desk.desk().put.clear();
+            r.key(Key::Yes);
+            let d = r.desk.desk();
+            assert_eq!((&d.put[..], &d.there[..]), (&[Part::Panel, Part::Hints][..], &[Part::Shade, Part::Clock, Part::Hints, Part::Panel][..]));
+        });
+    }
+
+    #[test]
+    fn a_key_after_hours_waits_a_moment_for_a_new_page() {
+        room(on(), |r| {
+            let page = r.b.page.clone();
+            r.b.paged = None;
+            r.key(Key::Call);
+            assert_eq!((r.b.is_open(), r.said.as_slice()), (false, &[Said::Soon][..]));
+            r.b.tell(Tell::Page(page));
+            r.pass(1);
+            assert!(r.b.is_open(), "it is there, so it opens at once");
+            r.key(Key::Call);
+            assert!(!r.b.is_open());
+            r.b.paged = None;
+            r.key(Key::Call);
+            r.pass(FRESH.as_millis() as u64);
+            assert!(r.b.is_open(), "none came: with the old one");
+            r.key(Key::Call);
+            r.desk.desk().front = None;
+            (r.b.paged, r.said) = (None, vec![]);
+            r.key(Key::Call);
+            assert!(r.said.is_empty(), "nothing is asked for over another program");
+        });
+    }
+
+    #[test]
+    fn something_asked_for_a_friend_is_answered_or_given_up() {
+        let words = Words { silent: "silent".into(), ..Words::default() };
+        room(Setup { words, ..on() }, |r| {
+            r.b.tell(Tell::Page(Page { cards: vec![crate::menu::tests::friends(4)], ..Page::default() }));
+            for k in [Key::Call, Key::Yes, Key::Yes, Key::Yes] {
+                r.key(k);
+            }
+            assert_eq!(r.said.last(), Some(&Said::Invite { who: 1 }));
+            r.pass(11_000);
+            assert!(matches!(r.b.open.as_ref().unwrap().menu.inner(), Some(Inner::Wait { .. })));
+            r.pass(1100);
+            let m = &r.b.open.as_ref().unwrap().menu;
+            assert_eq!((m.answered().head.as_str(), m.has_yes()), ("silent", false));
+            for k in [Key::No, Key::Yes, Key::Yes] {
+                r.key(k);
+            }
+            r.b.tell(Tell::Answer(Answer { who: 1, ..Answer::default() }));
+            assert!(!r.b.is_open(), "done: back to the game");
+            r.b.tell(Tell::Answer(Answer { who: 1, ..Answer::default() }));
+            assert_eq!(r.said.iter().filter(|s| matches!(s, Said::Invite { .. })).count(), 2);
+        });
+    }
+
+    #[test]
+    fn nobody_looks_while_it_is_closed_and_no_pad_is_there() {
+        room(on(), |r| {
+            assert_eq!(r.b.wait(), Some(CLOSED), "a pad has to be asked");
+            r.b.session = None;
+            assert_eq!(r.b.wait(), None);
+            r.key(Key::Call);
+            assert_eq!(r.b.wait(), Some(OPEN_KEYS));
+        });
+        room(Setup { counter: Some(Corner::TopLeft), ..Setup::default() }, |r| assert_eq!(r.b.wait(), Some(FRONT)));
     }
 
     #[test]

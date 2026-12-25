@@ -2,7 +2,7 @@
 #![allow(unsafe_code)] // two questions about this very process
 #![allow(dead_code)] // each program takes what it needs
 
-use hex_play::wire::{Button, Card, Kind, Page, Setup, Sound, Words};
+use hex_play::wire::{Button, Can, Card, Kind, Line, Page, Setup, Sound, Words};
 use std::time::Duration;
 
 pub fn setup() -> Setup {
@@ -30,19 +30,45 @@ pub fn setup() -> Setup {
         quit_ask: s("Закрыть игру?"),
         quit_note: s("Несохранённое пропадёт"),
         quit_stay: s("Остаться в игре"),
+        join: s("Присоединиться"),
+        invite: s("Пригласить"),
+        write: s("Написать"),
+        of: s("{n} из {m}"),
+        wait: s("Минуту…"),
+        silent: s("Ответа нет. Попробуйте ещё раз"),
     };
     Setup { open: true, offset: 180, words, ..Setup::default() }
 }
 
 fn card(kind: Kind, title: &str, head: &str, note: &str, lines: &[(&str, &str)]) -> Card {
-    let lines = lines.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    let lines = lines.iter().map(|(a, b)| Line { name: a.to_string(), note: b.to_string(), ..Line::default() }).collect();
     Card { kind, title: title.into(), head: head.into(), note: note.into(), ran: kind == Kind::Today, lines }
 }
 
 pub fn page() -> Page {
+    let mut friends = card(
+        Kind::Friends,
+        "Друзья",
+        "Анна играет в это же",
+        "В сети: 8",
+        &[
+            ("Анна", "В этой же игре"),
+            ("Максим", "Другая игра"),
+            ("Вера", "В сети"),
+            ("Даша", "В сети"),
+            ("Игорь", "В сети"),
+            ("Олег", "В сети"),
+            ("Роман", "В сети"),
+            ("Юля", "В сети"),
+        ],
+    );
+    for (i, l) in friends.lines.iter_mut().enumerate() {
+        l.who = i as u64 + 1;
+        l.can = [Can::Join, Can::Invite, Can::Write][usize::from(i > 0)..].to_vec();
+    }
     Page {
         cards: vec![
-            card(Kind::Friends, "Друзья", "Анна играет в это же", "Ещё двое в сети", &[("Анна", "Играет в это же"), ("Максим", "В сети"), ("Олег", "В сети")]),
+            friends,
             card(
                 Kind::Trophies,
                 "Трофеи",

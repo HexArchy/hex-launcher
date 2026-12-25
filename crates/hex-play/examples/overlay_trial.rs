@@ -157,9 +157,9 @@ mod trial {
     use super::{is_guard, is_no_game, main_picture, part, sample};
     use hex_frames::Live;
     use hex_platform::frames::{FrameAccess, FrameApi, FrameEvent, FrameReader};
-    use hex_platform::surface::{Area, Artist, Keys, OverlaySurface, Pixels, Seen, Surface};
+    use hex_platform::surface::{Area, Artist, Keys, OverlaySurface, Part, Pixels, Seen, Sheet, Surface};
     use hex_platform::{Platform, Support};
-    use hex_play::wire::{Card, Corner, Kind, Page, Said, Setup, Tell, Words};
+    use hex_play::wire::{Answer, Card, Corner, Kind, Line, Page, Said, Setup, Tell, Words};
     use hex_play::Beside;
     use std::fs::File;
     use std::io::Write;
@@ -226,9 +226,14 @@ mod trial {
         first: Option<Duration>,
         shown: u32,
         windows: u32,
+        /// What Windows refused; `Beside` only closes then.
+        refused: Option<String>,
     }
     fn tally(t: &Mutex<Tally>) -> MutexGuard<'_, Tally> {
         t.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn noted<T>(t: &Mutex<Tally>, r: hex_platform::Result<T>) -> hex_platform::Result<T> {
+        r.inspect_err(|e| tally(t).refused = Some(e.to_string()))
     }
     struct Shows(Box<dyn Surface>, Arc<Mutex<Tally>>);
 
@@ -241,20 +246,26 @@ mod trial {
         }
         fn artist(&self) -> hex_platform::Result<Box<dyn Artist>> {
             tally(&self.seen).asked = Some(Instant::now());
-            self.real.artist()
+            noted(&self.seen, self.real.artist())
         }
         fn open(&self, area: Area, focus: bool) -> hex_platform::Result<Box<dyn Surface>> {
-            let s = self.real.open(area, focus)?;
+            let s = noted(&self.seen, self.real.open(area, focus))?;
             tally(&self.seen).windows += 1;
             Ok(Box::new(Shows(s, self.seen.clone())))
         }
         fn keys(&self, call: bool) -> hex_platform::Result<Box<dyn Keys>> {
-            self.real.keys(call)
+            noted(&self.seen, self.real.keys(call))
         }
     }
     impl Surface for Shows {
-        fn show(&mut self, p: &Pixels) -> hex_platform::Result<()> {
-            self.0.show(p)?;
+        fn put(&mut self, s: &Sheet, p: &Pixels) -> hex_platform::Result<()> {
+            noted(&self.1, self.0.put(s, p))
+        }
+        fn remove(&mut self, p: Part) {
+            self.0.remove(p);
+        }
+        fn commit(&mut self) -> hex_platform::Result<()> {
+            noted(&self.1, self.0.commit())?;
             let mut s = tally(&self.1);
             s.shown += 1;
             if let Some(t) = s.asked.take() {
@@ -279,7 +290,9 @@ mod trial {
     /// The first card says what to look at, over the game itself: nobody reads a console behind it.
     fn page(focus: bool) -> Page {
         let mut p = sample::page();
-        let line = |a: &str| (a.to_string(), String::new());
+        let line = |a: &str| Line { name: a.to_string(), ..Line::default() };
+        // the made-up friends stay to look at, the second card is what to do
+        p.cards[1] = p.cards[0].clone();
         p.cards[0] = Card {
             kind: Kind::Friends,
             title: format!("Проба, раз {} из 2", if focus { 2 } else { 1 }),
@@ -287,7 +300,7 @@ mod trial {
             note: "Откройте эту карточку".into(),
             ran: false,
             lines: vec![
-                line("Походите по карточкам и кнопкам"),
+                line("Походите по карточкам, друзьям и кнопкам"),
                 line("Заметьте, двигается ли при этом игра"),
                 line("Заметьте, не свернулась ли она и есть ли звук"),
                 line("Закройте всё кнопкой «Назад»"),
@@ -518,13 +531,25 @@ mod trial {
             let before = sample::memory();
             let (from, mut was_open, mut looked) = (Instant::now(), None::<Instant>, Instant::now());
             while from.elapsed() < TRY {
-                std::thread::sleep(b.wait().unwrap_or(LOOK));
-                let log = &mut *self.log;
+                if !b.sleep(Some(LOOK)) {
+                    std::thread::sleep(LOOK);
+                }
+                let (log, mut asked) = (&mut *self.log, None);
                 b.step(Instant::now(), None, &mut |s| {
-                    if s != Said::Opened {
+                    if !matches!(s, Said::Opened | Said::Soon) {
                         log.say(&format!("Выбрано: {s:?} (в пробе ничего не делает)."));
                     }
+                    asked = match s {
+                        Said::Join { who } | Said::Invite { who } => Some(who),
+                        _ => None,
+                    };
                 });
+                if let Some(who) = asked {
+                    b.tell(Tell::Answer(Answer { who, head: "Это проба".into(), note: "Никого не позвали".into(), write: false }));
+                }
+                if let Some(why) = tally(&self.desk.seen).refused.take() {
+                    self.log.say(&format!("Windows отказала: {why}"));
+                }
                 match (was_open, b.is_open()) {
                     (None, true) => {
                         was_open = Some(Instant::now());

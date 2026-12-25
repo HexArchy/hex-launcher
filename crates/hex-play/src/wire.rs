@@ -12,6 +12,21 @@ pub enum Tell {
     Setup(Box<Setup>),
     /// What the open overlay shows from now on.
     Page(Page),
+    /// To [`Said::Join`] and [`Said::Invite`].
+    Answer(Answer),
+}
+
+/// What became of something that was asked for a friend.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Answer {
+    /// The friend it was asked for: an answer that comes too late is no answer to the next question.
+    pub who: u64,
+    /// Empty: it is done and there is nothing to read, so the overlay goes and the game goes on.
+    pub head: String,
+    pub note: String,
+    /// "Yes" opens the chat with this friend.
+    pub write: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -112,6 +127,15 @@ pub struct Words {
     pub quit_ask: String,
     pub quit_note: String,
     pub quit_stay: String,
+
+    pub join: String,
+    pub invite: String,
+    pub write: String,
+    /// Which one of how many: `{n}` and `{m}`.
+    pub of: String,
+    pub wait: String,
+    /// Nobody has answered.
+    pub silent: String,
 }
 
 impl Words {
@@ -123,6 +147,26 @@ impl Words {
             Word::Often => &self.often,
         }
     }
+}
+
+/// What can be done with a friend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Can {
+    Join,
+    Invite,
+    Write,
+}
+
+/// One line behind a card.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Line {
+    pub name: String,
+    pub note: String,
+    /// A friend's number of the day: Hex knows whom it means.
+    pub who: u64,
+    pub can: Vec<Can>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,7 +192,7 @@ pub struct Card {
     pub ran: bool,
     /// What "yes" shows. Empty: there is no more to it.
     #[serde(default)]
-    pub lines: Vec<(String, String)>,
+    pub lines: Vec<Line>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,7 +225,8 @@ pub struct Page {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "say", rename_all = "camelCase")]
 pub enum Said {
-    /// The overlay is open: a fresh page is welcome.
+    /// It is about to open: a fresh page is welcome, and right away.
+    Soon,
     Opened,
     Home,
     Chat,
@@ -193,5 +238,14 @@ pub enum Said {
     },
     Mute {
         on: bool,
+    },
+    Join {
+        who: u64,
+    },
+    Invite {
+        who: u64,
+    },
+    Write {
+        who: u64,
     },
 }

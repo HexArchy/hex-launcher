@@ -1,11 +1,13 @@
 //! How it looks: the counter and the open overlay as lists of plates and words, in the measures of Hex's own page (`ui/css/base.css`,
 //! `hints.css`): a unit is 1/1440 of the height of the screen, or 1/2560 of its width where that is less.
+//!
+//! A picture is cut into sheets: the empty rest of a screen has no memory, and a press draws again only what it changes.
 
-use crate::menu::{Inner, Menu, Spot, CARDS};
-use crate::wire::{Button, Confirm, Corner, Kind, Setup};
+use crate::menu::{Inner, Menu, Spot, CARDS, LINES};
+use crate::wire::{Button, Can, Confirm, Corner, Kind, Line, Setup, Words};
 use hex_frames::Live;
 use hex_platform::padread::PadFamily;
-use hex_platform::surface::{Area, Color, Item, Rect, Scene, Side};
+use hex_platform::surface::{Area, Color, Item, Part, Rect, Scene, Sheet, Side};
 
 const fn white(share: f32) -> Color {
     [255, 255, 255, (share * 255.0 + 0.5) as u8]
@@ -27,6 +29,10 @@ const CTL: f32 = 34.0;
 const ROW: f32 = 38.0;
 const HEAD: f32 = 48.0;
 const EDGE: f32 = 230.0;
+/// Room for the ring around what is chosen, and for the soft edge of a line.
+const AIR: f32 = 12.0;
+/// Every column of the shade is the same.
+const COLUMNS: u32 = 8;
 
 // the same drawings as in ui/js/icons.js
 const FRIENDS: &str = r##"<circle cx="9" cy="8" r="3.6" fill="currentColor"/><path d="M2.6 19.4c0-3.7 2.8-6 6.4-6s6.4 2.3 6.4 6z" fill="currentColor"/><circle cx="16.6" cy="9" r="2.7" fill="currentColor" fill-opacity=".7"/><path d="M17.2 13.6c2.7.2 4.2 2.1 4.2 4.6h-4.1c0-1.8-.5-3.3-1.5-4.3.4-.2.9-.3 1.4-.3z" fill="currentColor" fill-opacity=".7"/>"##;
@@ -70,21 +76,40 @@ struct Draw<'a> {
 }
 
 impl Draw<'_> {
+    /// What is drawn from now on belongs to this part. `area` is all it may need; what lies outside of the screen is left out.
+    fn sheet(&mut self, part: Part, area: Rect) {
+        let cut = |v: f32, max: u32| v.clamp(0.0, max as f32) as u32;
+        let (w, h) = (self.out.width, self.out.height);
+        let (left, top) = (cut(area.x.floor(), w), cut(area.y.floor(), h));
+        let (right, bottom) = (cut((area.x + area.w).ceil(), w).max(left + 1), cut((area.y + area.h).ceil(), h).max(top + 1));
+        let at = Area { left: left as i32, top: top as i32, width: right - left, height: bottom - top };
+        self.out.sheets.push(Sheet { part, at, columns: None, items: Vec::new() });
+    }
+    /// The same with air around it.
+    fn around(&mut self, part: Part, r: Rect) {
+        let a = AIR * self.u;
+        self.sheet(part, Rect { x: r.x - a, y: r.y - a, w: r.w + 2.0 * a, h: r.h + 2.0 * a });
+    }
+    fn put(&mut self, i: Item) {
+        if let Some(s) = self.out.sheets.last_mut() {
+            s.items.push(i);
+        }
+    }
     fn plate(&mut self, area: Rect, round: f32, color: Color) {
-        self.out.items.push(Item::Plate { area, round, color });
+        self.put(Item::Plate { area, round, color });
     }
     /// Around what is chosen, as everywhere in Hex.
     fn ring(&mut self, r: Rect, round: f32) {
         let i = 8.0 * self.u;
         let area = Rect { x: r.x - i, y: r.y - i, w: r.w + 2.0 * i, h: r.h + 2.0 * i };
-        self.out.items.push(Item::Ring { area, round: round + i, width: 4.0 * self.u, color: white(0.94) });
+        self.put(Item::Ring { area, round: round + i, width: 4.0 * self.u, color: white(0.94) });
     }
     fn icon(&mut self, area: Rect, svg: &'static str, opacity: f32) {
-        self.out.items.push(Item::Icon { area, svg, opacity });
+        self.put(Item::Icon { area, svg, opacity });
     }
     fn words(&mut self, area: Rect, text: &str, (size, bold): (f32, bool), side: Side, color: Color) {
         if !text.is_empty() {
-            self.out.items.push(Item::Words { area, text: text.into(), size: size * self.t, bold, side, color });
+            self.put(Item::Words { area, text: text.into(), size: size * self.t, bold, side, color });
         }
     }
     fn width(&mut self, text: &str, (size, bold): (f32, bool)) -> f32 {
@@ -129,18 +154,22 @@ pub struct Look<'a> {
 /// The open overlay over a whole screen.
 pub fn overlay(l: &Look, (width, height): (u32, u32), measure: Measure) -> Scene {
     let u = unit(width, height);
-    let mut d = Draw { u, t: u * l.setup.text.clamp(1.0, 1.25), out: Scene { width, height, items: Vec::new() }, measure };
+    let mut d = Draw { u, t: u * l.setup.text.clamp(1.0, 1.25), out: Scene { width, height, sheets: Vec::new() }, measure };
     let (w, h) = (width as f32, height as f32);
     let shade = |share: f32| [8, 11, 17, (share * 255.0) as u8];
     let stops = vec![(0.0, shade(0.0)), (0.32, shade(0.5)), (0.62, shade(0.84)), (1.0, shade(0.9))];
-    d.out.items.push(Item::Shade { area: Rect { x: 0.0, y: h * 0.38, w, h: h * 0.62 }, stops });
+    let area = Rect { x: 0.0, y: h * 0.38, w, h: h * 0.62 };
+    d.sheet(Part::Shade, area);
+    d.put(Item::Shade { area, stops });
+    d.out.sheets.iter_mut().for_each(|s| s.columns = Some(COLUMNS));
 
     // on a very wide screen everything stays together in the middle
     let span = w.min(2560.0 * u) - 2.0 * EDGE * u;
     let left = (w - span) / 2.0;
     let time = clock(l.now, l.setup.offset, l.setup.half_day);
+    d.sheet(Part::Clock, Rect { x: left + span - 420.0 * u, y: 50.0 * u, w: 420.0 * u, h: 78.0 * u });
     for (by, color) in [(2.0 * u, [0, 0, 0, 120]), (0.0, TEXT)] {
-        d.words(Rect { x: left, y: 53.0 * u + by, w: span, h: 70.0 * u }, &time, (HEAD, false), Side::Right, color);
+        d.words(Rect { x: left + span - 400.0 * u, y: 53.0 * u + by, w: 400.0 * u, h: 70.0 * u }, &time, (HEAD, false), Side::Right, color);
     }
     let gap = 28.0 * u;
     let wide = (span - gap * (CARDS - 1) as f32) / CARDS as f32;
@@ -160,9 +189,14 @@ pub fn overlay(l: &Look, (width, height): (u32, u32), measure: Measure) -> Scene
 
 fn cards(d: &mut Draw, l: &Look, (left, top): (f32, f32), (span, wide, gap): (f32, f32, f32)) {
     let (u, t, all) = (d.u, d.t, l.menu.cards());
-    let used = wide * all.len() as f32 + gap * all.len().saturating_sub(1) as f32;
+    if all.is_empty() {
+        return;
+    }
+    let used = wide * all.len() as f32 + gap * (all.len() - 1) as f32;
+    let first = left + (span - used) / 2.0;
+    d.around(Part::Cards, Rect { x: first, y: top, w: used, h: 300.0 * u });
     for (i, c) in all.iter().enumerate() {
-        let r = Rect { x: left + (span - used) / 2.0 + (wide + gap) * i as f32, y: top, w: wide, h: 300.0 * u };
+        let r = Rect { x: first + (wide + gap) * i as f32, y: top, w: wide, h: 300.0 * u };
         d.plate(r, 26.0 * u, CARD);
         let pad = 36.0 * u;
         let inside = Rect { x: r.x + pad, y: r.y + pad, w: r.w - 2.0 * pad, h: 0.0 };
@@ -184,8 +218,12 @@ fn cards(d: &mut Draw, l: &Look, (left, top): (f32, f32), (span, wide, gap): (f3
 
 fn buttons(d: &mut Draw, l: &Look, (middle, top): (f32, f32), gap: f32) {
     let (u, all) = (d.u, l.menu.buttons());
+    if all.is_empty() {
+        return;
+    }
     let size = 96.0 * u;
-    let used = size * all.len() as f32 + gap * all.len().saturating_sub(1) as f32;
+    let used = size * all.len() as f32 + gap * (all.len() - 1) as f32;
+    d.around(Part::Buttons, Rect { x: middle - used / 2.0, y: top, w: used, h: size });
     for (i, b) in all.iter().enumerate() {
         let r = Rect { x: middle - used / 2.0 + (size + gap) * i as f32, y: top, w: size, h: size };
         d.plate(r, size / 2.0, ROUND);
@@ -204,26 +242,83 @@ fn buttons(d: &mut Draw, l: &Look, (middle, top): (f32, f32), gap: f32) {
     }
 }
 
+fn wish(c: Can, w: &Words) -> &str {
+    match c {
+        Can::Join => &w.join,
+        Can::Invite => &w.invite,
+        Can::Write => &w.write,
+    }
+}
+
+/// The lines that are seen, the chosen one among them in the middle.
+fn seen(all: usize, at: usize) -> std::ops::Range<usize> {
+    let from = at.saturating_sub(LINES / 2).min(all.saturating_sub(LINES));
+    from..(from + LINES).min(all)
+}
+
+/// A row that can be chosen, as in the menus of Hex. The place for its words.
+fn choice(d: &mut Draw, r: Rect, on: bool) -> Rect {
+    let (out, round) = (28.0 * d.u, 20.0 * d.u);
+    if on {
+        d.plate(Rect { x: r.x - out, w: r.w + 2.0 * out, ..r }, round, CHOSEN);
+    }
+    r
+}
+
 /// One plate in place of both rows; `at.y` is its lower edge.
 fn inner(d: &mut Draw, l: &Look, what: Inner, at: Rect) {
     let (u, t, words) = (d.u, d.t, &l.setup.words);
     let (pad, line) = (44.0 * u, 68.0 * t);
     let plate = |d: &mut Draw, high: f32| {
         let r = Rect { y: at.y - high - 2.0 * pad, h: high + 2.0 * pad, ..at };
+        d.sheet(Part::Panel, r);
         d.plate(r, 26.0 * u, CARD);
         Rect { x: r.x + pad, y: r.y + pad, w: r.w - 2.0 * pad, h: line }
     };
     match what {
-        Inner::Lines(i) => {
-            let Some(c) = l.menu.cards().get(i) else { return };
-            let mut r = plate(d, 76.0 * u + line * c.lines.len() as f32);
+        Inner::Lines { card, at } => {
+            let Some(c) = l.menu.cards().get(card) else { return };
+            let (seen, walks) = (seen(c.lines.len(), at), l.menu.walks(card));
+            let mut r = plate(d, 76.0 * u + line * seen.len() as f32);
             d.title(r, picture(c.kind), &c.title);
+            if c.lines.len() > LINES {
+                let of = words.of.replace("{n}", &(at + 1).to_string()).replace("{m}", &c.lines.len().to_string());
+                d.words(Rect { x: r.x + r.w - 300.0 * u, y: r.y - 6.0 * u, w: 300.0 * u, h: 52.0 * u }, &of, (NOTE, false), Side::Right, QUIET);
+            }
             r.y += 76.0 * u;
-            for (a, b) in &c.lines {
-                let right = if b.is_empty() { 0.0 } else { (d.width(b, (READ, false)) + 24.0 * u).min(r.w / 2.0) };
-                d.words(Rect { w: r.w - right, ..r }, a, (READ, false), Side::Left, SOFT);
-                d.words(Rect { x: r.x + r.w - right, w: right, ..r }, b, (READ, false), Side::Right, QUIET);
+            for (i, Line { name, note, .. }) in c.lines.iter().enumerate().skip(seen.start).take(seen.len()) {
+                let on = walks && i == at;
+                let r2 = choice(d, r, on);
+                let right = if note.is_empty() { 0.0 } else { (d.width(note, (READ, false)) + 24.0 * u).min(r2.w / 2.0) };
+                d.words(Rect { w: r2.w - right, ..r2 }, name, (READ, on), Side::Left, if on { DARK } else { SOFT });
+                d.words(Rect { x: r2.x + r2.w - right, w: right, ..r2 }, note, (READ, false), Side::Right, if on { DARK } else { QUIET });
                 r.y += line;
+            }
+        }
+        Inner::Friend { card, who, at } => {
+            let Some(f) = l.menu.friend(card, who) else { return };
+            let (first, each) = (64.0 * t, 84.0 * t);
+            let r = plate(d, first + 52.0 * t + 28.0 * u + each * f.can.len() as f32);
+            d.words(Rect { h: first, ..r }, &f.name, (ROW, true), Side::Left, TEXT);
+            d.words(Rect { y: r.y + first, h: 52.0 * t, ..r }, &f.note, (READ, false), Side::Left, DIM);
+            for (i, c) in f.can.iter().enumerate() {
+                let r = choice(d, Rect { y: r.y + first + 52.0 * t + 28.0 * u + each * i as f32, h: each, ..r }, i == at);
+                d.words(r, wish(*c, words), (CTL, i == at), Side::Left, if i == at { DARK } else { TEXT });
+            }
+        }
+        Inner::Wait { .. } => {
+            let r = plate(d, 64.0 * t);
+            d.words(Rect { h: 64.0 * t, ..r }, &words.wait, (ROW, true), Side::Left, TEXT);
+        }
+        Inner::Answer { .. } => {
+            let a = l.menu.answered();
+            let (note, write) = (if a.note.is_empty() { 0.0 } else { 52.0 * t }, if a.write { 84.0 * t + 28.0 * u } else { 0.0 });
+            let r = plate(d, 64.0 * t + note + write);
+            d.words(Rect { h: 64.0 * t, ..r }, &a.head, (ROW, true), Side::Left, TEXT);
+            d.words(Rect { y: r.y + 64.0 * t, h: 52.0 * t, ..r }, &a.note, (READ, false), Side::Left, DIM);
+            if a.write {
+                let r = choice(d, Rect { y: r.y + 64.0 * t + note + 28.0 * u, h: 84.0 * t, ..r }, true);
+                d.words(r, &words.write, (CTL, true), Side::Left, DARK);
             }
         }
         Inner::Sound => {
@@ -247,11 +342,8 @@ fn inner(d: &mut Draw, l: &Look, what: Inner, at: Rect) {
             d.words(Rect { y: r.y + 64.0 * t, h: 52.0 * t, ..r }, &words.quit_note, (READ, false), Side::Left, DIM);
             r = Rect { y: r.y + 116.0 * t + 28.0 * u, h: high, ..r };
             for (text, on) in [(&words.quit_stay, !leave), (&words.quit, leave)] {
-                if on {
-                    d.plate(r, 20.0 * u, CHOSEN);
-                }
-                let i = 28.0 * u;
-                d.words(Rect { x: r.x + i, w: r.w - 2.0 * i, ..r }, text, (CTL, on), Side::Left, if on { DARK } else { TEXT });
+                let r2 = choice(d, r, on);
+                d.words(r2, text, (CTL, on), Side::Left, if on { DARK } else { TEXT });
                 r.y += high;
             }
         }
@@ -263,6 +355,11 @@ fn hints(d: &mut Draw, l: &Look, middle: f32, low: f32) {
     let yes = match (l.menu.inner(), l.menu.spot()) {
         (Some(Inner::Sound), _) if l.menu.sound().is_some_and(|s| s.muted) => &words.unmute,
         (Some(Inner::Sound), _) => &words.mute,
+        (Some(Inner::Lines { card, at }), _) => match l.menu.cards().get(card).and_then(|c| c.lines.get(at)).map(|l| &l.can[..]) {
+            Some([one]) => wish(*one, words),
+            _ => &words.choose,
+        },
+        (Some(Inner::Answer { .. }), _) => &words.write,
         (Some(_), _) => &words.choose,
         (None, Spot::Card(_)) => &words.open,
         // the round buttons have no words of their own, so the one that is chosen says here what it does
@@ -275,7 +372,7 @@ fn hints(d: &mut Draw, l: &Look, middle: f32, low: f32) {
         },
     };
     let no = if l.menu.inner().is_some() { &words.back } else { &words.to_game };
-    let all: Vec<(bool, &String)> = [(true, yes), (false, no)].into_iter().filter(|(y, _)| !y || l.menu.has_yes()).collect();
+    let all: Vec<(bool, &str)> = [(true, yes), (false, no)].into_iter().filter(|(y, _)| !y || l.menu.has_yes()).collect();
     let cap = 40.0 * t;
     let key = |y: bool| if y { "Enter" } else { "Esc" };
     let mut sizes = Vec::new();
@@ -286,17 +383,20 @@ fn hints(d: &mut Draw, l: &Look, middle: f32, low: f32) {
     let (between, near, pad) = (44.0 * u, 12.0 * u, 34.0 * u);
     let used: f32 = sizes.iter().map(|(m, w)| m + near + w).sum::<f32>() + between * (all.len() - 1) as f32;
     let high = cap + 24.0 * u;
+    // as wide for every hint of usual length: another word is no new sheet
+    let sheet = (used + 2.0 * pad).max(1000.0 * u);
+    d.sheet(Part::Hints, Rect { x: middle - sheet / 2.0, y: low - high, w: sheet, h: high });
     d.plate(Rect { x: middle - used / 2.0 - pad, y: low - high, w: used + 2.0 * pad, h: high }, high / 2.0, HINTS);
     let mut x = middle - used / 2.0;
     for ((y, text), (mark, w)) in all.iter().zip(sizes) {
         let r = Rect { x, y: low - high + 12.0 * u, w: mark, h: cap };
         match l.hand {
             Hand::Keys => {
-                d.out.items.push(Item::Ring { area: r, round: 9.0 * u, width: 2.5 * u, color: white(0.7) });
+                d.put(Item::Ring { area: r, round: 9.0 * u, width: 2.5 * u, color: white(0.7) });
                 d.words(r, key(*y), (24.0, true), Side::Middle, TEXT);
             }
             Hand::Pad(f) => {
-                d.out.items.push(Item::Ring { area: r, round: cap / 2.0, width: 2.5 * u, color: white(0.7) });
+                d.put(Item::Ring { area: r, round: cap / 2.0, width: 2.5 * u, color: white(0.7) });
                 let right = l.setup.confirm.is_right(f) == *y;
                 match (f, right) {
                     (PadFamily::Sony, false) => d.icon(r, CROSS, 1.0),
@@ -344,7 +444,8 @@ pub fn counter_area(screen: Area, corner: Corner, setup: &Setup, measure: Measur
 pub fn counter(l: &Live, screen: Area, corner: Corner, area: Area, setup: &Setup, measure: Measure) -> Scene {
     let u = unit(screen.width, screen.height).max(0.5);
     let t = u * setup.text.clamp(1.0, 1.25);
-    let mut d = Draw { u, t, out: Scene { width: area.width, height: area.height, items: Vec::new() }, measure };
+    let mut d = Draw { u, t, out: Scene { width: area.width, height: area.height, sheets: Vec::new() }, measure };
+    d.sheet(Part::Counter, Rect { x: 0.0, y: 0.0, w: area.width as f32, h: area.height as f32 });
     let (a, b) = counted(l, setup);
     let (first, second) = (d.width(&a, (READ, true)), if b.is_empty() { 0.0 } else { d.width(&b, (READ, false)) + 28.0 * u });
     let wide = first + second + 48.0 * u;
@@ -361,7 +462,7 @@ pub fn counter(l: &Live, screen: Area, corner: Corner, area: Area, setup: &Setup
 mod tests {
     use super::*;
     use crate::menu::Press;
-    use crate::wire::{Page, Words};
+    use crate::wire::{Answer, Page};
 
     fn plain(text: &str, size: f32, _: bool) -> f32 {
         text.chars().count() as f32 * size / 2.0
@@ -371,9 +472,11 @@ mod tests {
             Words { fps: "{n} к/с".into(), stutters: "рывки {n} %".into(), comma: ",".into(), smooth: "плавно".into(), ..Words::default() };
         Setup { words, ..Setup::default() }
     }
+    fn items(s: &Scene) -> impl Iterator<Item = &Item> {
+        s.sheets.iter().flat_map(|s| &s.items)
+    }
     fn texts(s: &Scene) -> Vec<&str> {
-        s.items
-            .iter()
+        items(s)
             .filter_map(|i| match i {
                 Item::Words { text, .. } => Some(text.as_str()),
                 _ => None,
@@ -402,7 +505,7 @@ mod tests {
                 assert!(a.width * a.height < width * height / 8, "it stays small: {a:?}");
                 for fps in [1.0, 60.0, 9999.0] {
                     let p = counter(&Live { fps, lost: Some(1.0), word: None }, screen, c, a, &s, &mut plain);
-                    for i in &p.items {
+                    for i in items(&p) {
                         let (Item::Plate { area, .. } | Item::Words { area, .. }) = i else { panic!("{i:?}") };
                         assert!(area.x >= -0.5 && area.w <= a.width as f32 + 0.5, "{fps} {area:?} in {a:?}");
                     }
@@ -411,31 +514,97 @@ mod tests {
         }
     }
 
+    fn area(i: &Item) -> Rect {
+        let (Item::Shade { area, .. } | Item::Plate { area, .. } | Item::Ring { area, .. } | Item::Icon { area, .. } | Item::Words { area, .. }) = i;
+        *area
+    }
+
+    /// What would be cut off, or drawn for nothing: every item inside its own sheet, every sheet on the screen, none over another but
+    /// over the shade.
+    fn is_whole(p: &Scene, what: &str) {
+        let side = |s: &Sheet| (s.at.left as f32, s.at.top as f32, s.at.left as f32 + s.at.width as f32, s.at.top as f32 + s.at.height as f32);
+        for (n, s) in p.sheets.iter().enumerate() {
+            let (left, top, right, bottom) = side(s);
+            assert!(left >= 0.0 && top >= 0.0 && right <= p.width as f32 && bottom <= p.height as f32, "{what}: {:?} {:?}", s.part, s.at);
+            for i in &s.items {
+                let a = area(i);
+                let inside = a.x >= left - 0.01 && a.y >= top - 0.01 && a.x + a.w <= right + 0.01 && a.y + a.h <= bottom + 0.01;
+                assert!(inside && a.w > 0.0 && a.h > 0.0, "{what} {:?} {:?}: {i:?}", s.part, s.at);
+            }
+            for o in p.sheets[n + 1..].iter().filter(|_| s.part != Part::Shade) {
+                let (l, t, r, b) = side(o);
+                assert!(l >= right || r <= left || t >= bottom || b <= top, "{what}: {:?} {:?} over {:?} {:?}", s.part, s.at, o.part, o.at);
+            }
+        }
+    }
+
+    const SCREENS: [(u32, u32); 6] = [(1920, 1080), (1280, 800), (3440, 1440), (3840, 2160), (1080, 1920), (640, 480)];
+
     #[test]
     fn everything_stays_on_every_screen() {
-        let mut m = Menu::new(crate::menu::tests::page());
-        let s = Setup { text: 1.25, ..setup() };
-        for keys in [&[][..], &[Press::Yes], &[Press::No, Press::Down, Press::Right, Press::Yes], &[Press::No, Press::Right, Press::Yes]] {
-            keys.iter().for_each(|k| {
-                if m.inner().is_some() || *k != Press::No {
-                    m.press(*k);
-                }
-            });
-            for (w, h) in [(1920, 1080), (1280, 800), (3440, 1440), (3840, 2160), (1080, 1920)] {
+        use Press::{Down, Right, Yes};
+        let mut page = crate::menu::tests::page();
+        page.cards[0] = crate::menu::tests::friends(30);
+        let words = Words {
+            join: "Присоединиться".into(), invite: "Позвать".into(), write: "Написать".into(), of: "{n} из {m}".into(), ..setup().words
+        };
+        let s = Setup { text: 1.25, words, ..setup() };
+        let long = Answer {
+            who: 1, head: "Приглашение готово".into(), note: "Вставьте его в чат и отправьте".into(), write: true
+        };
+        for (keys, answer) in [
+            (&[][..], None),
+            (&[Yes, Down, Down][..], None),
+            (&[Yes, Yes, Down], None),
+            (&[Yes, Yes, Yes], None),
+            (&[Yes, Yes, Yes], Some(long)),
+            (&[Right, Yes], None),
+            (&[Down, Right, Right, Yes], None),
+            (&[Down, Right, Right, Right, Yes], None),
+        ] {
+            let mut m = Menu::new(page.clone());
+            keys.iter().for_each(|k| _ = m.press(*k));
+            answer.map(|a| m.answer(a));
+            for size in SCREENS {
                 for hand in [Hand::Keys, Hand::Pad(PadFamily::Sony), Hand::Pad(PadFamily::Nintendo)] {
-                    let p = overlay(&Look { menu: &m, setup: &s, hand, live: None, now: 0 }, (w, h), &mut plain);
-                    for i in &p.items {
-                        let (Item::Shade { area, .. }
-                        | Item::Plate { area, .. }
-                        | Item::Ring { area, .. }
-                        | Item::Icon { area, .. }
-                        | Item::Words { area, .. }) = i;
-                        let inside = area.x >= 0.0 && area.y >= 0.0 && area.x + area.w <= w as f32 + 1.0 && area.y + area.h <= h as f32 + 1.0;
-                        assert!(inside && area.w > 0.0 && area.h > 0.0, "{w}x{h} {:?}: {i:?}", m.inner());
-                    }
+                    let p = overlay(&Look { menu: &m, setup: &s, hand, live: None, now: 0 }, size, &mut plain);
+                    is_whole(&p, &format!("{size:?} {:?}", m.inner()));
                 }
             }
         }
+    }
+
+    /// Every pixel is there three times: drawn once, and twice for the screen.
+    #[test]
+    fn a_picture_needs_little_memory() {
+        for (keys, most) in [(&[][..], 9), (&[Press::Yes], 9)] {
+            let mut page = crate::menu::tests::page();
+            page.cards = vec![crate::menu::tests::friends(6), page.cards[1].clone(), page.cards[2].clone(), page.cards[1].clone()];
+            let mut m = Menu::new(page);
+            keys.iter().for_each(|k| _ = m.press(*k));
+            let p = overlay(&Look { menu: &m, setup: &setup(), hand: Hand::Keys, live: None, now: 0 }, (3840, 2160), &mut plain);
+            let bytes: u64 = p.sheets.iter().map(|s| u64::from(s.size().0) * u64::from(s.size().1) * 4).sum();
+            assert!(bytes < most << 20, "{bytes} of {}", 3840 * 2160 * 4);
+        }
+    }
+
+    #[test]
+    fn a_step_changes_only_what_it_has_to() {
+        let mut m = Menu::new(crate::menu::tests::page());
+        let s = Setup { words: Words { open: "o".into(), home: "h".into(), pictures: "p".into(), ..setup().words }, ..setup() };
+        let mut after = |k: Option<Press>| {
+            k.map(|k| m.press(k));
+            overlay(&Look { menu: &m, setup: &s, hand: Hand::Keys, live: None, now: 0 }, (3840, 2160), &mut plain).sheets
+        };
+        let changed = |a: &[Sheet], b: &[Sheet]| b.iter().filter(|s| !a.contains(s)).map(|s| s.part).collect::<Vec<_>>();
+        let (first, second) = (after(None), after(Some(Press::Right)));
+        assert_eq!(changed(&first, &second), [Part::Cards]);
+        assert_eq!(changed(&second, &after(Some(Press::Down))), [Part::Cards, Part::Buttons, Part::Hints]);
+    }
+
+    #[test]
+    fn a_long_list_shows_the_chosen_line() {
+        assert_eq!([seen(3, 2), seen(6, 5), seen(40, 0), seen(40, 20), seen(40, 39)], [0..3, 0..6, 0..6, 17..23, 34..40]);
     }
 
     #[test]
@@ -455,7 +624,7 @@ mod tests {
     fn nothing_to_say_is_no_card_and_no_hint() {
         let (m, s) = (Menu::new(Page { buttons: vec![Button::Home], ..Page::default() }), setup());
         let p = overlay(&Look { menu: &m, setup: &s, hand: Hand::Keys, live: None, now: 0 }, (1920, 1080), &mut plain);
-        let plates = p.items.iter().filter(|i| matches!(i, Item::Plate { .. })).count();
+        let plates = items(&p).filter(|i| matches!(i, Item::Plate { .. })).count();
         assert_eq!(plates, 2, "one button and the hints: {p:?}");
     }
 

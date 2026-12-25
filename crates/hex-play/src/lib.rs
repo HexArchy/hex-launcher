@@ -5,6 +5,7 @@
 //! then the helper ends too. Out: what a person chose in the overlay, and at the end one line, a [`Summary`] as JSON. Nothing is stored here.
 
 mod beside;
+mod guard;
 pub mod menu;
 pub mod paint;
 pub mod wire;
@@ -13,8 +14,10 @@ pub use beside::Beside;
 
 use hex_frames::{Api, Present, Summary, Timeline, Why};
 use hex_platform::frames::{FrameAccess, FrameApi, FrameEvent, FrameReader, FrameSource};
+use hex_platform::surface::Bell;
 use std::io::{BufRead, Read, Write};
-use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use wire::{Said, Tell};
 
@@ -35,13 +38,57 @@ enum Line {
     Tell(Tell),
 }
 
+/// Lines on their way to the thread that also waits for keys: it is woken by the bell of the keys, as soon as there are any.
+#[derive(Default)]
+struct Post {
+    tx: Option<SyncSender<Line>>,
+    bell: Arc<Mutex<Option<Bell>>>,
+}
+
+impl Post {
+    fn new(size: usize) -> (Post, Mail) {
+        let ((tx, rx), bell) = (sync_channel(size), Arc::default());
+        (Post { tx: Some(tx), bell: Arc::clone(&bell) }, Mail { rx, bell })
+    }
+    fn ring(&self) {
+        let b = self.bell.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if let Some(b) = b {
+            b.ring();
+        }
+    }
+    /// False: nobody reads any more.
+    fn send(&self, l: Line) -> bool {
+        let sent = self.tx.as_ref().is_some_and(|t| t.send(l).is_ok());
+        self.ring();
+        sent
+    }
+}
+
+impl Drop for Post {
+    fn drop(&mut self) {
+        self.tx = None; // first the end, then the bell: who wakes up has to see it
+        self.ring();
+    }
+}
+
+struct Mail {
+    rx: Receiver<Line>,
+    bell: Arc<Mutex<Option<Bell>>>,
+}
+
+impl Mail {
+    fn wake_by(&self, b: Option<Bell>) {
+        *self.bell.lock().unwrap_or_else(PoisonError::into_inner) = b;
+    }
+}
+
 /// The whole life of the helper, on its standard input and output.
 pub fn run() -> i32 {
-    let (tx, rx) = sync_channel(4);
+    let (post, mail) = Post::new(4);
     std::thread::spawn(move || {
         let mut input = std::io::stdin().lock();
         while let Some(line) = next_line(&mut input) {
-            if tx.send(line).is_err() {
+            if !post.send(line) {
                 return;
             }
         }
@@ -50,7 +97,7 @@ pub fn run() -> i32 {
     let wall = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     let beside = Beside::new(here.overlay(), here.pads(), wall);
     // Hex is gone when nobody listens: the end of the input says the same
-    let summary = measure(here.frames(), beside, &rx, LOOK, &mut |s| drop(write_line(&s)));
+    let summary = measure(here.frames(), beside, &mail, LOOK, &mut |s| drop(write_line(&s)));
     summary.map_or(0, |s| i32::from(write_line(&s).is_err()))
 }
 
@@ -126,13 +173,24 @@ impl Reading {
 }
 
 /// Reads frames and serves the overlay until `input` closes. None: nobody asked for numbers.
-fn measure(source: &dyn FrameSource, mut beside: Beside, input: &Receiver<Line>, look: Duration, say: &mut dyn FnMut(Said)) -> Option<Summary> {
+fn measure(source: &dyn FrameSource, mut beside: Beside, input: &Mail, look: Duration, say: &mut dyn FnMut(Said)) -> Option<Summary> {
     let (mut reading, mut stats, mut of) = (Reading::Not, true, Vec::new());
     let mut looked = Instant::now();
+    let guard = guard::Guard::new(|| std::process::exit(3));
     loop {
-        // the frames keep their own pace, whatever the overlay needs
-        let left = look.saturating_sub(looked.elapsed());
-        match input.recv_timeout(beside.wait().map_or(left, |w| w.min(left))) {
+        // the frames keep their own pace, whatever the overlay needs; without frames there is no pace at all
+        let left = matches!(reading, Reading::On { .. }).then(|| look.saturating_sub(looked.elapsed()));
+        let mut told = input.rx.try_recv();
+        if told == Err(TryRecvError::Empty) {
+            told = if beside.sleep(left) {
+                input.rx.try_recv()
+            } else {
+                // no keys, so nothing but frames and lines
+                let got = input.rx.recv_timeout(left.unwrap_or(Duration::MAX));
+                got.map_err(|e| if e == RecvTimeoutError::Timeout { TryRecvError::Empty } else { TryRecvError::Disconnected })
+            };
+        }
+        match told {
             Ok(Line::Pids(new)) => {
                 if stats && matches!(reading, Reading::Not) {
                     reading = Reading::begin(source);
@@ -150,9 +208,10 @@ fn measure(source: &dyn FrameSource, mut beside: Beside, input: &Receiver<Line>,
                     stats = s.stats;
                 }
                 beside.tell(t);
+                input.wake_by(beside.bell());
             }
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => break,
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => break,
         }
         if matches!(reading, Reading::Over(_)) && !beside.is_wanted() {
             break; // nothing left to do beside this game
@@ -163,6 +222,7 @@ fn measure(source: &dyn FrameSource, mut beside: Beside, input: &Receiver<Line>,
         }
         if beside.is_wanted() {
             beside.step(Instant::now(), reading.live(), say);
+            guard.beat(beside.is_open());
         }
     }
     reading.finish(&of)
@@ -212,14 +272,14 @@ mod tests {
 
     /// Plays that many looks long, in no time.
     fn play(f: &FakeFrames, looks: usize) -> Summary {
-        let (tx, rx) = sync_channel(0);
+        let (tx, rx) = Post::new(0);
         let f = f.clone();
         let t = std::thread::spawn(move || {
             let (desk, pads) = (FakeSurface::default(), Unsupported(Reason::NotOnThisOs));
             measure(&f, Beside::new(&desk, &pads, || 0), &rx, Duration::ZERO, &mut |_| {}).unwrap()
         });
         for _ in 0..looks {
-            if tx.send(Line::Pids(vec![7])).is_err() {
+            if !tx.send(Line::Pids(vec![7])) {
                 break;
             }
         }
@@ -292,21 +352,83 @@ mod tests {
             f.state().refuse = true;
             let desk = FakeSurface::default();
             desk.desk().front = Some(Seen { pid: 7, screen: Area { width: 1280, height: 720, ..Area::default() }, exclusive: false });
-            let (tx, rx) = sync_channel(0);
+            let (tx, rx) = Post::new(0);
             let (d, f2) = (desk.clone(), f.clone());
             let t = std::thread::spawn(move || {
                 let (pads, mut said) = (Unsupported(Reason::NotOnThisOs), Vec::new());
                 let end = measure(&f2, Beside::new(&d, &pads, || 0), &rx, Duration::ZERO, &mut |s| said.push(s));
                 (end.and_then(|s| s.why), said)
             });
-            tx.send(Line::Tell(Tell::Setup(Box::new(Setup { stats, open: true, counter: Some(Corner::TopLeft), ..Setup::default() })))).unwrap();
-            tx.send(Line::Pids(vec![7])).unwrap();
+            tx.send(Line::Tell(Tell::Setup(Box::new(Setup { stats, open: true, counter: Some(Corner::TopLeft), ..Setup::default() }))));
+            tx.send(Line::Tell(Tell::Page(wire::Page::default())));
+            tx.send(Line::Pids(vec![7]));
             desk.desk().keys.push(Key::Call);
-            tx.send(Line::Pids(vec![7])).unwrap();
-            tx.send(Line::Pids(vec![7])).unwrap();
+            tx.send(Line::Pids(vec![7]));
+            tx.send(Line::Pids(vec![7]));
             drop(tx);
             assert_eq!(t.join().unwrap(), (summary, vec![Said::Opened]));
             assert_eq!((desk.desk().shown, f.state().open), (1, 0), "the overlay, and no counter without numbers");
+        }
+    }
+
+    /// Closed, and no pad: not one look at anything until the keys, a line or the end wakes it.
+    #[test]
+    fn a_closed_overlay_sleeps_until_it_is_called() {
+        let (f, desk) = (FakeFrames::default(), FakeSurface::default());
+        desk.desk().front = Some(Seen { pid: 7, screen: Area { width: 1280, height: 720, ..Area::default() }, exclusive: false });
+        let (tx, rx) = Post::new(4);
+        let (d, looks) = (desk.clone(), Arc::new(std::sync::atomic::AtomicUsize::new(0)));
+        let counted = looks.clone();
+        let wakes = move || counted.load(std::sync::atomic::Ordering::SeqCst);
+        let t = std::thread::spawn(move || {
+            let desk = Watched(d, looks);
+            measure(&f, Beside::new(&desk, &Unsupported(Reason::NotOnThisOs), || 0), &rx, LOOK, &mut |_| {})
+        });
+        tx.send(Line::Tell(Tell::Setup(Box::new(Setup { stats: false, open: true, ..Setup::default() }))));
+        tx.send(Line::Tell(Tell::Page(wire::Page::default())));
+        tx.send(Line::Pids(vec![7]));
+        std::thread::sleep(Duration::from_millis(300));
+        let before = wakes();
+        std::thread::sleep(Duration::from_millis(1500));
+        assert_eq!(wakes(), before, "six times the old look, and nobody woke up");
+        drop(tx);
+        assert_eq!(t.join().unwrap(), None, "the end of the input ends the wait");
+        assert!(before <= 4 && desk.desk().surfaces == 0);
+    }
+
+    /// Counts how often a wait for the keys begins.
+    struct Watched(FakeSurface, Arc<std::sync::atomic::AtomicUsize>);
+    struct WatchedKeys(Box<dyn hex_platform::surface::Keys>, Arc<std::sync::atomic::AtomicUsize>);
+    impl hex_platform::surface::OverlaySurface for Watched {
+        fn support(&self) -> hex_platform::Support {
+            self.0.support()
+        }
+        fn front(&self, of: &[u32]) -> Option<Seen> {
+            self.0.front(of)
+        }
+        fn artist(&self) -> hex_platform::Result<Box<dyn hex_platform::surface::Artist>> {
+            self.0.artist()
+        }
+        fn open(&self, a: Area, f: bool) -> hex_platform::Result<Box<dyn hex_platform::surface::Surface>> {
+            self.0.open(a, f)
+        }
+        fn keys(&self, call: bool) -> hex_platform::Result<Box<dyn hex_platform::surface::Keys>> {
+            Ok(Box::new(WatchedKeys(self.0.keys(call)?, self.1.clone())))
+        }
+    }
+    impl hex_platform::surface::Keys for WatchedKeys {
+        fn steer(&mut self, on: bool) {
+            self.0.steer(on);
+        }
+        fn take(&mut self) -> Vec<Key> {
+            self.0.take()
+        }
+        fn wait(&mut self, t: Option<Duration>) {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.0.wait(t);
+        }
+        fn bell(&self) -> Bell {
+            self.0.bell()
         }
     }
 
@@ -318,8 +440,8 @@ mod tests {
     #[ignore = "opens a real event session; by hand"]
     fn a_real_game() {
         let pid: u32 = std::env::var("HEX_FRAMES_PID").expect("HEX_FRAMES_PID").parse().expect("a number");
-        let (tx, rx) = sync_channel(1);
-        tx.send(Line::Pids(vec![pid])).unwrap();
+        let (tx, rx) = Post::new(1);
+        tx.send(Line::Pids(vec![pid]));
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(7 * 60));
             drop(tx);

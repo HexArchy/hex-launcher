@@ -41,7 +41,12 @@ impl PadCall {
         PadCall { by, state: State::Wait, looked: None }
     }
 
-    /// Every frame of every pad, at least ten times a second. True once per call.
+    /// Its buttons are down: the call may come within half a second, and it has to be looked at more often.
+    pub fn is_near(&self) -> bool {
+        matches!(self.state, State::Down(..))
+    }
+
+    /// Every frame of every pad, at least five times a second. True once per call.
     pub fn step(&mut self, now: Instant, pads: &[PadFrame]) -> bool {
         let want = match self.by {
             CallBy::Both => btn::SELECT | btn::START,
@@ -114,7 +119,9 @@ mod tests {
     fn both_held_call_once() {
         let mut h = Hand::new(CallBy::Both);
         assert_eq!(h.hold(&[(1, btn::START)], 200), 0, "one after the other is fine");
+        assert!(!h.0.is_near());
         assert_eq!(h.hold(&[(1, BOTH)], 450), 0);
+        assert!(h.0.is_near());
         assert_eq!(h.hold(&[(1, BOTH)], 5000), 1);
         assert_eq!(h.hold(&[(1, btn::START)], 100) + h.hold(&[(1, BOTH)], 2000), 0, "both have to be let go");
         assert_eq!(h.hold(&[(1, 0)], 50) + h.hold(&[(1, BOTH)], 600), 1);
