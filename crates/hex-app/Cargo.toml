@@ -33,7 +33,7 @@ tauri-plugin-updater = "2"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
 png = "0.18"
 base64 = "0.22"
-getrandom = "0.3"
+getrandom = "0.4"
 # PINs of profiles; the version hex-accounts uses
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 # the password of the shared folder (src/synckey.rs); the versions hex-phone uses

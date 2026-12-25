@@ -15,7 +15,7 @@ serde_json.workspace = true
 # itch.io: the sign-in proof (PKCE) for butler
 sha2 = "0.10"
 base64 = "0.22"
-getrandom = "0.3"
+getrandom = "0.4"
 
 [lints]
 workspace = true
