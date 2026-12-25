@@ -750,7 +750,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   launchers (`detect_launchers`, toggles write `disabledSources`), accounts, friends, Playnite import (only when `detect_playnite.found`), picture quality (Steam art, opt-in Real-ESRGAN,
   Vulkan warning from `Environment.vulkan`), window (fullscreen, autostart), preparing (`start_preparation`, progress from `prepare-progress`; can be left running).
   The choices are committed in one `set_settings` when the last step starts.
-- `views/settings.js` has two sections on its first screen. "Menu" (Start, Ctrl+,): the tiles of the other screens (`parts/places.js`). "Settings" (the gear, `#settings/root`): eight
+- `views/settings.js` has two sections on its first screen. "Menu" (Start, Ctrl+,): the tiles of the other screens (`parts/places.js`). "Settings" (the gear, `#settings/root`; while the gear has its dot it leads to "Finish setup" in the menu): eight
   entries. LB/RB switch them, each remembers its entry while Hex runs. A new screen gets a tile there and passes `settings` as the way back; Back lands on `nav-<id>`.
 - The pages: `parts/storepages.js` (launchers and accounts), `parts/systempages.js` (System), other modules in `js/parts`, the rest in `views/settings.js`. Where a page hangs and where an old one went: `js/ways.js`. Rows are
   updated in place (switches animate, focus survives live progress).
