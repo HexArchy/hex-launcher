@@ -81,7 +81,7 @@ Not tried for real: installs and uninstalls through other stores, running the se
 #### Controller, touch and accessibility
 - **Controller page.** Try buttons, sticks and vibration, choose the confirm button, and switch on quiet menu sounds. In store windows that Hex opens the controller works as a mouse; macOS asks for permission first. Hex tells you when the controller is almost empty or has disconnected.
 - **Twelve languages.** German, French, Spanish, Brazilian Portuguese, Polish, Turkish, Ukrainian, simplified Chinese, Japanese and Korean join English and Russian.
-- **Easier to see and hear.** Larger text and higher contrast follow the system at first, so text may look larger after the update. Screen readers are supported, and Hex can read the screen aloud. By touch, hold a game for its menu and swipe from the edge to go back.
+- **Easier to see and hear.** Larger text and higher contrast follow the system at first, so text may look larger after the update. Screen readers are supported, and Hex can read the screen aloud. With one stick and one button you get everywhere and back: Left at the edge of a page marks the back arrow. By touch, hold a game for its menu and swipe from the edge to go back.
 
 #### Windows, macOS and Linux
 - **Windows:** a new setup program in all twelve languages. If this version is already there, it offers to open Hex first. The plain installer stays for scripts and winget.
