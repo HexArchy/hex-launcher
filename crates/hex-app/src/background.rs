@@ -83,7 +83,7 @@ pub fn activation_is_told() -> bool {
 fn activated() {
     page().activated = true;
     CHANGED.notify_all();
-    crate::stage::came_forward();
+    crate::stage::window_came_forward();
 }
 
 // ---- whether the page draws
