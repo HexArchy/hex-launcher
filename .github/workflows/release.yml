@@ -7,6 +7,9 @@
 #     right-click > Open on first start) that is never listed in latest.json, so the updater never offers it to macOS installs.
 #   * Linux AppImage / deb / rpm: unless the repository variable BUILD_LINUX is "false".
 #   * Updater artifacts are signed with TAURI_SIGNING_PRIVATE_KEY; latest.json lists every platform that was built.
+#   * A tag vX.Y.Z-macos.N builds macOS alone and puts it into the release X.Y.Z that is out already: its dmgs, its updates, their entries in
+#     latest.json and SHA256SUMS.txt are replaced, everything of Windows and Linux stays as it is. The version stays X.Y.Z, so an installed
+#     X.Y.Z is not offered the new build. Needs the APPLE_* secrets. Only the commit of the new tag has the source of these files.
 #   * There is no Authenticode / code-signing certificate for Windows (owner decision): Windows SmartScreen shows "Unknown publisher"
 #     (README, FAQ). Integrity comes from SHA256SUMS.txt, the updater signature and the build provenance attestation.
 #
@@ -38,6 +41,8 @@ jobs:
     timeout-minutes: 10
     outputs:
       version: ${{ steps.v.outputs.version }}
+      only: ${{ steps.v.outputs.only }}
+      release: ${{ steps.v.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,9 +52,14 @@ jobs:
         id: v
         env:
           TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ver="${TAG#v}"
+          ver="${TAG#v}" only=""
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-macos\.[0-9]+$ ]]; then
+            ver="${BASH_REMATCH[1]}" only=macos
+            [ "$(gh release view "v$ver" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false ] || { echo "::error::there is no release v$ver to put a macOS build into"; exit 1; }
+          fi
           conf=$(jq -r .version crates/hex-app/tauri.conf.json)
           ws=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\([^"]*\)".*/\1/p}' Cargo.toml | head -1)
           [ "$ver" = "$conf" ] || { echo "::error::tag $TAG != tauri.conf.json version $conf"; exit 1; }
@@ -57,7 +67,7 @@ jobs:
           grep -q "^## \[$ver\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## [$ver]' section"; exit 1; }
           node tools/release-notes.mjs "$ver" > /dev/null || { echo "::error::the news for the update card is not ready (### In short, ### Коротко), see the lines above"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::tagged commit is not on master"; exit 1; }
-          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          { echo "version=$ver"; echo "only=$only"; echo "release=v$ver"; } >> "$GITHUB_OUTPUT"
 
   plan:
     name: plan platforms
@@ -72,8 +82,16 @@ jobs:
         env:
           HAVE_APPLE: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_SIGNING_IDENTITY != '' && ((secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_KEY_P8 != '') || (secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '')) }}
           BUILD_LINUX: ${{ vars.BUILD_LINUX }}
+          ONLY: ${{ needs.verify.outputs.only }}
         run: |
           set -euo pipefail
+          if [ "$ONLY" = macos ]; then
+            [ "$HAVE_APPLE" = true ] || { echo "::error::a macOS build for a release that is out has to be signed: APPLE_* secrets not set"; exit 1; }
+            m='[{"plat":"darwin-aarch64","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"app,dmg"}'
+            m="$m"',{"plat":"darwin-x86_64","os":"macos-latest","target":"x86_64-apple-darwin","bundles":"app,dmg"}'
+            echo "matrix={\"include\":$m]}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           m='[{"plat":"windows-x86_64","os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"}'
           if [ "$HAVE_APPLE" = "true" ]; then
             m="$m"',{"plat":"darwin-aarch64","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"app,dmg"}'
@@ -245,8 +263,9 @@ jobs:
       attestations: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ needs.verify.outputs.release }}
       VER: ${{ needs.verify.outputs.version }}
+      ONLY: ${{ needs.verify.outputs.only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -261,13 +280,24 @@ jobs:
           set -euo pipefail
           node tools/release-notes.mjs "$VER" > release-notes.md   # stops when the news is missing in a language
           cat release-notes.md
+      - name: What the release has already (macOS alone)
+        if: needs.verify.outputs.only == 'macos'
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir out -p latest.json -p SHA256SUMS.txt
+          jq -e --arg v "$VER" '.version == $v' out/latest.json > /dev/null
       - name: latest.json and SHA256SUMS.txt
         run: |
           set -euo pipefail
           cd dist
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
-          jq -n --arg v "$VER" --rawfile n ../release-notes.md --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          if [ "$ONLY" = macos ]; then
+            # the entries of Windows and Linux stay to the letter
+            jq --rawfile n ../release-notes.md '.notes = $n' ../out/latest.json > latest.json
+          else
+            jq -n --arg v "$VER" --rawfile n ../release-notes.md --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             '{version: $v, notes: $n, pub_date: $d, platforms: {}}' > latest.json
+          fi
           add() { # platform key, asset name (needs its .sig next to it)
             [ -f "$2" ] && [ -f "$2.sig" ] || return 0
             jq --arg k "$1" --arg u "$base/$2" --rawfile s "$2.sig" \
@@ -286,6 +316,13 @@ jobs:
             case "$f" in *.sig|latest.json|SHA256SUMS.txt) ;; *) files+=("$f") ;; esac
           done
           sha256sum "${files[@]}" > SHA256SUMS.txt
+          if [ "$ONLY" = macos ]; then
+            grep -v -- '-darwin-' ../out/SHA256SUMS.txt >> SHA256SUMS.txt
+            sort -k2 -o SHA256SUMS.txt SHA256SUMS.txt
+            # the same files as before, no more and no fewer
+            diff <(awk '{print $2}' ../out/SHA256SUMS.txt | sort) <(awk '{print $2}' SHA256SUMS.txt | sort)
+            diff <(jq -S '.platforms | with_entries(select(.key | startswith("darwin") | not))' ../out/latest.json) <(jq -S '.platforms | with_entries(select(.key | startswith("darwin") | not))' latest.json)
+          fi
           cat SHA256SUMS.txt
       - name: The updates are signed with the key that installed versions trust
         run: |
@@ -300,7 +337,16 @@ jobs:
           subject-path: |
             dist/HexLauncher-*
             dist/latest.json
+      - name: Replace the macOS files of the release
+        if: needs.verify.outputs.only == 'macos'
+        run: |
+          set -euo pipefail
+          # the updates first, then the list that names their signatures
+          gh release upload "$TAG" dist/HexLauncher-* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" dist/latest.json dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
       - name: Create the GitHub release
+        if: needs.verify.outputs.only != 'macos'
         run: |
           set -euo pipefail
           pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
