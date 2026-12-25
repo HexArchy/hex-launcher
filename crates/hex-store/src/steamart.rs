@@ -1046,8 +1046,9 @@ pub fn run_pass_progress(
                         let known_at = known.map(|a| k.known(a)).unwrap_or_default();
                         let origin = origins.of(k.name);
                         let mut renewed = None;
+                        let mut due = false;
                         if let (Some(now_at), Some(_)) = (known_at.first(), find_dest(&dir, k.stem)) {
-                            let due = match origin {
+                            due = match origin {
                                 Some(o) => o != now_at,
                                 // of a picture from before this was written down nothing is known: the plain name may be years behind
                                 None => *appid == WAS_COMPOSED || (in_use && now_at.contains('/')),
@@ -1059,13 +1060,13 @@ pub fn run_pass_progress(
                                 renewed = Some(renew(&cx, *appid, &dir, k, known_at, &failed, &mut rep));
                             }
                         }
-                        let replaced = renewed.as_ref().is_some_and(|g| g.fresh);
+
                         let got = renewed.unwrap_or_else(|| do_kind(&cx, *appid, &dir, k, known, &failed, &mut rep));
                         if got.fresh {
                             *origin = known_at.first().cloned();
                         }
                         // a first cover also ends the square made without one
-                        if replaced || (got.fresh && k.name == "cover") {
+                        if got.fresh && (due || k.name == "cover") {
                             gone.extend(drop_files(&dir, &thumbs, made_from(k.name)));
                         }
                         misses.extend(got.misses);
