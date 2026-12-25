@@ -32,7 +32,7 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// Lines with a mark, before the test module and outside of comments.
 fn count(text: &str) -> usize {
-    let end = ["#[cfg(test)]\nmod ", "#[cfg(all(test"].iter().filter_map(|m| text.find(m)).min().unwrap_or(text.len());
+    let end = ["#[cfg(test)]\nmod ", "#[cfg(test)]\npub(crate) mod ", "#[cfg(all(test"].iter().filter_map(|m| text.find(m)).min().unwrap_or(text.len());
     let code = &text[..end];
     code.lines().filter(|l| !l.trim_start().starts_with("//") && MARKS.iter().any(|m| l.contains(m))).count()
 }

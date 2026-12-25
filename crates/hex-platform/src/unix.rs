@@ -229,6 +229,7 @@ mod tests {
     #[test]
     fn a_link_nobody_takes_is_an_error_and_a_slow_or_odd_opener_is_not() {
         let dir = std::env::temp_dir().join(format!("hex-openers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let opener = |name: &str, body: &str| {
             use std::os::unix::fs::PermissionsExt;
