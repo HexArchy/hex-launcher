@@ -126,8 +126,8 @@ All commands `async fn x(app: AppHandle, ...) -> Result<T, String>`, work inside
 | `shop_rates` | `{}` | `{ date, fetchedAt, perRub: { [code]: number } } \| null` (CBR, RUB per unit; the "show prices in" setting converts with it in the UI) |
 | `shop_mark_seen` | `{}` | `()` clears the badge (called when the Store tab is opened) |
 
-Events (`app.emit`): `shop-changed` (payload `{ what: 'home'|'wishlist'|'free'|'badge' }`), `shop-badge` (payload `boolean`).
-Background: `shop::start_background(app)` called in `main.rs` next to `accounts::start_background_sync`: thread, first run after 20 s, then every 6 h (`HEX_NO_SHOP=1` disables): `refresh_rates`, wishlist prices for the region (batched <=100 appids per `appdetails` call, spaced by `RateGate`), `free_games`, `check_price_drops` -> set `badge` (persisted in `wishlist.json` as `badgeSince`), emit `shop-badge`. Price hits go to the notification centre (`docs/system-batch.md`). Never runs when `state.prepare_running` or the wizard is open (`!setup_done`).
+Events (`app.emit`): `shop-changed` (payload `{ what: 'home'|'wishlist'|'rates'|'page', key? }`), `shop-badge` (payload `boolean`), `shop-target-hit` (a wishlist game at its target price or free).
+Background: `shop::start_background(app)` called in `main.rs`: a thread, first run after 20 s, then every 6 h (`HEX_NO_SHOP=1` disables). One pass is `refresh_all_with` of `hex-shop`: free games and specials first (then the home redraws), the catalogue and the wishlist prices for the region (batched, spaced by the rate limits of `net.rs`), and what became cheaper. The badge is kept in `wishlist.json` as `badgeSince`. Price hits go to the notification centre (`docs/system-batch.md`). It waits while the art is being prepared or the first setup is not done (asks again in 1 min), and while a game runs or the window is hidden (5 min).
 
 ## 4. UI
 

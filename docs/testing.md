@@ -121,10 +121,11 @@ a line-height of at least 1.25 em, put every string into `i18n.js` in both langu
 
 ### Open findings
 
-These are real and are left failing on purpose (fix them in the UI, do not allow-list them):
+The last run left these. On 25 December 2026 neither could be seen on the mock any more, so the next run decides: strike them out
+or fix them in the UI, do not allow-list them:
 
 - `page.*`: on a game without art the title in the placeholder tile (`.ptile .ph`) is wider than the tile and cut (~5 px on the right).
-- `store.kbd`: in the empty wishlist the button "Импорт по ссылке" keeps `is-focus` while the focus moves to the tabs: two focus rings at once.
+- `store.kbd`: in the empty wishlist the button of the empty page keeps its focus class while the focus is on the tabs (only one ring is drawn).
 - Warnings only: very long titles end with an ellipsis in the search/stats lists.
 
 ## The engine of macOS (WKWebView)
