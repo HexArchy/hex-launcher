@@ -477,10 +477,17 @@ pub fn run_helper(action: &str, list: &str) -> i32 {
     }
 }
 
-/// The UAC helper run: this exe again, elevated, with `args` (the platform's `Elevation`; declined = `Err`).
-pub(crate) fn run_elevated(args: &str) -> Result<i32, String> {
-    let exe = hex_platform::app_exe().map_err(|e| e.to_string())?;
-    crate::platform::get().elevation().run_elevated(&exe, &[args.to_string()]).map_err(|e| e.to_string())
+/// The UAC helper run: this exe again, elevated, with `args` (the platform's `Elevation`).
+pub(crate) fn elevate(args: &str) -> hex_platform::Result<i32> {
+    crate::platform::get().elevation().run_elevated(&hex_platform::app_exe()?, &[args.to_string()])
+}
+
+/// `Err("declined")`: Windows got no yes, whatever the reason.
+fn run_elevated(args: &str) -> Result<i32, String> {
+    elevate(args).map_err(|e| {
+        crate::diag::step(&format!("no elevated run: {e}"));
+        "declined".into()
+    })
 }
 
 // ---- commands -----------------------------------------------------------------------------------------------------------------
