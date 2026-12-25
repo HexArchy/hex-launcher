@@ -337,6 +337,8 @@ fn gather(c: &Ctx, g: &GameCfg, wiki: Option<Pcgw>, said: &named::Said) -> Finds
             }
         }
     }
+    // by the same spelling as the places: a link or a short name (C:\Users\RUNNER~1) is the same folder
+    let own: Vec<PathBuf> = g.folders.iter().map(|d| usable(c, &Loc::folder(d)).map_or_else(|| d.clone(), |l| l.dir)).collect();
     for n in &said.places {
         if n.expected {
             out.expected.get_or_insert_with(|| n.path.clone());
@@ -344,7 +346,7 @@ fn gather(c: &Ctx, g: &GameCfg, wiki: Option<Pcgw>, said: &named::Said) -> Finds
         for l in resolve(&n.path, &c.folders).into_iter().filter_map(|l| usable(c, &l)) {
             // what the wiki or the user named stays as exact as it is: "Game\Saves" does not become all of "Game" with its settings, nor
             // does a folder that was switched off come back as a part of another
-            let known = out.places.iter().filter(|p| p.by == "wiki").map(|p| &p.loc.dir).chain(&g.folders);
+            let known = out.places.iter().filter(|p| p.by == "wiki").map(|p| &p.loc.dir).chain(&own);
             if !known.into_iter().any(|d| nested(d, &l.dir)) {
                 add(&mut out.places, l, n.by);
             }
