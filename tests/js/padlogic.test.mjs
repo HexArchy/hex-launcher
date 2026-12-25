@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BIT, arrows, confirmsRight, createPads, hatBits, padKindOf, padName, past, readPad, repeatGap } from '../../crates/hex-app/ui/js/padlogic.js';
+import { BIT, arrows, confirmsRight, createPads, hatBits, pacer, padKindOf, padName, past, readPad, repeatGap } from '../../crates/hex-app/ui/js/padlogic.js';
 
 const XBOX = 'Xbox 360 Controller (XInput STANDARD GAMEPAD)';
 const PRO = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
@@ -112,4 +112,17 @@ test('pads the browser has no mapping for', () => {
 test('a held arrow gets faster', () => {
   assert.deepEqual([400, 1300, 3000].map((t) => repeatGap(t)), [95, 68, 48]);
   assert.deepEqual([400, 3000].map((t) => repeatGap(t, true)), [160, 110]);
+});
+
+test('a used pad is told of once in half a minute, and not without the focus', () => {
+  let focus = true, n = 0;
+  const used = pacer(30000, () => focus, () => { n++; });
+  for (let i = 0; i < 100; i++) used(5 + i * 100);
+  assert.equal(n, 1);
+  used(30005);
+  assert.equal(n, 2);
+  focus = false; used(90000);
+  assert.equal(n, 2);
+  focus = true; used(90100);
+  assert.equal(n, 3, 'the press after coming back counts at once');
 });

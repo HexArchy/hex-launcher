@@ -593,6 +593,7 @@ An open question blocks Pause of that store, because pausing closes the client. 
 | `pad_mouse_view` | | `{usable, allowed, ready}`: possible on this system, permitted by it (macOS: Accessibility), and switched on too |
 | `pad_mouse_ask` | | shows the system's question for the permission |
 | `pad_is_ours` | | `bool`: the page lost the focus and a button was pressed; `false` when another window covers at least half of its screen or the pad steers a store's window |
+| `pad_touched` | | a pad is used in the focused window, every 30 s at most (`padawake.rs`): the system's minutes until the screen goes off start again (`KeepAwake::touched`; Windows, no request is held). A screen saver with a password still comes |
 
 A game window that comes up minimised (its restored size covering half its monitor) is restored (`ShowWindowAsync(SW_RESTORE)`) and given the foreground, and so is the game's window when it minimises within 20 s of the hand-off while our window or a store client got the foreground (`stage{front}` holds the page's return): twice per launch at most, 2 s apart.
 
@@ -1086,7 +1087,7 @@ The press on a pad that will call Hex over a game is in `hex-platform/src/padcal
 
 * **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height, sha? }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
 * **Tile and copies**: an edit belongs to the tile and is kept on every copy, so another chosen copy, or a copy that leaves, changes nothing. A new copy with the same store title inherits it. Split: both halves keep the look, later edits are separate. Join: the game the join was started from decides, what it lacks comes from the other; undoing the join gives each its own back.
-* **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules; search and rules match the original too. A custom game has no store title, its name is the user's.
+* **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules (the order by name and its letter jump leave out a leading `The`, `A`, `An`: `js/titlekey.js`); search and rules match the original too. A custom game has no store title, its name is the user's.
 * **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when no edit and no kept automatic backup names it any more (`backup::sweep_pictures`). Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
 * **Backup and sync**: a backup carries all of it (`looks`). So does sync; a picture is known by `sha` (SHA-256 of its file), which older records get at the first run.
 * Backgrounds chosen by older versions (`media.json`, `backdrops/`) move here at the first start.
@@ -1398,6 +1399,7 @@ Commands: `addons_list`, `addons_install(path, older, otherAuthor)` (rejects wit
 
 * **heximg** answers only the webview labelled `main` (sign-in and Xbox windows get 403), names only the launcher's own origin in `Access-Control-Allow-Origin`, sets `nosniff`, and refuses UNC paths
   (`hex_store::is_unc`). Pictures are decoded with limits (16384 px a side, 512 MiB; `hex_store::images::Limited`).
+* **The downloaded WebView2** needs read and execute for `S-1-15-2-1` and `S-1-15-2-2` on its folder (`hex_platform::folderrights`): looked at before every start with it, given when missing, one line in the log. Where they were missing and the window is still refused, the sandboxed ways come once more before the last one.
 * **WebView2 without the Chromium sandbox** is a per-run fallback only: `webview-mode.txt` never records it (an old `|1` is ignored), SmartScreen protection stays on,
   `Environment.sandboxOff` makes Settings show a notice.
 * **Launching**: a URI must use a launcher or web scheme (`launch::scheme_allowed`). `add_custom_game` / `update_custom_game` accept only paths the user chose through

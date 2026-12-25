@@ -44,3 +44,5 @@
 html.staging #app { pointer-events: none; }
 /* no cursor over the launch screen and the return until the mouse really moves (parts/stage.js `hideCursor`) */
 html.nocursor, html.nocursor * { cursor: none !important; }
+/* in full screen while a pad is used (input.js) */
+html.padcursor, html.padcursor * { cursor: none !important; }

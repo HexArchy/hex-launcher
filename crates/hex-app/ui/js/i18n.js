@@ -830,6 +830,7 @@ const ru = {
   'ctl.none': 'Подключите геймпад и нажмите любую кнопку',
   'ctl.driftL': 'Левый стик не возвращается в центр. Увеличьте «Не замечать лёгкие сдвиги стиков»', 'ctl.driftR': 'Правый стик не возвращается в центр. Увеличьте «Не замечать лёгкие сдвиги стиков»',
   'ctl.level.full': 'заряжен', 'ctl.level.medium': 'заряда достаточно', 'ctl.level.low': 'заряд низкий', 'ctl.level.empty': 'почти разряжен',
+  'pad.low': 'Геймпад {name} почти разряжен', 'pad.gone': 'Геймпад отключился',
   'pr.padMouse': 'Правый стик двигает указатель, триггер нажимает, {b} закрывает, {x} открывает клавиатуру.',
 };
 const en = {
@@ -844,6 +845,7 @@ const en = {
   'ctl.none': 'Connect a controller and press any button',
   'ctl.driftL': 'The left stick does not return to the middle. Raise "Ignore small stick movements"', 'ctl.driftR': 'The right stick does not return to the middle. Raise "Ignore small stick movements"',
   'ctl.level.full': 'charged', 'ctl.level.medium': 'charge is fine', 'ctl.level.low': 'charge is low', 'ctl.level.empty': 'almost empty',
+  'pad.low': 'Controller almost out of charge: {name}', 'pad.gone': 'Controller disconnected',
   'pr.padMouse': 'The right stick moves the pointer, the trigger clicks, {b} closes, {x} opens the keyboard.',
 };
 return { ru, en };
