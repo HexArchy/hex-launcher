@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const MAX_NOTES: usize = 100;
-pub const KINDS: [&str; 9] = ["price", "free", "release", "found", "update", "folder", "time", "done", "stayed"];
+pub const KINDS: [&str; 10] = ["price", "free", "release", "found", "update", "folder", "time", "done", "stayed", "signin"];
 /// A price target can come round again after a day (the shop re-arms it); everything else is told once for as long as it is in the list.
 const DEDUPE_SECS: i64 = 24 * 3600;
 
@@ -102,6 +102,19 @@ impl Notes {
         f.items.truncate(MAX_NOTES);
         self.save(&f);
         Some(note)
+    }
+
+    /// Takes a note back that is no longer true. False: there was none.
+    pub fn remove(&self, kind: &str, key: &str) -> bool {
+        let key = stable_key(key);
+        let mut f = self.lock();
+        let had = f.items.len();
+        f.items.retain(|n| n.kind != kind || n.key != key);
+        let gone = f.items.len() < had;
+        if gone {
+            self.save(&f);
+        }
+        gone
     }
 
     pub fn list(&self) -> NoteList {
@@ -208,6 +221,22 @@ mod tests {
         assert!(b.id > a.id, "ids keep growing after a reopen");
         again.clear();
         assert!(Notes::open(&d).list().items.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_sign_in_is_asked_for_once_until_it_was_made() {
+        let d = tmp("signin");
+        let n = Notes::open(&d);
+        assert!(!n.remove("signin", "epic"), "nothing to take back");
+        n.push("signin", "epic", "Epic Games", "", 1000).unwrap();
+        n.push("signin", "gog", "GOG", "", 1000).unwrap();
+        n.push("free", "epic", "Free game", "", 1000).unwrap();
+        assert!(n.push("signin", "epic", "Epic Games", "", 1000 + 400 * DEDUPE_SECS).is_none(), "told once");
+        assert!(n.remove("signin", "epic"));
+        let left: Vec<_> = Notes::open(&d).list().items.into_iter().map(|n| (n.kind, n.key)).collect();
+        assert_eq!(left, [("free".to_string(), "epic".to_string()), ("signin".to_string(), "gog".to_string())], "only this one, also on the disk");
+        assert!(n.push("signin", "epic", "Epic Games", "", 2000).is_some(), "ended again later: told again");
         let _ = std::fs::remove_dir_all(&d);
     }
 

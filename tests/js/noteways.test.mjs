@@ -8,7 +8,7 @@ globalThis.setInterval = (...a) => every(...a).unref();
 globalThis.setTimeout = (...a) => { const x = once(...a); x.unref?.(); return x; };
 const ui = '../../crates/hex-app/ui/js/';
 const { state, set } = await import(ui + 'state.js');
-const { tellDone } = await import(ui + 'system.js');
+const { tellDone, noteText, openNote } = await import(ui + 'system.js');
 const { offerUndo, canGoNext, goToNext } = await import(ui + 'undo.js');
 const { currentHints } = await import(ui + 'parts/hints.js');
 const { t } = await import(ui + 'i18n.js');
@@ -54,4 +54,18 @@ test('a change that can be taken back keeps its way', () => {
   tellDone(done());
   assert.equal(state.undo, how);
   assert.equal(state.goNext, null);
+});
+
+const signin = { id: 6, kind: 'signin', key: 'epic', title: 'Epic', body: '', at: 1, read: true };
+
+test('a store that wants a new sign-in: its row among the accounts, and Back to where the note was', async () => {
+  assert.match(noteText(signin), /^Epic: \S/);
+  const jumps = [];
+  set({ overlay: 'settings' });
+  await openNote(signin, (...a) => jumps.push(a));
+  assert.deepEqual(jumps, [['stores', 'nav-store-epic']], 'from the list of notes: a page further in the same settings');
+  set({ overlay: null });
+  await openNote(signin);
+  assert.equal(state.overlay, 'settings');
+  assert.deepEqual(state.overlayAt, { page: 'stores', key: 'nav-store-epic', out: { overlay: null, at: null } });
 });

@@ -581,6 +581,22 @@ fn steam_known_names(app: &AppHandle) -> BTreeMap<u32, String> {
     store.copy_ids().into_iter().filter_map(|id| Some((id.strip_prefix("steam:")?.parse::<u32>().ok()?, store.title_of(&id)?))).collect()
 }
 
+/// The store wants a new sign-in. Asked while nothing runs for it: a busy card says something else.
+fn expired(acc: &Accounts, s: Source) -> bool {
+    acc.info(s, false, None).state == AccountState::Expired
+}
+
+const SIGNIN_NOTE: &str = "signin";
+
+/// The note about an ended sign-in after a sync: `Some(true)` told now, `Some(false)` taken back, `None` already told.
+fn signin_note(was: bool, now: bool) -> Option<bool> {
+    match (was, now) {
+        (false, true) => Some(true),
+        (true, true) => None,
+        (_, false) => Some(false),
+    }
+}
+
 /// Fetches the owned games with the stored key (refreshing it first) and merges them into the library. Blocking.
 /// One sync per store at a time: a second request while one runs just returns the card, and sign-out waits for it and
 /// then clears what it may have stored.
@@ -596,6 +612,7 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
         Err(std::sync::TryLockError::WouldBlock) => return Ok(card(app, s)),
     };
     let epoch = acc.epoch(s);
+    let was = expired(&acc, s);
     acc.set_busy(s, Some(AccountState::Syncing));
     emit_card(app, s);
     let http = match UreqHttp::new(s) {
@@ -635,6 +652,14 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
         }
     }
     acc.set_busy(s, None);
+    // a sign-out in the meantime takes the note back itself
+    if acc.epoch(s) == epoch {
+        match signin_note(was, expired(&acc, s)) {
+            Some(true) => crate::sysmod::announce(app, SIGNIN_NOTE, s.as_str(), s.display_name(), ""),
+            Some(false) => crate::sysmod::withdraw(app, SIGNIN_NOTE, s.as_str()),
+            None => {}
+        }
+    }
     match res {
         // Checked under the sync lock: a sign-out bumps the epoch first and only then waits for this lock.
         Ok(out) if acc.epoch(s) == epoch => {
@@ -727,6 +752,7 @@ fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     match stored {
         Ok(()) => {
             acc.set_busy(s, None);
+            crate::sysmod::withdraw(app, SIGNIN_NOTE, s.as_str());
             sync_blocking(app, s)
         }
         // Signed out while the window was open, so nothing was stored.
@@ -840,6 +866,7 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
         }
         let _ = crate::commands::emit_library_changed(&app);
         crate::friends::on_sign_out(&app, s);
+        crate::sysmod::withdraw(&app, SIGNIN_NOTE, s.as_str());
         // 3. The session itself (WebView profile).
         let removed = acc.remove_profile(s);
         if removed.is_err() || old.is_err() {
@@ -984,4 +1011,44 @@ fn profile_store_id(profile: &std::path::Path) -> [u8; 16] {
     id[..8].copy_from_slice(&a.to_le_bytes());
     id[8..].copy_from_slice(&b.to_le_bytes());
     id
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Plain;
+    impl hex_platform::Sealer for Plain {
+        fn seal(&self, plain: &[u8]) -> hex_platform::Result<Vec<u8>> {
+            Ok(plain.to_vec())
+        }
+        fn open(&self, sealed: &[u8]) -> hex_platform::Result<Vec<u8>> {
+            Ok(sealed.to_vec())
+        }
+    }
+
+    /// What a sync does to the card between the two looks, and what the bell hears of it.
+    #[test]
+    fn the_bell_hears_once_that_a_sign_in_has_ended() {
+        let d = std::env::temp_dir().join(format!("hex-test-signin-note-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let acc = Accounts::open_with(&d, Arc::new(Plain));
+        let s = Source::Epic;
+        let sign_in = || acc.store_credential(s, Credential { refresh_token: Some("made-up".into()), ..Default::default() }).unwrap();
+        let sync = |what: &dyn Fn()| {
+            let was = expired(&acc, s);
+            what();
+            signin_note(was, expired(&acc, s))
+        };
+        sign_in();
+        assert_eq!(sync(&|| {}), Some(false), "a good sync: no note may stand");
+        assert_eq!(sync(&|| acc.note_soft_failure(s, "network")), Some(false), "no connection says nothing about the account");
+        assert_eq!(sync(&|| acc.note_failure(s, "session-expired", true)), Some(true));
+        assert_eq!(sync(&|| acc.note_failure(s, "session-expired", true)), None, "told already, also when the list was cleared since");
+        assert_eq!(sync(&|| acc.note_soft_failure(s, "network")), None, "still ended: the note stays");
+        assert_eq!(sync(&sign_in), Some(false));
+        assert_eq!(sync(&|| acc.note_failure(s, "session-expired", true)), Some(true), "ended again");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

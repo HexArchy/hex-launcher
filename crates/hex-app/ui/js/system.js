@@ -3,7 +3,7 @@ import { api, onNotesChanged, onBigScreen, onLibrarySave, onBackendEvent } from 
 import { isStageOpen } from './parts/stage.js';
 import { closeMenu } from './parts/menu.js';
 import { sound, syncSounds } from './haptics.js';
-import { state, set, subscribe, screenFromOverlay, gameById, isChild, hiddenCount } from './state.js';
+import { state, set, subscribe, settingsFrom, screenFromOverlay, gameById, isChild, hiddenCount } from './state.js';
 import { hiddenWaiting } from './family.js';
 import { patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
@@ -30,6 +30,7 @@ export function noteText(n) {
     case 'done': return doneText(n.title, n.body);
     case 'stayed': return t('note.stayed.' + n.title, { why: t('note.why.' + n.body) });
     case 'update': return t('note.update', { v: n.title });
+    case 'signin': return t('note.signin', { p: n.title });
     case 'time': return n.title === '0' ? t('note.time.over') : t(n.body === 'evening' ? 'note.time.evening' : 'note.time.day', { n: n.title });
     default: return n.title;
   }
@@ -68,7 +69,8 @@ export function bindSystemEvents() {
     await loadNotes();
     const fresh = state.notes.items.find((n) => !n.read);
     // a quiet in-app message for something new while the window is open
-    if (unread > before && fresh && state.overlay !== 'wizard') { sound('note'); toast(noteText(fresh)); }
+    const waits = fresh && fresh.kind === 'signin' && Object.keys(state.running).length > 0;   // over a game it only stands in the bell
+    if (unread > before && fresh && !waits && state.overlay !== 'wizard') { sound('note'); toast(noteText(fresh)); }
   });
   syncSounds();
   subscribe((keys) => { if (keys.has('settings')) syncSounds(); });
@@ -111,8 +113,8 @@ async function playAsked(id) {
   setTimeout(() => import('./actions.js').then((m) => m.play(g.id)), 600);   // Home is in place, so the launch screen has something to grow from
 }
 
-/** Mark read and go where the note points. From the list of notes Back returns to the note, wherever it led. */
-export async function openNote(n) {
+/** Mark read and go where the note points. From the list of notes Back returns to the note, wherever it led. `jump`: how that list opens another page of Settings. */
+export async function openNote(n, jump = null) {
   if (!n.read) api.notesRead(n.id).then(loadNotes).catch(() => {});
   const at = state.overlay === 'settings' ? { page: 'notifications', key: 'note-' + n.id } : null;
   const tab = (patch) => (at ? screenFromOverlay(patch, at) : set({ ...patch, overlay: null }));
@@ -122,6 +124,11 @@ export async function openNote(n) {
   else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan(null, at && { overlay: 'settings', at }));
   else if (n.kind === 'done') { const g = gameById(n.key); tab(g ? { screen: 'page', pageId: g.id, pageOver: null, pageFrom: state.screen === 'page' ? state.pageFrom : state.screen } : { screen: 'home', homeJump: 'recent' }); }
   else if (n.kind === 'update') import('./parts/update.js').then((m) => m.askAgain());
+  else if (n.kind === 'signin') {
+    if (jump) { jump('stores', 'nav-store-' + n.key); return; }
+    if (state.overlay === 'settings') set({ overlay: null });   // open on another page: it opens anew
+    settingsFrom('stores', 'nav-store-' + n.key);
+  }
 }
 
 export async function markAllRead() { try { await api.notesRead(null); await loadNotes(); } catch (e) { console.error(e); } }

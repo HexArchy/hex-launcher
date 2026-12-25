@@ -129,6 +129,10 @@ pub fn toast_text(lang: Lang, kind: &str, title: &str, body: &str) -> (String, S
         };
         return (t(lang, if title == "sleep" { T::stayed_sleep } else { T::stayed_shutdown }).to_string(), t(lang, why).to_string());
     }
+    // never sent (see `announce`): the store's name would do
+    if kind == "signin" {
+        return (title.to_string(), String::new());
+    }
     let head = match kind {
         "price" => T::note_price,
         "free" => T::note_free,
@@ -155,7 +159,7 @@ pub fn in_front(app: &AppHandle) -> bool {
 }
 
 /// Adds a note to the centre, tells the UI, and shows a toast if enabled, the window is not in front and no game runs.
-/// `time` (a child's time is nearly over) is for the player of the running game: its toast always comes.
+/// `time` (a child's time is nearly over) is for the player of the running game: its toast always comes. `signin` can wait: only the centre.
 pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str) {
     if !crate::family::note_allowed(kind) {
         return;
@@ -163,11 +167,22 @@ pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str)
     let st = app.state::<AppState>();
     let Some(note) = st.notes.push(kind, key, title, body, hex_store::now_unix()) else { return };
     let _ = app.emit("notes-changed", st.notes.list().only(crate::family::note_allowed).unread);
+    if kind == "signin" {
+        return;
+    }
     let toast_on = st.shop.settings().notify_toast;
     // a running game is never interrupted, and nothing of a locked profile is told; the note waits in the centre
     if !in_front(app) && (kind == "time" || (toast_on && !st.launch.any_active() && !crate::family::is_shut())) {
         let (head, line) = toast_text(texts::lang(app), &note.kind, &note.title, &note.body);
         let _ = crate::platform::get().notifier().notify(&head, &line);
+    }
+}
+
+/// The note is no longer true: it leaves the centre.
+pub fn withdraw(app: &AppHandle, kind: &str, key: &str) {
+    let st = app.state::<AppState>();
+    if st.notes.remove(kind, key) {
+        let _ = app.emit("notes-changed", st.notes.list().only(crate::family::note_allowed).unread);
     }
 }
 
