@@ -2175,6 +2175,8 @@ export const texts = {
   'mods.folderMods': 'Oyunun klasöründe',
   'mods.none': 'Henüz mod yok',
   'mods.onOf': '{n} açık',
+  'mods.oneThere': 'Modlar tek tek orada açılıp kapatılır',
+  'mods.oneOut': 'Tek bir modu kapatmak için onu bu klasörden çıkar',
   'mods.openWorkshop': 'Atölye\'yi aç',
   'mods.toSteam': 'Steam\'de açılıyor: {name}',
   'mods.openFolder': 'Mod klasörünü aç',

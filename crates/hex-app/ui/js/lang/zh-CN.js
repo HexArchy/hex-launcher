@@ -2176,6 +2176,8 @@ export const texts = {
   'mods.folderMods': '在游戏文件夹中',
   'mods.none': '还没有模组',
   'mods.onOf': '已启用 {n}',
+  'mods.oneThere': '单个模组在那里开启和关闭',
+  'mods.oneOut': '要关闭某个模组，请把它移出此文件夹',
   'mods.openWorkshop': '打开创意工坊',
   'mods.toSteam': '正在 Steam 中打开：{name}',
   'mods.openFolder': '打开模组文件夹',

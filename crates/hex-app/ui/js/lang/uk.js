@@ -2175,6 +2175,8 @@ export const texts = {
   'mods.folderMods': 'У папці гри',
   'mods.none': 'Модів поки немає',
   'mods.onOf': 'увімкнено: {n}',
+  'mods.oneThere': 'Окремі моди вмикають і вимикають там',
+  'mods.oneOut': 'Щоб вимкнути один мод, приберіть його з цієї папки',
   'mods.openWorkshop': 'Відкрити Майстерню',
   'mods.toSteam': 'Відкриваю в Steam: {name}',
   'mods.openFolder': 'Відкрити папку з модами',

@@ -2176,6 +2176,8 @@ export const texts = {
   'mods.folderMods': 'ゲームのフォルダー内',
   'mods.none': 'Modはまだありません',
   'mods.onOf': '{n}個がオン',
+  'mods.oneThere': '個別のModのオン・オフはそちらで切り替えます',
+  'mods.oneOut': 'Modを1つだけオフにするには、このフォルダーから移動してください',
   'mods.openWorkshop': 'ワークショップを開く',
   'mods.toSteam': 'Steamで開いています：{name}',
   'mods.openFolder': 'Modのフォルダーを開く',

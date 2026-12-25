@@ -2175,6 +2175,8 @@ export const texts = {
   'mods.folderMods': 'W folderze gry',
   'mods.none': 'Nie ma jeszcze modów',
   'mods.onOf': 'włączone: {n}',
+  'mods.oneThere': 'Pojedyncze mody włącza się i wyłącza tam',
+  'mods.oneOut': 'Aby wyłączyć jeden mod, przenieś go poza ten folder',
   'mods.openWorkshop': 'Otwórz Warsztat',
   'mods.toSteam': 'Otwieranie w Steam: {name}',
   'mods.openFolder': 'Otwórz folder z modami',

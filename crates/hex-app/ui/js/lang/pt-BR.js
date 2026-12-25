@@ -2175,6 +2175,8 @@ export const texts = {
   'mods.folderMods': 'Na pasta do jogo',
   'mods.none': 'Nenhum mod ainda',
   'mods.onOf': 'ativos: {n}',
+  'mods.oneThere': 'É lá que cada mod é ativado e desativado',
+  'mods.oneOut': 'Para desativar um mod, tire-o desta pasta',
   'mods.openWorkshop': 'Abrir a Oficina',
   'mods.toSteam': 'Abrindo no Steam: {name}',
   'mods.openFolder': 'Abrir a pasta de mods',

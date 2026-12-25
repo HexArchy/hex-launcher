@@ -2176,6 +2176,8 @@ export const texts = {
   'mods.folderMods': '게임 폴더에 있음',
   'mods.none': '아직 모드가 없습니다',
   'mods.onOf': '{n}개 켜짐',
+  'mods.oneThere': '개별 모드는 거기에서 켜고 끕니다',
+  'mods.oneOut': '모드 하나를 끄려면 이 폴더 밖으로 옮기세요',
   'mods.openWorkshop': '창작마당 열기',
   'mods.toSteam': 'Steam에서 여는 중: {name}',
   'mods.openFolder': '모드 폴더 열기',
