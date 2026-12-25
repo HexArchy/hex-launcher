@@ -123,7 +123,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .cadd .call-in { width: 100%; }
 .cadd .call-in .ico { transform: none; }   /* a menu, not a page */
 .scard.call.focus .call-in { background: #fff; color: #0a0a0a; transform: scale(1.05); }
-.cgenres { display: grid; grid-template-columns: repeat(var(--genre-cols, 6), 1fr); gap: calc(18 * var(--u)); padding: calc(16 * var(--u)) var(--side) calc(16 * var(--u)) calc(20 * var(--u)); }
+.cgenres { display: grid; grid-template-columns: repeat(var(--genre-cols, 6), 1fr); gap: calc(18 * var(--u)); padding: calc(8 * var(--u)) var(--side) calc(4 * var(--u)) calc(20 * var(--u)); }
 .cgenre { height: var(--h-btn); padding: 0 calc(24 * var(--u)); border-radius: calc(42 * var(--u)); background: rgba(255, 255, 255, .1); font-size: var(--fs-ctl); font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; transition: background-color 160ms ease, color 160ms ease, transform var(--dur-fast) var(--ease-spring); }
 .cgenre.focus { background: #fff; color: #0a0a0a; transform: scale(1.04); }

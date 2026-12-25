@@ -104,7 +104,7 @@
 .lmark.logo svg { width: 56%; height: 56%; display: block; }
 
 /* accounts step: two columns of compact cards, one main button (plus "download" when the launcher is missing) */
-.wz-accs { margin-top: calc(28 * var(--u)); width: calc(1620 * var(--u)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14 * var(--u)) calc(20 * var(--u)); }
+.wz-accs { margin-top: calc(28 * var(--u)); width: calc(1660 * var(--ut) - 40 * var(--u)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14 * var(--u)) calc(20 * var(--u)); }
 .wz-acc { display: flex; align-items: center; gap: calc(24 * var(--u)); height: calc(136 * var(--u)); padding: 0 calc(26 * var(--u)) 0 calc(30 * var(--u));
   border-radius: calc(28 * var(--u)); background: rgba(255, 255, 255, .07); }
 .wz-acc.ok { background: rgba(255, 255, 255, .11); }
@@ -129,7 +129,7 @@
 .wz-acc .nm, .wz-acc .st { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wz-acc .acts { gap: calc(8 * var(--u)); }
 .wz-acc .acts .wz-btn { white-space: nowrap; }
-.wz-accs + .wz-rows { width: calc(1620 * var(--u)); }
+.wz-accs + .wz-rows { width: calc(1660 * var(--ut) - 40 * var(--u)); }   /* wider with larger text: what is said of an account stays whole */
 .wz-rows + .wz-priv { margin-top: calc(28 * var(--u)); }
 .wz-accs + .wz-priv { margin-top: calc(28 * var(--u)); }
 .wz-priv + .wz-foot { margin-top: calc(40 * var(--u)); }
