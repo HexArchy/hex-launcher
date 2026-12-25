@@ -3,7 +3,7 @@
 // Names are the names of the places (i18n), the words people use for them are in searchwords.js.
 import { api } from './ipc.js';
 import { state, set, isChild, isReady, hiddenCount, persistView, pageFromOverlay, screenFromOverlay } from './state.js';
-import { hiddenWaiting, openHidden } from './family.js';
+import { hiddenWaiting, openHidden, canAllowKid } from './family.js';
 import { openWhatPlay, openStats, openTrophies, openStorage, openTemp, openManage, openGameHelp, openGameTrophies } from './open.js';
 import { openFriends } from './friends.js';
 import { openMedia } from './media.js';
@@ -91,4 +91,5 @@ export const ACTIONS = {
   help: ['help.title', (g) => openGameHelp(g.id), (g) => adult() && !g.addon],
   account: ['sw.row', managed('acc'), (g) => here(g) && g.source === 'steam' && canSwitchSteam()],
   copies: ['cp.join', managed('copies'), (g) => adult() && !g.addon],
+  kid: ['fam.allowGame', managed('kid'), canAllowKid],
 };
