@@ -1879,6 +1879,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tokio",
  "ureq",
  "webkit2gtk",
  "webview2-com",

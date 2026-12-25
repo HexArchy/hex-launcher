@@ -28,6 +28,14 @@ pub fn rest(d: Duration) -> bool {
     rest_for(|| d).0
 }
 
+/// Rests until `over` when a ring says so, `d` at most.
+pub fn rest_until(d: Duration, over: impl Fn() -> bool) {
+    let end = Instant::now() + d;
+    while !over() && Instant::now() < end {
+        rest(end.saturating_duration_since(Instant::now()));
+    }
+}
+
 /// Rests `seen` while Hex is looked at, about `away` while it is not. Says whether it was rung and how long it meant to rest.
 pub fn nap(seen: Duration, away: Duration) -> (bool, Duration) {
     rest_for(|| if crate::background::is_background() { aligned(away) } else { seen })
@@ -84,6 +92,23 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(t.into_iter().all(|t| t.join().unwrap()));
+        assert!(from.elapsed() < Duration::from_secs(20));
+    }
+
+    #[test]
+    fn what_waits_for_the_first_look_starts_with_it_or_after_its_time() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static SEEN: AtomicBool = AtomicBool::new(false);
+        let from = Instant::now();
+        rest_until(Duration::from_millis(300), || false);
+        assert!(from.elapsed() >= Duration::from_millis(300), "the rings of other tests do not end it");
+        let t = std::thread::spawn(|| rest_until(Duration::from_secs(60), || SEEN.load(Ordering::SeqCst)));
+        ring();
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!t.is_finished(), "a ring for something else");
+        SEEN.store(true, Ordering::SeqCst);
+        ring();
+        t.join().unwrap();
         assert!(from.elapsed() < Duration::from_secs(20));
     }
 

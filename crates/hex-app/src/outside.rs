@@ -76,7 +76,7 @@ pub fn switched() {
 }
 
 /// What runs now, for a page that was not there when it started.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn games_running(state: State<'_, AppState>) -> Vec<GameStateEvent> {
     let mut out = Vec::new();
     for (id, runs) in crate::phone::playing() {

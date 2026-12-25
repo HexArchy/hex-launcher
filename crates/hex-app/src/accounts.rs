@@ -305,8 +305,8 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
         .inner_size(520.0, 760.0)
         .min_inner_size(420.0, 560.0)
         .visible(visible)
-        .focused(visible && !gate.offscreen)
-        .data_directory(profile.clone());
+        .focused(visible && !gate.offscreen);
+    b = crate::webprofile::keep_in(b, &profile);
     b = if gate.offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { b.center() };
     let (g, my_label) = (gate.clone(), label.to_string());
     b = b.on_navigation(move |u| g.navigation(&my_label, u));
@@ -317,11 +317,6 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
     // The page helper runs only on the store's own helper pages (`nav::page_script`), never on a provider's page or in a frame.
     if let Some(js) = nav::page_script(s, nonce) {
         b = b.initialization_script(js);
-    }
-    // WebKit on macOS ignores `data_directory`, so a named profile (macOS 14+) keeps each store's cookies apart.
-    #[cfg(target_os = "macos")]
-    {
-        b = b.profile_identifier(profile_store_id(&profile));
     }
     let win = b.build().map_err(|e| e.to_string())?;
     let flag = closed.clone();
@@ -671,10 +666,16 @@ impl Drop for SlotGuard {
     }
 }
 
+/// The web session of a store goes: what the engine keeps by itself first, then the folder. `false`: still there.
+fn drop_session(app: &AppHandle, s: Source) -> bool {
+    let acc = accounts(app);
+    crate::webprofile::forget(app, &acc.profile_dir(s), &|host| hex_accounts::hosts::login_host_allowed(s, host)) && acc.remove_profile(s).is_ok()
+}
+
 fn sign_in_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> {
     let acc = accounts(app);
     // A profile left behind by an earlier sign-out would sign the old account straight back in.
-    if !acc.purge_stale_profile(s) {
+    if acc.credential(s).is_none() && !drop_session(app, s) {
         acc.note_failure(s, "profile-locked", false);
         return Ok(emit_card(app, s));
     }
@@ -841,8 +842,7 @@ pub async fn sign_out(app: AppHandle, source: Source) -> Result<AccountInfo, Str
         let _ = crate::commands::emit_library_changed(&app);
         crate::friends::on_sign_out(&app, s);
         // 3. The session itself (WebView profile).
-        let removed = acc.remove_profile(s);
-        if removed.is_err() || old.is_err() {
+        if !drop_session(&app, s) || old.is_err() {
             // Still there: the next sign-in refuses to start on it and says why.
             acc.note_failure(s, "profile-locked", false);
         }
@@ -921,8 +921,9 @@ pub fn start_background_sync(app: &AppHandle) {
     std::thread::spawn(move || {
         // A failed sign-out may have left a session folder behind. Clean it before it can sign anybody in.
         for s in hex_accounts::card_sources() {
-            if hex_accounts::can_sign_in(s) {
-                let _ = accounts(&app).purge_stale_profile(s);
+            let acc = accounts(&app);
+            if hex_accounts::can_sign_in(s) && acc.credential(s).is_none() && acc.profile_dir(s).exists() {
+                drop_session(&app, s);
             }
         }
         std::thread::sleep(Duration::from_secs(6));
@@ -968,20 +969,4 @@ pub fn probe_from_env(app: &AppHandle) {
         eprintln!("[probe] done");
         app.exit(0);
     });
-}
-
-/// A stable 16-byte WebKit profile id from the profile folder name (FNV-1a, two lanes), so each store keeps its own
-/// cookies on macOS.
-#[cfg(target_os = "macos")]
-fn profile_store_id(profile: &std::path::Path) -> [u8; 16] {
-    let name = profile.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let (mut a, mut b) = (0xcbf2_9ce4_8422_2325_u64, 0x8422_2325_cbf2_9ce4_u64);
-    for byte in format!("hex-launcher/{name}").bytes() {
-        a = (a ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-        b = (b ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3).rotate_left(5);
-    }
-    let mut id = [0u8; 16];
-    id[..8].copy_from_slice(&a.to_le_bytes());
-    id[8..].copy_from_slice(&b.to_le_bytes());
-    id
 }
