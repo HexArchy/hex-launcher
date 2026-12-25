@@ -110,3 +110,14 @@ test('On the magnifier the bar names the button that searches from everywhere, f
   root.classList.remove('in-zone');
   document.activeElement = null;
 });
+
+test('Where Tab went on from the marked button, A is called by the button that has the focus', () => {
+  const root = document.documentElement, more = h('button', { class: 'more' }), play = h('button', { class: 'play is-focus', dataset: { id: 'steam:1' } });
+  const at = () => bar({ screen: 'page', input: 'kbd' }, h('div', { id: 'page', class: 'page' }, play, more));
+  document.activeElement = more;
+  assert.equal(at().accept, 'play.play');
+  root.classList.add('off-mark');
+  assert.deepEqual(at(), { accept: 'hint.select', menu: 'hint.actions', back: 'hint.back' });
+  root.classList.remove('off-mark');
+  document.activeElement = null;
+});
