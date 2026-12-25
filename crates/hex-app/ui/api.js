@@ -248,6 +248,7 @@ export const api = {
   notesClear: () => call('notes_clear'),
   profilesList: () => call('profiles_list'),
   profileCreate: (name) => call('profile_create', { name }),
+  profileRename: (id, name, pin) => call('profile_rename', { id, name, pin: pin || null }),
   profileDelete: (id, pin) => call('profile_delete', { id, pin: pin || null }),
   profileSwitch: (id, pin) => call('profile_switch', { id, pin: pin || null }),
   // PINs and child profiles (src/family/mod.rs); each answers with the new state

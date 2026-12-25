@@ -97,23 +97,59 @@ test('a child profile: name first, then the PIN; whoever leaves leaves nothing b
   assert.deepEqual(did, ['pin', 'child Sam']);
 });
 
+test('another name: a child\'s after the PIN, the main one may lose its own again', async () => {
+  state.family = family({ child: false, children: { p2: { rules: { games: [], minutes: null, until: null, freeMinutes: null, freeUntil: null, freeDays: 96 }, used: 0, left: null } } });
+  api.familyState = async () => state.family;
+  api.familyWeek = async () => ({ minutes: 0, games: [], more: false });
+  api.profilesList = async () => PEOPLE;
+  let told = null;
+  api.profileRename = async (...a) => { told = a; return PEOPLE.map((p) => (p.id === a[0] ? { ...p, name: a[1] } : p)); };
+  const { p } = pages();
+  await p.load();
+  const call = async (id, v) => {
+    told = null;
+    p.pages.profiles().find((r) => r.key === 'pf-' + id).run();
+    p.pages.profile().find((r) => r.key === 'name').run();
+    await turn();
+    assert.ok(isAskOpen());
+    app.querySelector('.ask-input').value = v; askCommand('right'); askCommand('accept');
+    await turn();
+    return told;
+  };
+  assert.equal(await call('p2', 'anna'), null);   // there is one
+  assert.deepEqual(await call('p2', 'Tim'), ['p2', 'Tim', null]);
+  assert.equal(p.title(), 'Tim');
+  assert.deepEqual(await call('default', 'Mum'), ['default', 'Mum', null]);
+  assert.deepEqual(await call('default', ''), ['default', '', null]);
+  assert.equal(p.title(), t('prof.main'));
+});
+
 test('the pages of profiles: the games first for a parent, a child begins at its own page', async () => {
   const kid = { rules: { games: [], minutes: 60, until: null, freeMinutes: null, freeUntil: null, freeDays: 96 }, used: 5, left: 55, cutAt: null };
   state.family = family({ children: { p2: kid } });
   api.familyState = async () => state.family;
   api.familyChildEnd = async () => family({});
-  api.familyWeek = async () => 310;
+  api.familyWeek = async () => ({ minutes: 310, games: ['Hades', 'Celeste'], more: true });
   const { p, said } = pages();
   await p.load();
-  p.pages.profiles().find((r) => r.key === 'pf-p2').run();
+  const row = () => p.pages.profiles().find((r) => r.key === 'pf-p2');
+  assert.ok(row().desc.startsWith(t('fam.d.child')) && row().desc.includes('55'));   // a known parent compares the children without opening their pages
+  state.family = family({ parent: false, children: { p2: null } });
+  assert.equal(row().desc, t('fam.d.child'));
+  state.family = family({ children: { p2: kid } });
+  row().run();
   const rows = p.pages.profile();
-  assert.deepEqual(keys(rows), ['games', 'minutes', 'until', 'today', 'pin', 'switch', 'h-away', 'end', 'delete']);
+  assert.deepEqual(keys(rows), ['games', 'minutes', 'until', 'today', 'pin', 'name', 'switch', 'h-away', 'end', 'delete']);
+  const evening = () => p.pages.profile().find((r) => r.key === 'until').desc;
+  assert.equal(evening(), '');
+  state.family = family({ children: { p2: { ...kid, rules: { ...kid.rules, until: 1260 } } } });
+  assert.match(evening(), /6:00/);   // the end of the evening's rest is told where the evening is set
   await turn(); await turn();
   const news = { ...kid, backAt: Date.now() / 1000 - 9e4, cutAt: Date.now() / 1000 - 60 };   // two things happened: the later one is told
   state.family = family({ children: { p2: news } });
   const told = p.pages.profile();
-  assert.deepEqual(keys(told).slice(5), ['switch', 'h-report', 'week', 'news', 'h-away', 'end', 'delete']);
-  assert.ok(told.find((r) => r.key === 'week').label.includes('5') && told.find((r) => r.key === 'news').label.startsWith('Hex'));
+  assert.deepEqual(keys(told).slice(6), ['switch', 'h-report', 'week', 'news', 'h-away', 'end', 'delete']);
+  assert.ok(told.find((r) => r.key === 'week').label.endsWith('Hades, Celeste, …') && told.find((r) => r.key === 'news').label.startsWith('Hex'));
   rows.find((r) => r.key === 'end').run();
   await turn();
   assert.equal(said.at(-1), 'focus switch');   // not the last row, which deletes

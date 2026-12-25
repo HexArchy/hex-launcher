@@ -186,7 +186,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `list_wallpapers` / `open_wallpapers_folder` | none | `{name, path}[]` / `null` |
 | `notes_list` | none | `{items[{id, kind, title, body, at, read, key}], unread}`: the notification centre, at most 100 |
 | `notes_read` / `notes_clear` | `{id: number\|null}` (null: all) / none | unread count / `null` |
-| `profiles_list`, `profile_create`, `profile_delete` | none, `{name}`, `{id, pin?}` | `{id, name, active, child}[]`; at most 8, the first profile has an empty name |
+| `profiles_list`, `profile_create`, `profile_rename`, `profile_delete` | none, `{name}`, `{id, name, pin?}`, `{id, pin?}` | `{id, name, active, child}[]`; at most 8, the first profile has an empty name until it gets one |
 | `profile_switch` | `{id, pin?}` | `null`; restarts the launcher |
 | `family_*` (16 commands) | see "Family" | the state of the PINs and child profiles |
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
@@ -1195,7 +1195,7 @@ Rules that must stay true:
   No tag, an unknown one, a deleted profile or no PIN there (also after a reset): nobody is asked, as nobody may lose data over it. Backups made before the tag existed are therefore open.
   It guards the screen, not the file: a backup is plain text, its checksum finds damage and proves nothing, and whoever edits the file can take the tag out.
 * **Commands**: `family_state`, `family_unlock {pin}`, `family_lock`, `family_hidden {open, pin?}`, `family_pin_set {profile, pin?, next?}`, `family_pin_asks {enter, hidden, pin?}`,
-  `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, rules}`, `family_child_end {profile}`, `family_week {profile, tzOffsetMin}` (minutes of seven days, from the sessions of the child's own library),
+  `family_parent {pin}`, `family_parent_end`, `family_child_new {name}`, `family_child_set {profile, rules}`, `family_child_end {profile}`, `family_week {profile, tzOffsetMin}` -> `{minutes, games, more}` (seven days, from the sessions of the child's own library; the names of the four most played),
   `family_more {minutes, profile?, pin?}`, `family_ask {game?, lang}` (true: a phone was asked), `family_ask_end`, `family_allow {game, pin?}`, `family_ages {ids, lang, fetch}` -> `{board, steps, ages: {id: {age, by?} or null}}` (null: no rating; no entry: not known yet; `fetch`: Steam is asked about the first id); `phone_answers {id, on}` in a grown-up profile. Errors: `family:<wrong:s|wait:s|pin|none|last|digits|broken|locked|child|game|day|evening|hidden>`. Events: `family-lock` (start over),
   `family-changed`, `family-answer {a}` (`15`, `30`, `game`, `no`, null = nobody).
 
