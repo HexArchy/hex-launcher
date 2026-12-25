@@ -242,6 +242,8 @@ pub enum PreKind {
     Store(Kind),
     /// A store client that stays in front so long and no game comes (its update, a sign-in, something Hex does not know).
     StoreStays(Duration),
+    /// The client shows the page of a game it cannot be told to start: the user presses Play there.
+    StorePlay,
 }
 
 /// How long a client stays in front of a launch without a game, and of one whose program is up already: a small starter that waits for the
@@ -260,12 +262,26 @@ pub fn client_stays(client: Source, steam_game: bool, game: bool) -> Option<Dura
     (!own).then_some(if game || steam_game { CLIENT_STAYS_LOADING } else { CLIENT_STAYS })
 }
 
+/// The client of this launch opens the game's page and waits there for the user.
+fn page_only(id: &str) -> bool {
+    id.strip_prefix("battlenet:").is_some_and(hex_sources::battlenet::page_only)
+}
+
+/// What a client's window means that stays for `hold`. `page`: `page_only`, and no program of the game runs yet.
+fn client_kind(client: Source, page: bool, hold: Duration) -> PreKind {
+    if page && client == Source::BattleNet {
+        PreKind::StorePlay
+    } else {
+        PreKind::StoreStays(hold)
+    }
+}
+
 impl PreKind {
     /// How long it stays in front before the launch screen makes way (boxes that close by themselves go sooner).
     fn hold(self) -> Duration {
         match self {
             PreKind::Known => Duration::from_millis(400),
-            PreKind::Generic | PreKind::SteamAsk => Duration::from_secs(2),
+            PreKind::Generic | PreKind::SteamAsk | PreKind::StorePlay => Duration::from_secs(2),
             PreKind::Store(_) => Duration::ZERO,
             PreKind::StoreStays(hold) => hold,
         }
@@ -276,6 +292,7 @@ impl PreKind {
             PreKind::SteamAsk => "steam",
             PreKind::Store(k) => k.name(),
             PreKind::StoreStays(_) => "store",
+            PreKind::StorePlay => "play",
             PreKind::Known | PreKind::Generic => "game",
         }
     }
@@ -964,6 +981,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
     let ours = app.get_webview_window("main").map(|w| win::hwnd(&w)).unwrap_or(0);
     let me = std::process::id();
     let steam = steam_appid(&id).filter(|_| !away);
+    let page_only = page_only(&id);
     let snapshot = || hex_platform::Platform::shared().launcher().processes().unwrap_or_default();
 
     // exe names by pid; a fresh snapshot is taken only for a pid not seen yet
@@ -1147,7 +1165,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                 if cand.is_none() && !pids.contains(&owner) {
                     let client = eyes.client(owner).or_else(|| crate::prompts::source_of(&id).filter(|_| name.as_deref().is_some_and(is_store_client)));
                     if let Some((s, hold)) = client.and_then(|s| Some((s, client_stays(s, steam.is_some(), !pids.is_empty())?))) {
-                        cand = Some((fg, PreKind::StoreStays(hold)));
+                        cand = Some((fg, client_kind(s, page_only && pids.is_empty(), hold)));
                         cand_client = Some(s);
                     }
                 }
@@ -1157,7 +1175,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             if cand.is_none() && kind == Fg::Ours {
                 let hold = if pids.is_empty() { CLIENT_UNDER } else { CLIENT_UNDER_LOADING };
                 if let Some((w, s)) = eyes.stays(Instant::now(), hold) {
-                    cand = Some((w as isize, PreKind::StoreStays(Duration::ZERO)));
+                    cand = Some((w as isize, client_kind(s, page_only && pids.is_empty(), Duration::ZERO)));
                     cand_client = Some(s);
                 }
             }
@@ -1173,7 +1191,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     cover.rest(Instant::now());
                     up_store = matches!(k, PreKind::Store(_));
                     up_label = k.label();
-                    up_client = cand_client.filter(|_| matches!(k, PreKind::StoreStays(_)));
+                    up_client = cand_client.filter(|_| matches!(k, PreKind::StoreStays(_) | PreKind::StorePlay));
                     ABOVE.store(w, Ordering::SeqCst);
                     emit_of(&app, &id, "launcher", k.label(), up_client);
                     // screen right below it, then the window to the top of the normal windows (over a store window that may
@@ -2233,6 +2251,23 @@ mod tests {
         // before the launch screen gives up on it
         assert!([10, 20].iter().all(|s| Duration::from_secs(*s) < LIMITS.foreign));
         assert_eq!(p.step(at(t0, 25_000), None, true, true), PreStep::Drop, "the game is there");
+    }
+
+    /// WoW Classic: the client opens the page and nothing more, so the screen makes way soon and says what to press.
+    #[test]
+    fn a_page_with_a_play_button_gets_the_screen_soon() {
+        assert!(page_only("battlenet:wow_classic") && page_only("battlenet:prometheus_ptr"));
+        assert!(!page_only("battlenet:wow") && !page_only("battlenet:fen") && !page_only("steam:10"));
+        let hold = Duration::from_secs(10);
+        let k = client_kind(Source::BattleNet, true, hold);
+        assert_eq!((k, k.hold(), k.label()), (PreKind::StorePlay, Duration::from_secs(2), "play"));
+        assert_eq!(client_kind(Source::BattleNet, false, hold), PreKind::StoreStays(hold));
+        assert_eq!(client_kind(Source::Steam, true, hold), PreKind::StoreStays(hold), "another client in front of it");
+        let (t0, mut p) = (Instant::now(), Pre::new());
+        assert_eq!(p.step(at(t0, 0), Some((5, k)), false, false), PreStep::Wait);
+        assert_eq!(p.step(at(t0, 2000), Some((5, k)), false, false), PreStep::Lift(5, k));
+        assert_eq!(p.step(at(t0, 200_000), Some((5, k)), true, false), PreStep::Keep(5), "the user may take the time to read");
+        assert_eq!(p.step(at(t0, 201_000), None, true, true), PreStep::Drop);
     }
 
     #[test]
