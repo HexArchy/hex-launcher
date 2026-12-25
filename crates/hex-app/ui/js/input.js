@@ -394,6 +394,17 @@ function mountGamepad(dispatch, root, stick) {
   const pads = createPads();
   // no system counts a pad as activity: without this the screen goes dark under the hands
   const padUsed = pacer(30000, () => document.hasFocus(), () => { api.padTouched().catch(() => {}); });
+  // The charge is looked at after a press, every ten minutes (parts/padlow.js); sooner after coming back, or when the last look asks for it.
+  let lookedAt = -Infinity, lookAt = 0, low = null;
+  const lookIn = (ms) => { lookAt = Math.min(lookAt, lookedAt + ms); };
+  function lookAtCharge(now) {
+    if (now < lookAt) return;
+    lookedAt = now; lookAt = now + 600000;
+    setTimeout(async () => {
+      try { low ||= await import('./parts/padlow.js'); const ms = await low.look(); if (ms) lookIn(ms); } catch { /* no charge is known: nothing to say */ }
+    }, 1500);
+  }
+  window.addEventListener('focus', () => lookIn(120000));
   const cfg = { dead: 15, confirm: 'auto', kind: (p) => padKindOf(p.id, hidKind) };
 
   // The browser hands over the pad while another window has the focus too: a game, or the store's window the pad steers as a mouse
@@ -475,6 +486,7 @@ function mountGamepad(dispatch, root, stick) {
     if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
     try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
+    lookAtCharge(lastPadAt);
     return true;
   }
   const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
@@ -484,11 +496,15 @@ function mountGamepad(dispatch, root, stick) {
   new MutationObserver(() => { if (parked()) stop(); else if (connected()) start(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('gamepadconnected', () => {
     start();
+    lookIn(120000);
+    if (low) low.padBack();
     // Rust looks for it now, so the first press is felt; not when it has nothing to do with pads
     if ((state.settings.vibration || 'soft') !== 'off' || (state.settings.lightBar || 'keep') !== 'keep') api.hapticStatus().catch(() => {});
   });
   window.addEventListener('gamepaddisconnected', () => {
-    if (!connected()) stop();
+    if (connected()) return;
+    stop();
+    if (low) low.padGone(connected, performance.now() - lastPadAt);
   });
   if (connected()) start();
 }
