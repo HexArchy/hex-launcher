@@ -4,11 +4,11 @@ import { h, ico } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { openMenu } from './menu.js';
 import { translit, within } from '../fuzzy.js';
-import { gameById, pageFromOverlay } from '../state.js';
+import { state, gameById, pageFromOverlay } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { normalize } from '../util.js';
 import { toast } from './toast.js';
-import { askText } from './ask.js';
+import { askText, isAskOpen } from './ask.js';
 import { ownedGameFor, platformName } from '../friends.js';
 import { setSocial, joinFriend, playFromPanel, inviteText, copyText, storeName } from '../social.js';
 
@@ -67,8 +67,8 @@ export function makeFriendPages(ui) {
   /** What is rarely needed, behind "...". */
   function personMenu(p) {
     const out = p.accounts.filter((a) => a.canProfile).map((a) => ({ label: t('soc.profileIn', { p: platformName(a.platform) }), desc: other(p, a), run: () => ui.open(a, 'profile') }));
-    if (ui.social() && p.accounts.some((a) => a.platform === 'steam')) {
-      const off = ui.muted().includes(p.key);
+    const off = ui.muted().includes(p.key), cards = !!(state.friendsCfg && state.friendsCfg.announce);   // without cards there is nothing to be silent about
+    if (ui.social() && (cards || off) && p.accounts.some((a) => a.platform === 'steam')) {
       out.push({ label: t('soc.mute'), check: off, run: async () => { try { await api.socialMute(p.key, !off); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } });
     }
     if (ui.people().length > 1) out.push({ label: t('fr.same'), sep: out.length > 0, run: () => ui.go('same') });
@@ -130,19 +130,21 @@ export function makeFriendPages(ui) {
     if (!games.rows.length) return page([ui.empty(t('soc.none'), t('soc.noneHint'))]);
     const q = normalize(query);
     const hit = q ? games.rows.filter((r) => normalize(r.title).includes(q)) : games.rows;
-    const now = nowPlayed(hit, ownedGameFor(p.game)), both = hit.filter((r) => r.both && r !== now), mine = hit.filter((r) => !r.both && r !== now);
+    const playing = nowPlayed(hit, ownedGameFor(p.game)), here = state.screen === 'page' ? nowPlayed(hit, gameById(state.pageId)) : null;   // `here`: the page the panel was opened over
+    const now = playing === here ? null : playing, rest = hit.filter((r) => r !== here && r !== now), both = rest.filter((r) => r.both), mine = rest.filter((r) => !r.both);
     const row = (r) => ui.row(r.title, '', () => { ui.go('invite'); loadCheck(p, r); }, { key: 'g-' + r.id, chev: true, lead: cover(gameById(r.id)) });
     const sign = (i) => h('span', { class: 'fr-pic sign' }, ico(i));
     const kids = [ui.row(query ? t('soc.findNow', { q: query }) : t('soc.find'), '', find, { key: 'find', lead: sign('search') })];
     if (query) kids.push(ui.row(t('soc.findAll'), '', () => { query = ''; ui.redraw(); }, { key: 'all', lead: sign('close') }));
     if (games.theirs === 'private' && !query) kids.push(ui.note(t('soc.private')));
     if (!hit.length) kids.push(ui.head(t('soc.none'), ''));
+    if (here) kids.push(ui.sec(t(here === playing ? 'soc.now' : 'soc.here')), row(here));
     if (now) kids.push(ui.sec(t('soc.now')), row(now));
     if (both.length) kids.push(ui.sec(t('soc.both')), ...both.slice(0, LIMIT).map(row));
     const left = mine.slice(0, Math.max(10, LIMIT - both.length));
     if (left.length) kids.push(ui.sec(t('soc.mine')), ...left.map(row));
     if (left.length < mine.length) kids.push(ui.note(t('soc.moreGames', { n: left.length })));
-    const top = now || both[0] || left[0];
+    const top = here || now || both[0] || left[0];
     return { ...page(kids), start: top ? 'g-' + top.id : 'find' };
   }
 
@@ -154,6 +156,16 @@ export function makeFriendPages(ui) {
     try { const c = await api.socialCheck(p.key, r.id); if (my !== ticket) return; check = c; text = inviteText(c); }
     catch (e) { console.error(e); if (my !== ticket) return; checkFail = true; }
     ui.redraw();
+    if (check) linkIn(check, my);
+  }
+  /** The game runs: the link to it goes into the text by itself, once per invitation, unless the text was changed meanwhile or is being written: the row that adds the link stays then. */
+  function linkIn(c, my) {
+    const tile = c.mine === 'steam' && c.friend === 'steam' ? gameById(c.copy) : null, run = tile && state.running[tile.id], plain = text;
+    if (!run || run === 'closing') return;
+    api.socialSession(c.copy).then((l) => {
+      if (!l || my !== ticket || check !== c || text !== plain || session || isAskOpen()) return;
+      session = true; text = inviteText(c, l); ui.redraw();
+    }).catch((e) => console.error(e));
   }
   function facts(c) {
     const v = c.verdict, out = [];

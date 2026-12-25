@@ -320,6 +320,7 @@ fn apply(w: &tauri::WebviewWindow, on: bool, window_gone: bool) {
     } else if !on {
         webview(w, Tell::Normal);
         crate::pulse::ring();
+        crate::friends::nudge(w.app_handle());
     }
 }
 
