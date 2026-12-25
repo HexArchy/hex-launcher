@@ -208,11 +208,13 @@ fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> 
     };
     let mut told = Vec::new();
     loop {
-        if guard_runs() {
+        // one list answers both
+        let all = crate::platform::get().launcher().processes().unwrap_or_default();
+        if guard_in(&all) {
             helper.kill();
             return Some(Summary::unknown(Why::Guarded, 0));
         }
-        let mut pids = state.launch.game_pids(id);
+        let mut pids = state.launch.pids_in(id, &all).0;
         pids.sort_unstable();
         pids.truncate(PIDS);
         if pids != told && !pids.is_empty() {
@@ -232,7 +234,10 @@ fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> 
 
 /// Riot's Vanguard is there from the start of Windows on, whatever is played: it counts for Riot's own games only.
 pub(crate) fn guard_runs() -> bool {
-    let list = crate::platform::get().launcher().processes().unwrap_or_default();
+    guard_in(&crate::platform::get().launcher().processes().unwrap_or_default())
+}
+
+fn guard_in(list: &[hex_platform::ProcInfo]) -> bool {
     list.iter().any(|p| is_guard(&p.name))
 }
 
