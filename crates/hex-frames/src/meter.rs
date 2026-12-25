@@ -1,6 +1,6 @@
 //! The numbers out of a stream of frames of one game, without keeping the frames.
 
-use crate::{BACK, EVEN, GAP, IDLE, LONGER, MS, ONE, SEC, SEEN, WARM};
+use crate::{Live, Summary, Why, BACK, EVEN, GAP, IDLE, LONGER, MS, ONE, SEC, SEEN, SHARE_AFTER, WARM};
 use std::collections::VecDeque;
 
 /// Fewer frames than this in the last second have no usual length.
@@ -102,6 +102,11 @@ impl Recent {
     }
     fn median_of(&self, least: usize) -> Option<u64> {
         (self.sorted.len() >= least).then(|| self.sorted[self.sorted.len() / 2])
+    }
+    /// Frames a second, over what is kept.
+    fn pace(&self) -> Option<f64> {
+        let ((first, dt), (last, _)) = (*self.order.front()?, *self.order.back()?);
+        (self.order.len() >= USUAL).then(|| self.order.len() as f64 * SEC as f64 / (last + dt - first) as f64)
     }
     fn clear(&mut self) {
         self.order.clear();
@@ -320,6 +325,19 @@ impl Meter {
             }
             self.n.frames -= 1;
         }
+    }
+
+    /// None: no frames right now, or too many of them are drawn in between by the graphics card.
+    pub fn live(&self) -> Option<Live> {
+        let (n, fps) = (&self.n, self.recent.pace().filter(|_| self.last.is_some())?);
+        let word = Summary::of(n);
+        if word.why == Some(Why::Generated) {
+            return None;
+        }
+        // stutters that may still turn out to be a new scene are not told yet
+        let lost = (n.counted >= SHARE_AFTER).then(|| (n.lost as f64 / n.counted as f64).min(1.0));
+        // the same rules as after the game: the line on its page must not say something else
+        Some(Live { fps, lost, word: word.word })
     }
 
     pub fn finish(mut self) -> Numbers {

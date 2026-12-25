@@ -392,6 +392,11 @@ mod tests {
         "proton_open",
         "overlay_info",
         "overlay_set",
+        // a grown-up sets them, for a child as well
+        "ingame_view",
+        "ingame_set",
+        "ingame_game",
+        "ingame_game_set",
         "get_launch_options",
         "set_launch_options",
         "mods_info",
