@@ -11,7 +11,7 @@ export function makeIngameCommands() {
   };
   return {
     ingame_view: async () => view(),
-    ingame_set: async ({ change }) => { if (!flag('ingame')) throw 'not here'; Object.assign(p, change); return view(); },
+    ingame_set: async ({ change }) => { if (!flag('ingame')) throw 'not here'; for (const [k, v] of Object.entries(change)) if (v != null) p[k] = v; return view(); },
     ingame_game: async ({ id }) => game(id),
     ingame_game_set: async ({ id, choice }) => { if (choice == null) games.delete(id); else games.set(id, choice); return game(id); },
   };
