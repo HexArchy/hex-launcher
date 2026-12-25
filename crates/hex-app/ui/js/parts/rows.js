@@ -2,12 +2,13 @@
 // (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
 // kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | card (what the page is about: picture, label, desc; not focusable) | head (section title, not focusable) | block (an element of the page's own, `node`, always the same one; not focusable).
 // An action says more with `chev` (it lets choose: a menu, a field), `danger` (it takes something away, after a question) or `locked` (it asks for the PIN first).
-import { h, ico, enter, softTop } from '../dom.js';
+import { h, ico, enter, softTop, reducedMotion } from '../dom.js';
 import { t } from '../i18n.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
 import { reveal } from '../nav.js';
 import { backFromMenu } from '../state.js';
+import { unitPx } from '../scale.js';
 
 /** What the right edge of a row says it does. One look each, everywhere: ui-rules.md "The grid". */
 const endOf = (r) => (r.locked ? 'lock' : r.danger ? 'bin' : r.kind === 'nav' || r.open != null ? 'page' : r.chev || (r.kind === 'account' && r.menu) ? 'choice' : '');
@@ -88,6 +89,21 @@ export function createRows(list) {
   }
 
   softTop(list);
+  // Rows below the edge with none lying across it look like the end of the page: the small arrow of Home says that it goes on. It stands beside the list, not in it.
+  const below = h('button', { class: 'peek st-below off', type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: () => list.scrollBy({ top: list.clientHeight * .8, behavior: reducedMotion() ? 'auto' : 'smooth' }) }, ico('chevron'));
+  let looks = 0;
+  const lookBelow = () => {
+    looks ||= requestAnimationFrame(() => {
+      looks = 0;
+      const last = list.lastElementChild, edge = list.scrollTop + list.clientHeight, u = unitPx();
+      const seen = (e) => e.offsetTop < edge - (e.classList.contains('st-row') ? 55 : 25) * u, on = (e) => e.offsetTop + e.offsetHeight > edge - 20 * u;   // some of its words are in sight; it reaches over the edge
+      const more = !!last && on(last) && ![...list.children].some((e) => seen(e) && on(e));
+      if (more && !below.isConnected) list.after(below);
+      below.classList.toggle('off', !more);
+    });
+  };
+  list.addEventListener('scroll', lookBelow, { passive: true });
+  addEventListener('resize', lookBelow);
   // a window that became smaller must not leave the row in focus under its edge
   addEventListener('resize', () => requestAnimationFrame(() => { const el = list.querySelector('.st-row.on'); if (el && el.getClientRects().length) reveal(el); }));
 
@@ -124,6 +140,7 @@ export function createRows(list) {
       });
       if (!same) { els.clear(); nodes.forEach(([k, e]) => els.set(k, e)); list.replaceChildren(...nodes.map(([, e]) => e)); if (animate) enter(nodes.map(([, e]) => e)); }
       paint();
+      lookBelow();
       if (want && focusKeyIdx(want) >= 0) { fi = focusKeyIdx(want); want = null; paint(); }
     },
     /** Move / accept; false for anything else. */

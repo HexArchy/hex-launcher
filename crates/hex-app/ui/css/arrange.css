@@ -1,5 +1,6 @@
 /* "Arrange Home": the Settings frame with a narrower list and a small picture of Home on the right. */
 .arrange .st-list { width: calc(1080 * var(--u)); padding-bottom: calc(70 * var(--u)); }
+.arrange .st-below { --w: 1080; }
 .ar-prev { position: absolute; left: calc(1410 * var(--u)); right: calc(120 * var(--u)); top: calc(190 * var(--u)); bottom: calc(130 * var(--u)); pointer-events: none; }
 .ar-cap { margin: 0 0 calc(20 * var(--u)); font-size: var(--fs-text); font-weight: 400; color: var(--text-quiet); }
 .ar-screen { position: absolute; left: 0; right: 0; top: calc(62 * var(--u)); bottom: 0; overflow: hidden; border-radius: calc(34 * var(--u)); background: rgba(255, 255, 255, .05); }
