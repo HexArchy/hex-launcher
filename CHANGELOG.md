@@ -90,7 +90,7 @@ Not tried for real: installs and uninstalls through other stores, running the se
 
 #### Add-ons
 - **Install from a file, get updates.** Choose a `.hexaddon` file, also with a controller. Updates of signed add-ons are installed when you say so, and the old version comes back if the new one does not start.
-- **Easier to write an add-on.** `hex-addon` starts from six templates, lists every mistake at once with its line, and tests an add-on under the same limits as in Hex.
+- **Easier to write an add-on.** `hex-addon` starts from eight templates, lists every mistake at once with its line, and tests an add-on under the same limits as in Hex.
 - **Whole stores as add-ons,** a second version of the add-on API, and the command line tool `hex-addon` for authors ([guide](docs/addons.md)). Calls of the second API need `"apiVersion": 2`, and store start links are replaced by `game` and `play`.
 
 ### Changed

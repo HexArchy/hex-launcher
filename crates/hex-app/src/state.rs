@@ -187,6 +187,11 @@ pub(crate) fn open_data(base: &std::path::Path, sealer: Arc<dyn hex_platform::Se
         Ok(v) => v.iter().for_each(|(id, s)| crate::diag::note(&format!("game {id}: session {} s recovered after an unclean exit", s.secs))),
         Err(e) => crate::diag::step(&format!("interrupted play sessions not saved yet: {e}")),
     }
+    let notes = Arc::new(crate::notify::Notes::open(&root));
+    // the message at the start passes by; what was damaged and what to do about it stays among the notifications
+    for n in crate::commands::data_notices(&st) {
+        notes.push("data", &n.file, &n.kind, "", hex_store::now_unix());
+    }
     let store = Arc::new(Mutex::new(st));
     seed_ea_offers(&store, &root.join("ea-offers.json"));
     let accounts = Arc::new(hex_accounts::Accounts::open_with(&root, sealer));
@@ -200,7 +205,7 @@ pub(crate) fn open_data(base: &std::path::Path, sealer: Arc<dyn hex_platform::Se
         store,
         open,
         shop,
-        notes: Arc::new(crate::notify::Notes::open(&root)),
+        notes,
         display_prefs: crate::display::Prefs::open(&root),
         launch_opts: crate::launchopts::Prefs::open(&root),
         extras: crate::extras::Cfg::open(&root, accounts.clone()),

@@ -289,6 +289,13 @@ mod tests {
             commons("Minecraft - Block.png", 640).as_deref(),
             Some("https://commons.wikimedia.org/wiki/Special:FilePath/Minecraft_-_Block.png?width=640")
         );
+        // Commons sends the page on: to upload. for a picture smaller than asked for, to thumb. for a scaled one. The page may load from each.
+        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = conf.pointer("/app/security/csp").and_then(Value::as_str).unwrap();
+        let img = csp.split(';').find(|d| d.trim().starts_with("img-src")).unwrap();
+        for host in ["commons", "upload", "thumb"] {
+            assert!(img.split(' ').any(|h| h == format!("https://{host}.wikimedia.org")), "{host}");
+        }
     }
 
     #[test]

@@ -1,0 +1,15 @@
+{
+  "$schema": "./hexaddon.schema.json",
+  "id": "dev.example.my-addon",
+  "name": "My add-on",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "author": "Your name",
+  "description": "A row on Home with news from the web",
+  "entry": "main.js",
+  "permissions": ["home.sections", "background", "storage", "net:api.example.com"],
+  "contributes": {
+    "homeSections": [{ "id": "news", "title": "News" }],
+    "tasks": [{ "id": "look", "everyMinutes": 60 }]
+  }
+}

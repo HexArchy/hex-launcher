@@ -48,6 +48,7 @@ interface HexApi {
     get<T = any>(key: string): Promise<T | null>;
     /** `fallback` is returned when nothing is stored. (API 2) */
     get<T>(key: string, fallback: T): Promise<T>;
+    /** Keep what belongs to games in one value, `{ [game.id]: ... }`: an id is not always a valid key, and there are 128 keys at most. */
     set(key: string, value: HexJson): Promise<true>;
     /** True when the key existed. */
     remove(key: string): Promise<boolean>;
@@ -99,7 +100,8 @@ type HexErrorCode =
 type HexJson = null | boolean | number | string | HexJson[] | { [key: string]: HexJson };
 /** A plain text, or one per language. */
 type HexText = string | { en?: string; ru?: string; [lang: string]: string | undefined };
-/** An image of your package (`img/a.png`), or a `data:image/png|jpeg|webp|gif;base64,` url up to 150 KB. */
+/** An image of your package (`img/a.png`), or a `data:image/png|jpeg|webp|gif;base64,` url up to 150 KB. Never an address of the web: Hex
+ * does not load it, and `hex.net.fetch` gives text, so it cannot fetch a picture either. */
 type HexImage = string;
 
 type HexPermission =
@@ -224,7 +226,7 @@ interface HexHandlers {
   'game.action': { request: { action: string; game: HexGameRef; lang: string }; answer: HexAction };
   /** `action`: the id of the button the user pressed. Null: nothing to say about this game, so no block is drawn. */
   'game.panel': { request: { panel: string; game: HexGameRef; action?: string; lang: string }; answer: { ui: HexNode } | null };
-  'library.games': { request: { source: string; lang: string }; answer: HexList<HexTile & { launch: HexLaunch }> };
+  'library.games': { request: { source: string; lang: string }; answer: HexList<Omit<HexTile, 'game'> & { launch: HexLaunch }> };
   /** A row of offers on Home, off until the user turns it on. Only sources of the kind `deals` are asked. */
   'store.data': {
     request: { source: string; lang: string };
@@ -265,7 +267,7 @@ interface HexHandlers {
 interface HexEvents {
   /** Needs `events.library`. `added` and `removed` (ids) come only with `games.read`. */
   'library.changed': { total: number; installed: number; added?: string[]; removed?: string[] };
-  /** Needs `events.games`. `game` is null without `games.read`. */
+  /** Needs `events.games`. `game` is null when the user did not allow `games.read`: your editor does not warn about that. */
   'game.started': { game: HexGame | null };
   'game.stopped': { game: HexGame | null; seconds: number };
   /** Needs `events.downloads`. On every change of state, and at most every 2 s while bytes arrive. */
