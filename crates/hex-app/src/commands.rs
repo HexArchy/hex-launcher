@@ -904,7 +904,7 @@ pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>
 }
 
 pub(crate) fn data_notices(st: &hex_store::Store) -> Vec<DataNotice> {
-    let recovered = crate::backup::recovery_notice().map(|(kind, file)| DataNotice { kind: kind.into(), file });
+    let recovered = crate::backup::recovery_notice(&st.paths().root).map(|(kind, file)| DataNotice { kind: kind.into(), file });
     st.open_warnings()
         .iter()
         .map(|w| {
