@@ -132,8 +132,9 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
 /** Where `box` (of `el`) will stand: while its screen still slides in, what is left of the way is taken off. */
 function atRest(el, box = el) {
   const r = box.getBoundingClientRect(), screen = el.closest('.screen.active'), way = screen ? getComputedStyle(screen).transform : 'none';
-  const dy = way === 'none' ? 0 : new DOMMatrixReadOnly(way).m42;
-  return dy ? new DOMRect(r.x, r.y - dy, r.width, r.height) : r;
+  if (way === 'none') return r;
+  const { m41, m42 } = new DOMMatrixReadOnly(way);
+  return new DOMRect(r.x - m41, r.y - m42, r.width, r.height);
 }
 
 /** What is written or drawn of a game's name over the button `anchor`, in window coordinates; null elsewhere. */
