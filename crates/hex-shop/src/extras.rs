@@ -109,11 +109,9 @@ impl ShopService {
             }
             Some(_) => return Err("target price out of range".into()),
         };
-        let mut w = self.lock();
-        if !w.set_target(key, target.clone()) {
+        if !self.change(|w| w.set_target(key, target.clone()))? {
             return Err("the game is not on the wishlist".into());
         }
-        self.save(&w);
         Ok(target)
     }
 
