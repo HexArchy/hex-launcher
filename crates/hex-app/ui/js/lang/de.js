@@ -85,6 +85,8 @@ export const texts = {
   'launch.stuckTitle': 'Das Spiel ist nicht gestartet',
   'launch.never': '„{t}“ ist nicht gestartet',
   'launch.why.launcher': 'Der Launcher dieses Spiels ist nicht installiert',
+  'launch.why.saves': 'Spielstände werden gerade wiederhergestellt: Warte eine Minute',
+  'launch.why.unknown': 'Hex weiß nicht, womit das Spiel gestartet wird: Öffne es in seinem Launcher',
   'launch.why.file': 'Die Spieldatei wurde nicht gefunden: Das Laufwerk ist nicht verbunden oder das Spiel wurde entfernt',
   'launch.why.denied': 'Windows hat den Start nicht erlaubt',
   'stage.label': '„{t}“ wird gestartet',

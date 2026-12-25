@@ -1,6 +1,7 @@
 // Idle screen, the watching half: after `settings.idleScreen` minutes without input the interface goes away and leaves the user's own
 // pictures (parts/idlescreen.js, loaded the first time). Off = no timer at all. Any input brings the place back and does nothing else; it is
-// taken before input.js sees it. The page keeps nothing awake, so the system's own screen-off still comes.
+// taken before input.js sees it. The page keeps nothing awake, so the system's own screen-off still comes. While a pad is used its minutes
+// start again as after a key (input.js, `padTouched`); that does not stop a screen saver with a password.
 import { api } from '../ipc.js';
 import { state, subscribe } from '../state.js';
 import { isStageOpen } from './stage.js';

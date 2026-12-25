@@ -21,7 +21,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 ```
 
 - **Capability traits**: `SecretStore` (named secrets), `Sealer` (whole-blob encryption for `accounts.dat`), `Paths`, `ProcessLauncher`
-  (open URI or folder, reveal, spawn, process list, polite close, kill), `DisplayControl` (`places`: which name stands where, for Windows and X11; elsewhere Hex shows the displays by number and size), `GamepadIo` (find pads, write output reports; the report
+  (open URI or folder, reveal, spawn, process list, polite close, kill), `DisplayControl` (`places`: which name stands where, for Windows and X11; elsewhere Hex shows the displays by number and size), `GamepadIo` (find pads, write output reports; `present`: which pads are there now, without opening one; the report
   bytes stay in `hex-app/src/haptics/report.rs`), `Notifier`, `Autostart`, `Elevation`, `SystemInfo`, `StoreLocator`, `StreamingHost`
   (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `CloudPlay` (`geforcenow.rs`: is NVIDIA's app here, and the user's own shortcuts to games in it), `BluetoothPage` (`bluetooth.rs`: opens the system's page, pairs nothing), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
   `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients, their installers and, for "Back to game", of a running game; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),
@@ -121,7 +121,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Variable refresh rate | never touched | never touched | never touched | never touched |
 | Haptics, DualSense / DS4 | ✓ HID | ◐ `/dev/hidraw` (needs Steam's udev rules) | ◐ external pads only; built-in controls go through Steam Input | ✓ hidapi (IOKit) |
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
-| Big screen when a controller connects | ✓ XInput | ✓ `/dev/input/js*` | — Game Mode | — |
+| Big screen when a controller connects | ✓ XInput; DualSense, DualShock 4 and Switch Pro by the list of HID devices | ✓ `/dev/input/js*` | — Game Mode | — |
 | Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward |
 | The pad as a mouse in a store's window | ✓ `SendInput`, touch keyboard; not in windows with administrator rights. XInput pads, DualSense, DualShock 4, Switch Pro | ◐ X11 only | — Game Mode (Steam Input does it) | ◐ after the Accessibility permission |
 | Gallery: where captures are looked for (`UserFolders::captures`) | ✓ Steam, Game Bar, NVIDIA, AMD, GOG, Ubisoft, Medal, OBS, emulators, `Pictures\Screenshots` | ◐ Steam, emulators, `Pictures/Screenshots` | ◐ same | ◐ Steam, emulators, the folder set for screenshots unless it is one macOS asks about (Desktop, Documents, Downloads) |

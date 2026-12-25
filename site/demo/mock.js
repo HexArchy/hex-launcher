@@ -319,6 +319,7 @@ export const own = {
   haptic_status: async () => [],
   pad_mouse_view: async () => ({ usable: false, allowed: false, ready: false }),
   pad_is_ours: async () => true,
+  pad_touched: async () => {},
   mac_pads: async () => [],
   media_poster: async () => {},
   suggest_games: async (a) => { const r = await play.suggest_games(a); return { ...r, picks: r.picks.map((p) => ({ ...p, reason: reason(find(p.id), p.reason) })) }; },
