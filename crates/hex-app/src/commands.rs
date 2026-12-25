@@ -642,6 +642,7 @@ pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Setti
     state.shop.set_ui_lang(crate::texts::lang(app));
     if before.tray != after.tray || before.language != after.language {
         crate::sysmod::sync_tray(app, after.tray);
+        crate::menubar::sync(app);
     }
     if before.full_screen_on != after.full_screen_on {
         crate::fullscreen::chosen(app, after.full_screen_on.as_ref());

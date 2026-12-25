@@ -5,3 +5,4 @@
 "NSRemovableVolumesUsageDescription" = "Ігри з цього диска з'являться в Hex Launcher.";
 "NSNetworkVolumesUsageDescription" = "На цьому мережевому диску Hex Launcher читає лише папку, яку ви вибрали.";
 "NSFileProviderDomainUsageDescription" = "Hex Launcher синхронізує вашу бібліотеку через папку у хмарі, яку ви вибрали.";
+"NSLocalNetworkUsageDescription" = "Hex Launcher шукає в домашній мережі ПК, з якого ви граєте, і пробуджує його.";

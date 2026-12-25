@@ -43,6 +43,7 @@ mod libfacts;
 mod macpads;
 mod mcp;
 mod media;
+mod menubar;
 mod mods;
 mod news;
 mod notify;
@@ -91,6 +92,7 @@ mod vibepollo;
 mod wake;
 mod wakeup;
 mod webcrash;
+mod webprofile;
 mod webview_block;
 mod webview_policy;
 mod webview_rt;
@@ -479,6 +481,7 @@ fn main() {
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
                 sysmod::sync_tray(app.handle(), boot_settings.tray);
+                menubar::sync(app.handle());
                 start_hidden =
                     boot_settings.start_minimized && !came_back && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) && !stream::host::waiting();
             }
@@ -507,6 +510,9 @@ fn main() {
                 let _ = win.show();
             }
             diag::window_shown();
+            if !dev {
+                setup::say_where_it_belongs();
+            }
             #[cfg(target_os = "macos")]
             selfshot::start(&win);
             saves::start(app.handle());

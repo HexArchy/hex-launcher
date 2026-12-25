@@ -5,3 +5,4 @@
 "NSRemovableVolumesUsageDescription" = "このドライブにあるゲームがHex Launcherに表示されます。";
 "NSNetworkVolumesUsageDescription" = "Hex Launcherは、このネットワークドライブで選択したフォルダーのみを読み取ります。";
 "NSFileProviderDomainUsageDescription" = "Hex Launcherは、選択したクラウドフォルダーを使ってライブラリーを同期します。";
+"NSLocalNetworkUsageDescription" = "Hex Launcherは、ホームネットワーク内でゲームのストリーミング元のPCを探し、スリープを解除します。";

@@ -17,6 +17,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -370,10 +371,44 @@ fn refused(e: &tauri_plugin_updater::Error) -> bool {
     matches!(e, tauri_plugin_updater::Error::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
 }
 
+/// What of a release fits this copy of Hex.
+#[derive(Debug, PartialEq)]
+enum Fits {
+    /// What the plugin takes by itself.
+    Usual,
+    /// Exactly this entry of `latest.json`, and no other in its place.
+    Only(String),
+    /// Nothing: this copy cannot replace itself.
+    Nothing,
+}
+
+/// The plugin falls back to the AppImage when a release has no entry for the kind of package, and would find out that it cannot install
+/// it only after the whole download. `appimage`: this process runs out of an AppImage file.
+fn fits(os: hex_platform::Os, arch: &str, package: Option<BundleType>, appimage: bool, in_passing: bool) -> Fits {
+    match (os, package) {
+        _ if in_passing => Fits::Nothing,
+        (hex_platform::Os::Linux, Some(BundleType::Deb)) => Fits::Only(format!("linux-{arch}-deb")),
+        (hex_platform::Os::Linux, Some(BundleType::Rpm)) => Fits::Only(format!("linux-{arch}-rpm")),
+        (hex_platform::Os::Linux, _) if !appimage => Fits::Nothing,
+        _ => Fits::Usual,
+    }
+}
+
 async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, String> {
     let hook_app = app.clone();
     let place_file = record_path(app).map(|p| p.with_file_name(PLACE));
     let hook_file = place_file.clone();
+    let fits = fits(
+        crate::platform::get().os(),
+        std::env::consts::ARCH,
+        tauri::utils::platform::bundle_type(),
+        std::env::var_os("APPIMAGE").is_some(),
+        hex_platform::host::in_passing(),
+    );
+    if fits == Fits::Nothing {
+        checked(app, "none", "");
+        return Ok(Round::Done(None));
+    }
     let mut builder = app.updater_builder().on_before_exit(move || {
         if let Some(f) = &hook_file {
             note_place(f, window_place(&hook_app));
@@ -387,6 +422,9 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
     // goes behind the plugin's own arguments; an installer that does not know it ignores it
     if let Some(arg) = place_file.as_deref().and_then(place_arg) {
         builder = builder.installer_arg(arg);
+    }
+    if let Fits::Only(entry) = fits {
+        builder = builder.target(entry);
     }
     checked(app, "checking", "");
     let found = match builder.build() {
@@ -488,6 +526,21 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_package_is_never_replaced_by_one_of_another_kind() {
+        use hex_platform::Os::{Linux, Macos, Windows};
+        let only = |s: &str| Fits::Only(s.into());
+        assert_eq!(fits(Linux, "x86_64", Some(BundleType::Deb), false, false), only("linux-x86_64-deb"));
+        assert_eq!(fits(Linux, "x86_64", Some(BundleType::Rpm), false, false), only("linux-x86_64-rpm"));
+        assert_eq!(fits(Linux, "x86_64", Some(BundleType::AppImage), true, false), Fits::Usual);
+        assert_eq!(fits(Linux, "x86_64", Some(BundleType::AppImage), false, false), Fits::Nothing, "unpacked: there is no file to replace");
+        assert_eq!(fits(Linux, "x86_64", None, false, false), Fits::Nothing, "built by a distribution");
+        assert_eq!(fits(Windows, "x86_64", Some(BundleType::Nsis), false, false), Fits::Usual);
+        assert_eq!(fits(Windows, "x86_64", None, false, false), Fits::Usual);
+        assert_eq!(fits(Macos, "aarch64", Some(BundleType::App), false, false), Fits::Usual);
+        assert_eq!(fits(Macos, "aarch64", Some(BundleType::App), false, true), Fits::Nothing, "from the disk image");
+    }
 
     fn record() -> Record {
         Record { from: "0.5.0".into(), to: "0.5.1".into(), notes: "### Fixed\n- **One thing.**".into(), place: serde_json::json!({ "screen": "library" }) }
