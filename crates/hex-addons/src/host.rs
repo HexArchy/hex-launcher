@@ -317,41 +317,23 @@ fn keep_damaged(root: &Path, file: &Path) -> String {
     }
 }
 
-/// `state.json` -> `state.json.tmp` (written and flushed) -> old file copied to `state.json.bak` -> tmp renamed over `state.json`.
+/// The old file is copied to `state.json.bak`, the new one written beside it and moved over it ([`crate::storage::write_whole`]).
 /// A crash or a full disk leaves either the old or the new file, never half of one.
 fn write_state(root: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
     let file = root.join(STATE_FILE);
-    let tmp = root.join(format!("{STATE_FILE}.tmp"));
     let bak = root.join(format!("{STATE_FILE}.bak"));
-    {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-    }
     // only a file that parses is worth keeping as the backup: a damaged current file must not overwrite a good .bak
     if std::fs::read_to_string(&file).is_ok_and(|s| serde_json::from_str::<StateFile>(&s).is_ok()) {
         let _ = std::fs::copy(&file, &bak);
     }
-    std::fs::rename(&tmp, &file).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
+    crate::storage::write_whole(&file, text.as_bytes())
 }
 
 fn load_state(root: &Path, warnings: &mut Vec<Warning>) -> StateFile {
     let file = root.join(STATE_FILE);
     let bak = root.join(format!("{STATE_FILE}.bak"));
     let parse = |p: &Path| -> Result<StateFile, String> {
-        // a virus scanner or a backup may hold the file for a moment: that is not damage
-        let mut read = std::fs::read(p);
-        for _ in 0..5 {
-            if read.as_ref().is_ok() || read.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            read = std::fs::read(p);
-        }
-        let s = String::from_utf8(read.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let s = String::from_utf8(crate::storage::read_patient(p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         serde_json::from_str::<StateFile>(s.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())
     };
     match std::fs::metadata(&file) {
@@ -711,7 +693,7 @@ impl AddonHost {
         Self::forget_running(g, id);
         Self::prune_overrides(g, None);
         Self::drop_theme_of(g, id);
-        for end in ["json", "json.corrupt", "json.prev"] {
+        for end in ["json", "json.bak", "json.corrupt", "json.prev"] {
             let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.{end}")));
         }
     }
@@ -2051,7 +2033,7 @@ mod tests {
         let id = full(&e);
         enable(&e, id);
         assert!(state_path(&e).is_file());
-        assert!(!e.host.root().join("state.json.tmp").exists(), "no temp file is left behind");
+        assert!(!e.host.root().join("state.tmp").exists(), "no temp file is left behind");
         // a second write keeps the previous good file as .bak
         e.host.set_permission(id, "storage", false).unwrap();
         let bak = e.host.root().join("state.json.bak");

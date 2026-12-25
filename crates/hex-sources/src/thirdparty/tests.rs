@@ -290,6 +290,14 @@ fn launch_follows_the_choice_and_refuses_unknown_launchers() {
     ch.set("minecraft", "prism").unwrap();
     assert_eq!(ch.get("minecraft").as_deref(), Some("prism"));
     assert_eq!(exe(&launch_cmd_for(&found, "minecraft", None, &ch).unwrap()).0, "/usr/bin/prismlauncher");
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // it may be replaced but not read just now
+        let _held = std::fs::File::options().read(true).share_mode(4).open(dir.join("c.json")).unwrap();
+        assert!(ch.set("terraria", "x").is_err());
+    }
+    assert_eq!(ch.get("minecraft").as_deref(), Some("prism"), "one choice more does not cost the others");
     // an explicit launcher overrides the remembered one
     assert_eq!(exe(&launch_cmd_for(&found, "minecraft", Some("minecraft-launcher"), &ch).unwrap()).0, "/usr/bin/minecraft-launcher");
     assert!(launch_cmd_for(&found, "minecraft", Some("lunar"), &ch).is_err());

@@ -342,6 +342,7 @@ export const texts = {
   'toast.unfav': '« {t} » retiré des favoris',
   'notice.undone': 'La restauration d’une copie de sauvegarde a été interrompue ; les données précédentes sont rétablies. Les fichiers remplacés sont dans le dossier de données : {f}',
   'notice.undoLost': 'La restauration d’une copie de sauvegarde a été interrompue et les données précédentes n’ont pas pu être rétablies. Ce qu’il en reste est dans le dossier de données : {f}. Vérifiez votre bibliothèque ou restaurez à nouveau la copie.',
+  'notice.mended': 'Dans le fichier de données « {f} », quelques entrées endommagées ont été laissées de côté ; tout le reste est là. L’original est conservé à côté.',
   'notice.restored': 'Le fichier de données « {f} » était endommagé ; il a été restauré depuis sa copie de sauvegarde. La version endommagée est conservée à côté.',
   'notice.reset': 'Le fichier de données « {f} » était endommagé et repart de zéro. La version endommagée est conservée à côté (.corrupt).',
   'toast.refreshed': 'Bibliothèque actualisée',

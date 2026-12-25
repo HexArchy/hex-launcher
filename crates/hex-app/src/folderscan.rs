@@ -145,13 +145,13 @@ fn file_path(app: &AppHandle) -> CmdResult<PathBuf> {
 
 fn read_file(app: &AppHandle) -> FoldersFile {
     let _one = locked(&FILE);
-    file_path(app).ok().and_then(|p| persist::read_json_lenient::<FoldersFile>(&p).ok()).and_then(|(v, _)| v).unwrap_or_default()
+    file_path(app).ok().and_then(|p| persist::read_json_mended::<FoldersFile>(&p).ok()).and_then(|(v, _)| v).unwrap_or_default()
 }
 
 fn edit_file(app: &AppHandle, f: impl FnOnce(&mut FoldersFile)) -> CmdResult<()> {
     let path = file_path(app)?;
     let _one = locked(&FILE);
-    let mut v = persist::read_json_lenient::<FoldersFile>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
+    let mut v = persist::read_json_mended::<FoldersFile>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
     f(&mut v);
     persist::write_json_atomic(&path, &v).map_err(err)
 }
