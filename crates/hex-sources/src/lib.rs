@@ -13,6 +13,7 @@ pub mod ea;
 pub mod emulators;
 pub mod epic;
 pub mod external;
+pub mod galaxylocks;
 pub mod gog;
 pub mod heroic;
 pub mod hydra;

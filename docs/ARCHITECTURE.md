@@ -632,6 +632,7 @@ while something moves, up to 60 s when idle or while a game runs.
 | `downloads_stores` | `BackendInfo[]`: level, actions with their route, drive choice |
 | `downloads_plan {id, action, size, variant}` | `DownloadPlan {route, targets, preferred, sizeBytes, variants}`; changes nothing. `preferred` is the drive to offer first, the one with the most room; a target has `fits` |
 | `downloads_request {id, action, target, size, variant}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
+| `downloads_update_all {ids}` | `{queued, failed}`: the waiting updates of the stores' own queues, at most 200. One restart per store, one start of a client that updates by itself (Riot), never a window |
 | `downloads_clear` | forgets the finished ones |
 | `couch_later {action: sleep\|shutdown\|null}` | plans it for when the downloads are done, or forgets it; refused while nothing downloads; `null` ends the sleep timer too |
 | `couch_timer {minutes}` | the sleep timer, 1 to 720 minutes; one plan at a time. `couch_status.later.at` is its end (Unix seconds) |
@@ -662,6 +663,12 @@ Rules for writing to a launcher:
 * A move copies to `<name>.hex-moving`, checks it, switches the record, and only then deletes the old folder. Links are refused.
 
 Steam gives no live byte count, so progress is its logged rate multiplied by time and marked `estimated`.
+What its scheduler gave up with (`content_log.txt`) is judged by `steam::verdict`: no connection is a wait (`noConnection`, Steam goes on by itself), a running game another one, and only what stays until somebody acts is
+`failed` with an issue of its own (`noSpace`, `diskError`, `noAccess`, `fileLocked`, `notAvailable`, else `storeError`). Results of a run that touched only workshop items are not the game's; a new start of Steam clears them all.
+`dueAt` (Unix seconds, only on a queued update in the store's queue while its client runs): when Steam will start it, from "Update delayed for N secs" in the same log. More than 15 minutes away it does not hold up "sleep when done".
+A helper started through Steam (`is_tool_appid`: a wallpaper, SteamVR) is no game: the looks go on and the computer may sleep. It still keeps Steam from being closed; `waitFor` names it, never a hidden game.
+What Steam installs or removes by itself is noticed by `installed_mark()`: the installed ids per library folder, from the manifests of the same look. A difference inside a folder that was there both times, and that no finished
+download explains, calls `Host::library_changed`, which reads the libraries again, at most once in 30 s. Hex coming to the front looks at once (at most every 10 s).
 
 ### itch.io through butler (`hex-downloads/src/butler`, `hex-app/src/itch.rs`)
 
@@ -808,7 +815,7 @@ UI filter "Только установленные / Все купленные" 
 Owned-only games have no `installDir`; the UI shows "Установить" -> `install` instead of "Играть".
 
 Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<appid>`, `com.epicgames.launcher://apps/<appName>?action=install`,
-GOG `GalaxyClient.exe /gameId=<id> /command=installGame` (Windows; after ten seconds without a window of Galaxy or a download, 25 when Galaxy had to start, and on macOS at once `goggalaxy://openGameView/<id>`), EA / Ubisoft / Riot / Battle.net: open the launcher. Download pages: `store.steampowered.com/about`, `store.epicgames.com/download`,
+GOG `GalaxyClient.exe /gameId=<id> /command=installGame` (Windows; after ten seconds without a window of Galaxy or a download, 25 when Galaxy had to start; a Galaxy that has to start is started without the command and gets it once its lock files in `%ProgramData%\GOG.com\Galaxy\lock-files` say that it listens, then the page (`gogstart.rs`, `galaxylocks.rs`); on macOS at once `goggalaxy://openGameView/<id>`), EA / Ubisoft / Riot / Battle.net: open the launcher. Download pages: `store.steampowered.com/about`, `store.epicgames.com/download`,
 `gog.com/galaxy`, `ea.com/ea-app`, `ubisoft.com/en-us/ubisoft-connect`, `download.battle.net`, `playvalorant.com`.
 
 ### Storage and safety
