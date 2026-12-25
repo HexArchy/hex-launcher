@@ -112,3 +112,34 @@ test('without the focus: a press is one press, however short it is and however l
     assert.equal(await count(async () => { await tap(40, 120); await tap(300); }), 0, 'it was meant for another window');
   } finally { document.hasFocus = hasFocus; api.padIsOurs = padIsOurs; }
 });
+
+test('an arrow that finds nothing scrolls the page, but not under the arrow at the top and not behind a picture', async () => {
+  const page = document.createElement('div'), back = document.createElement('button'), viewer = document.createElement('div');
+  page.className = 'screen.active';   // one name: the helper knows no pairs
+  back.className = 'st-back';
+  back.contains = (e) => e === back;
+  back.getBoundingClientRect = () => ({ left: 0, top: 0, width: 9, height: 9 });
+  page.contains = (e) => e === page || e === back;
+  page.append(back, viewer);
+  let at = 0;
+  Object.assign(page, { isConnected: true, getClientRects: () => [1], clientHeight: 500, clientWidth: 900, scrollHeight: 5000, scrollWidth: 900, scrollTop: 0, scrollTo: ({ top }) => { at++; page.scrollTop = top; } });
+  const find = page.querySelector;
+  document.elementFromPoint = () => back;
+  globalThis.getComputedStyle = () => ({ overflowY: 'auto', overflowX: 'visible' });
+  app.append(page);
+  try {
+    await press('down');
+    assert.equal(at, 1);
+    page.scrollTop = 1000;
+    buttons[14].pressed = true; await wait(40); buttons[14].pressed = false; await wait(60);   // Left: the arrow
+    assert.ok(back.names.has('is-focus'));
+    await press('up');
+    assert.equal(at, 1, 'on the arrow');
+    await press('down');
+    assert.ok(!back.names.has('is-focus'));
+    at = 0;
+    page.querySelector = function (s) { return s.includes('.pview') ? viewer : find.call(this, s); };
+    await press('down');
+    assert.equal(at, 0, 'behind a picture');
+  } finally { page.remove(); delete globalThis.getComputedStyle; }
+});

@@ -674,8 +674,8 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       case 'down':
         if (at < 0) focusFirst(); else if (at < rs.length - 1) focusAt(rs[at + 1].key, nearest(rs[at + 1]), { side: false });
         return true;
-      case 'left': if (pos) focusAt(pos.key, pos.c - 1); return true;
-      case 'right': if (pos) focusAt(pos.key, pos.c + 1); return true;
+      case 'left': if (pos) focusAt(pos.key, pos.c - 1); else focusFirst(); return true;   // no ring yet: the arrow brings it, it does not scroll a row
+      case 'right': if (pos) focusAt(pos.key, pos.c + 1); else focusFirst(); return true;
       case 'accept': if (pos) by[pos.key].btns[pos.c].click(); return true;
       case 'back': return false;
       default: return false;

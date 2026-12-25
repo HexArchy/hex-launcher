@@ -167,3 +167,13 @@ test('opened again it starts at its top, with the ring there', async () => {
   assert.equal(p.ring(), first);
   p.end();
 });
+
+test('an arrow to the side before the ring is there brings the ring', async () => {
+  wait = { get_game_details: 5000 };
+  const p = open(false, () => about('words'), { game_sessions: () => played });
+  await sleep(60);
+  assert.equal(p.ring(), '');
+  p.det.command('right');   // it scrolled the row under the place where the ring came then
+  assert.equal(p.ring(), 'sess');
+  p.end();
+});

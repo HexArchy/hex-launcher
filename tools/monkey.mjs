@@ -67,7 +67,7 @@ function inPage() {
     return { where, home, input: s.input, layer };
   }
   const MARKED = ':is(.is-focus, .focus, .on):not(.sw, i, svg *)';
-  const typing = (layer) => document.documentElement.classList.contains('osk-open') && !layer.matches('#couch, #stage, .upd, .upd-full');   // the keyboard on the screen has the keys
+  const typing = (layer) => m.oskHasKeys(layer);
   function rings() {
     const { layer } = look(), ae = document.activeElement;
     const zone = document.documentElement.classList.contains('in-zone');
@@ -157,7 +157,7 @@ function inPage() {
       const b = all[Math.floor(r * all.length)]; return b ? [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)] : null;
     },
     check,
-    look: () => { const { where, home, input } = look(); return { where, home, input, stage: m.state.stage, locked: m.state.family?.mode === 'locked', print: print() }; },
+    look: () => { const { where, home, input } = look(); return { where, home, input, stage: m.state.stage, locked: m.state.family?.mode === 'locked', swap: m.state.padSwap, print: print() }; },
     /** The buttons the hint bar promises now. */
     hints: () => (m.state.input === 'mouse' ? [] : m.currentHints().map(([b]) => b)),
     began() { hinting = true; changes.n = 0; had = print(); },
@@ -244,7 +244,7 @@ class Player {
       if (!s || s.home) break;
       path.push(s.where);
       const was = s.print;
-      await h.act(i % 2 ? 'key:Escape' : 'pad:B');
+      await h.act(i % 2 ? 'key:Escape' : s.swap ? 'pad:A' : 'pad:B');
       for (const ms of [30, 60, 120, 250, 500]) { await b.sleep(ms); s = await h.call('__mk.look()'); if (!s || s.print !== was) break; }
       if (s && s.print === was) { if (++idle === 3) return [...this.logs(), `Back does nothing in ${s.where}`]; } else idle = 0;
     }
@@ -265,7 +265,8 @@ class Player {
     const { b, h } = this, BUTTONS = { accept: ['A'], back: ['B'], menu: ['X'], filters: ['V'], search: ['Y'], settings: ['S'], undo: ['L3'], system: ['R3'], tabs: ['RB', 'LB'], page: ['RT', 'LT'], move: ['R', 'D', 'L', 'U'], sides: ['R', 'L'] };
     const all = await h.call('__mk.hints()') || [];
     if (!all.includes(k) || !BUTTONS[k]) return [];
-    const where = (await h.call('__mk.look()'))?.where;
+    const { where, swap } = await h.call('__mk.look()') || {};
+    if (swap) [BUTTONS.accept, BUTTONS.back] = [BUTTONS.back, BUTTONS.accept];   // "yes" is the right button, as the player chose in the settings
     await h.call('__mk.began(), 1');
     let did = false;
     for (const p of BUTTONS[k]) {
