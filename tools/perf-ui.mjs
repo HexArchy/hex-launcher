@@ -4,6 +4,7 @@
 //   node tools/perf-ui.mjs screens [the same]      the ways from Home: Store, Settings, one move, a library that changed
 //   node tools/perf-ui.mjs load  [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=3] [--cpu=1] [--minutes=0]
 //   node tools/perf-ui.mjs leaks [the same] [--times=20] [--only=stats,mods]      opens and closes every screen, prints what each leaves behind
+//   node tools/perf-ui.mjs hours [the same] [--walks=10] [--pages=300]      walks through every screen, other games each time: what is kept, and what still works at rest, beside a game and minimised
 //   node tools/perf-ui.mjs info [the same]         a game page and its second screen: a game played lately, and one left alone for a month
 //   node tools/perf-ui.mjs art [the same] [--delay=120]      the backdrop: how long the picture of the next game takes, pictures asked for twice
 //   node tools/perf-ui.mjs gallery [the same]      10,000 screenshots: the first picture and a held arrow
@@ -17,6 +18,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
 import { launch } from './site/cdp.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -354,6 +356,77 @@ async function art(answers) {
   table(rows);
 }
 
+/** Hours of use in minutes: walks through every screen, each time with other games, other words and other shop pages. Prints what is there after each, and what the page still does at rest, beside a game and minimised. */
+async function hours(answers) {
+  const walks = +(opt.walks || 10), asks = ['get_game_details', 'get_game_reviews', 'get_game_news', 'game_sessions', 'media_game', 'get_trophies', 'get_trophy_pins', 'game_note', 'get_pcgw'];
+  for (let v = 0; v < uis.length; v++) {
+    await open(v, null, 1);
+    answers[v] = { ...answers[v], ...await page.js(`(async () => { const { mockInvoke } = await import('/mock.js'), id = JSON.parse(__p.rec.get_library).games.find((g) => g.source === 'steam' && g.installed).id, r = {}; for (const c of ${JSON.stringify(asks)}) r[c] = JSON.stringify(await mockInvoke(c, { id, lang: 'russian' })) ?? 'null'; return r; })()`) };
+  }
+  const words = ['dark', 'neon', 'star 1', 'ведьмак', 'iron', 'lost', 'harbor', 'outer', 'final 7', 'shadow', 'kingdom', 'empire'];
+  const layers = { n: 0, mb: 0 };
+  page.on('LayerTree.layerTreeDidChange', (p) => { const l = (p.layers || []).filter((x) => x.drawsContent); layers.n = l.length; layers.mb = l.reduce((a, x) => a + x.width * x.height * 4, 0) / 1048576; });
+  for (let v = 0; v < uis.length; v++) {
+    await open(v, answers[v], 1); await page.js(HOOK); await page.send('Network.disable'); await page.send('LayerTree.disable'); await page.send('LayerTree.enable');   // DevTools keeps every answer it records
+    await page.js(`(() => { const c = window.__c = { raf: 0, timeout: 0 }; const r = window.requestAnimationFrame, s = window.setTimeout; window.requestAnimationFrame = (f) => { c.raf++; return r(f); }; window.setTimeout = (f, ms, ...a) => { c.timeout++; return s(f, ms, ...a); }; })()`);
+    await page.sleep(9000);
+    console.log(`\n${uis[v][0]}: ${games} games, ${walks} walks\n\n| after | nodes | of them in the page | listeners | intervals | heap, MB | renderer, private MB | pictures in the page, MB decoded | layers | their MB |\n|---|---|---|---|---|---|---|---|---|---|`);
+    const say = async (name) => {
+      const hp = await heap(), p = await page.js(`(() => { const n = document.getElementsByTagName('*').length, seen = new Map(); for (const i of document.images) if (i.complete && i.naturalWidth) seen.set(i.currentSrc, i.naturalWidth * i.naturalHeight * 4); return [n, seen.size, [...seen.values()].reduce((a, b) => a + b, 0) / 1048576]; })()`);
+      console.log(`| ${name} | ${hp.nodes} | ${p[0]} | ${hp.listeners} | ${hp.intervals} | ${hp.heap.toFixed(1)} | ${renderer()} | ${p[1]}, ${p[2].toFixed(0)} | ${layers.n} | ${layers.mb.toFixed(0)} |`);
+      return hp;
+    };
+    /** What still happens in `s` seconds without an input. */
+    const rest = async (name, s = 20) => {
+      const c0 = await page.js('({ ...__c, calls: __p.calls.length })'), m0 = await metrics();
+      await page.sleep(s * 1000);
+      const m1 = await metrics(), c1 = await page.js('({ ...__c, calls: __p.calls.length, vis: document.visibilityState, quiet: document.documentElement.classList.contains("quiet"), intervals: [...__p.intervals.values()], anim: document.getAnimations().filter((a) => a.playState === "running").map((a) => (a.animationName || a.id || "script") + " @ " + (a.effect.target?.className || a.effect.target?.id || a.effect.target?.tagName)), calls2: __p.calls.slice(' + c0.calls + ').map((x) => x[0]) })');
+      console.log(`  ${name}: ${s} s, page ${c1.vis}${c1.quiet ? ', quiet' : ''}: work ${((m1.TaskDuration - m0.TaskDuration) * 1000 / s).toFixed(1)} ms/s (script ${((m1.ScriptDuration - m0.ScriptDuration) * 1000 / s).toFixed(1)}, style ${((m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000 / s).toFixed(1)}, layout ${((m1.LayoutDuration - m0.LayoutDuration) * 1000 / s).toFixed(1)}), frames asked ${c1.raf - c0.raf}, timers set ${c1.timeout - c0.timeout}, intervals [${c1.intervals}], questions [${c1.calls2}], running [${[...new Set(c1.anim)].join('; ')}]`);
+    };
+    await say('the start'); await rest('Home at rest');
+    const openIt = (how, id) => page.js((Array.isArray(how) ? `import('/js/${how[0]}.js').then((m) => m[${JSON.stringify(how[1])}](${how[2] ? JSON.stringify(id) : ''}))` : `__s().then((m) => m.set(${JSON.stringify(how)}))`) + '.then(() => 0)');
+    const home = async () => { for (let k = 0; k < 4 && !await page.js("__s().then((m) => !m.state.overlay && m.state.screen === 'home' && !document.querySelector('.fsheet.shown, .couch-open'))"); k++) await page.key('Escape', 100); await go({ overlay: null, screen: 'home' }); await page.sleep(120); };
+    const ids = await page.js("__s().then((m) => m.state.games.filter((g) => g.installed && g.source === 'steam').map((g) => g.id))");
+    let k = 0;
+    for (let i = 1; i <= +(opt.pages || 0); i++) {   // --pages=300: one game after the other
+      await go({ screen: 'page', pageId: ids[k++ % ids.length], pageFrom: 'home' }); await page.sleep(130); await page.js("document.querySelector('#page .peek')?.click()"); await page.sleep(130); await go({ screen: 'home' }); await page.sleep(60);
+      if (i % 100 === 0) await say(`${i} game pages`);
+    }
+    for (let w = 1; w <= walks; w++) {
+      const id = ids[k++ % ids.length];
+      await hold('ArrowRight', 8); await page.sleep(500);
+      for (let i = 0; i < 6; i++) { await go({ screen: 'page', pageId: ids[k++ % ids.length], pageFrom: 'home' }); await page.sleep(450); await page.js("document.querySelector('#page .peek')?.click()"); await page.sleep(450); await home(); }
+      await go({ screen: 'library' }); await page.sleep(400); await hold('ArrowDown', 30); await page.sleep(200); await home();
+      for (const tab of ['wishlist', 'free', 'deals', 'catalog']) { await go({ screen: 'store', storeTab: tab }); await page.sleep(500); }
+      const keys = await page.js("import('/js/catalog.js').then(async (m) => { m.openGrid({ tags: [19] }); await new Promise((r) => setTimeout(r, 900)); for (let i = 0; i < 4; i++) { m.loadMore(); await new Promise((r) => setTimeout(r, 400)); } return m.cat.items.map((i) => i.key); })");
+      for (let i = 0; i < 4 && keys.length; i++) { await go({ screen: 'storepage', storePageKey: keys[(k + i) % keys.length], storePageTitle: null, storeFrom: 'store' }); await page.sleep(600); await go({ screen: 'store' }); await page.sleep(150); }
+      await page.js("import('/js/catalog.js').then((m) => m.backToFront())"); await home();
+      await go({ overlay: 'search' }); await page.sleep(400);
+      for (let i = 0; i < 3; i++) { await page.js(`(() => { const i = document.querySelector('#search input'); i.value = ${JSON.stringify(words[(w * 3 + i) % words.length])}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await page.sleep(300); }
+      await home();
+      for (const p of ['screen', 'accounts', 'start', 'sound', 'pad', 'profiles', 'phone', 'extras', 'signins', 'mcp']) { await go({ overlay: 'settings', settingsPage: p }); await page.sleep(250); await go({ overlay: null }); await page.sleep(60); }
+      for (const [name, how] of Object.entries(SCREENS)) if (how && !['page', 'library', 'store', 'search', 'settings'].includes(name)) { await openIt(how, id); await page.sleep(350); await home(); }
+      await page.js(`(async () => { const l = await window.__TAURI__.core.invoke('get_library'); l.games[${w}].playtimeSecs++; (await __s()).setLibrary(l); })()`); await page.sleep(400);   // a game was played: the library comes anew
+      if ([1, 2, 3, 5, 10].includes(w) || w === walks) await say(`walk ${w}`);
+    }
+    await page.sleep(8000); await say('8 s later'); await rest('Home at rest');
+    await page.js("__s().then((m) => m.set({ running: { [m.state.games.find((g) => g.installed).id]: 'running' } })); Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true }); window.dispatchEvent(new Event('blur'))");
+    await page.sleep(2500); await rest('beside a game'); await say('beside a game');
+    await page.js("__s().then((m) => m.set({ running: {} })); delete document.hasFocus; window.dispatchEvent(new Event('focus'))");
+    await page.sleep(1000);
+    const win = (await page.send('Browser.getWindowForTarget')).result?.windowId;
+    await page.send('Browser.setWindowBounds', { windowId: win, bounds: { windowState: 'minimized' } });
+    await page.sleep(2500); await rest('minimised', 40); await say('minimised');
+    await page.send('Browser.setWindowBounds', { windowId: win, bounds: { windowState: 'normal' } });
+    await page.sleep(1000);
+  }
+}
+
+/** Private memory of the page's process. */
+function renderer() {
+  try { return execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${page.pid}' | Where-Object { $_.CommandLine -match '--type=renderer' } | ForEach-Object { [math]::Round((Get-Process -Id $_.ProcessId).PrivateMemorySize64 / 1MB) }) | Sort-Object -Descending | Select-Object -First 1`], { encoding: 'utf8', windowsHide: true }).trim(); } catch { return '?'; }
+}
+
 let code = 0;
 try {
   page = await launch({ browser: 'edge', width, height, args: ['--hide-scrollbars'] });
@@ -368,7 +441,7 @@ try {
     answers.push(rec);
   }
   errors.length = 0;
-  await ({ load, screens, leaks, gallery, info, art }[mode] || start)(answers);
+  await ({ load, screens, leaks, hours, gallery, info, art }[mode] || start)(answers);
   if (errors.length) { console.log('\nerrors of the page:\n' + [...new Set(errors)].slice(0, 10).join('\n')); code = 1; }
 } finally { page?.close(); srv.close(); }
 setTimeout(() => process.exit(code), 2500);
