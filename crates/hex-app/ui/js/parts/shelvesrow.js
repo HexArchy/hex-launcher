@@ -50,6 +50,6 @@ export function shelvesRow(rerender) {
   }
   return {
     load,
-    rows: () => (found ? [{ key: 'shelves', kind: 'action', chev: true, label: t('sh.row'), desc: busy ? t('set.d.working') : cap(sums(found).join(', ')), run }] : []),
+    rows: () => (found ? [{ key: 'shelves', kind: 'action', label: t('sh.row'), desc: busy ? t('set.d.working') : cap(sums(found).join(', ')), run }] : []),
   };
 }

@@ -5,11 +5,11 @@ import { settings } from './helpers/settings.mjs';
 
 const { api, state, set, wait, rows, open, keys } = await settings('#settings&screens&nonotes&steam&sm&shelves');
 const { shelfLines } = await import('../../crates/hex-app/ui/js/parts/shelvesrow.js');
+const { askCommand, isReviewOpen } = await import('../../crates/hex-app/ui/js/parts/ask.js');
 const { undoLast } = await import('../../crates/hex-app/ui/js/undo.js');
 const lib = await api.getLibrary();
 set({ games: lib.games, launchers: lib.launchers });
 const row = () => rows().find((r) => r.dataset.key === 'shelves');
-const button = (text) => document.querySelectorAll('.ask-btns .cbtn').find((b) => b.textContent === text);
 
 test('the confirmation: hidden games are a number, six names at most, a collection with a rule says so', () => {
   const c = (name, games, partly = false) => ({ name, games, partly });
@@ -27,10 +27,12 @@ test('nothing happens before the yes, then the row is gone until the change is t
   const take = api.steamShelvesTake;
   api.steamShelvesTake = () => { taken++; return take(); };
   row().click(); await wait(50);
-  button('Отмена').click(); await wait(50);
+  assert.ok(isReviewOpen());
+  askCommand('back'); await wait(50);
   assert.equal(taken, 0);
   row().click(); await wait(50);
-  button('Добавить').click(); await wait(100);
+  askCommand('down'); askCommand('accept'); if (isReviewOpen()) askCommand('accept');
+  await wait(100);
   assert.equal(taken, 1);
   assert.ok(!keys().includes('shelves'));
   assert.ok(state.undo);
