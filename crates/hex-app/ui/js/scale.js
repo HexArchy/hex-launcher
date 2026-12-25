@@ -4,7 +4,9 @@ import { isCjk } from './langs.js';
 export const UI_SCALES = [80, 90, 100];   // larger steps overflow the 2560x1440 layout
 /** Text size (settings.textSize): the factor of --text. Text only, tiles and margins keep their size; "auto" follows Windows (Environment.textScale). */
 export const TEXT_SIZES = { standard: 1, large: 1.12, largest: 1.25 };
-const FLOOR = 0.46;   // px per unit: below this, 28u text would drop under ~13 px
+let FLOOR = 0.46;   // px per unit: below this, 28u text would drop under ~13 px. The same number stands in css/base.css
+/** The public demo goes lower on a phone (site/demo/demo/demo.css), where a screen would not fit otherwise. */
+export const setFloor = (px) => { if (px !== FLOOR) { FLOOR = px; globalThis.dispatchEvent?.(new Event('resize')); } };
 // A character of 20 strokes needs more pixels than a letter: 28u text stays at 15 px or more in Chinese, Japanese and Korean
 const FLOOR_CJK = 0.54;
 /** "Screen edges" (settings.screenEdges): the free part on each side, in tenths of a percent (crates/hex-core SCREEN_EDGES_MAX). */

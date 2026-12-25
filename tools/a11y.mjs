@@ -224,6 +224,13 @@ async function walk(b, open, route, lang, put) {
     if (SAY) console.log(`      ${s.say}`);
     if (done.has(s.sig) && i > (tiles ? 6 : 0)) break;
   }
+  // on a screen Tab goes on from control to control: it must not be pulled back to the marked tile
+  let x = await b.js('__ax.look()');
+  if (!x.layer && await b.js('[...(document.querySelector(".screen.active")?.querySelectorAll("button:not([disabled]), a[href]") || [])].filter((e) => e.tabIndex >= 0 && !e.closest("[inert], [hidden]") && e.checkVisibility()).length > 1')) {
+    const stops = new Set([x.f]);
+    for (let i = 0; i < 3; i++) { await press('Tab'); await b.sleep(150); x = await b.js('__ax.look()'); stops.add(x.f); }
+    if (stops.size < 2) put(`Tab does not get past "${(x.mark || '').slice(0, 44)}"`);
+  }
   return done.size;
 }
 
