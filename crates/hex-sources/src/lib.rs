@@ -28,6 +28,7 @@ pub mod sqlite;
 pub mod steam;
 pub mod steamtwin;
 pub mod thirdparty;
+pub mod tls;
 pub mod ubisoft;
 pub mod util;
 pub use hex_platform::vdf;
