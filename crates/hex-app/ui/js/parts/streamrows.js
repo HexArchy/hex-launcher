@@ -16,7 +16,8 @@ const GOOD_ID = /^[\w:.\-!+{}]{1,160}$/;
 /** `rl` = the settings row list; `show(page)` opens a settings page, `jump(page)` one that hangs elsewhere; `rerender()` redraws it; `back()` leaves the second page. */
 export function createStreamPages({ rl, show, jump, rerender, back }) {
   let busy = '', note = '', lost = false, reading = false;
-  let picked = null;   // the games of the second page while they are being chosen
+  let picked = null, before = '';   // the games of the second page while they are being chosen, and what was ticked when it opened
+  const ticks = () => [...picked].sort().join();
 
   async function load() {
     reading = true;
@@ -115,8 +116,7 @@ export function createStreamPages({ rl, show, jump, rerender, back }) {
   /** On the way out: true while the page stays. It asks and does not save by itself, because the system may want an administrator's yes for it. */
   function leave() {
     if (busy === 'games') return true;   // the save leads out by itself
-    const { add, del } = changed();
-    if (!add && !del) return false;
+    if (!picked || ticks() === before) return false;   // a game that is gone from this PC is a change of the list, but not of the player
     openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('kg.save'), run: save }, { label: t('kg.drop'), run: () => { picked = null; back(); } }], { title: t('sm.leaveAsk'), index: 1 });
     return true;
   }
@@ -124,7 +124,7 @@ export function createStreamPages({ rl, show, jump, rerender, back }) {
     const host = state.streaming && state.streaming.host;
     if (!host || !host.found) return [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
     const list = games(), own = new Set(list.map((g) => g.id));
-    if (!picked) picked = new Set(host.games.filter((id) => own.has(id)));
+    if (!picked) { picked = new Set(host.games.filter((id) => own.has(id))); before = ticks(); }
     const { add, del } = changed();
     const flip = (id) => { if (picked.has(id)) picked.delete(id); else if (picked.size >= MAX_GAMES) { toast(t('sm.tooMany', { n: MAX_GAMES })); return; } else picked.add(id); rerender(); };
     if (!list.length && !host.games.length) return [{ key: 'none', kind: 'info', quiet: true, label: t('sm.gamesNone') }];

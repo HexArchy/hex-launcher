@@ -16,7 +16,9 @@ const { mountSettings } = await import(ui + 'js/views/settings.js');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 Object.getPrototypeOf(app).animate = () => ({});
 Object.assign(state, { settings: await api.getSettings(), platform: await api.platformCapabilities(), env: await api.getEnvironment(), shopSettings: await api.shopGetSettings() });
-setLibrary({ launchers: [], games: [['steam:1245620', 'ELDEN RING'], ['steam:1091500', 'Cyberpunk 2077'], ['steam:7', 'Seven']].map(([id, title]) => ({ id, title, source: 'steam', installed: true })) });
+const GAMES = [['steam:1245620', 'ELDEN RING'], ['steam:1091500', 'Cyberpunk 2077'], ['steam:7', 'Seven']];
+const library = (games) => setLibrary({ launchers: [], games: games.map(([id, title]) => ({ id, title, source: 'steam', installed: true })) });
+library(GAMES);
 const layer = Object.assign(document.createElement('div'), { after() {} }), byId = document.getElementById;
 document.getElementById = (id) => (id === 'menu' ? layer : byId(id));
 const root = document.createElement('div');
@@ -47,6 +49,24 @@ test('ticked games are never dropped without a question', async () => {
   menuCommand('down'); menuCommand('accept'); await wait(60);
   assert.equal(title(), t('set.cat.stream'), 'left without saving');
   assert.ok(!isMenuOpen(), 'and not asked twice');
+});
+
+test('Back asks only about what the player ticked, and "Save" leads out', async () => {
+  library(GAMES.slice(1));   // a game of the list is not on this PC any more
+  await open('stream');
+  row('games').click(); await wait(60);
+  await back();
+  assert.ok(!isMenuOpen(), 'the player changed nothing');
+  assert.equal(title(), t('set.cat.stream'));
+  library(GAMES);
+  row('games').click(); await wait(60);
+  row('g-steam:7').click();
+  location.hash = '#settings&vpgames&mcpon&smnone';   // nobody refuses now
+  await back();
+  menuCommand('accept'); await wait(900);
+  assert.equal(title(), t('set.cat.stream'));
+  assert.ok(!isMenuOpen(), 'and not asked twice');
+  assert.ok(state.streaming.host.games.includes('steam:7'));
 });
 
 test('the page that needs the sync leads there, and Back returns', async () => {
