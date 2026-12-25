@@ -25,11 +25,11 @@ export function openGameTrophies(id, { focus = null, from = null } = {}) {
 
 export function mountGameTrophies(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
-  const title = h('h1', { class: 'st-title' });
+  const title = h('h1', { class: 'st-title' }, t('tro.title')), sub = h('p', { class: 'st-sub' });
   const tools = h('div', { class: 'stt-tabs gtro-tools', role: 'tablist' });
   const body = h('div', { class: 'stt-body' });
   const scroller = softTop(h('div', { class: 'stat-scroll gtro-scroll' }, body));
-  root.append(back, title, tools, scroller);
+  root.append(back, title, sub, tools, scroller);
 
   let data = null, pins = [], loading = false, failed = false, my = 0;
   let cat = 'all', sort = 'default';
@@ -138,7 +138,7 @@ export function mountGameTrophies(root) {
 
   function render(animate = false) {
     const g = state.games.find((x) => x.id === ctx.id);
-    title.textContent = g ? t('gtro.title', { g: g.title }) : t('tro.title');
+    sub.textContent = g ? g.title : '';
     rows = [];
     body.replaceChildren();
     if (!cats().includes(cat)) cat = 'all';

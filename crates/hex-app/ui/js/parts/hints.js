@@ -10,6 +10,7 @@ import { isPromptOpen, promptHints } from './prompt.js';
 import { isUpdateOpen, updateHints } from './update.js';
 import { isCouchOpen, couchHints } from './couch.js';
 import { canGoNext } from '../undo.js';
+import { isInHead } from '../backarrow.js';
 import { hintNodes } from './glyphs.js';
 import { startHint } from './gameblock.js';
 import { mediaHints } from '../media.js';
@@ -54,7 +55,7 @@ function statsHints() {
   const has = (s) => document.querySelector('#stats ' + s), day = has('.stt-day.on');
   const month = has('.stt-pick:not(.dim)') ? [['page', 'hint.month']] : [];
   if (day) return [['move', 'stats.h.day'], ...(day.classList.contains('none') ? [] : [['accept', 'hint.open']]), ['tabs', 'hint.tabs'], ...month, ['back', 'hint.back']];
-  return [...(state.undo ? [['undo', 'hint.undo']] : []), ['tabs', 'hint.tabs'], ...month, ['accept', has('.empty .on') ? 'hint.select' : 'hint.open'], ...(has('.hist-row.on:not(.out)') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
+  return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', has('.empty .on') ? 'hint.select' : 'hint.open'], ...(has('.hist-row.on:not(.out)') ? [['menu', 'hint.actions']] : []), ['tabs', 'hint.tabs'], ...month, ['back', 'hint.back']];
 }
 
 /** The overlays that are a list of rows and nothing else. */
@@ -76,6 +77,7 @@ function hintsHere() {
   if (isPinOpen()) return pinHints();
   if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'soc.j.later']];
   if (isPromptOpen()) return promptHints();
+  if (isInHead()) return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ...(state.wizardBack ? [['back', 'hint.back']] : [])];
   if (state.overlay === 'search') {
     // a pad in the field: "yes" brings the keyboard back, also when nothing was found

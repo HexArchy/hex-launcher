@@ -3,7 +3,7 @@ import { h, enter } from '../dom.js';
 import { playtimeInfo, fmtLast, fmtSize } from '../util.js';
 import { t } from '../i18n.js';
 import { updateFact } from '../downloads.js';
-import { onMac, macRun, isAway } from '../state.js';
+import { state, onMac, macRun, isAway } from '../state.js';
 
 export function createInfoCard() {
   const v = { time: h('b'), last: h('b'), size: h('b'), mac: h('b') };
@@ -22,8 +22,9 @@ export function createInfoCard() {
     timeLabel.textContent = pt.label;
     v.time.textContent = pt.text;
     timeCell.hidden = !pt.text || (!g.installed && !g.playtimeSecs && !g.lastPlayed);
-    v.last.textContent = fmtLast(g);
-    lastCell.hidden = !g.lastPlayed;
+    const now = state.running[g.id] === 'running';
+    v.last.textContent = now ? t('dl.now') : fmtLast(g);
+    lastCell.hidden = !now && !g.lastPlayed;
     const upd = updateFact(g), away = isAway(g);   // before the game can start this matters more than its size
     sizeCell.firstChild.textContent = upd ? upd.label : t('info.size');
     v.size.textContent = upd ? upd.value : fmtSize(g.sizeBytes) || (away ? t('emu.away') : '—');

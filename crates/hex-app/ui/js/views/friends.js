@@ -204,7 +204,7 @@ export function mountFriends(root) {
     rows.push({ el, run: () => run(el), key: 'f-' + p.key });
     return el;
   }
-  const personRow = (p, inGame) => friend(p, () => openPerson(p), p.join ? t('soc.can', { g: p.game.title }) : inGame ? p.game.title : stateText(p), inGame ? artTile(p) : null);
+  const personRow = (p, inGame) => friend(p, () => openPerson(p), p.join ? [p.game.title, ' ', h('br'), t('soc.can')] : inGame ? p.game.title : stateText(p), inGame ? artTile(p) : null);
 
   function section(label, n, children, { toggle = false } = {}) {
     const text = `${label} · ${n}`;

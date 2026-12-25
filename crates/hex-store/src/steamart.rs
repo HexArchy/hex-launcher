@@ -50,8 +50,11 @@ pub trait Fetcher: Send + Sync {
 }
 
 /// Only the Steam store API, the one public service that says where pictures are, and the official Steam image CDNs are ever contacted.
+/// Steam's documented address for the reviews of a game: `input_json` follows. No key needed.
+pub const REVIEWS_URL: &str = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?";
+
 pub fn url_allowed(url: &str) -> bool {
-    if url.starts_with(crate::steamassets::ITEMS_URL) {
+    if url.starts_with(crate::steamassets::ITEMS_URL) || url.starts_with(REVIEWS_URL) {
         return true;
     }
     let Some(rest) = url.strip_prefix("https://") else { return false };
@@ -1833,6 +1836,7 @@ mod tests {
         assert!(url_allowed("https://store.steampowered.com/api/appdetails?appids=1"));
         assert!(url_allowed("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/x.jpg?t=1"));
         assert!(url_allowed("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=1"));
+        assert!(url_allowed("https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?input_json=1"));
         assert!(!url_allowed("https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1"));
         assert!(!url_allowed("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/../x"));
         assert!(!url_allowed("http://shared.akamai.steamstatic.com/x.jpg"));

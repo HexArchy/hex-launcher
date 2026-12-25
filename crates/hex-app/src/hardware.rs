@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 const GIB: u64 = 1 << 30;
+/// The first build of Windows 11, which still calls itself 10.0.
+const WINDOWS_11: (u32, u32, u32) = (10, 0, 22000);
 
 /// Answer of `shop_hardware`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -88,6 +90,17 @@ fn lines(html: Option<&Value>) -> Vec<String> {
     all.iter().map(|l| l.trim_start_matches(['\u{2022}', ' ']).to_string()).filter(|l| !l.is_empty() && !l.ends_with([':', '\u{ff1a}'])).collect()
 }
 
+fn strange(m: &Machine) -> Vec<Part> {
+    let mut strange = Vec::new();
+    if m.strange_card || m.cards.is_empty() {
+        strange.push(Part::Graphics);
+    }
+    if m.cpu.is_none() {
+        strange.push(Part::Processor);
+    }
+    strange
+}
+
 /// `data` of Steam's `appdetails`. Without the ratings, which are asked for elsewhere.
 fn check(data: &Value, m: &Machine) -> Option<Fit> {
     let runs = |k: &str| data.pointer(&format!("/platforms/{k}")).and_then(Value::as_bool).unwrap_or(false);
@@ -112,14 +125,7 @@ fn check(data: &Value, m: &Machine) -> Option<Fit> {
     if text == Text::default() && via.is_none() {
         return None;
     }
-    let mut strange = Vec::new();
-    if m.strange_card || m.cards.is_empty() {
-        strange.push(Part::Graphics);
-    }
-    if m.cpu.is_none() {
-        strange.push(Part::Processor);
-    }
-    Some(Fit { verdict, strange, newer: m.newer.clone(), via, text, ..Fit::default() })
+    Some(Fit { verdict, strange: strange(m), newer: m.newer.clone(), via, text, ..Fit::default() })
 }
 
 /// Windows alone tells, and Linux and macOS are no place for a game that asks. The page has it among the requirements or in the legal text.
@@ -153,14 +159,33 @@ fn proven_here(app: &AppHandle, id: &str) -> bool {
 }
 
 fn check_blocking(app: &AppHandle, key: &str, lang: &str) -> Option<Fit> {
-    // Riot's games are not on Steam, and their pages publish no requirements
-    if crate::riotinfo::handles(key) || proven_here(app, key) {
+    if proven_here(app, key) {
         return None;
+    }
+    // not on Steam, also when another store lists one (Epic's VALORANT)
+    if let Some(product) = crate::riotinfo::product(app, key) {
+        return riot(product, &this_computer()?, most_free_gb());
     }
     let appid = hex_shop::steam_app_id(key).or_else(|| details_appid(app, key))?;
     let dir = cache_dir(app)?;
     let body = steam_page(app, appid, lang).ok()?;
     answer(app, &dir, appid, &body, &this_computer()?, most_free_gb(), true)
+}
+
+/// A game of Riot next to what Riot has published. Only for Windows: the list has nothing about another system.
+fn riot(product: &str, hw: &Hardware, free_gb: Option<u32>) -> Option<Fit> {
+    let asks = fit::riot::wants(product).filter(|_| hw.os == Os::Windows)?;
+    let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let (m, text) = (machine(hw, free_gb), Text { min: own(asks.min), rec: own(asks.rec) });
+    let verdict = fit::judge(&m, &Asks::read(&text.min, &text.rec, m.os, None));
+    let firmware = match hw.os_version >= WINDOWS_11 {
+        true if asks.secure_boot && hw.secure_boot == Some(false) => Some("secureBoot"),
+        true if asks.tpm && hw.tpm2 == Some(false) => Some("tpm"),
+        _ => None,
+    };
+    let mut fit = Fit { verdict, strange: strange(&m), newer: m.newer.clone(), firmware, text, ..Fit::default() };
+    fit.wont = will_not_run(&fit);
+    Some(fit)
 }
 
 /// [`check`] with what the game asks of the firmware, which may be all its page says.
@@ -419,6 +444,33 @@ mod tests {
         let f = judge(&cod_ru, &off, None).unwrap();
         assert_eq!((f.firmware, f.verdict.is_none(), will_not_run(&f)), (Some("secureBoot"), true, false), "it can be switched on");
         assert_eq!(judge(&page("", ""), &off, None), None);
+    }
+
+    #[test]
+    fn a_game_of_riot_next_to_its_own_list() {
+        let with = |build, secure_boot, tpm2| Hardware { os_version: (10, 0, build), secure_boot, tpm2, ..hw(Os::Windows) };
+        let said = |p, hw: &Hardware| riot(p, hw, Some(100)).unwrap().firmware;
+        let (on, off) = (Some(true), Some(false));
+        assert_eq!(said("valorant", &with(26100, off, off)), Some("secureBoot"));
+        assert_eq!(said("valorant", &with(22000, on, off)), Some("tpm"));
+        assert_eq!((said("valorant", &with(26100, on, on)), said("valorant", &with(26100, None, None))), (None, None), "not known is not off");
+        assert_eq!(said("valorant", &with(19045, off, off)), None, "Windows 10: only from a rank up, which Hex does not know");
+        assert_eq!((said("league_of_legends", &with(26100, off, on)), said("league_of_legends", &with(26100, off, off))), (None, Some("tpm")));
+        for p in ["valorant", "league_of_legends"] {
+            let f = riot(p, &with(26100, on, on), Some(100)).unwrap();
+            assert_eq!((f.verdict.unwrap().level, f.wont, f.strange), (Level::Well, false, vec![]), "{p}");
+            // every line of the list is understood: an old PC is told that it is too weak
+            let mut old = with(19045, on, on);
+            old.cpu = Some("Intel(R) Core(TM)2 Duo CPU E6550 @ 2.33GHz".into());
+            assert_eq!(riot(p, &old, Some(100)).unwrap().verdict.unwrap().parts, vec![Part::Processor], "{p}");
+            let mut small = with(26100, on, on);
+            small.ram_bytes = Some(GIB);
+            assert_eq!(riot(p, &small, Some(100)).unwrap().verdict.unwrap().parts, vec![Part::Memory], "{p}");
+            let mut card = with(26100, on, on);
+            card.gpus = vec![Gpu { name: "NVIDIA GeForce 210".into(), vram_bytes: Some(GIB) }];
+            assert_eq!(riot(p, &card, Some(100)).unwrap().verdict.unwrap().parts, vec![Part::Graphics], "{p}");
+        }
+        assert_eq!((riot("valorant", &hw(Os::Linux), None), riot("valorant", &hw(Os::Macos), None), riot("bacon", &hw(Os::Windows), None)), (None, None, None));
     }
 
     /// The real computer answers and its card has a name (checked by hand on the test PCs; here only that nothing fails).

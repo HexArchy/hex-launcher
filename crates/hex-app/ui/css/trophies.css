@@ -26,7 +26,7 @@
 .tpl b { font-weight: 600; }
 
 /* details screen */
-.pcard.pfact.tsum { width: calc(440 * var(--u)); min-width: 0; gap: calc(14 * var(--u)); justify-content: center; }
+.pcard.pfact.tsum { align-self: stretch; width: calc(440 * var(--u)); min-width: 0; gap: calc(14 * var(--u)); justify-content: center; }
 .pcard.pfact.tsum.plat { background: rgba(255, 255, 255, .2); }
 .tsum-top { display: flex; align-items: center; gap: calc(16 * var(--u)); }
 .pcard.pfact.tsum .pfv { font-size: var(--fs-head); white-space: nowrap; }

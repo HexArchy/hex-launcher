@@ -82,7 +82,7 @@ html:not(.kbd) .nx-art:hover .wp-ring { opacity: 1; }
 
 /* The way in from Home: a quiet line for the mouse; keys and pads have it in the hint bar. */
 .home .titleline { right: calc(560 * var(--u)); }
-.home-wp { position: absolute; right: calc(120 * var(--u)); top: calc(338 * var(--u)); height: calc(72 * var(--u)); padding: 0 calc(30 * var(--u)); border-radius: var(--r-box); font-size: var(--fs-ctl); font-weight: 400; white-space: nowrap;
+.home-wp { position: absolute; right: calc(90 * var(--u)); top: calc(338 * var(--u)); height: calc(72 * var(--u)); padding: 0 calc(30 * var(--u)); border-radius: var(--r-box); font-size: var(--fs-ctl); font-weight: 400; white-space: nowrap;
   color: var(--text-soft); text-shadow: var(--shadow-text); transition: opacity 240ms ease, background-color 160ms ease; }
 .home-wp:hover { background: rgba(255, 255, 255, .14); }
 html.kbd .home-wp, .home.rows .home-wp, .home.moving .home-wp { opacity: 0; pointer-events: none; }
