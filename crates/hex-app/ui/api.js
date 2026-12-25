@@ -248,6 +248,7 @@ export const api = {
   notesClear: () => call('notes_clear'),
   profilesList: () => call('profiles_list'),
   profileCreate: (name) => call('profile_create', { name }),
+  profileRename: (id, name, pin) => call('profile_rename', { id, name, pin: pin || null }),
   profileDelete: (id, pin) => call('profile_delete', { id, pin: pin || null }),
   profileSwitch: (id, pin) => call('profile_switch', { id, pin: pin || null }),
   // PINs and child profiles (src/family/mod.rs); each answers with the new state
@@ -309,6 +310,7 @@ export const api = {
   streamStart: (pc, how, id) => call('stream_start', { pc, how, id: id || null }),
   cloudStart: (id) => call('cloud_start', { id }),
   bluetoothOpen: () => call('bluetooth_open'),
+  autostartOpen: () => call('autostart_open'),
   streamOpen: () => call('stream_open'),
   streamSite: () => call('stream_site'),
   streamSetMac: (pc, mac) => call('stream_set_mac', { pc, mac }),

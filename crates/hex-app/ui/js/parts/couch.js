@@ -127,7 +127,7 @@ function gameRow() {
   const go = behind ? h('span', { class: 'cm-go', onclick: (e) => { e.stopPropagation(); more(); } }, ico('chevron')) : null;
   // the picture of a pad stands above for the battery of the controller, so the way back says what it does
   const r = there ? row('game', 'play', t('play.back'), leaveTo(returnToGame), go) : row('game', 'pad', title, more, go);
-  if (there) r.el.setAttribute('aria-label', t('play.back') + ': ' + title);
+  if (there) { r.el.setAttribute('aria-label', t('play.back') + ': ' + title); r.el.querySelector('.cm-l').append(h('span', { class: 'cm-n' }, title)); }
   return [{ ...r, ...(behind ? { more, side: (d) => { if (d > 0) more(); } } : {}) }];
 }
 

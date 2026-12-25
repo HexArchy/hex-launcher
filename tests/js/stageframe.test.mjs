@@ -57,3 +57,35 @@ test('a client that only opened the page: the screen says which button to press'
   assert.notEqual(preText('store', 'battlenet'), preText('play', 'battlenet'));
   assert.notEqual(preText('signIn', 'battlenet'), preText('play', 'battlenet'));
 });
+
+test('after Back on the launch screen the next button ends the way back and is for the screen under it; after a game nothing is passed on', async () => {
+  const { openStage, stageCommand, endReturn, isStageOpen, leave } = await import('../../crates/hex-app/ui/js/parts/stage.js');
+  const proto = Object.getPrototypeOf(document.body);
+  Object.assign(proto, { animate: () => ({ finished: new Promise(() => {}), cancel() {}, pause() {}, play() {} }), getAnimations: () => [], cloneNode() { return this; } });
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '', opacity: '1', transform: 'none', filter: 'none' });
+  globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);
+  const { setInterval: every } = globalThis;
+  globalThis.setInterval = (...a) => every(...a).unref();
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), g = { id: 'steam:1', title: 'One', source: 'steam' };
+  const bg = document.createElement('i');
+  bg.attrs.id = 'bg';
+  document.body.append(bg);
+  const opened = async () => { openStage(g); await wait(600); assert.ok(isStageOpen()); };
+  await opened();
+  assert.equal(endReturn('menu'), false, 'while the game starts everything stays here');
+  stageCommand('back');
+  await wait(50);
+  assert.ok(isStageOpen());
+  assert.equal(endReturn('menu'), false, 'not used up: the screen under it gets it');
+  assert.equal(isStageOpen(), false);
+  await opened();
+  stageCommand('back');
+  await wait(50);
+  assert.equal(endReturn('back'), true, 'a second Back only ends it');
+  assert.equal(isStageOpen(), false);
+  await opened();
+  leave('cancel');   // not the user's Back
+  await wait(50);
+  assert.equal(endReturn('accept'), false);
+  assert.ok(isStageOpen());
+});

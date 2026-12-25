@@ -6,6 +6,7 @@
 
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use hex_platform::stores::bottles::{self, BottleGame};
+use std::path::PathBuf;
 
 pub struct BottlesSource;
 
@@ -14,13 +15,14 @@ impl BottlesSource {
         BottlesSource
     }
 
-    fn home() -> Option<std::path::PathBuf> {
-        std::env::var_os("HOME").map(std::path::PathBuf::from)
+    fn home() -> Option<PathBuf> {
+        std::env::var_os("HOME").map(PathBuf::from)
     }
 
-    fn all() -> Vec<BottleGame> {
+    /// The games, and the folders with games on drives that are not connected.
+    fn all() -> (Vec<BottleGame>, Vec<PathBuf>) {
         if !cfg!(target_os = "macos") {
-            return Vec::new();
+            return Default::default();
         }
         Self::home().map(|h| bottles::all_games(&h)).unwrap_or_default()
     }
@@ -42,6 +44,7 @@ fn scanned(g: &BottleGame) -> ScannedGame {
     let mut s = ScannedGame::new(Source::Crossover, g.id.clone(), g.title.clone(), true);
     s.install_dir = g.install_dir.clone();
     s.size_bytes = g.size_bytes;
+    s.exe_hint = g.exe_hint.clone();
     s
 }
 
@@ -61,11 +64,12 @@ impl LibrarySource for BottlesSource {
     }
 
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        Ok(Self::all().iter().map(scanned).collect())
+        let (games, away) = Self::all();
+        Ok(games.iter().map(scanned).chain(away.iter().map(|d| crate::util::unseen(Source::Crossover, d))).collect())
     }
 
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
-        Self::all().into_iter().find(|g| g.id == game.native_id()).map(|g| g.cmd).ok_or(SourceError::NotInstalled)
+        Self::all().0.into_iter().find(|g| g.id == game.native_id()).map(|g| g.cmd).ok_or(SourceError::NotInstalled)
     }
 
     fn install_cmd(&self, _: &Game) -> Result<LaunchCmd, SourceError> {

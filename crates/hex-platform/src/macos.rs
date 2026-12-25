@@ -45,7 +45,7 @@ pub fn parts() -> Parts {
         display: Arc::new(Unsupported(Reason::NotOnThisOs)),
         gamepad: Arc::new(hid::HidPads::default()),
         notifier: Arc::new(OsaNotifier),
-        autostart: Arc::new(FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &home, None) }),
+        autostart: Arc::new(crate::macos_login::LoginItem(FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &home, None) })),
         elevation: Arc::new(Unsupported(Reason::NotImplemented)),
         system: Arc::new(MacSystem),
         audio: Arc::new(crate::couch_macos::OsaAudio),
@@ -248,11 +248,25 @@ pub fn parse_ps(text: &str) -> Vec<ProcInfo> {
             if cmd.is_empty() {
                 return None;
             }
-            let image = cmd.starts_with('/').then(|| PathBuf::from(cmd));
-            let name = cmd.rsplit('/').next().unwrap_or(cmd).to_string();
+            let (name, image) = crate::winepath::ps_command(cmd);
             Some(ProcInfo { pid, name, image })
         })
         .collect()
+}
+
+/// The file behind `C:\Games\x\x.exe` when one bottle alone has it. The bottles are looked up again after a minute, and only while a
+/// Windows program runs.
+fn in_a_bottle(win: &str) -> Option<PathBuf> {
+    use std::time::Instant;
+    static BOTTLES: std::sync::Mutex<Option<(Instant, Vec<PathBuf>)>> = std::sync::Mutex::new(None);
+    let mut known = BOTTLES.lock().unwrap_or_else(|p| p.into_inner());
+    if known.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(60)) {
+        let home = std::env::var_os("HOME").map(PathBuf::from)?;
+        *known = Some((Instant::now(), crate::stores::bottles::find_bottles(&home, &mut Vec::new()).into_iter().map(|b| b.path).collect()));
+    }
+    let mut found = known.as_ref()?.1.iter().filter_map(|b| crate::winepath::in_bottle(b, win)).filter(|p| crate::drives::there(p));
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
 }
 
 impl ProcessLauncher for OpenLauncher {
@@ -286,7 +300,13 @@ impl ProcessLauncher for OpenLauncher {
     fn processes(&self) -> Result<Vec<ProcInfo>> {
         let text =
             unix::run_capture("/bin/ps", &["-axww", "-o", "pid=,comm="], Duration::from_secs(5)).ok_or_else(|| PlatformError::Other("ps failed".into()))?;
-        Ok(parse_ps(&text))
+        let mut list = parse_ps(&text);
+        for p in &mut list {
+            if let Some(real) = p.image.as_deref().and_then(Path::to_str).filter(|i| !i.starts_with('/')).and_then(in_a_bottle) {
+                p.image = Some(real);
+            }
+        }
+        Ok(list)
     }
     /// Apps get the same request as Cmd+Q sends (they may save and ask); programs without one get SIGTERM.
     fn close_gracefully(&self, pids: &[u32]) -> Result<usize> {
@@ -523,6 +543,8 @@ mod tests {
         assert_eq!(p[1].name, "steam_osx");
         assert_eq!(p[1].image.as_deref(), Some(Path::new("/Applications/Steam.app/Contents/MacOS/steam_osx")));
         assert!(p[2].image.is_none());
+        let w = parse_ps("  77 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Hades\\x64\\Hades.exe\n");
+        assert_eq!((w[0].pid, w[0].name.as_str(), w[0].image.is_some()), (77, "Hades.exe", true));
     }
 
     #[test]
