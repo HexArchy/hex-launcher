@@ -5,6 +5,7 @@ import { app } from './helpers/dom.mjs';
 
 const { setInterval: every } = globalThis;
 globalThis.setInterval = (...a) => { const t = every(...a); t.unref(); return t; };
+globalThis.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 16);
 const Node = Object.getPrototypeOf(app);
 Object.assign(Node, { animate: () => ({ cancel() {} }), after() {}, scrollIntoView() {}, contains: () => false, matches: () => false, hasAttribute: () => false });
 Object.assign(globalThis, { devicePixelRatio: 1, MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } } });
@@ -76,4 +77,38 @@ test('Y searches from the menu and the screens behind it, and remembers where it
   await press('Y');
   assert.deepEqual([state.overlay, state.searchFrom, heard.at(-1)], ['settings', null, 'search']);
   set({ overlay: null });
+});
+
+const count = async (f) => { Object.assign(views.home, view()); const from = heard.length; await f(); await wait(80); return heard.slice(from).filter((c) => c === 'menu').length; };
+const tap = async (ms, gap = 60) => { buttons[2].pressed = true; await wait(ms); buttons[2].pressed = false; await wait(gap); };
+
+test('a short press counts while the frames are far apart, once each, and a held arrow goes no faster than the frames', async () => {
+  const { requestAnimationFrame: frame, cancelAnimationFrame: drop } = globalThis;
+  Object.assign(globalThis, { requestAnimationFrame: (f) => setTimeout(() => f(performance.now()), 300), cancelAnimationFrame: clearTimeout });
+  try {
+    Object.assign(views.home, view());
+    await press('down');   // the hands are on the pad: from here on it is read on frames
+    assert.equal(await count(async () => { for (let i = 0; i < 4; i++) await tap(40, 40); }), 4);
+    const from = heard.length;
+    await press('down', 1100);
+    const downs = heard.slice(from).filter((c) => c === 'down').length;
+    assert.ok(downs >= 2 && downs <= 4, `${downs} steps in 1.1 s with a frame every 300 ms`);
+  } finally { Object.assign(globalThis, { requestAnimationFrame: frame, cancelAnimationFrame: drop }); }
+});
+
+test('without the focus: a press is one press, however short it is and however long the question takes', async () => {
+  const { hasFocus } = document, { padIsOurs } = api;
+  let yes = true, asked = 0;
+  document.hasFocus = () => false;
+  api.padIsOurs = async () => { asked++; await wait(90); return yes; };
+  try {
+    assert.equal(await count(() => tap(40, 120)), 1, 'over before the answer');
+    await wait(1600);
+    assert.equal(await count(() => tap(300)), 1, 'still held when the answer comes');
+    assert.equal(await count(() => tap(1800, 150)), 1, 'held while it is asked again');
+    assert.ok(asked >= 3, `asked ${asked} times`);
+    await wait(1600);
+    yes = false;
+    assert.equal(await count(async () => { await tap(40, 120); await tap(300); }), 0, 'it was meant for another window');
+  } finally { document.hasFocus = hasFocus; api.padIsOurs = padIsOurs; }
 });

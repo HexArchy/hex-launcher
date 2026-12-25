@@ -80,7 +80,29 @@ pub fn png_cover(src: &Path, dest: &Path, w: u32) -> io::Result<()> {
     }
     let mut out = Vec::new();
     image::DynamicImage::ImageRgba8(img.to_rgba8()).write_to(&mut io::Cursor::new(&mut out), image::ImageFormat::Png).map_err(bad)?;
-    fs::write(dest, out)
+    write_whole(dest, &out)
+}
+
+/// The file is there as a whole or as it was before: a full disk leaves no cut picture that would count as done, and two makers of
+/// one file do not write into each other's.
+pub(crate) fn write_whole(dest: &Path, bytes: &[u8]) -> io::Result<()> {
+    static MAKERS: AtomicU64 = AtomicU64::new(0);
+    let tmp = dest.with_extension(format!("{}-{}.part", std::process::id(), MAKERS.fetch_add(1, Ordering::Relaxed)));
+    let r = fs::write(&tmp, bytes).and_then(|()| fs::rename(&tmp, dest));
+    if r.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    r
+}
+
+/// [`write_whole`] of a picture as JPEG.
+pub(crate) fn save_jpeg(img: &image::RgbImage, dest: &Path, quality: u8) -> io::Result<()> {
+    if let Some(p) = dest.parent() {
+        fs::create_dir_all(p)?;
+    }
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).encode_image(img).map_err(|e| io::Error::other(e.to_string()))?;
+    write_whole(dest, &out)
 }
 
 /// The middle of a picture as a PNG of `side` x `side`. `None`: not a picture, or its short side is under `least`.
@@ -129,13 +151,7 @@ pub fn cache_image(src: &Path, dir: &Path, stem: &str, max: (u32, u32)) -> io::R
     }
     let Ok(Ok(img)) = ImageReader::open(src).and_then(ImageReader::with_guessed_format).map(|r| r.lim().decode()) else { return plain(&ext) };
     let small = img.resize(max.0, max.1, FilterType::CatmullRom).to_rgb8();
-    let tmp = dir.join(format!("{stem}.jpg.tmp"));
-    {
-        let f = io::BufWriter::new(fs::File::create(&tmp)?);
-        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, 88);
-        enc.encode_image(&small).map_err(|e| io::Error::other(e.to_string()))?;
-    }
-    fs::rename(&tmp, &dest)?;
+    save_jpeg(&small, &dest, 88)?;
     Ok((dest, Outcome::Resized))
 }
 
@@ -458,6 +474,50 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// A disk that takes the file but not its bytes, as a full one does: Windows refuses to write into a part another handle has locked.
+    #[cfg(windows)]
+    #[test]
+    fn a_picture_that_could_not_be_written_does_not_count_as_there() {
+        let d = tmp("unwritten");
+        let src = d.join("src.png");
+        image::RgbImage::from_pixel(80, 40, image::Rgb([9, 90, 200])).save(&src).unwrap();
+        let held = |p: PathBuf| {
+            let f = fs::File::create(p).unwrap();
+            f.lock().unwrap();
+            f
+        };
+        let whole = |p: &Path| image::open(p).is_ok();
+        let small = image::RgbImage::new(20, 20);
+        let _a = held(d.join("a.jpg.part"));
+        assert!(save_jpeg(&small, &d.join("a.jpg"), 90).is_err() || whole(&d.join("a.jpg")), "square");
+        let _b = held(d.join("b.jpg.tmp"));
+        assert!(cache_image(&src, &d, "b", (20, 20)).is_err() || whole(&d.join("b.jpg")), "taken over");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_makers_of_one_picture_leave_a_whole_one() {
+        let d = tmp("two");
+        let dest = d.join("art-square.jpg");
+        std::thread::scope(|s| {
+            for n in [40u32, 900] {
+                let dest = &dest;
+                s.spawn(move || {
+                    let img = image::RgbImage::from_fn(n, n, |x, y| image::Rgb([(x * 7) as u8, (y * 13) as u8, (x * y) as u8]));
+                    for _ in 0..40 {
+                        if save_jpeg(&img, dest, 90).is_ok() {
+                            if let Ok(b) = fs::read(dest) {
+                                assert!(b.starts_with(&[0xff, 0xd8]) && b.ends_with(&[0xff, 0xd9]) && image::load_from_memory(&b).is_ok(), "mixed or cut");
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 1, "nothing is left beside it");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -38,6 +38,8 @@ const CHECKED: &str = "update-checked";
 const RECORD: &str = "update.json";
 /// Beside it: where the window was when it closed for the installer.
 const PLACE: &str = "update.at";
+/// Beside them for good: the first version that started with this data and keeps records. Hex 0.4.9 and older did not.
+const SEEN: &str = "version.txt";
 
 /// What the page shows. `phase`: `ask`, `download`, `wait` (a game or a copy runs, the installer waits for its end), `install`,
 /// `refused` (no permission), `failed`.
@@ -163,6 +165,8 @@ pub struct Outcome {
     version: String,
     notes: String,
     place: serde_json::Value,
+    /// It was a Hex with another menu: the card says once where the keys lead now.
+    moved: bool,
 }
 
 fn record_path(app: &AppHandle) -> Option<PathBuf> {
@@ -184,7 +188,22 @@ fn take_record(path: &Path, running: &str) -> Option<Outcome> {
     let _ = std::fs::remove_file(path.with_file_name(PLACE));
     // neither the old nor the new one: somebody installed another version by hand, nothing to tell
     let ok = r.to == running;
-    (ok || r.from == running).then_some(Outcome { ok, version: r.to, notes: r.notes, place: r.place })
+    (ok || r.from == running).then_some(Outcome { ok, version: r.to, notes: r.notes, place: r.place, moved: false })
+}
+
+/// The first start after a Hex that left no record: a program that was set up, and no version beside it. Told only when the version could be
+/// noted, or every start would tell it again.
+fn came_from_old(seen: &Path, running: &str, set_up: bool) -> Option<Outcome> {
+    let noted = !seen.exists() && hex_store::sealed::write_atomic(seen, running.as_bytes()).is_ok();
+    (noted && set_up).then(|| Outcome { ok: true, version: running.into(), notes: own_notes(running), place: serde_json::Value::Null, moved: true })
+}
+
+/// What CHANGELOG.md says about this version; of one that is not released yet the section that is being written.
+fn own_notes(version: &str) -> String {
+    const ALL: &str = include_str!("../../../CHANGELOG.md");
+    let of = |name: &str| ALL.split("\n## [").find_map(|s| s.strip_prefix(name)?.strip_prefix(']'));
+    let section = of(version).filter(|s| s.contains("### In short")).or_else(|| of("Unreleased")).unwrap_or_default();
+    section.split_once('\n').map(|(_, rest)| rest.trim().to_string()).unwrap_or_default()
 }
 
 #[derive(Serialize)]
@@ -198,7 +217,13 @@ pub struct View {
 /// Asked once when the page starts: a question that is already open, and how the last update ended.
 #[tauri::command(async)]
 pub fn update_view(app: AppHandle) -> View {
-    let outcome = record_path(&app).and_then(|p| take_record(&p, &app.package_info().version.to_string()));
+    let running = app.package_info().version.to_string();
+    let test = ["HEX_DRY_RUN", "HEX_NO_UPDATE", "HEX_ROUTE"].into_iter().any(crate::devenv::is_set);
+    let set_up = app.try_state::<crate::state::AppState>().is_some_and(|s| s.store.lock().is_ok_and(|st| st.settings().setup_done));
+    let outcome = record_path(&app).and_then(|p| {
+        let old = if test { None } else { came_from_old(&p.with_file_name(SEEN), &running, set_up) };
+        take_record(&p, &running).or(old)
+    });
     let (state, check) = desk().as_ref().map(|d| (d.state.clone(), d.check.clone())).unwrap_or_default();
     View { state, outcome, check }
 }
@@ -563,6 +588,21 @@ mod tests {
         assert_eq!(take_record(&p, "0.6.0"), None);
         std::fs::write(&p, b"{").unwrap();
         assert_eq!(take_record(&p, "0.5.1"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn whoever_comes_from_a_hex_without_records_is_told_once() {
+        let dir = std::env::temp_dir().join(format!("hex-seen-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join(SEEN);
+        assert_eq!(came_from_old(&p, "0.5.0", false), None, "a new user has nothing to compare with");
+        assert_eq!(came_from_old(&p, "0.5.0", true), None, "and hears nothing after the setup either");
+        assert_eq!(came_from_old(&p, "0.5.1", true), None, "later updates have their record");
+        std::fs::remove_file(&p).unwrap();
+        let o = came_from_old(&p, env!("CARGO_PKG_VERSION"), true).unwrap();
+        assert!(o.ok && o.moved && o.version == env!("CARGO_PKG_VERSION") && o.notes.contains("### Коротко") && o.notes.contains("### In short"));
+        assert_eq!(came_from_old(&p, "0.5.0", true), None, "once");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

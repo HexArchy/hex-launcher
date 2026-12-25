@@ -133,6 +133,10 @@ export function followSoon() {
 /** Is the browser's focus on something the arrows did not put it on (Tab, a reader's own command)? Then Enter belongs to that. */
 export function strayFocus() {
   now();   // the last arrow comes first
+  return offMark();
+}
+/** The same without waiting for the last arrow: for the picture (input.js) and the hint bar. */
+export function offMark() {
   const ae = document.activeElement;
   if (!ae || ae === document.body || isField(ae) || !ae.matches('button, a[href]') || !shown || !shown.contains(ae)) return null;
   const m = marked(shown);

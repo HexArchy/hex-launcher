@@ -9,9 +9,9 @@ import { t } from './i18n.js';
 const copyOf = (id) => started.get(id) || id;
 export const canReturn = (id) => state.running[id] === 'running' && !!state.gameWindows[id];
 
-/** The running game the system menu is about: one that can be gone back to comes first. */
+/** The running game the system menu is about: one that can be gone back to comes first, of several the one that came last (`running` is in that order). */
 export function gameNow() {
-  const ids = Object.keys(state.running).filter((id) => state.running[id] === 'running' && gameById(id));
+  const ids = Object.keys(state.running).reverse().filter((id) => state.running[id] === 'running' && gameById(id));
   return ids.find(canReturn) || ids[0] || null;
 }
 
@@ -29,7 +29,11 @@ export async function returnToGame(id) {
   if (going) return;
   going = true;
   try {
-    if (await api.gameReturn(copyOf(id))) return;
+    if (await api.gameReturn(copyOf(id))) {
+      const { [id]: st, ...rest } = state.running;
+      if (st) set({ running: { ...rest, [id]: st } });   // it was in front last
+      return;
+    }
   } catch (e) { console.error(e); } finally { going = false; }
   toast(t('play.backFail'), 5000);
   lookForWindows();
