@@ -43,14 +43,15 @@ export function mountTopbar(root) {
     clock);
   root.append(tabs, heading, right);
 
+  const middles = new Map();   // screen -> the middle of its tab: measuring it on every change of screen forced the layout of the screen that opens
   function moveLine() {
-    const a = tabs.querySelector('.tab.active');
-    if (!a || !tabs.offsetWidth) { line.style.opacity = 0; return; }
-    const u = unitPx();
-    const w = 56 * u;
+    const a = tabs.querySelector('.tab.active'), id = a && a.dataset.screen;
+    if (a && !middles.has(id) && tabs.offsetWidth) middles.set(id, a.offsetLeft + a.offsetWidth / 2);
+    if (!middles.has(id)) { line.style.opacity = 0; return; }
     line.style.opacity = 1;
-    line.style.transform = `translate3d(${a.offsetLeft + a.offsetWidth / 2 - w / 2}px, 0, 0)`;
+    line.style.transform = `translate3d(${middles.get(id) - 28 * unitPx()}px, 0, 0)`;
   }
+  const measure = () => { middles.clear(); moveLine(); };
   const TABS = [{ id: 'home', label: t('tab.games') }, ...(isChild() ? [] : [{ id: 'store', label: t('tab.store') }])];
   for (const x of TABS) {
     tabs.append(h('button', { class: 'tab', type: 'button', dataset: { screen: x.id }, onclick: () => set({ screen: x.id }) },
@@ -87,8 +88,8 @@ export function mountTopbar(root) {
     requestAnimationFrame(moveLine);
   }
   everySeen(() => { clock.textContent = clockText(); }, 15000);
-  window.addEventListener('resize', () => requestAnimationFrame(moveLine));
-  document.fonts && document.fonts.ready.then(moveLine);
+  window.addEventListener('resize', () => requestAnimationFrame(measure));
+  document.fonts && document.fonts.ready.then(measure);
   render();
   return render;
 }
