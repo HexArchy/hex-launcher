@@ -93,6 +93,13 @@ export function createVGrid({ scroll, grid, showSource = true, focusId = () => n
       if (now !== from) own = true;
       render(false, now, height);
     },
+    /** The tile to mark when nothing of the one at `index` is in view (a wheel or a stick scrolled it away): the nearest whole one of its column. Else `index` itself. */
+    seen(index) {
+      const rp = rowPx(), from = scroll.scrollTop - padPx(), to = from + scroll.clientHeight - HINTS_U * unitPx(), row = Math.floor(index / cols);
+      if (index < 0 || index >= list.length || scroll.clientHeight < rp || ((row + 1) * rp > from && row * rp < to)) return index;
+      const first = Math.ceil(from / rp), near = Math.max(first, Math.min(Math.floor(to / rp) - 1, row));
+      return Math.min(list.length - 1, near * cols + index % cols);
+    },
     /** Move the focus ring to `id` (a tile that is not drawn simply gets it when it scrolls in). */
     paintFocus(id) {
       for (const [gid, n] of nodes) n.el.classList.toggle('focus', gid === id);
