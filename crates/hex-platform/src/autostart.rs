@@ -146,10 +146,7 @@ impl Autostart for FileAutostart {
             if let Some(d) = self.file.parent() {
                 std::fs::create_dir_all(d)?;
             }
-            let tmp = self.file.with_extension("tmp");
-            std::fs::write(&tmp, text)?;
-            std::fs::rename(&tmp, &self.file)?;
-            return Ok(());
+            return Ok(crate::files::replace(&self.file, text.as_bytes())?);
         }
         match std::fs::read_to_string(&self.file) {
             Ok(t) if t.contains(self.marker()) => Ok(std::fs::remove_file(&self.file)?),

@@ -88,12 +88,7 @@ pub(crate) mod vdf_file {
         if !bak.exists() {
             std::fs::write(&bak, &text)?;
         }
-        let tmp = path.with_extension("vdf.hex-tmp");
-        std::fs::write(&tmp, edited)?;
-        std::fs::rename(&tmp, &path).inspect_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
-        })?;
-        Ok(())
+        Ok(crate::files::replace(&path, edited.as_bytes())?)
     }
 }
 

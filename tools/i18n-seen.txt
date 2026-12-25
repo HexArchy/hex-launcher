@@ -1202,9 +1202,6 @@ ui:toast.trophy 910acc
 ui:toast.trophies f0bf6b
 ui:tro.more 827ab9
 ui:det.friends bd104d
-ui:friends.summary e46e92
-ui:friends.same 1a1eab
-ui:friends.in 7304f6
 ui:set.x.ach 8a925d
 ui:set.x.achHint 8c8dcd
 ui:set.x.profile 314a4a

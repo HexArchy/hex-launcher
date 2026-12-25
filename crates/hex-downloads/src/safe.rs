@@ -82,6 +82,11 @@ pub fn untouched(edits: &[FileEdit]) -> bool {
     edits.iter().all(|e| now(&e.path).is_ok_and(|n| n == e.before))
 }
 
+/// A file still is what Hex made of it (or cannot be looked at) although the work was given up.
+pub fn half_done(edits: &[FileEdit]) -> bool {
+    edits.iter().any(|e| e.before != e.after && now(&e.path).map_or(true, |n| n == e.after))
+}
+
 /// Puts the originals back where a file is one Hex wrote. A file that somebody else changed since is left alone.
 pub fn roll_back(edits: &[FileEdit]) -> io::Result<()> {
     let mut err = None;
@@ -105,7 +110,12 @@ fn backup(dir: &Path, edits: &[FileEdit], stamp: i64) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     for (i, e) in edits.iter().enumerate() {
         if let (Some(b), Some(n)) = (&e.before, e.path.file_name()) {
-            fs::write(dir.join(format!("{stamp}-{i}-{}", n.to_string_lossy())), b)?;
+            // two changes within one second: the first copy is the file as the launcher left it
+            match fs::File::create_new(dir.join(format!("{stamp}-{i}-{}", n.to_string_lossy()))) {
+                Ok(mut f) => f.write_all(b)?,
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
         }
     }
     let mut all: Vec<PathBuf> = fs::read_dir(dir)?.flatten().map(|e| e.path()).collect();
@@ -170,8 +180,8 @@ pub fn recover(journal: &Path, known: &dyn Fn(&Journal) -> bool) -> Option<(Stri
         !same || j.folders.iter().all(|(from, to)| crate::relocate::retire(from, to).is_ok())
     } else {
         // a file somebody else changed since stays as it is, and then so do both folders: nothing is deleted on a guess
-        let _ = roll_back(&j.edits);
-        !untouched(&j.edits) || j.folders.iter().all(|(from, to)| crate::relocate::discard_copy(from, to, j.stage != Stage::Copying).is_ok())
+        let back = roll_back(&j.edits).is_ok();
+        back && (!untouched(&j.edits) || j.folders.iter().all(|(from, to)| crate::relocate::discard_copy(from, to, j.stage != Stage::Copying).is_ok()))
     };
     if clean {
         let _ = fs::remove_file(journal);
@@ -233,6 +243,37 @@ mod tests {
         assert_eq!(recover(&j, &|_| true), Some(("steam:1".into(), false)));
         assert_eq!((read(&a).as_deref(), read(&b).as_deref()), (Some("old"), Some("old b")));
         assert!(!j.exists() && recover(&j, &|_| true).is_none());
+    }
+
+    /// A scanner holds one of the store's files at that moment: half a change must not stay for good.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_is_held_is_put_back_at_the_start_after() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = Dir::new("safe");
+        let (a, b) = (d.put("a", "new"), d.put("b", "new b"));
+        let j = d.0.join("journal.json");
+        let edits = vec![edit(&a, Some("old"), Some("new")), edit(&b, Some("old b"), Some("new b"))];
+        // the move's folders say that it was not complete
+        let folders = vec![(d.0.join("from"), d.0.join("to"))];
+        save_journal(&j, &Journal { game_id: "steam:1".into(), edits: edits.clone(), folders, stage: Stage::Switching }).unwrap();
+        let hold = fs::File::options().read(true).share_mode(1).open(&a).unwrap();
+        assert_eq!(recover(&j, &|_| true), Some(("steam:1".into(), false)));
+        assert!(j.exists() && half_done(&edits));
+        assert_eq!((read(&a).as_deref(), read(&b).as_deref()), (Some("new"), Some("old b")));
+        drop(hold);
+        recover(&j, &|_| true);
+        assert!(!j.exists() && !half_done(&edits));
+        assert_eq!((read(&a).as_deref(), read(&b).as_deref()), (Some("old"), Some("old b")));
+    }
+
+    #[test]
+    fn two_changes_within_a_second_keep_the_file_as_the_launcher_left_it() {
+        let d = Dir::new("safe");
+        let a = d.put("a", "old");
+        apply(&[edit(&a, Some("old"), Some("one"))], &d.0.join("bak"), 5).unwrap();
+        apply(&[edit(&a, Some("one"), Some("two"))], &d.0.join("bak"), 5).unwrap();
+        assert_eq!((read(&a).as_deref(), read(&d.0.join("bak/5-0-a")).as_deref()), (Some("two"), Some("old")));
     }
 
     #[test]

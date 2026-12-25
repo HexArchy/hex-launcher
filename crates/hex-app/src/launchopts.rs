@@ -82,7 +82,7 @@ pub struct Prefs {
 impl Prefs {
     pub fn open(root: &Path) -> Prefs {
         let path = root.join("launch-options.json");
-        let f = persist::read_json_lenient::<File>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
+        let f = persist::read_json_mended::<File>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
         Prefs { path, inner: Mutex::new(f) }
     }
     fn lock(&self) -> std::sync::MutexGuard<'_, File> {

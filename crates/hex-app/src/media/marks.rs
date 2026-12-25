@@ -20,7 +20,7 @@ pub struct Marks {
 
 impl Marks {
     pub fn open(file: &Path) -> Marks {
-        persist::read_json_lenient::<Marks>(file).ok().and_then(|r| r.0).unwrap_or_default()
+        persist::read_json_mended::<Marks>(file).ok().and_then(|r| r.0).unwrap_or_default()
     }
     pub fn save(&self, file: &Path) -> Result<(), String> {
         persist::write_json_atomic(file, self).map_err(|e| e.to_string())
