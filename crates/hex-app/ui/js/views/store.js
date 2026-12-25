@@ -101,7 +101,7 @@ export function mountStore(root) {
   }
 
   /** The last line of "Actions": where the prices come from. */
-  const withRegion = (list) => (isChild() ? list : [...list, { label: t('store.region'), sep: list.length > 0, run: () => settingsFrom('region', 'region') }]);
+  const withRegion = (list) => (isChild() ? list : [...list, { label: t('set.cat.region'), sep: list.length > 0, run: () => settingsFrom('region', 'region') }]);
   function itemMenu(item, ignorable = false, onWishlist = false) {
     const rows = onWishlist ? [] : [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
     const owned = item.ownership && item.ownership.owned;

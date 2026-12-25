@@ -501,7 +501,7 @@ ui:store.wishlist edc279
 ui:store.free f411a1
 ui:store.deals 145603
 ui:store.emptyWish 7f656e
-ui:store.emptyWishHint ac5ead
+ui:store.emptyWishHint 030f75
 ui:store.importSteam 545450
 ui:store.addSearch 2a3aa6
 ui:store.addGames ea89f7
@@ -585,7 +585,7 @@ ui:cat.sort.discount 9cb76f
 ui:cat.sort.rating 5b2cfa
 ui:cat.back 4b9d42
 ui:cat.empty 9f5cac
-ui:cat.emptyHint 291eb8
+ui:cat.emptyHint e90959
 ui:cat.offline cdf2dd
 ui:cat.offlineHint 7392d7
 ui:cat.retry d8b839
@@ -700,7 +700,7 @@ ui:store.dealsNone 560f8b
 ui:store.freeWeek 85d328
 ui:store.freeWeekNone 8d72f1
 ui:store.freeForever 56f9c1
-ui:store.offlineHint 5ffff6
+ui:store.offlineHint 82992e
 ui:store.retrying 69d2da
 ui:cat.recent 8e445e
 ui:cat.src.gog 6f8268
@@ -1191,7 +1191,7 @@ ui:tro.byGame e7f48a
 ui:tro.scan ee864b
 ui:tro.rescan 0e9161
 ui:tro.none 5e16ce
-ui:tro.noneHint da6596
+ui:tro.noneHint 1a4cc4
 ui:tro.noAccount f68b8b
 ui:tro.noAccountHint 0b095c
 ui:tro.openAccounts d76552
@@ -1927,7 +1927,7 @@ ui:wz.b.todo 985b4a
 ui:upd.place 340e1c
 ui:rk.place ee2944
 ui:rk.placeHint fd1fcc
-ui:pl.shots 067348
+ui:pl.shots 3f6b58
 ui:wz.w.short f5ed29
 ui:wz.r.later 3ed4b6
 ui:wz.finish 11a676
@@ -2012,7 +2012,7 @@ ui:soc.appChat f3769e
 ui:soc.noWrite f49bc5
 ui:soc.profileIn edeb5a
 ui:soc.join fd30fe
-ui:soc.can b8b551
+ui:soc.can df058f
 ui:soc.mute f5946b
 ui:soc.ask 14210e
 ui:soc.askText 36f8df
@@ -2401,7 +2401,7 @@ ui:pin.old ef1b75
 ui:pin.mismatch a83270
 ui:pin.wrong 9534d9
 ui:pin.wait 841dda
-ui:pin.switchHint b26ab4
+ui:pin.switchHint a6453a
 ui:pin.erase 511a2d
 ui:pin.ok 11a676
 ui:pin.dots d0c9b0
@@ -2492,7 +2492,7 @@ ui:fam.no.evening f0732f
 ui:fam.no.game 3b75a5
 ui:fam.no.child 31a62e
 ui:fam.empty 1716c3
-ui:fam.emptyHint 381de9
+ui:fam.emptyHint d94407
 ui:fam.emptyGo 8ad36a
 ui:kg.title f12ea3
 ui:kg.none adb85c
@@ -2545,7 +2545,6 @@ ui:set.w.size.large 6a1726
 ui:set.w.size.largest 005b70
 ui:set.w.where.none ca7981
 ui:set.p.aiGet d36012
-ui:store.region 5874d2
 ui:ctl.deadShort 8f1654
 ui:set.cat.stores a10678
 ui:set.cat.storesHint ea1f75
