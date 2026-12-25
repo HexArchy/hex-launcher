@@ -321,7 +321,7 @@ export function mountFriends(root) {
 
   // ---- life cycle
   function onOpen() {
-    const at = takeOverlayAt();   // back from a game's page: the same friend, on the row that opened it
+    const at = takeOverlayAt();   // back from a game's page: the same friend, on the row that opened it; `top`: from that page to the friend, on what one can do with them
     stack = []; who = null; note = ''; if (!at || !at.stack) pages.forget();
     data = null; failed = false; offOpen = !!at && !!at.off; untouched = true; fi = -1; sig = ''; rows = [];
     loadFriendsCfg();
@@ -332,7 +332,7 @@ export function mountFriends(root) {
       if (p && at.stack) {   // back from the menu: the same page of the friend, deeper ones too
         who = p.key; stack = at.stack; listAt = at.list; render();
         const i = rows.findIndex((r) => r.key === at.on); fi = i >= 0 ? i : first(); paint(true);
-      } else if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p); fi = Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); } else if (at && at.on) { const i = rows.findIndex((r) => r.key === at.on); if (i >= 0) { fi = i; untouched = false; paint(true); } }
+      } else if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p); fi = at.top ? first() : Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); } else if (at && at.on) { const i = rows.findIndex((r) => r.key === at.on); if (i >= 0) { fi = i; untouched = false; paint(true); } }
       load(true);
     });
     clearInterval(timer);
