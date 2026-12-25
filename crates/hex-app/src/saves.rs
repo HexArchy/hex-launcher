@@ -1,8 +1,8 @@
 //! Game saves: where they are, backup, restore, automatic backup after playing. The careful file work is in
 //! `hex_store::saves`; this module finds the folders, keeps the choices and answers the UI.
 //!
-//! Folders come from PCGamingWiki (the same cached page the details screen uses), from Steam's own cloud folder, or from
-//! the user. The UI never sends a path: it names a place from the last answer, and the place is looked up again here.
+//! Folders come from PCGamingWiki (the same cached page the details screen uses), from the store (`named`), from Steam's own cloud
+//! folder, or from the user. The UI never sends a path: it names a place from the last answer, and the place is looked up again here.
 //! Backups live in `<data root>/save-backups`, shared by all profiles, because the saves themselves are.
 
 use crate::extras::Pcgw;
@@ -21,6 +21,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+mod named;
 mod sealed;
 pub mod travel;
 
@@ -276,7 +277,7 @@ fn row_fits(os: &str, c: &Ctx) -> bool {
 
 struct Place {
     loc: Loc,
-    /// "wiki", "steam" or "user".
+    /// "wiki", "gog", "epic", "steam" or "user".
     by: &'static str,
     excluded: bool,
 }
@@ -289,12 +290,18 @@ struct Finds {
     /// Where the wiki expects them, for "nothing there yet".
     expected: Option<String>,
     wiki: Option<Pcgw>,
+    /// The store's own word about its cloud.
+    cloud: Option<bool>,
 }
 
-/// `ask` false: the wiki is not asked, only what is known already counts.
+/// `ask` false: neither the wiki nor the store is asked, only what is known already counts.
 fn find(app: &AppHandle, c: &Ctx, g: &GameCfg, ask: bool) -> Finds {
     let wiki = c.appid.and_then(|a| if ask { crate::extras::pcgw_for(app, a) } else { crate::extras::pcgw_cached(app, a) });
-    let mut out = Finds { wiki, ..Default::default() };
+    gather(c, g, wiki, &named::said(app, c, ask))
+}
+
+fn gather(c: &Ctx, g: &GameCfg, wiki: Option<Pcgw>, said: &named::Said) -> Finds {
+    let mut out = Finds { wiki, cloud: said.cloud, ..Default::default() };
     let mut add = |loc: Loc, by: &'static str| {
         let Ok(loc) = c.guard.check(&loc) else { return };
         if !out.places.iter().any(|p| p.loc.same(&loc)) {
@@ -318,6 +325,14 @@ fn find(app: &AppHandle, c: &Ctx, g: &GameCfg, ask: bool) -> Finds {
             for l in resolve(path, &c.folders) {
                 add(l, "wiki");
             }
+        }
+    }
+    for n in &said.places {
+        if n.expected {
+            out.expected.get_or_insert_with(|| n.path.clone());
+        }
+        for l in resolve(&n.path, &c.folders) {
+            add(l, n.by);
         }
     }
     if let (Source::Steam, Some(a), true) = (c.game.source, c.appid, out.places.is_empty()) {
@@ -426,8 +441,8 @@ pub struct SavesInfo {
     travel: Option<travel::TravelView>,
 }
 
-/// A store's cloud that may put its own copy back over a restored one.
-fn cloud(c: &Ctx, w: Option<&Pcgw>, galaxy: bool) -> Option<CloudView> {
+/// A store's cloud that may put its own copy back over a restored one. `said`: the store's own word, which counts more than the wiki's.
+fn cloud(c: &Ctx, w: Option<&Pcgw>, galaxy: bool, said: Option<bool>) -> Option<CloudView> {
     let name = match c.game.source {
         Source::Steam => "Steam",
         Source::Epic => "Epic",
@@ -442,6 +457,9 @@ fn cloud(c: &Ctx, w: Option<&Pcgw>, galaxy: bool) -> Option<CloudView> {
         && c.steam.as_deref().zip(c.appid).is_some_and(|(s, a)| {
             std::fs::read_dir(s.join("userdata")).into_iter().flatten().flatten().any(|u| u.path().join(a.to_string()).join("remotecache.vdf").is_file())
         });
+    if let Some(on) = said {
+        return on.then_some(CloudView { name, sure: true });
+    }
     match w.and_then(|w| w.cloud.as_ref()) {
         _ if synced => Some(CloudView { name, sure: true }),
         Some(list) => list.iter().any(|n| n == name).then_some(CloudView { name, sure: true }),
@@ -479,7 +497,7 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
         .map(|m| BackupView { id: m.id, at: m.created_at, kind: m.kind, bytes: m.bytes, files: m.files.len() })
         .collect();
     Ok(SavesInfo {
-        travel: travel::view(app, &ctx, &g, f.wiki.as_ref()),
+        travel: travel::view(app, &ctx, &g, f.wiki.as_ref(), f.cloud),
         places,
         expected: f.expected.clone(),
         registry: f.registry,
@@ -487,7 +505,7 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
         auto_own: g.auto,
         auto_all: c.auto_all,
         keep: c.keep,
-        cloud: cloud(&ctx, f.wiki.as_ref(), galaxy),
+        cloud: cloud(&ctx, f.wiki.as_ref(), galaxy, f.cloud),
         running: run,
         last_error: g.last_error,
         busy,
@@ -922,6 +940,74 @@ mod tests {
         lock(&pc.store).set_hidden("epic:doom", false).unwrap();
         assert!(!game_of(&lock(&pc.store), "epic:doom", true).unwrap().1);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A PC of invented folders with one installed game of `source`.
+    fn ctx(home: &Path, source: Source, id: &str) -> Ctx {
+        let folder = home.join("Games").join("Racer");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut folders = Folders::default();
+        folders.add_profile(home, vec![], vec![], vec![], vec![]);
+        folders.add("<game folder>", [folder.clone()]);
+        let guard = Guard { shared: folders.all().cloned().collect(), programs: vec![folder.clone()], forbidden: vec![] };
+        let game = Game::merge(ScannedGame::new(source, id, "Racer", true), &hex_core::UserState::default());
+        Ctx { game, folder: Some(folder), exe: None, steam: None, appid: None, folders, guard, windows: true, quiet: false }
+    }
+
+    fn wiki(rows: &[(&str, &str)], cloud: serde_json::Value) -> Pcgw {
+        let rows: Vec<_> = rows.iter().map(|(os, path)| json!({ "os": os, "path": path })).collect();
+        serde_json::from_value(
+            json!({ "title": "Racer", "url": "", "saves": [], "saveRows": rows, "cloud": cloud, "hdr": null, "ultrawide": null, "controller": null }),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_folder_a_store_names_is_found_once_and_under_the_users_choices() {
+        let home = base("named").0;
+        let c = ctx(&home, Source::Gog, "11");
+        let saves = home.join("Saved Games").join("Studio").join("Racer");
+        std::fs::create_dir_all(saves.join("slot")).unwrap();
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let one = |path: &str, expected| named::Named { path: path.into(), by: "gog", expected };
+        let named = r"%USERPROFILE%\Saved Games\Studio\Racer\";
+        let said = |places| named::Said { cloud: Some(true), places };
+        let by = |f: &Finds| f.places.iter().map(|p| (p.by, p.excluded)).collect::<Vec<_>>();
+        let g = GameCfg::default();
+
+        let f = gather(&c, &g, None, &said(vec![one(named, true)]));
+        assert_eq!((by(&f), f.expected.as_deref()), (vec![("gog", false)], Some(named)));
+        assert_eq!(f.places[0].loc.dir.file_name(), saves.file_name());
+        // the wiki knows it too: one place, and its word for "nothing there yet"
+        let w = wiki(&[("windows", r"%USERPROFILE%\Saved Games\Studio\Racer")], json!(null));
+        let f = gather(&c, &g, Some(w), &said(vec![one(named, true)]));
+        assert_eq!((by(&f), f.expected.as_deref()), (vec![("wiki", false)], Some(r"%USERPROFILE%\Saved Games\Studio\Racer")));
+        // not wanted by the user
+        let loc = f.places[0].loc.clone();
+        let g2 = GameCfg { excluded: vec![loc], ..Default::default() };
+        assert_eq!(by(&gather(&c, &g2, None, &said(vec![one(named, true)]))), [("gog", true)]);
+        // the store's usual folder counts only when it is there; a whole program folder or Documents never does
+        let usual = r"%LOCALAPPDATA%\GOG.com\Galaxy\Applications\5011\Storage\Shared\Files\";
+        let f = gather(&c, &g, None, &said(vec![one(usual, false)]));
+        assert!(f.places.is_empty() && f.expected.is_none());
+        std::fs::create_dir_all(home.join("AppData/Local/GOG.com/Galaxy/Applications/5011/Storage/Shared/Files")).unwrap();
+        assert_eq!(by(&gather(&c, &g, None, &said(vec![one(usual, false)]))), [("gog", false)]);
+        for wide in ["<game folder>\\", r"%USERPROFILE%\Documents\", r"%USERPROFILE%\Saved Games\", r"%USERPROFILE%\Documents\..\"] {
+            assert!(gather(&c, &g, None, &said(vec![one(wide, true)])).places.is_empty(), "{wide}");
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn the_stores_word_about_its_cloud_counts_more_than_the_wikis() {
+        let home = base("cloud").0;
+        let c = ctx(&home, Source::Gog, "11");
+        let sure = |w: Option<&Pcgw>, galaxy, said| cloud(&c, w, galaxy, said).map(|v| v.sure);
+        let (yes, no) = (wiki(&[], json!(["GOG Galaxy"])), wiki(&[], json!([])));
+        assert_eq!((sure(Some(&no), true, Some(true)), sure(Some(&yes), true, Some(false))), (Some(true), None));
+        assert_eq!((sure(Some(&yes), true, None), sure(Some(&no), true, None), sure(None, true, None)), (Some(true), None, Some(false)));
+        assert_eq!(sure(Some(&yes), false, Some(true)), None, "Galaxy syncs only what it starts");
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

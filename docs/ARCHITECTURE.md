@@ -1074,7 +1074,7 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 
 | Command | Args | Returns |
 |---|---|---|
-| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, autoOwn: bool or null, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { own: bool or null, all, no, error, maxBytes, maxFiles } or null }` |
+| `saves_info` | `id` | `SavesInfo { places, expected, registry, byStore, backups, autoOwn: bool or null, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { own: bool or null, all, no, error, maxBytes, maxFiles } or null }` |
 | `saves_backup` | `id, allowLarge` | `{ status: "done" / "unchanged" / "large", bytes, files }`; on `large` ask, then call again with `allowLarge` |
 | `saves_restore` | `id, backup` | bool: true when the current saves were kept as a safety backup, false when there were none |
 | `saves_delete` | `id, backup` | - |
@@ -1088,6 +1088,13 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 | `saves_pick_folder` | `id, title, own` | bool, false when cancelled |
 
 Errors are codes the UI words (`sv.e.*`): `broad path network link empty locked full large toobig changed damaged running unfinished io`. Event `saves-changed { id }`: a backup or restore ended, also an automatic one. `Pcgw.saveRows: [{ os, path }]` holds the save paths of the PCGamingWiki page the app already caches.
+
+Where the folders come from (`saves.rs` `gather`), each place once and only when it exists: the wiki's rows that speak about this copy (`row_fits`); then what the store itself names (`saves/named.rs`); then Steam's cloud folder; then the user's own.
+- GOG: `clientId` of `goggame-<id>.info` (`hex_sources::gog::info`) and Galaxy's own configuration at `remote-config.gog.com`, which GOG does not document. Asked only where the wiki is asked, answers in `store-cache/gog-saves-<client id>.json`: 30 days, "not known" one day, a network error nothing.
+- Epic: `CloudSaveFolder` and `CloudSaveFolder_MAC` of the catalogue the library is read with (`Accounts::epic_saves`); entries of an older build are renewed 200 a sync.
+- A store's text counts only when it begins with a known variable and names a folder below it; no other variable, `..`, `:` or wildcard. Then `resolve` and `Guard` as for the wiki.
+- The store's word about its cloud counts more than the wiki's (`cloud`), also for carrying saves to another PC.
+- Xbox: `Packages\<family>\SystemAppData\wgs` or `xgs` is Xbox's own save store. It is never a place, whoever names it; `byStore` says so, and only its existence is looked at.
 
 Storage: `<default data root>/save-backups/<game>/<unix ms>-<manual|auto|safety|before|choice|incoming>/{manifest.json,data/}`, `config.json` and `journal/` next to it; shared by all profiles. The number of backups kept is counted per kind, so automatic ones never push out manual ones.
 

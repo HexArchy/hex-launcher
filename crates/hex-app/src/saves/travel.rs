@@ -4,7 +4,7 @@
 //! Off until the user turns it on, and only while the library is synced. Each profile keeps its own choices and records in
 //! `<profile>/save-travel.json`; a child's profile takes no part. Replacing files happens in one place only: when the user presses Play.
 
-use super::{cfg, cloud, context_of, free, lock, row_fits, running_itself, store, Ctx, GameCfg, Op, Own};
+use super::{cfg, cloud, context_of, free, lock, named, row_fits, running_itself, store, Ctx, GameCfg, Op, Own};
 use crate::state::AppState;
 use crate::sync::Link;
 use crate::synckey::Key;
@@ -174,13 +174,13 @@ fn store_fits(id: &str) -> bool {
     [Source::Steam, Source::Epic, Source::Gog].iter().any(|s| id.split_once(':').is_some_and(|(p, _)| p == s.as_str()))
 }
 
-/// The places to carry, or the reason why there are none (`sv.t.no.<reason>` in the UI).
-fn places(c: &Ctx, g: &GameCfg, wiki: Option<&crate::extras::Pcgw>, synced: &[PathBuf]) -> Result<Vec<Spot>, &'static str> {
+/// The places to carry, or the reason why there are none (`sv.t.no.<reason>` in the UI). `said`: the store's own word about its cloud.
+fn places(c: &Ctx, g: &GameCfg, wiki: Option<&crate::extras::Pcgw>, said: Option<bool>, synced: &[PathBuf]) -> Result<Vec<Spot>, &'static str> {
     if !store_fits(&c.game.id) {
         return Err("store");
     }
     // Galaxy's cloud counts even when Hex starts GOG games directly: the user can still play from Galaxy, and two clouds undo each other
-    match cloud(c, wiki, true) {
+    match cloud(c, wiki, true, said) {
         Some(v) if v.sure => return Err("cloud"),
         Some(_) => return Err("unknown"),
         None => {}
@@ -232,7 +232,8 @@ fn job(app: &AppHandle, id: &str, ask: bool) -> Result<Job, &'static str> {
         w => w,
     };
     let g = cfg().games.get(id).cloned().unwrap_or_default();
-    let spots = places(&ctx, &g, wiki.as_ref(), &synced(&shelf.link.folder))?;
+    let said = named::said(app, &ctx, false).cloud;
+    let spots = places(&ctx, &g, wiki.as_ref(), said, &synced(&shelf.link.folder))?;
     Ok(Job { root, ctx, spots, shelf })
 }
 
@@ -412,11 +413,11 @@ pub struct TravelView {
 }
 
 /// `None` while the library is not synced.
-pub(super) fn view(app: &AppHandle, c: &Ctx, g: &GameCfg, wiki: Option<&crate::extras::Pcgw>) -> Option<TravelView> {
+pub(super) fn view(app: &AppHandle, c: &Ctx, g: &GameCfg, wiki: Option<&crate::extras::Pcgw>, said: Option<bool>) -> Option<TravelView> {
     let (root, l) = link(app)?;
     let b = Book::load(&root);
     let id = &c.game.id;
-    let no = match places(c, g, wiki, &synced(&l.folder)) {
+    let no = match places(c, g, wiki, said, &synced(&l.folder)) {
         Err(e) => e,
         Ok(list) => {
             let all = list.iter().filter_map(Spot::found).filter_map(|l| measure(&l).ok()).fold((0, 0), |(b, f), s| (b + s.bytes, f + s.files));
@@ -646,12 +647,14 @@ mod tests {
         };
         let docs = ("windows", r"%USERPROFILE%\Documents\Doom\");
         let none = serde_json::json!([]);
-        let no = |s: Source, g: &GameCfg, w: Option<&crate::extras::Pcgw>, synced: &[PathBuf]| places(&ctx(s), g, w, synced).err().unwrap_or("");
+        let no = |s: Source, g: &GameCfg, w: Option<&crate::extras::Pcgw>, synced: &[PathBuf]| places(&ctx(s), g, w, None, synced).err().unwrap_or("");
         let (plain, good) = (GameCfg::default(), wiki(&[docs], none.clone()));
         assert_eq!(no(Source::Gog, &plain, Some(&good), &[]), "");
         assert_eq!(no(Source::Steam, &plain, Some(&good), &[]), "");
         assert_eq!(no(Source::Ea, &plain, Some(&good), &[]), "store");
         assert_eq!(no(Source::Gog, &plain, None, &[]), "unknown");
+        let said = |w: Option<&crate::extras::Pcgw>, on| places(&ctx(Source::Gog), &plain, w, Some(on), &[]).err().unwrap_or("");
+        assert_eq!((said(Some(&good), true), said(Some(&wiki(&[docs], serde_json::Value::Null)), false)), ("cloud", ""), "GOG's own word");
         assert_eq!(no(Source::Gog, &plain, Some(&wiki(&[docs], serde_json::json!(["GOG Galaxy"]))), &[]), "cloud");
         assert_eq!(no(Source::Epic, &plain, Some(&wiki(&[docs], serde_json::json!(["GOG Galaxy"]))), &[]), "", "another store's cloud does not help here");
         assert_eq!(no(Source::Epic, &plain, Some(&wiki(&[docs], serde_json::Value::Null)), &[]), "unknown", "it may have a cloud");
