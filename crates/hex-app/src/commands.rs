@@ -1,5 +1,6 @@
 //! Thin Tauri commands. Contract: docs/ARCHITECTURE.md. All errors are returned as strings.
 
+use crate::scanturn::SCANS;
 use crate::state::AppState;
 use hex_core::{
     ComponentInfo, Environment, LauncherDetection, PlayniteImportReport, PlayniteInfo, PrepareState, Settings, Source, EVENT_COMPONENT_PROGRESS,
