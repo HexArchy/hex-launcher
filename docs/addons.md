@@ -786,6 +786,7 @@ in a translation, no English, a language Hex does not speak. These are warnings,
   damaged at start, the backup is taken and Hex says the previous copy is back. Without a usable backup Hex says that the choices are lost:
   every add-on is off and nothing is granted. The damaged file is kept in both cases, as `state.json.corrupt` (`.corrupt-2` and so on when there
   is one already). A file another program holds open is tried again, not taken for a damaged one. If saving fails, Hex says so.
+  The storage of each add-on is kept the same way, with its last good copy in `<file>.bak`; a `set` that cannot be saved fails and changes nothing.
 
 ## Installing and updating
 
