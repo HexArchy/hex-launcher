@@ -692,7 +692,7 @@ mod tests {
         assert_eq!(ended(&rx), None);
         (0..3).for_each(|_| tx.send(Word::Look).unwrap());
         assert_eq!(ended(&rx), None, "asked to look, the game goes on");
-        (tx.send(Word::Look).unwrap(), tx.send(Word::Over).unwrap());
+        [Word::Look, Word::Over].into_iter().for_each(|w| tx.send(w).unwrap());
         assert_eq!(ended(&rx), Some(true));
         drop(tx);
         assert_eq!(ended(&rx), Some(false), "switched off: nothing is kept");
