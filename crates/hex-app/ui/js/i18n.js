@@ -830,6 +830,7 @@ const ru = {
   'ctl.none': 'Подключите геймпад и нажмите любую кнопку',
   'ctl.driftL': 'Левый стик не возвращается в центр. Увеличьте «Не замечать лёгкие сдвиги стиков»', 'ctl.driftR': 'Правый стик не возвращается в центр. Увеличьте «Не замечать лёгкие сдвиги стиков»',
   'ctl.level.full': 'заряжен', 'ctl.level.medium': 'заряда достаточно', 'ctl.level.low': 'заряд низкий', 'ctl.level.empty': 'почти разряжен',
+  'pad.low': 'Геймпад {name} почти разряжен', 'pad.gone': 'Геймпад отключился',
   'pr.padMouse': 'Правый стик двигает указатель, триггер нажимает, {b} закрывает, {x} открывает клавиатуру.',
 };
 const en = {
@@ -844,6 +845,7 @@ const en = {
   'ctl.none': 'Connect a controller and press any button',
   'ctl.driftL': 'The left stick does not return to the middle. Raise "Ignore small stick movements"', 'ctl.driftR': 'The right stick does not return to the middle. Raise "Ignore small stick movements"',
   'ctl.level.full': 'charged', 'ctl.level.medium': 'charge is fine', 'ctl.level.low': 'charge is low', 'ctl.level.empty': 'almost empty',
+  'pad.low': 'Controller almost out of charge: {name}', 'pad.gone': 'Controller disconnected',
   'pr.padMouse': 'The right stick moves the pointer, the trigger clicks, {b} closes, {x} opens the keyboard.',
 };
 return { ru, en };
@@ -1170,7 +1172,7 @@ const ru = {
   'svt.away': 'Общая папка не отвечает. Игра начнётся с сохранений этого ПК',
   'svt.askTitle': 'Откуда продолжить?', 'svt.askText': 'На двух ПК разные сохранения. Второй вариант останется в копиях сохранений этой игры.',
   'svt.here': 'Этот ПК', 'svt.newer': 'Новее', 'svt.other': 'Другой ПК', 'svt.played': 'Сыграно {d}', 'svt.none': 'Сохранений нет', 'svt.noTime': 'Время неизвестно',
-  'svt.coming': 'Подождать сохранения с «{pc}»?', 'svt.comingText': 'Игра запустится сама, как только они придут.', 'svt.busyText': 'Игра запустится сама, как только он закончит.', 'svt.anyway': 'Начать без них',
+  'svt.coming': 'Сохранения с «{pc}» ещё в пути', 'svt.comingText': 'Игра запустится сама, как только они придут.', 'svt.busyText': 'Игра запустится сама, как только он закончит.', 'svt.anyway': 'Начать без них',
   'svt.cannot': 'Начать без сохранений с «{pc}»?', 'svt.newerText': 'Там более новый Hex. Обновите его и здесь.', 'svt.foreignText': 'Там другая версия игры, и её сохранения сюда не подходят. Ваши остаются на месте.',
   'svt.no.cloud': 'Между вашими ПК сохранения этой игры переносит сам магазин', 'svt.no.store': 'Hex переносит на другой ПК только сохранения игр Steam, Epic и GOG',
   'svt.no.synced': 'Папку с этими сохранениями уже переносит ваше облако', 'svt.no.large': 'Сохранения больше {size}: на другой ПК Hex их не переносит',
@@ -1186,7 +1188,7 @@ const en = {
   'svt.away': 'The shared folder does not answer. The game starts with the saves of this PC',
   'svt.askTitle': 'Where to continue from?', 'svt.askText': 'The saves on the two PCs differ. The other one stays in the backups of this game\'s saves.',
   'svt.here': 'This PC', 'svt.newer': 'Newer', 'svt.other': 'Another PC', 'svt.played': 'Played {d}', 'svt.none': 'No saves', 'svt.noTime': 'Time unknown',
-  'svt.coming': 'Wait for the saves from "{pc}"?', 'svt.comingText': 'The game starts by itself as soon as they arrive.', 'svt.busyText': 'The game starts by itself when that is done.', 'svt.anyway': 'Start without them',
+  'svt.coming': 'The saves from "{pc}" are still on their way', 'svt.comingText': 'The game starts by itself as soon as they arrive.', 'svt.busyText': 'The game starts by itself when that is done.', 'svt.anyway': 'Start without them',
   'svt.cannot': 'Start without the saves from "{pc}"?', 'svt.newerText': 'That PC has a newer Hex. Update it here too.', 'svt.foreignText': 'That PC has another version of the game, and its saves do not fit here. Yours stay as they are.',
   'svt.no.cloud': 'The store itself carries the saves of this game between your PCs', 'svt.no.store': 'Hex carries only the saves of Steam, Epic and GOG games to another PC',
   'svt.no.synced': 'Your cloud already carries the folder with these saves', 'svt.no.large': 'The saves are larger than {size}: Hex does not carry them to another PC',

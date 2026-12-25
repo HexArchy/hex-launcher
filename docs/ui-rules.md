@@ -58,11 +58,13 @@ The name of a game stands once at its tile: under it when it has a picture (in t
 
 A message (`toast()`) stands in the strip of the hint bar, where no screen has a control, and the bar gives way meanwhile; the button in it shows the key that does the same.
 
-The menu of a row opens at the right, by the value it changes, and leaves the names of the rows in sight. A choice of one of several starts on the one that is ticked, by itself (`openMenu`).
+A list of games has a picture in front of every name: `gameIcon()` (`js/parts/art.js`) shows the mark of the store when the game has none. A list that scrolls fades out at its edge (`softTop()` in `js/dom.js`), it is never cut through a row.
+
+The menu of a row opens at the right, by the value it changes, and leaves the names of the rows in sight. The menu of a game never covers the game's large name: it stands beside it or above it. A choice of one of several starts on the one that is ticked, by itself (`openMenu`).
 
 A viewer (a picture, a video) that was opened with keys or a controller shows no buttons that only repeat a key: the hint bar names them. The mouse and a finger get the buttons.
 
-Dialogs have their buttons at the right, the main one first and Cancel last. A menu of ways to go on has the best way first and Cancel last; one that asks for a yes has Cancel first ("Input" below).
+Dialogs have their buttons at the right, the main one first and Cancel last; one button is white at a time, the one with the focus. A menu of ways to go on has the best way first and Cancel last; one that asks for a yes has Cancel first ("Input" below).
 
 Check: `node tools/align.mjs --quick` after a change of css, without `--quick` for every route at five sizes (`--shots=<dir>` keeps pictures). It fails on whatever is off this grid;
 what may differ is in `TOLERATED` with its reason. `tests/js/grid.test.mjs` (in `npm test`) looks for sizes, whites and corners of one's own in the css.

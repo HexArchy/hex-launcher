@@ -594,6 +594,7 @@ An open question blocks Pause of that store, because pausing closes the client. 
 | `pad_mouse_view` | | `{usable, allowed, ready}`: possible on this system, permitted by it (macOS: Accessibility), and switched on too |
 | `pad_mouse_ask` | | shows the system's question for the permission |
 | `pad_is_ours` | | `bool`: the page lost the focus and a button was pressed; `false` when another window covers at least half of its screen or the pad steers a store's window |
+| `pad_touched` | | a pad is used in the focused window, every 30 s at most (`padawake.rs`): the system's minutes until the screen goes off start again (`KeepAwake::touched`; Windows, no request is held). A screen saver with a password still comes |
 
 A game window that comes up minimised (its restored size covering half its monitor) is restored (`ShowWindowAsync(SW_RESTORE)`) and given the foreground, and so is the game's window when it minimises within 20 s of the hand-off while our window or a store client got the foreground (`stage{front}` holds the page's return): twice per launch at most, 2 s apart.
 
@@ -1060,7 +1061,7 @@ Off from the start; refused in a child's profile; Windows only (`FrameSource`, [
   and `tests/made_up.rs` (the numbers). The idea of time lost and of frames judged by their own pace is Stuttometer's; no code of it is used.
 * **Unknown** (`why`): under 5 counted minutes or 1,000 frames (`short`), mostly not in front (`away`), `noFrames`, `generated` (a program says so, or more than a fifth of the frames come in bursts of a long one and one to three very short ones), `onDemand`
   (a fifth of the time in frames of 100 ms and more, the others quick: a visual novel that draws when something changes), `lost` events, `noRight`, `guarded`, `failed`. Then no number is given. Frames that DLSS or FSR draw inside the game look like its own; the page says that they may be part of the number.
-* **Cost** (`cargo run --release -p hex-play --example frames_cost`): the helper stays under 0.2 % of one core and at about 12 to 14 MB up to 1000 frames a second. Hex reads the list of programs (8 to 13 ms of work with 450 of them) every 5 s, after two minutes every 15 s.
+* **Cost** (`cargo run --release -p hex-play --example frames_cost`): the helper stays under 0.2 % of one core and at about 12 to 14 MB up to 1000 frames a second. Hex reads the list of programs (8 to 16 ms of work with 450 to 490 of them, 0.4 ms from Windows 11 24H2 on) every 5 s, after two minutes every 15 s.
 * **The right.** Windows shows these events to administrators and to the group "Performance Log Users" (S-1-5-32-559), whose members' programs can all read them; it holds from the next sign-in on. Hex asks when the switch is turned on and the right is missing, in one
   sentence, Cancel first (`parts/framesrow.js`). A yes runs `hex-launcher --frames-access add <account>` elevated (Windows asks as well; same checks as the Vibepollo helper; only accounts of persons are taken). What Hex gave stands in `frames-access.json`, written before
   Windows is asked and taken out again after a no. Switching off offers to give it back (`remove`); a right that was there before is left alone. A right that disappears while the switch is on is asked for again with the next press. Uninstalling Hex does not take it back.
@@ -1087,7 +1088,7 @@ The press on a pad that will call Hex over a game is in `hex-platform/src/padcal
 
 * **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height, sha? }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
 * **Tile and copies**: an edit belongs to the tile and is kept on every copy, so another chosen copy, or a copy that leaves, changes nothing. A new copy with the same store title inherits it. Split: both halves keep the look, later edits are separate. Join: the game the join was started from decides, what it lacks comes from the other; undoing the join gives each its own back.
-* **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules; search and rules match the original too. A custom game has no store title, its name is the user's.
+* **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules (the order by name and its letter jump leave out a leading `The`, `A`, `An`: `js/titlekey.js`); search and rules match the original too. A custom game has no store title, its name is the user's.
 * **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when no edit and no kept automatic backup names it any more (`backup::sweep_pictures`). Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
 * **Backup and sync**: a backup carries all of it (`looks`). So does sync; a picture is known by `sha` (SHA-256 of its file), which older records get at the first run.
 * Backgrounds chosen by older versions (`media.json`, `backdrops/`) move here at the first start.
@@ -1399,6 +1400,7 @@ Commands: `addons_list`, `addons_install(path, older, otherAuthor)` (rejects wit
 
 * **heximg** answers only the webview labelled `main` (sign-in and Xbox windows get 403), names only the launcher's own origin in `Access-Control-Allow-Origin`, sets `nosniff`, and refuses UNC paths
   (`hex_store::is_unc`). Pictures are decoded with limits (16384 px a side, 512 MiB; `hex_store::images::Limited`).
+* **The downloaded WebView2** needs read and execute for `S-1-15-2-1` and `S-1-15-2-2` on its folder (`hex_platform::folderrights`): looked at before every start with it, given when missing, one line in the log. Where they were missing and the window is still refused, the sandboxed ways come once more before the last one.
 * **WebView2 without the Chromium sandbox** is a per-run fallback only: `webview-mode.txt` never records it (an old `|1` is ignored), SmartScreen protection stays on,
   `Environment.sandboxOff` makes Settings show a notice.
 * **Launching**: a URI must use a launcher or web scheme (`launch::scheme_allowed`). `add_custom_game` / `update_custom_game` accept only paths the user chose through

@@ -61,7 +61,9 @@ h1, h2, p { margin: 0; font-weight: 300; }
 .ico svg { display: block; }
 [hidden] { display: none !important; }
 
-#app { position: fixed; inset: 0; overflow: hidden; font-weight: 300; }
+#app { position: fixed; inset: 0; overflow: hidden; font-weight: 300;
+  text-wrap: pretty; }   /* no line of text ends with one lonely word; a name or a question in the middle is balanced instead */
+:is(.ph span, .lname, .menu-title, .menu-note) { text-wrap: balance; }
 
 /* ---- background art: the focused game, crossfaded; each layer brings its own tinted scrims */
 .bg { position: absolute; inset: 0; overflow: hidden; background: #0d1118; }

@@ -41,7 +41,7 @@
 .mv.zoomed .mv-stage { cursor: grab; }
 .mv-chrome { position: absolute; inset: 0; pointer-events: none; transition: opacity 260ms ease; }
 .mv.idle .mv-chrome, #app[data-overlay="media"]:has(.mv.idle:not([hidden])) > .hints { opacity: 0; }
-.mv-top { position: absolute; left: 0; right: 0; top: 0; padding: calc(52 * var(--u)) var(--side) calc(90 * var(--u)); display: flex; justify-content: space-between; align-items: flex-start; gap: calc(60 * var(--u)); background: linear-gradient(rgba(0, 0, 0, .7), transparent); }
+.mv-top { position: absolute; left: 0; right: 0; top: 0; padding: calc(52 * var(--u)) var(--side) calc(90 * var(--u)); display: flex; justify-content: space-between; align-items: baseline; gap: calc(60 * var(--u)); background: linear-gradient(rgba(0, 0, 0, .7), transparent); }
 /* only over a bright picture: a narrow edge under the texts, as strong as they need (--edge-top, --edge-bottom). It goes with them. */
 .mv-top::before, .mv-bottom::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: var(--edge-top, 0); transition: opacity 260ms ease;
   background: linear-gradient(#000 calc(100% - 90 * var(--u)), rgba(0, 0, 0, .5) calc(100% - 45 * var(--u)), transparent); }

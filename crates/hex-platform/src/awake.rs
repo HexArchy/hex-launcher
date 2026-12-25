@@ -15,6 +15,8 @@ pub trait KeepAwake: Send + Sync {
     /// How long nobody has touched keyboard or mouse, whatever program is in front. `None`: this system does not tell.
     /// Game pads do not count for any system.
     fn idle(&self) -> Option<Duration>;
+    /// A pad was used, which no system counts as activity: the minutes until the screen goes off start again. Holds nothing.
+    fn touched(&self) {}
 }
 
 impl KeepAwake for crate::unsupported::Unsupported {
@@ -31,11 +33,18 @@ impl KeepAwake for crate::unsupported::Unsupported {
 
 /// For tests and dry runs: counts what is held and asks the system for nothing.
 #[derive(Default, Clone)]
-pub struct FakeAwake(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+pub struct FakeAwake {
+    held: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    touched: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
 
 impl FakeAwake {
     pub fn held(&self) -> usize {
-        self.0.load(std::sync::atomic::Ordering::SeqCst)
+        self.held.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    /// How often a pad has started the minutes again.
+    pub fn touches(&self) -> usize {
+        self.touched.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
@@ -43,7 +52,7 @@ struct FakeHold(FakeAwake);
 impl AwakeHold for FakeHold {}
 impl Drop for FakeHold {
     fn drop(&mut self) {
-        self.0 .0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        self.0.held.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -52,11 +61,14 @@ impl KeepAwake for FakeAwake {
         Support::Full
     }
     fn hold(&self, _: &str) -> Result<Box<dyn AwakeHold>> {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.held.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(Box::new(FakeHold(self.clone())))
     }
     fn idle(&self) -> Option<Duration> {
         None
+    }
+    fn touched(&self) {
+        self.touched.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 

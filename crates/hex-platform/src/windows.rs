@@ -15,6 +15,7 @@ pub mod clientwin;
 pub mod desk;
 pub mod display;
 pub mod elevation;
+pub mod folderrights;
 pub mod folders;
 mod frames;
 pub mod gamepad;

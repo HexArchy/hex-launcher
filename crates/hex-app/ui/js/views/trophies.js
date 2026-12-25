@@ -1,7 +1,7 @@
 // Trophies overview (overlay): the games by completion on the left, what was earned last on the right, one line with the totals under the title.
 // Reached from Settings and from the library tile of Home. Enter opens a game's trophy list (gametro.js); X reads the library again, for whoever
 // does not want to wait. Trophies are Steam achievements of the signed-in account (see js/trophies.js).
-import { h, ico, enter } from '../dom.js';
+import { h, ico, enter, softTop } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, settingsFrom, subscribe, gameById, backFromMenu } from '../state.js';
 import { toast } from '../parts/toast.js';
@@ -21,7 +21,7 @@ export function mountTrophies(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('tro.title')), sub = h('p', { class: 'st-sub' });
   const body = h('div', { class: 'stt-body' });
-  const scroller = h('div', { class: 'stat-scroll' }, body);
+  const scroller = softTop(h('div', { class: 'stat-scroll' }, body));
   root.append(back, title, sub, scroller);
 
   let data = null, loading = false, failed = false, timer = 0, ticket = 0;
@@ -73,7 +73,7 @@ export function mountTrophies(root) {
   }
 
   function gameRow(g) {
-    return reg(0, g.gameId, h('button', { class: 'stt-game ringable', type: 'button' }, gameIcon(gameById(g.gameId)),
+    return reg(0, g.gameId, h('button', { class: 'stt-game ringable', type: 'button' }, gameIcon(gameById(g.gameId), g.gameId),
       h('span', { class: 'stt-gn' }, g.title), h('span', { class: 'stt-gv tro-gv' }, g.platinum ? cup('platinum') : null, lineText(g))),
     () => openGameTrophies(g.gameId, { from: 'trophies' }));
   }
