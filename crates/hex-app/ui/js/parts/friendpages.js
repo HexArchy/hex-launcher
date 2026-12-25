@@ -41,7 +41,7 @@ function cover(g) {
   return el;
 }
 
-/** `ui`: { row, field, note, head, sec, empty, go, back, menu, redraw, reload, open, friend, people, social, muted }. Every page answers { title, sub, kids, start }: the key of the row the focus starts on, when it is not the first. */
+/** `ui`: { row, field, note, head, sec, empty, go, back, menu, redraw, reload, open, friend, people, straight, social, muted }. Every page answers { title, sub, kids, start }: the key of the row the focus starts on, when it is not the first. */
 export function makeFriendPages(ui) {
   let games = null, gamesFor = null, gamesFail = false, query = '';
   let check0 = null;   // the row being checked
@@ -58,7 +58,7 @@ export function makeFriendPages(ui) {
       kids.push(a.canChat ? ui.row(t('soc.writeIn', { p: n }), other(p, a), () => ui.open(a, 'chat'), { key }) : ui.row(t('soc.appOf', { p: n }), t('soc.appChat'), () => ui.open(a, 'client'), { key }));
     }
     const mine = g ? ownedGameFor(g) : null;
-    if (mine) kids.push(ui.row(t('fr.openGame'), '', () => pageFromOverlay(mine.id, { friend: p.key }), { key: 'game', chev: true }));
+    if (mine) kids.push(ui.row(t('fr.openGame'), '', () => pageFromOverlay(mine.id, { friend: p.key, straight: ui.straight() }), { key: 'game', chev: true }));
     if (!ways.length) kids.push(ui.note(t('soc.noWrite', { p: p.accounts.map((a) => platformName(a.platform)).join(', ') })));
     return { title: p.name, sub: g ? t('soc.plays', { g: g.title }) : p.state ? t('fr.st.' + p.state) : '', kids };
   }
