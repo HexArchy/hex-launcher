@@ -197,6 +197,10 @@ pub fn all_on_disk(app: &AppHandle, lang: &str) -> Vec<(EmuGame, GameTrophies)> 
     games.filter_map(|g| on_disk(app, &g, lang).map(|t| (g, t))).collect()
 }
 
+pub fn of_game_on_disk(app: &AppHandle, id: &str, lang: &str) -> Option<GameTrophies> {
+    on_disk(app, &one(app, id)?, lang)
+}
+
 /// `fresh`: a game has just ended, an answer of some hours ago will not do.
 pub fn of_game(app: &AppHandle, id: &str, lang: &str, fresh: bool) -> Option<GameTrophies> {
     let (g, lang) = (one(app, id)?, safe_lang(lang));

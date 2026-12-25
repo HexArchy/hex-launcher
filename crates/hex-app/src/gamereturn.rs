@@ -18,9 +18,9 @@ fn pick(windows: &[ClientWindow]) -> Option<u64> {
 }
 
 /// A full-screen game takes up to a second to accept the switch.
-const ACCEPT: Duration = Duration::from_millis(1500);
+pub(crate) const ACCEPT: Duration = Duration::from_millis(1500);
 
-fn window_of(launch: &LaunchService, id: &str) -> Option<u64> {
+pub(crate) fn window_of(launch: &LaunchService, id: &str) -> Option<u64> {
     let w = crate::platform::get().client_windows();
     if !w.support().is_usable() {
         return None;
@@ -41,7 +41,7 @@ fn own_window(w: &dyn ClientWindows, mut pids: Vec<u32>) -> Option<u64> {
 
 /// One activation, then only a look. Not `stage.rs`'s way for a store's window: that shares the input of whatever is in front with Hex's
 /// UI thread, so a game that hangs would stop Hex, and one with an anti-cheat must never be joined like that.
-fn switch(w: &dyn ClientWindows, id: u64, accept: Duration) -> bool {
+pub(crate) fn switch(w: &dyn ClientWindows, id: u64, accept: Duration) -> bool {
     match w.raise(id) {
         Raised::Front => return true,
         Raised::Gone => return false,

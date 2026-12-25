@@ -1,11 +1,13 @@
 //! A trial, not a part of Hex: does a small window of ours over a running game cost the game anything? OVERLAY.md, step 5.
 //!
-//! Started by hand before a game without a protection against cheating. It waits for the game to fill the screen, then shows a counter in
-//! a corner for a minute and takes it away for a minute, three times, and writes what it saw into a text file beside itself.
+//! Started by hand before a game without a protection against cheating. It waits for the game to fill the screen. First the person opens
+//! the overlay twice: once the game keeps the keyboard, once Hex asks for it. Then a counter stands in a corner for a minute and is gone for
+//! a minute, three times. All of it is drawn by the code Hex itself would use (`hex_play::Beside`), with made-up friends and trophies; what
+//! is chosen in it does nothing. What was seen is written into a text file beside the program.
 //!
 //! From outside only: which window is in front and how large it is, the list of processes, what Windows says about full screen, and the
-//! moments of the frames as `hex_platform::frames` tells them. No process is opened, nothing is hooked, no key is sent, and the window
-//! never takes the focus or a click. As soon as a protection against cheating is seen, the window goes and the trial ends.
+//! moments of the frames as `hex_platform::frames` tells them. No process is opened, nothing is hooked, no key is sent, and no window
+//! takes a click; the keyboard is asked for once, in the second look at the overlay. As soon as a protection against cheating is seen, the window goes and the trial ends.
 //!
 //! `cargo build --release -p hex-play --example overlay_trial`
 // elsewhere only the tests use the pure part
@@ -139,6 +141,10 @@ fn main() {
 }
 
 #[cfg(windows)]
+#[path = "sample/mod.rs"]
+mod sample;
+
+#[cfg(windows)]
 fn main() {
     trial::run();
 }
@@ -148,41 +154,26 @@ fn main() {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod trial {
-    use super::{is_guard, is_no_game, main_picture, part};
+    use super::{is_guard, is_no_game, main_picture, part, sample};
+    use hex_frames::Live;
     use hex_platform::frames::{FrameAccess, FrameApi, FrameEvent, FrameReader};
-    use hex_platform::Platform;
+    use hex_platform::surface::{Area, Artist, Keys, OverlaySurface, Part, Pixels, Seen, Sheet, Surface};
+    use hex_platform::{Platform, Support};
+    use hex_play::wire::{Answer, Card, Corner, Kind, Line, Page, Said, Setup, Tell, Words};
+    use hex_play::Beside;
     use std::fs::File;
     use std::io::Write;
     use std::path::Path;
+    use std::sync::{Arc, Mutex, MutexGuard};
     use std::time::{Duration, Instant};
-    use windows::core::{w, Interface, Result, BOOL};
-    use windows::Win32::Foundation::{COLORREF, HMODULE, HWND, LPARAM, LRESULT, RECT, WPARAM};
-    use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
-    use windows::Win32::Graphics::Direct3D11::{
-        D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION,
-    };
-    use windows::Win32::Graphics::DirectComposition::{DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual};
-    use windows::Win32::Graphics::Dxgi::Common::{
-        DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
-    };
-    use windows::Win32::Graphics::Dxgi::{
-        CreateDXGIFactory1, IDXGIDevice, IDXGIFactory2, IDXGIOutput2, IDXGIOutput6, IDXGISwapChain1, DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1,
-        DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT,
-    };
-    use windows::Win32::Graphics::Gdi::{
-        CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW, GdiFlush, GetMonitorInfoW, MonitorFromWindow, SelectObject,
-        SetBkMode, SetTextColor, ANTIALIASED_QUALITY, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER,
-        DT_SINGLELINE, DT_VCENTER, FW_SEMIBOLD, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, TRANSPARENT,
-    };
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::core::{Interface, BOOL};
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory2, IDXGIOutput2, IDXGIOutput6};
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
     use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
-        IsWindowVisible, PeekMessageW, RegisterClassW, ShowWindow, TranslateMessage, HTTRANSPARENT, MA_NOACTIVATE, MSG, PM_REMOVE, SW_SHOWNOACTIVATE,
-        WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_POPUP,
-    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow};
 
     const LOOK: Duration = Duration::from_millis(200);
     /// How long a window has to fill the screen before it counts as the game.
@@ -195,6 +186,8 @@ mod trial {
     /// The change itself is written down apart from the quiet time after it.
     const CHANGE: Duration = Duration::from_secs(10);
     const PAIRS: usize = 3;
+    /// How long the person has to open and close the overlay once.
+    const TRY: Duration = Duration::from_secs(150);
 
     /// Lines for the owner, in Russian like the instruction.
     struct Log {
@@ -220,177 +213,105 @@ mod trial {
         }
     }
 
-    unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-        match m {
-            WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
-            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
-            // SAFETY: the system's own handling with the arguments it gave.
-            _ => unsafe { DefWindowProcW(h, m, w, l) },
-        }
+    /// The real surface, with somebody who counts.
+    struct Counted {
+        real: &'static dyn OverlaySurface,
+        seen: Arc<Mutex<Tally>>,
     }
+    #[derive(Default)]
+    struct Tally {
+        /// When a picture was first asked for, until it is handed over.
+        asked: Option<Instant>,
+        /// How long the last first picture took.
+        first: Option<Duration>,
+        shown: u32,
+        windows: u32,
+        /// What Windows refused; `Beside` only closes then.
+        refused: Option<String>,
+    }
+    fn tally(t: &Mutex<Tally>) -> MutexGuard<'_, Tally> {
+        t.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn noted<T>(t: &Mutex<Tally>, r: hex_platform::Result<T>) -> hex_platform::Result<T> {
+        r.inspect_err(|e| tally(t).refused = Some(e.to_string()))
+    }
+    struct Shows(Box<dyn Surface>, Arc<Mutex<Tally>>);
 
-    /// The counter: drawn by the processor, given to the system only when its text has changed.
-    struct Counter {
-        window: HWND,
-        context: ID3D11DeviceContext,
-        chain: IDXGISwapChain1,
-        size: (i32, i32),
-        text: String,
-        presents: u32,
-        // the picture goes when these go
-        _keep: (IDCompositionDevice, IDCompositionTarget, IDCompositionVisual),
+    impl OverlaySurface for Counted {
+        fn support(&self) -> Support {
+            self.real.support()
+        }
+        fn front(&self, of: &[u32]) -> Option<Seen> {
+            self.real.front(of)
+        }
+        fn artist(&self) -> hex_platform::Result<Box<dyn Artist>> {
+            tally(&self.seen).asked = Some(Instant::now());
+            noted(&self.seen, self.real.artist())
+        }
+        fn open(&self, area: Area, focus: bool) -> hex_platform::Result<Box<dyn Surface>> {
+            let s = noted(&self.seen, self.real.open(area, focus))?;
+            tally(&self.seen).windows += 1;
+            Ok(Box::new(Shows(s, self.seen.clone())))
+        }
+        fn keys(&self, call: bool) -> hex_platform::Result<Box<dyn Keys>> {
+            noted(&self.seen, self.real.keys(call))
+        }
     }
-    impl Counter {
-        fn show(screen: RECT) -> Result<Counter> {
-            let u = f64::from(screen.bottom - screen.top) / 1440.0;
-            let px = |n: f64| ((n * u).round() as i32).max(1);
-            let size = (px(260.0), px(60.0));
-            // SAFETY: plain calls with locals that outlive them; the class name and the procedure are static; every COM object is owned by
-            // the returned value.
-            unsafe {
-                let me = GetModuleHandleW(None)?.into();
-                RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: me, lpszClassName: w!("HexOverlayTrial"), ..Default::default() });
-                let ex = WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP;
-                let at = (screen.left + px(40.0), screen.top + px(36.0));
-                let window = CreateWindowExW(ex, w!("HexOverlayTrial"), w!("Hex"), WS_POPUP, at.0, at.1, size.0, size.1, None, None, Some(me), None)?;
-                let made = Self::fill(window, size);
-                if made.is_err() {
-                    let _ = DestroyWindow(window);
-                }
-                made
-            }
+    impl Surface for Shows {
+        fn put(&mut self, s: &Sheet, p: &Pixels) -> hex_platform::Result<()> {
+            noted(&self.1, self.0.put(s, p))
         }
-        /// # Safety
-        /// `window` is a window of this thread.
-        unsafe fn fill(window: HWND, size: (i32, i32)) -> Result<Counter> {
-            // SAFETY: see `show`.
-            unsafe {
-                let (mut device, mut context): (Option<ID3D11Device>, Option<ID3D11DeviceContext>) = (None, None);
-                // WARP draws on the processor: no second program on a graphics card that is busy with the game
-                D3D11CreateDevice(
-                    None,
-                    D3D_DRIVER_TYPE_WARP,
-                    HMODULE::default(),
-                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                    None,
-                    D3D11_SDK_VERSION,
-                    Some(&mut device),
-                    None,
-                    Some(&mut context),
-                )?;
-                let (device, context) = (device.ok_or_else(windows::core::Error::empty)?, context.ok_or_else(windows::core::Error::empty)?);
-                let dxgi: IDXGIDevice = device.cast()?;
-                let factory: IDXGIFactory2 = dxgi.GetAdapter()?.GetParent()?;
-                let desc = DXGI_SWAP_CHAIN_DESC1 {
-                    Width: size.0 as u32,
-                    Height: size.1 as u32,
-                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                    BufferCount: 2,
-                    Scaling: DXGI_SCALING_STRETCH,
-                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                    AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
-                    ..Default::default()
-                };
-                let chain = factory.CreateSwapChainForComposition(&device, &desc, None)?;
-                let comp: IDCompositionDevice = DCompositionCreateDevice(&dxgi)?;
-                let target = comp.CreateTargetForHwnd(window, true)?;
-                let visual = comp.CreateVisual()?;
-                visual.SetContent(&chain)?;
-                target.SetRoot(&visual)?;
-                let mut c = Counter { window, context, chain, size, text: String::new(), presents: 0, _keep: (comp, target, visual) };
-                c.draw("Hex")?;
-                c._keep.0.Commit()?;
-                let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
-                Ok(c)
-            }
+        fn remove(&mut self, p: Part) {
+            self.0.remove(p);
         }
-        fn draw(&mut self, text: &str) -> Result<()> {
-            if self.text == text {
-                return Ok(());
+        fn commit(&mut self) -> hex_platform::Result<()> {
+            noted(&self.1, self.0.commit())?;
+            let mut s = tally(&self.1);
+            s.shown += 1;
+            if let Some(t) = s.asked.take() {
+                s.first = Some(t.elapsed());
             }
-            let pixels = picture(text, self.size)?;
-            // SAFETY: `pixels` holds width * height * 4 bytes, which is what the row length says; the buffer has the same size and format.
-            unsafe {
-                let buffer: ID3D11Texture2D = self.chain.GetBuffer(0)?;
-                self.context.UpdateSubresource(&buffer, 0, None, pixels.as_ptr().cast(), self.size.0 as u32 * 4, 0);
-                self.chain.Present(0, DXGI_PRESENT(0)).ok()?;
-            }
-            self.text = text.to_string();
-            self.presents += 1;
             Ok(())
         }
+        fn clear(&mut self) -> hex_platform::Result<()> {
+            self.0.clear()
+        }
     }
-    impl Drop for Counter {
+    impl Drop for Shows {
         fn drop(&mut self) {
-            // SAFETY: our own window, on the thread that made it.
-            unsafe {
-                let _ = DestroyWindow(self.window);
-            }
+            tally(&self.1).windows -= 1;
         }
     }
 
-    /// White words on a dark plate, as BGRA.
-    fn picture(text: &str, (w, h): (i32, i32)) -> Result<Vec<u8>> {
-        const PLATE: [u8; 4] = [26, 22, 20, 255];
-        // SAFETY: every object made here is released here; the bitmap's memory is `w * h * 4` bytes and is copied before it goes.
-        unsafe {
-            let dc = CreateCompatibleDC(None);
-            let head =
-                BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() };
-            let mut bits = std::ptr::null_mut();
-            let made = CreateDIBSection(Some(dc), &BITMAPINFO { bmiHeader: head, ..Default::default() }, DIB_RGB_COLORS, &mut bits, None, 0);
-            let Ok(bitmap) = made.inspect_err(|_| {
-                let _ = DeleteDC(dc);
-            }) else {
-                return Err(windows::core::Error::from_thread());
-            };
-            let all = std::slice::from_raw_parts_mut(bits.cast::<u8>(), (w * h * 4) as usize);
-            all.as_chunks_mut::<4>().0.fill(PLATE);
-            let font = CreateFontW(
-                -(h / 2),
-                0,
-                0,
-                0,
-                FW_SEMIBOLD.0 as i32,
-                0,
-                0,
-                0,
-                DEFAULT_CHARSET,
-                OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS,
-                ANTIALIASED_QUALITY,
-                0,
-                w!("Segoe UI"),
-            );
-            let (old_bitmap, old_font) = (SelectObject(dc, bitmap.into()), SelectObject(dc, font.into()));
-            SetBkMode(dc, TRANSPARENT);
-            SetTextColor(dc, COLORREF(0x00FF_FFFF));
-            let mut words: Vec<u16> = text.encode_utf16().collect();
-            DrawTextW(dc, &mut words, &mut RECT { left: 0, top: 0, right: w, bottom: h }, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-            let _ = GdiFlush();
-            // GDI leaves the opacity at zero where it has written
-            all.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
-            let out = all.to_vec();
-            SelectObject(dc, old_bitmap);
-            SelectObject(dc, old_font);
-            let _ = DeleteObject(font.into());
-            let _ = DeleteObject(bitmap.into());
-            let _ = DeleteDC(dc);
-            Ok(out)
-        }
+    fn wall() -> i64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
     }
 
-    fn pump() {
-        let mut m = MSG::default();
-        // SAFETY: messages of this thread only.
-        unsafe {
-            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
-                let _ = TranslateMessage(&m);
-                DispatchMessageW(&m);
-            }
-        }
+    /// The first card says what to look at, over the game itself: nobody reads a console behind it.
+    fn page(focus: bool) -> Page {
+        let mut p = sample::page();
+        let line = |a: &str| Line { name: a.to_string(), ..Line::default() };
+        // the made-up friends stay to look at, the second card is what to do
+        p.cards[1] = p.cards[0].clone();
+        p.cards[0] = Card {
+            kind: Kind::Friends,
+            title: format!("Проба, раз {} из 2", if focus { 2 } else { 1 }),
+            head: "Двигается ли игра?".into(),
+            note: "Откройте эту карточку".into(),
+            ran: false,
+            lines: vec![
+                line("Походите по карточкам, друзьям и кнопкам"),
+                line("Заметьте, двигается ли при этом игра"),
+                line("Заметьте, не свернулась ли она и есть ли звук"),
+                line("Закройте всё кнопкой «Назад»"),
+                line(if focus {
+                    "Дальше пойдёт счётчик в углу, просто играйте"
+                } else {
+                    "И откройте ещё раз: так будет второй раз"
+                }),
+            ],
+        };
+        p
     }
 
     #[derive(Clone, Copy, PartialEq)]
@@ -496,6 +417,7 @@ mod trial {
         game: Game,
         reader: Option<Box<dyn FrameReader>>,
         last: Front,
+        desk: &'a Counted,
         checked: Instant,
         /// Moments of frames since the last [`Watch::stretch`] began, by picture.
         frames: Vec<((FrameApi, u64), u64)>,
@@ -517,34 +439,30 @@ mod trial {
         }
 
         /// Looks for that long; the counter, when there is one, tells the frames of the last second.
-        fn stretch(&mut self, long: Duration, mut counter: Option<&mut Counter>) -> std::result::Result<(), End> {
+        fn stretch(&mut self, long: Duration, mut counter: Option<&mut Beside>) -> std::result::Result<(), End> {
             self.take();
             self.frames.clear();
             let (from, mut second, mut before) = (Instant::now(), Instant::now(), 0);
+            let mut live = None;
             while from.elapsed() < long {
-                pump();
                 std::thread::sleep(LOOK);
                 self.take();
-                self.look(counter.as_deref())?;
+                self.look(false)?;
                 if second.elapsed() >= Duration::from_secs(1) {
                     let shown = main_picture(self.frames.iter().copied()).len();
-                    let text = if self.reader.is_some() {
-                        format!("{:.0} к/с", shown.saturating_sub(before) as f32 / second.elapsed().as_secs_f32())
-                    } else {
-                        "Hex".into()
-                    };
+                    let fps = shown.saturating_sub(before) as f64 / second.elapsed().as_secs_f64();
                     (second, before) = (Instant::now(), shown);
-                    if let Some(c) = counter.as_deref_mut() {
-                        if let Err(e) = c.draw(&text) {
-                            self.log.say(&format!("Счётчик не нарисовался: {e}"));
-                        }
-                    }
+                    live = Some(Live { fps, lost: None, word: None });
+                }
+                if let Some(c) = counter.as_deref_mut() {
+                    c.step(Instant::now(), live, &mut |_| {});
                 }
             }
             Ok(())
         }
 
-        fn look(&mut self, counter: Option<&Counter>) -> std::result::Result<(), End> {
+        /// `ours`: our own window may be in front.
+        fn look(&mut self, ours: bool) -> std::result::Result<(), End> {
             // SAFETY: only looks at two windows.
             let (there, small) = unsafe { (IsWindow(Some(self.game.at.window)).as_bool(), IsIconic(self.game.at.window).as_bool()) };
             if !there {
@@ -557,8 +475,12 @@ mod trial {
                 }
             }
             if let Some(f) = front().filter(|f| *f != self.last) {
-                if counter.is_some_and(|c| c.window == f.window) {
-                    self.log.say("ОШИБКА: окно счётчика забрало фокус. Так быть не должно.");
+                if f.pid == std::process::id() {
+                    self.log.say(if ours {
+                        "Впереди теперь окно Hex."
+                    } else {
+                        "ОШИБКА: окно Hex забрало фокус. Так быть не должно."
+                    });
                 } else if f.window != self.last.window {
                     let what = if f.window == self.game.at.window { "игра" } else { "другое окно" };
                     self.log.say(&format!("Впереди теперь {what}{}.", if small { ", игра свёрнута" } else { "" }));
@@ -590,6 +512,79 @@ mod trial {
             self.log.say(&line);
         }
 
+        /// The person opens the overlay once and closes it again.
+        fn open_once(&mut self, focus: bool) -> std::result::Result<(), End> {
+            let pads = Platform::shared().pads();
+            let mut b = Beside::new(self.desk, pads, wall);
+            b.tell(Tell::Setup(Box::new(Setup { focus, ..sample::setup() })));
+            b.tell(Tell::Page(page(focus)));
+            b.of(&[self.game.at.pid]);
+            self.log.say(&format!(
+                "Откройте окно Hex: держите полсекунды две кнопки меню на геймпаде или нажмите Ctrl+Shift+H. {}",
+                if focus {
+                    "Раз второй: Hex просит клавиатуру себе."
+                } else {
+                    "Раз первый: клавиатура остаётся у игры."
+                }
+            ));
+            tally(&self.desk.seen).shown = 0;
+            let before = sample::memory();
+            let (from, mut was_open, mut looked) = (Instant::now(), None::<Instant>, Instant::now());
+            while from.elapsed() < TRY {
+                if !b.sleep(Some(LOOK)) {
+                    std::thread::sleep(LOOK);
+                }
+                let (log, mut asked) = (&mut *self.log, None);
+                b.step(Instant::now(), None, &mut |s| {
+                    if !matches!(s, Said::Opened | Said::Soon) {
+                        log.say(&format!("Выбрано: {s:?} (в пробе ничего не делает)."));
+                    }
+                    asked = match s {
+                        Said::Join { who } | Said::Invite { who } => Some(who),
+                        _ => None,
+                    };
+                });
+                if let Some(who) = asked {
+                    b.tell(Tell::Answer(Answer { who, head: "Это проба".into(), note: "Никого не позвали".into(), write: false }));
+                }
+                if let Some(why) = tally(&self.desk.seen).refused.take() {
+                    self.log.say(&format!("Windows отказала: {why}"));
+                }
+                match (was_open, b.is_open()) {
+                    (None, true) => {
+                        was_open = Some(Instant::now());
+                        let first = tally(&self.desk.seen).first.unwrap_or_default();
+                        self.log.say(&format!("Окно открыто за {} мс, память {} МБ (до этого {before}).", first.as_millis(), sample::memory()));
+                    }
+                    (Some(t), false) => {
+                        let shown = tally(&self.desk.seen).shown;
+                        let left = tally(&self.desk.seen).windows;
+                        let secs = t.elapsed().as_secs_f32();
+                        self.log.say(&format!("Окно закрыто через {secs:.0} с, рисовалось {shown} раз, осталось окон {left}, память {} МБ.", sample::memory()));
+                        let shut = Instant::now();
+                        while shut.elapsed() < Duration::from_secs(3) {
+                            std::thread::sleep(LOOK);
+                            self.look(false)?;
+                        }
+                        return Ok(());
+                    }
+                    _ => {}
+                }
+                if looked.elapsed() >= LOOK {
+                    looked = Instant::now();
+                    self.take();
+                    self.frames.clear();
+                    self.look(focus && b.is_open())?;
+                }
+            }
+            self.log.say(if was_open.is_some() {
+                "Окно не закрыли за две с половиной минуты, убираю сам."
+            } else {
+                "Окно не открылось: ни кнопки, ни клавиши не сработали, или игра занимает экран одна."
+            });
+            Ok(())
+        }
+
         fn play(&mut self) -> std::result::Result<(), End> {
             self.log.say("Минута без окна, чтобы игра разошлась. Играйте как обычно, лучше на одном и том же месте.");
             self.stretch(SETTLE / 2, None)?;
@@ -599,25 +594,36 @@ mod trial {
                 self.log.say(&format!("Кадров не видно, спрашиваю ядро системы: {}.", if asked.is_ok() { "можно" } else { "нельзя" }));
             }
             self.stretch(SETTLE / 2, None)?;
+            for focus in [false, true] {
+                self.open_once(focus)?;
+            }
+            self.log.say("Теперь счётчик: играйте, он появится и исчезнет сам, трижды.");
             for i in 1..=PAIRS {
                 for with in [false, true] {
                     let mut counter = None;
                     if with {
-                        // the game may have changed screens since
-                        match Counter::show(self.last.screen.1) {
-                            Ok(c) => counter = Some(c),
-                            Err(e) => self.log.say(&format!("Окно счётчика не создалось: {e}")),
-                        }
+                        tally(&self.desk.seen).shown = 0;
+                        let words = if self.reader.is_some() { sample::setup().words } else { Words { fps: "Hex".into(), ..Words::default() } };
+                        let mut b = Beside::new(self.desk, Platform::shared().pads(), wall);
+                        b.tell(Tell::Setup(Box::new(Setup { counter: Some(Corner::TopLeft), words, ..Setup::default() })));
+                        b.of(&[self.game.at.pid]);
+                        counter = Some(b);
                     }
                     let name = if with { "с окном" } else { "без окна" };
                     self.stretch(CHANGE, counter.as_mut())?;
                     self.sum(&format!("{i}, {name}, первые 10 секунд"));
                     self.stretch(PART, counter.as_mut())?;
                     self.sum(&format!("{i}, {name}, минута"));
-                    if let Some(c) = &counter {
-                        // SAFETY: only looks at our own window.
-                        let up = unsafe { IsWindowVisible(c.window).as_bool() };
-                        self.log.say(&format!("Окно {}, рисовалось {} раз.", if up { "на месте" } else { "пропало" }, c.presents));
+                    if with {
+                        let s = tally(&self.desk.seen);
+                        let line = format!(
+                            "Окно {}, рисовалось {} раз, память {} МБ.",
+                            if s.windows == 1 { "на месте" } else { "пропало" },
+                            s.shown,
+                            sample::memory()
+                        );
+                        drop(s);
+                        self.log.say(&line);
                     }
                 }
             }
@@ -665,7 +671,8 @@ mod trial {
             }
         };
         let last = game.at;
-        let mut w = Watch { log: &mut log, game, reader, last, checked: Instant::now(), frames: Vec::new() };
+        let desk = Counted { real: Platform::shared().overlay(), seen: Arc::default() };
+        let mut w = Watch { log: &mut log, game, reader, last, desk: &desk, checked: Instant::now(), frames: Vec::new() };
         let end = w.play();
         if let Some(r) = w.reader.take() {
             let e = r.finish();

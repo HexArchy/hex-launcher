@@ -441,6 +441,12 @@ pub fn media_game(app: AppHandle, id: String) -> CmdResult<GameMedia> {
     Ok(GameMedia { items, total: mine.len(), fresh: marks::fresh(mine.iter().map(|e| e.at), last, m.marks().seen(&id)) })
 }
 
+/// Whether a picture of this game is known already. Looks for no new ones.
+pub fn has_any(app: &AppHandle, id: &str) -> bool {
+    let k = look(app);
+    (0..k.of.ix.entries.len()).any(|i| k.game(i).is_some_and(|g| g.id == id))
+}
+
 /// The pictures of a game (or, without one, all of them) were looked at.
 #[tauri::command(async)]
 pub fn media_seen(app: AppHandle, id: Option<String>) -> CmdResult<()> {

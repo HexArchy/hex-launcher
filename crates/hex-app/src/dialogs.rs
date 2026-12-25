@@ -52,6 +52,10 @@ pub fn copy_file(app: &AppHandle, path: &Path, picture: &dyn Fn() -> Option<Pict
     with_window(app, |w| platform::get().clipboard().copy_file(w, path, picture)).map_err(|e| e.to_string())
 }
 
+pub fn copy_text(app: &AppHandle, text: &str) -> Result<(), String> {
+    with_window(app, |w| platform::get().clipboard().copy_text(w, text)).map_err(|e| e.to_string())
+}
+
 // ---- a choice in the page -------------------------------------------------------------------------------------------------------------
 //
 // Where the system has no dialog (Steam Deck's Game Mode, a desktop without portals), the page shows a list of folders that works with a

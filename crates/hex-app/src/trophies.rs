@@ -656,6 +656,18 @@ pub fn earned_on_disk(app: &AppHandle, lang: &str) -> Vec<Earned> {
     out
 }
 
+/// What is on the disk about one game. Never asks the network.
+pub fn of_game_on_disk(app: &AppHandle, id: &str) -> Option<GameTrophies> {
+    let lang = last_lang();
+    if hex_store::group::own_tile(id) {
+        return crate::emutrophies::of_game_on_disk(app, id, lang);
+    }
+    let (appid, w) = (resolve_appid(app, id)?, who(app, false)?);
+    let cached = game_path(app, appid, &w.steamid, lang).and_then(|p| read_game(&p, 0, true)).flatten();
+    let from_files = local_raw(&local_ctx(app, Some(&w.steamid)), appid, lang).map(|r| local_trophies(app, appid, lang, r, false));
+    best(cached, from_files)
+}
+
 // ---- after a game
 
 /// Names of the trophies that are unlocked in `new` and were not in `old`. Nothing when there was no earlier copy (first read).

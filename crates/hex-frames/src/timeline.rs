@@ -1,6 +1,6 @@
 //! Puts together what comes from two sides: frames, told by the system with a delay, and looks at the window in front, made on time.
 
-use crate::{Meter, Summary, Why, SEC};
+use crate::{Live, Meter, Summary, Why, SEC};
 use std::collections::{HashMap, VecDeque};
 
 /// The system hands events over about once a second; a stretch is judged when nothing of it can be on its way any more.
@@ -72,6 +72,11 @@ impl Timeline {
     /// In front for a while, and not one frame came.
     pub fn is_silent(&self, after: u64) -> bool {
         !self.any && self.front >= after
+    }
+
+    /// How it runs, as of two or three seconds ago.
+    pub fn live(&self) -> Option<Live> {
+        self.meter.live().filter(|_| !self.generated)
     }
 
     fn settle(&mut self, until: u64) {

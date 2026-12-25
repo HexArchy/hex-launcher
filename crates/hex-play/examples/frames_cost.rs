@@ -152,7 +152,7 @@ mod cost {
             drop(tx);
         });
         let (from, before) = (Instant::now(), worked());
-        let s = hex_play::measure(&InFront(frames), &rx, LOOK);
+        let s = hex_play::read_frames(&InFront(frames), rx, LOOK);
         let (took, work) = (from.elapsed().as_secs_f64(), (worked() - before).as_secs_f64());
         let [now, peak, own] = memory();
         println!(
@@ -181,7 +181,7 @@ mod cost {
         let looks = 2 * 3600 * 4;
         std::thread::spawn(move || (0..looks).all(|_| tx.send(vec![7]).is_ok()));
         let (from, before) = (Instant::now(), worked());
-        let s = hex_play::measure(&f, &rx, Duration::ZERO);
+        let s = hex_play::read_frames(&f, rx, Duration::ZERO);
         let (work, hours) = ((worked() - before).as_secs_f64(), s.secs as f64 / 3600.0);
         println!(
             "{hours:.0} hours at 240 out of memory: {work:.2} s of work ({:.4} % of one core), {:.1} s in all; {s:?}",
