@@ -3,6 +3,12 @@
 import { makeSavesCommands } from '../mocksaves.js';
 import { OS, savesFolder } from './os.js';
 import { say } from './say.js';
+import { setFloor } from '../js/scale.js';
+
+// a phone on its side: the smaller size of demo.css, told to what counts tiles in a row
+const phone = matchMedia('(max-height: 600px) and (orientation: landscape)'), fitPhone = () => setFloor(phone.matches ? 0.36 : 0.46);
+fitPhone();
+phone.addEventListener('change', fitPhone);
 
 export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
   // ---- system menu
@@ -89,7 +95,7 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
 }
 
 /** Rows of Settings and "Manage game" that need the installed launcher. A section title left without rows goes with them. */
-const GONE = new Set(['add', 'friends', 'part-net-friends', 'ach', 'steam-key', 'nav-addons', 'nav-backups', 'nav-start', 'notices', 'updates', 'bug', 'master', 'social', 'art', 'outside', 'nav-stream', 'nav-sync', 'nav-signins', 'start', 'update', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'steam', 'ai', 'comp', 'verify', 'app', 'exe', 'fire']);
+const GONE = new Set(['add', 'friends', 'part-net-friends', 'ach', 'steam-key', 'nav-friends-list', 'nav-trophies', 'nav-addons', 'nav-backups', 'nav-start', 'notices', 'updates', 'bug', 'master', 'social', 'art', 'outside', 'nav-stream', 'nav-sync', 'nav-signins', 'start', 'update', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'steam', 'ai', 'comp', 'verify', 'app', 'exe', 'fire']);
 const GONE_CUSTOM = new Set(['disp', 'cfile', 'set', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
 export const GONE_KEYS = [...GONE, ...GONE_CUSTOM];   // for tools/site/check-demo.mjs
 export function visibleRows(rows) {

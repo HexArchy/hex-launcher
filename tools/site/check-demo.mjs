@@ -49,7 +49,7 @@ try {
   fail('features of the launcher the demo says nothing about (site/demo/demo/pc.js)', [...rust.matchAll(/pub (\w+): bool/g)].map((m) => m[1].replace(/_(\w)/g, (_, c) => c.toUpperCase())).filter((k) => !has.includes(k)));
   // rows are left out by their key: one that no page has any more was renamed, and the row may be back
   const texts = readdirSync(join(ui, 'js'), { recursive: true }).filter((f) => /\.js$/.test(f) && !/^i18n|lang/.test(f)).map((f) => readFileSync(join(ui, 'js', f), 'utf8')).join('\n');
-  fail('rows left out in the demo that the launcher does not have any more (site/demo/demo/pc.js)', GONE_KEYS.map((k) => k.replace(/^part-/, '')).filter((k) => !new RegExp(`['"\\s{]${k}['":]`).test(texts) && !(k.startsWith('nav-') && new RegExp(`nav\\('${k.slice(4)}'`).test(texts))));
+  fail('rows left out in the demo that the launcher does not have any more (site/demo/demo/pc.js)', GONE_KEYS.map((k) => k.replace(/^part-/, '')).filter((k) => !new RegExp(`['"\\s{]${k}['":]`).test(texts) && !(k.startsWith('nav-') && new RegExp(`\\b(nav|tile)\\('${k.slice(4)}'`).test(texts))));
   const res = await own.get_library();
   if (!res.games.length || !res.launchers.length) { failed = true; console.error('the demo library is empty'); }
   if (!failed) console.log(`demo: ${calls.length} commands, ${calls.filter((c) => own[c]).length} answered, ${CORE.length} left to the launcher's mock, ${HIDDEN.length} hidden`);

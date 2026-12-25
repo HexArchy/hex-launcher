@@ -86,6 +86,7 @@
   function startDemo() {
     if (started) return;
     started = true;
+    $('demo').classList.add('started');
     intro.hidden = true;
     var v = $('introVideo'); if (v) { try { v.pause(); } catch (e) { /* none */ } }
     app.addEventListener('load', function () {
