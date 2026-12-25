@@ -3024,7 +3024,7 @@ export const texts = {
   'svt.played': '{d} de jogo',
   'svt.none': 'Nenhum save',
   'svt.noTime': 'Horário desconhecido',
-  'svt.coming': 'Esperar os saves de “{pc}”?',
+  'svt.coming': 'Os saves de “{pc}” ainda estão a caminho',
   'svt.comingText': 'O jogo inicia sozinho assim que eles chegarem.',
   'svt.busyText': 'O jogo inicia sozinho quando isso terminar.',
   'svt.anyway': 'Iniciar sem eles',
