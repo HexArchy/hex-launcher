@@ -35,9 +35,41 @@ struct RealHost {
     procs: Mutex<Option<(Instant, Vec<String>)>>,
     /// The drive list of `hex-platform`, the one the disk space screen shows.
     drives: Mutex<Option<(Instant, Arc<Vec<DriveInfo>>)>>,
+    /// The last app of Steam that stood in the way, and its name from Steam's own list: that list is large.
+    app_name: Mutex<Option<(u32, Option<String>)>>,
 }
 
 impl RealHost {
+    /// What Steam says it runs, 0: nothing.
+    fn steam_app(&self) -> u32 {
+        self.steam().filter(|s| s.running()).map_or(0, |s| s.running_app_id())
+    }
+    fn steam_name(&self, app: u32) -> Option<String> {
+        let mut c = self.app_name.lock().unwrap_or_else(PoisonError::into_inner);
+        if c.as_ref().is_none_or(|(a, _)| *a != app) {
+            let info = self.steam().and_then(|s| hex_platform::steam::app_info(&s.root(), app));
+            *c = Some((app, info.and_then(|i| Some(i.path(&["common", "name"])?.as_str()?.to_string()))));
+        }
+        c.as_ref()?.1.clone()
+    }
+    /// A game that was started past Hex, found by its folder; `true` as well when the processes cannot be read.
+    fn game_in_processes(&self) -> bool {
+        // Steam's own games are in its registry; the others are known by their folder. The user's own entries may point anywhere.
+        let dirs: Vec<PathBuf> = match self.app.state::<AppState>().store.lock() {
+            Ok(st) => {
+                // every one of them, also those the profile does not show now
+                let games = st.every_copy().into_iter().filter(|g| g.installed);
+                games
+                    .filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty | Source::Emulators))
+                    .filter_map(|g| g.install_dir)
+                    .collect()
+            }
+            Err(_) => return true,
+        };
+        // no process list: better to wait than to close a client under a game
+        let Ok(all) = crate::platform::get().launcher().processes() else { return true };
+        runs_in(crate::platform::get().os(), &all.into_iter().filter_map(|p| p.image).collect::<Vec<_>>(), &dirs)
+    }
     fn steam(&self) -> Option<&RealEnv> {
         if self.steam.get().is_none() {
             let root = hex_store::steamart::steam_root_from(&self.app.state::<AppState>().sources)?;
@@ -53,6 +85,34 @@ impl RealHost {
         let v = Arc::new(crate::platform::get().system().drives().unwrap_or_default());
         *c = Some((Instant::now(), v.clone()));
         v
+    }
+}
+
+fn reread(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::commands::refresh(app).await;
+    });
+}
+
+/// Somebody who tidies up in Steam removes one game after the other: the libraries are read at most this often because of that.
+const REREAD_GAP: Duration = Duration::from_secs(30);
+static REREAD: Mutex<Seldom> = Mutex::new(Seldom { last: None, planned: false });
+
+struct Seldom {
+    last: Option<Instant>,
+    planned: bool,
+}
+
+impl Seldom {
+    /// How long to wait before the next one; `None`: one that is planned covers this change, too.
+    fn ask(&mut self, now: Instant) -> Option<Duration> {
+        if std::mem::replace(&mut self.planned, true) {
+            return None;
+        }
+        let wait = self.last.map_or(Duration::ZERO, |l| REREAD_GAP.saturating_sub(now.saturating_duration_since(l)));
+        self.last = Some(now + wait);
+        Some(wait)
     }
 }
 
@@ -93,8 +153,18 @@ fn hands_off() -> io::Result<()> {
     Ok(())
 }
 
-fn steam_plays(steam: Option<&RealEnv>) -> bool {
-    steam.is_some_and(|s| s.running() && s.running_app_id() != 0)
+/// A game, not one of Steam's helpers (a wallpaper, SteamVR) that can run all day. Behind Steam's test app (480) is a game that borrows
+/// its number, never a helper.
+fn is_game(steam_app: u32) -> bool {
+    steam_app == 480 || steam_app != 0 && !hex_accounts::steam::is_tool_appid(steam_app)
+}
+
+/// The name for "Starts when you close ...". A game the user hid is not named, and nothing is in a child's or a locked profile.
+fn may_name(id: &str, hidden: impl FnOnce() -> bool, closed_profile: bool, name: impl FnOnce(&str) -> Option<String>) -> Option<String> {
+    if closed_profile || hidden() {
+        return None;
+    }
+    name(id).map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
 }
 
 impl Host for RealHost {
@@ -110,27 +180,25 @@ impl Host for RealHost {
         c.as_ref().is_some_and(|(_, names)| names.iter().any(|n| client_names(s).contains(&n.as_str())))
     }
     fn game_running(&self) -> bool {
-        self.app.state::<AppState>().launch.any_active() || steam_plays(self.steam())
+        self.app.state::<AppState>().launch.any_active() || is_game(self.steam_app())
     }
     fn game_running_now(&self) -> bool {
-        if self.game_running() {
-            return true;
+        // a helper counts here: a client is about to be closed, and it would go with it
+        self.app.state::<AppState>().launch.any_active() || self.client_holds(Source::Steam) || self.game_in_processes()
+    }
+    fn client_holds(&self, s: Source) -> bool {
+        s == Source::Steam && self.steam_app() != 0
+    }
+    fn in_the_way(&self) -> Option<String> {
+        let st = self.app.state::<AppState>();
+        let app = self.steam_app();
+        if app == 0 || st.launch.any_active() {
+            return None;
         }
-        // Steam's own games are in its registry; the others are known by their folder. The user's own entries may point anywhere.
-        let dirs: Vec<PathBuf> = match self.app.state::<AppState>().store.lock() {
-            Ok(st) => {
-                // every one of them, also those the profile does not show now
-                let games = st.every_copy().into_iter().filter(|g| g.installed);
-                games
-                    .filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty | Source::Emulators))
-                    .filter_map(|g| g.install_dir)
-                    .collect()
-            }
-            Err(_) => return true,
-        };
-        // no process list: better to wait than to close a client under a game
-        let Ok(all) = crate::platform::get().launcher().processes() else { return true };
-        runs_in(crate::platform::get().os(), &all.into_iter().filter_map(|p| p.image).collect::<Vec<_>>(), &dirs)
+        let id = format!("steam:{app}");
+        // a library that cannot be asked may hide it
+        let hidden = || st.store.lock().map_or(true, |s| s.hidden_ids().contains(&id));
+        may_name(&id, hidden, crate::family::is_child() || crate::family::is_locked(), |id| self.title(id).or_else(|| self.steam_name(app)))
     }
     fn exit_client(&self, s: Source) -> io::Result<()> {
         hands_off()?;
@@ -179,9 +247,16 @@ impl Host for RealHost {
         crate::diag::note(&format!("download finished: {}", item.id));
         crate::dldone::ended(&self.app, item);
         // the game is installed or lives elsewhere now: read the libraries again
+        reread(&self.app);
+    }
+    fn library_changed(&self, s: Source) {
+        let Some(wait) = REREAD.lock().unwrap_or_else(PoisonError::into_inner).ask(Instant::now()) else { return };
+        crate::diag::note(&format!("{} changed its games by itself: the libraries are read again", s.as_str()));
         let app = self.app.clone();
-        tauri::async_runtime::spawn(async move {
-            let _ = crate::commands::refresh(app).await;
+        let _ = std::thread::Builder::new().name("hex-library-changed".into()).spawn(move || {
+            std::thread::sleep(wait);
+            REREAD.lock().unwrap_or_else(PoisonError::into_inner).planned = false;
+            reread(&app);
         });
     }
     fn now(&self) -> i64 {
@@ -204,9 +279,9 @@ pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
             let game = st.store.lock().ok()?.game(&q.id)?;
             let cmd = st.sources.iter().find(|s| s.id() == source)?.install_cmd(&game).ok()?;
             // it goes out right after this
-            if let Some(g) = crate::gogstart::Install::new(&a, &game, &cmd) {
-                g.follow(&a);
-            }
+            let Some(g) = crate::gogstart::Install::new(&a, &game, &cmd) else { return Some(cmd) };
+            let cmd = g.command(&cmd);
+            g.follow(&a);
             Some(cmd)
         }),
         open: Box::new(move |q| {
@@ -261,7 +336,7 @@ pub fn working() -> bool {
 }
 
 fn real_host(app: &AppHandle) -> RealHost {
-    RealHost { app: app.clone(), steam: OnceLock::new(), procs: Mutex::default(), drives: Mutex::default() }
+    RealHost { app: app.clone(), steam: OnceLock::new(), procs: Mutex::default(), drives: Mutex::default(), app_name: Mutex::default() }
 }
 
 /// A game Hex has started, or one Steam says it runs.
@@ -271,7 +346,8 @@ pub(crate) fn game_running(app: &AppHandle) -> bool {
 
 /// The same with a look at every process.
 pub(crate) fn game_running_now(app: &AppHandle) -> bool {
-    real_host(app).game_running_now()
+    let h = real_host(app);
+    h.game_running() || h.game_in_processes()
 }
 
 fn service(app: &AppHandle) -> Arc<DownloadService> {
@@ -315,6 +391,17 @@ pub(crate) fn look_soon() {
     if let Some(s) = SERVICE.get() {
         s.look_soon();
     }
+}
+
+/// Our window came to the front, perhaps from the store's own: what changed there is seen now, not in up to a minute.
+pub(crate) fn came_forward() {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    if last.is_some_and(|l| l.elapsed() < Duration::from_secs(10)) || crate::devenv::is_set("HEX_DRY_RUN") {
+        return;
+    }
+    *last = Some(Instant::now());
+    look_soon();
 }
 
 pub fn start_background(app: &AppHandle) {
@@ -415,6 +502,37 @@ pub async fn downloads_request(
     .await
 }
 
+#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Updated {
+    /// Updates that wait for their turn now, or whose store was told.
+    queued: usize,
+    failed: usize,
+}
+
+/// More than any store has waiting; what a page sends is bounded anyway.
+const UPDATE_ALL: usize = 200;
+
+/// "Update all": one restart for all games of a store, and no window of any store.
+#[tauri::command]
+pub async fn downloads_update_all(app: AppHandle, ids: Vec<String>) -> CmdResult<Updated> {
+    blocking(move || {
+        let ids: std::collections::BTreeSet<String> = ids.into_iter().take(UPDATE_ALL).collect();
+        let reqs: Vec<DownloadRequest> = ids.iter().filter_map(|id| request_for(&app, id, DownloadAction::Update, None, None, None).ok()).collect();
+        let mut asked: Vec<Source> = Vec::new();
+        for r in &reqs {
+            if !asked.contains(&r.source) {
+                asked.push(r.source);
+                crate::prompts::expect(&app, r.source, Some(&r.id), Why::Verify);
+            }
+        }
+        let queued = service(&app).request_all(reqs).iter().filter(|(_, r)| r.is_ok()).count();
+        // no store was asked for a window
+        asked.into_iter().for_each(|s| crate::prompts::nothing_asked(&app, s));
+        Ok(Updated { queued, failed: ids.len() - queued })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn downloads_clear(app: AppHandle) -> CmdResult<()> {
     blocking(move || {
@@ -432,6 +550,29 @@ mod tests {
     fn issues_are_codes_and_tests_touch_no_client() {
         assert_eq!(code(DownloadIssue::ClientDidNotClose), "clientDidNotClose");
         assert!(hands_off().is_err());
+    }
+
+    #[test]
+    fn a_helper_is_no_game_and_a_hidden_game_is_not_named() {
+        assert!(is_game(570) && is_game(480) && !is_game(0));
+        assert!(!is_game(431_960) && !is_game(250_820), "a wallpaper, SteamVR");
+        let name = |_: &str| Some(" Some Game ".to_string());
+        assert_eq!(may_name("steam:1", || false, false, name).as_deref(), Some("Some Game"));
+        assert_eq!(may_name("steam:1", || true, false, name), None);
+        assert_eq!(may_name("steam:1", || false, true, name), None, "a child's profile");
+        assert_eq!(may_name("steam:1", || false, false, |_| Some(" ".into())), None);
+    }
+
+    #[test]
+    fn many_changes_read_the_libraries_seldom() {
+        let (mut r, t, s) = (Seldom { last: None, planned: false }, Instant::now(), Duration::from_secs);
+        assert_eq!(r.ask(t), Some(s(0)));
+        assert_eq!(r.ask(t), None, "that one has not begun yet");
+        r.planned = false;
+        assert_eq!(r.ask(t + s(10)), Some(s(20)), "done when the time is over, not dropped");
+        assert_eq!(r.ask(t + s(12)), None);
+        r.planned = false;
+        assert_eq!(r.ask(t + s(100)), Some(s(0)));
     }
 
     #[test]

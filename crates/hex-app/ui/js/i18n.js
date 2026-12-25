@@ -1478,6 +1478,25 @@ const en = {
 return { ru, en };
 })();
 
+// ==== dltruth: what a download waits for and why it failed
+export const dltruth = (() => {
+const ru = {
+  'dl.wait.noConnection': 'Нет связи. {app} продолжит сам', 'dl.wait.named': 'Начнётся, когда вы закроете «{t}»',
+  'dl.all': 'Обновить все ({n})', 'dl.askAll': 'Обновить все ({n})?', 'dl.t.all': 'Обновлений в очереди: {n}', 'dl.t.allFailed': 'Не удалось начать: {n}',
+  'dl.u.at.today': '{app} обновит сегодня в {t}', 'dl.u.at.tomorrow': '{app} обновит завтра в {t}', 'dl.u.at.day': '{app} обновит {d} в {t}',
+  'dl.issue.diskError': '{app} не может записать или прочитать файлы на диске', 'dl.issue.noAccess': 'Нет прав на папку игры',
+  'dl.issue.fileLocked': 'Файл игры занят другой программой', 'dl.issue.notAvailable': '{app} сейчас не отдаёт эту игру',
+};
+const en = {
+  'dl.wait.noConnection': 'No connection. {app} goes on by itself', 'dl.wait.named': 'Starts when you close {t}',
+  'dl.all': 'Update all ({n})', 'dl.askAll': 'Update all ({n})?', 'dl.t.all': 'Updates queued: {n}', 'dl.t.allFailed': 'Could not be started: {n}',
+  'dl.u.at.today': '{app} updates it today at {t}', 'dl.u.at.tomorrow': '{app} updates it tomorrow at {t}', 'dl.u.at.day': '{app} updates it on {d} at {t}',
+  'dl.issue.diskError': '{app} cannot read or write files on the drive', 'dl.issue.noAccess': 'No permission for the game folder',
+  'dl.issue.fileLocked': 'Another program is using a file of the game', 'dl.issue.notAvailable': '{app} does not offer this game right now',
+};
+return { ru, en };
+})();
+
 // ==== dlwake
 export const dlwake = (() => {
 // Strings of "install the launcher", "sleep when the downloads are done", the sleep timer, "download finished", the way back to a running game, an update before the game
@@ -2806,6 +2825,7 @@ Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, offline.ru); Object.assign(en, offline.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
+Object.assign(ru, dltruth.ru); Object.assign(en, dltruth.en);
 Object.assign(ru, leftovers.ru); Object.assign(en, leftovers.en);
 Object.assign(ru, xboxhelp.ru); Object.assign(en, xboxhelp.en);
 export const IS_MAC = OS === 'mac', IS_LINUX = OS === 'linux';

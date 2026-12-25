@@ -1,7 +1,8 @@
 //! Live state of Steam's downloads from `logs\content_log.txt`. Steam writes there each phase of an update and, about once a minute,
 //! the download rate; the manifests only change at the start and the end. Bytes done are therefore an estimate: rate × time.
 
-use hex_core::DownloadState;
+use crate::steam::{flag, verdict, Verdict};
+use hex_core::{DownloadIssue, DownloadState};
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -21,6 +22,11 @@ pub struct AppLog {
     pub error: Option<String>,
     /// Stopped by the user or by Steam's queue.
     pub suspended: bool,
+    /// The game itself was worked on in this run, not only its workshop items: only then is a bad result about the game.
+    app_run: bool,
+    /// Steam starts the waiting update at this moment, on the log's own clock, and the same moment in Unix seconds once `settle` ran.
+    due_log: Option<i64>,
+    pub due_at: Option<i64>,
     downloading_since: Option<i64>,
 }
 
@@ -72,6 +78,18 @@ fn pair(text: &str, word: &str) -> Option<(u64, u64)> {
     Some((a.parse().ok()?, b.parse().ok()?))
 }
 
+/// `Update Required,Update Started, (Update delayed for 30 secs)` -> 30
+fn delay(text: &str) -> Option<i64> {
+    let secs = text.contains("Update Required").then(|| text.split("(Update delayed for ").nth(1))??.split(' ').next()?.parse().ok()?;
+    (1..=14 * 86_400).contains(&secs).then_some(secs)
+}
+
+/// `... (result No Error, state 0xc)` -> 12, the app's `StateFlags`
+fn state_of(text: &str) -> Option<u32> {
+    let hex = text.split("state 0x").nth(1)?;
+    u32::from_str_radix(hex.split(|c: char| !c.is_ascii_hexdigit()).next()?, 16).ok()
+}
+
 impl Log {
     pub fn new(path: PathBuf) -> Log {
         Log { path, ..Default::default() }
@@ -84,6 +102,16 @@ impl Log {
         for a in self.apps.values_mut() {
             a.phase = None;
             a.downloading_since = None;
+        }
+    }
+
+    /// A new Steam tries everything again: what the last one gave up with is history.
+    fn started(&mut self) {
+        self.stopped();
+        for a in self.apps.values_mut() {
+            a.error = None;
+            a.app_run = false;
+            (a.due_log, a.due_at) = (None, None);
         }
     }
 
@@ -109,6 +137,19 @@ impl Log {
         for line in text.lines().skip(usize::from(first && from > 0)) {
             self.line(line);
         }
+        self.settle();
+    }
+
+    /// Turns the start times just read into Unix time, once: worked out at every look they would wander by seconds, and with them the list.
+    /// The file's own time stands for its last line, so the log's clock (local time) needs no time zone.
+    fn settle(&mut self) {
+        let Some(written) = self.written.and_then(|w| w.duration_since(SystemTime::UNIX_EPOCH).ok()) else { return };
+        for a in self.apps.values_mut() {
+            if let Some(due) = a.due_log.take() {
+                let at = written.as_secs() as i64 + due - self.last_ts;
+                a.due_at = Some((at + 30).div_euclid(60) * 60);
+            }
+        }
     }
 
     pub fn line(&mut self, line: &str) {
@@ -120,8 +161,7 @@ impl Log {
             self.count(ts, bps);
             self.rate = Some((bps, ts));
         } else if t.starts_with("Client version:") {
-            // Steam starts: nothing of the last run is alive
-            self.stopped();
+            self.started();
         } else if let Some(r) = t.strip_prefix("AppID ") {
             let Some((id, r)) = r.split_once(' ') else { return };
             let Ok(id) = id.parse::<u32>() else { return };
@@ -137,6 +177,7 @@ impl Log {
         let rate = self.rate;
         let a = self.apps.entry(id).or_default();
         if let Some(p) = r.strip_prefix("App update changed :") {
+            a.app_run |= p.contains("Running Update");
             if p.contains("Stopping") {
                 return;
             }
@@ -155,14 +196,20 @@ impl Log {
         } else if let Some(p) = r.strip_prefix("update started :") {
             // nothing to fetch: the work is unpacking
             let (done, total) = pair(p, "download").filter(|x| x.1 > 0).or(pair(p, "stage")).unwrap_or_default();
-            *a = AppLog { phase: a.phase.or(Some(DownloadState::Preparing)), total, done: done as f64, ..Default::default() };
+            *a = AppLog { phase: a.phase.or(Some(DownloadState::Preparing)), total, done: done as f64, app_run: true, ..Default::default() };
         } else if let Some(p) = r.strip_prefix("scheduler finished :") {
             a.phase = None;
             a.downloading_since = None;
             let result = p.split("(result ").nth(1).and_then(|x| x.split([',', ')']).next()).unwrap_or("").trim();
             a.suspended = result == "Suspended";
-            a.error = (!matches!(result, "" | "No Error" | "Suspended" | "Canceled")).then(|| result.to_string());
+            let ours = std::mem::take(&mut a.app_run)
+                || matches!(verdict(result), Verdict::Bad(DownloadIssue::NoSpace | DownloadIssue::DiskError))
+                || state_of(p).is_some_and(|s| s & flag::UPDATE_REQUIRED != 0);
+            a.error = (ours && !matches!(result, "" | "No Error" | "Suspended" | "Canceled")).then(|| result.to_string());
+        } else if let Some(p) = r.strip_prefix("state changed :") {
+            (a.due_log, a.due_at) = (delay(p).map(|n| ts + n), None);
         } else if r.starts_with("scheduler update :") {
+            (a.due_log, a.due_at) = (None, None);
             a.suspended = false;
             a.error = None;
         }
@@ -247,6 +294,55 @@ mod tests {
         assert_eq!(l.apps[&1].error.as_deref(), Some("Not enough disk space"));
         feed(&mut l, "[2026-12-05 23:40:00] AppID 1 App update changed : Running Update,Downloading,\n[2026-12-05 23:41:00] Client version: 1700000000");
         assert_eq!(l.apps[&1].phase, None);
+    }
+
+    #[test]
+    fn a_bad_result_is_the_games_own_only_when_the_game_was_worked_on() {
+        let mut l = Log::default();
+        let result = |l: &mut Log, id: u32, r: &str| {
+            feed(l, &format!("[2026-12-05 23:39:00] AppID {id} scheduler finished : removed from schedule (result {r})"));
+            l.apps[&id].error.clone()
+        };
+        for state in ["0x0", "0xc", "0x4"] {
+            assert_eq!(result(&mut l, 1, &format!("No connection, state {state}")), None, "workshop items only");
+        }
+        assert_eq!(result(&mut l, 1, "Disk write failure, state 0x4").as_deref(), Some("Disk write failure"));
+        assert_eq!(result(&mut l, 1, "Something new, state 0x6").as_deref(), Some("Something new"));
+        feed(&mut l, "[2026-12-05 23:40:00] AppID 1 App update changed : Running Update,");
+        assert_eq!(result(&mut l, 1, "No connection, state 0x4").as_deref(), Some("No connection"));
+        assert_eq!(result(&mut l, 1, "No connection, state 0x4"), None, "the next run is another one");
+        feed(&mut l, "[2026-12-05 23:41:00] AppID 1 update started : download 0/10, store 0/0, stage 0/3");
+        assert!(result(&mut l, 1, "Corrupt disk, state 0x4").is_some());
+        feed(&mut l, "[2026-12-05 23:42:00] Client version: 1700000000");
+        assert_eq!(l.apps[&1].error, None, "a new Steam begins anew");
+    }
+
+    #[test]
+    fn the_start_of_a_waiting_update_is_worked_out_once() {
+        const WAITS: &str = "[2026-12-23 04:00:00] AppID 7 state changed : Update Required,Update Optional,Update Started, (Update delayed for 18000 secs)";
+        let mut l = Log::default();
+        let at = |l: &mut Log, unix: u64, lines: &str| {
+            feed(l, lines);
+            l.written = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(unix));
+            l.settle();
+            l.apps[&7].due_at
+        };
+        // ten seconds of the log came after that line
+        assert_eq!(at(&mut l, 1_000_010, &format!("{WAITS}\n[2026-12-23 04:00:10] something")), Some(1_018_020), "a full minute");
+        assert_eq!(at(&mut l, 1_000_100, "[2026-12-23 04:01:55] something"), Some(1_018_020), "later lines do not move it");
+        for ends in [
+            "AppID 7 scheduler update : Priority First, 0 seconds",
+            "AppID 7 state changed : Fully Installed,",
+            "AppID 7 update started : download 0/10, store 0/0, stage 0/3",
+            "Client version: 1700000000",
+        ] {
+            assert!(at(&mut l, 1_000_000, WAITS).is_some());
+            assert_eq!(at(&mut l, 1_000_200, &format!("[2026-12-23 04:05:00] {ends}")), None, "{ends}");
+        }
+        for n in ["0", "-5", "1209601", "soon"] {
+            assert_eq!(at(&mut l, 1_000_000, &WAITS.replace("18000", n)), None, "{n}");
+        }
+        assert_eq!(at(&mut l, 1_000_000, &WAITS.replace("Update Required,", "")), None);
     }
 
     #[test]
