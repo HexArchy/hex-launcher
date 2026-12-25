@@ -50,6 +50,9 @@ pub fn is_busy(e: &std::io::Error) -> bool {
 /// The folder has to be there; the new file gets the permissions of the old one.
 pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
+    // the name beside is always the same: two at once would write into each other's file
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".hex-tmp");
     let tmp = PathBuf::from(tmp);
@@ -140,6 +143,14 @@ mod tests {
         assert_eq!(std::fs::read(&f).unwrap(), b"2");
         assert!(replace(&d.join("folder"), b"x").is_err() && replace(&d.join("no/a"), b"x").is_err());
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2, "nothing half-written stays");
+        std::thread::scope(|s| {
+            for c in *b"xy" {
+                let f = &f;
+                s.spawn(move || (0..20).for_each(|_| replace(f, &[c; 3000]).unwrap()));
+            }
+        });
+        let b = std::fs::read(&f).unwrap();
+        assert!(b.len() == 3000 && b.iter().all(|c| *c == b[0]), "two at once");
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;

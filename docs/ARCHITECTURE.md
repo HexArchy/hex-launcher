@@ -473,7 +473,8 @@ Additive store API (hex-store, implemented):
 * Import layer: `Store::set_imported`, `is_live`, `imported_ids`. Live scan data wins field by field; art is filled from the import. Imported entries are never
   "installed" (install state belongs to the adapters) and survive `apply_scan`. Playnite playtime / last played are merged into `UserState` with `max`.
 * `Store::open_warnings()`: an unreadable `library.json`/`settings.json` is moved to `<name>.corrupt-<unix>` and its `.bak` is used; a NEWER schema is still refused.
-  Without a good `.bak` the library, start options, display choices, wish list, game folders and downloads leave out only the values that do not fit (`persist::read_json_mended`); a library read so
+  Without a good `.bak` the library, start options, display choices, wish list, game folders and downloads leave out only the values that do not fit (`persist::read_json_mended`). What is
+  left takes the place of the damaged file and is on the disk before that one is moved aside, so the next start finds it; without room the damaged file stays. A library read so
   counts for sync as one put back, so nothing is taken for deleted. Only a file that is no JSON at all starts empty.
 * `profiles.json` that cannot be read (held, newer) ends the start with a message: Hex never opens another profile's library instead. When it is lost, the profiles are found again by their folders.
 * Small files outside `persist` (sign-ins, secrets, files of Steam and the streaming host) are written with `hex_platform::files::replace`: beside, flushed, renamed, tried again while a scanner holds the old one.

@@ -2000,7 +2000,7 @@ mod tests {
         let id = full(&e);
         enable(&e, id);
         assert!(state_path(&e).is_file());
-        assert!(!e.host.root().join("state.json.tmp").exists(), "no temp file is left behind");
+        assert!(!e.host.root().join("state.tmp").exists(), "no temp file is left behind");
         // a second write keeps the previous good file as .bak
         e.host.set_permission(id, "storage", false).unwrap();
         let bak = e.host.root().join("state.json.bak");
