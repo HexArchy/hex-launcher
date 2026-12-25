@@ -18,7 +18,7 @@ const KEY = {
   undo: ['Ctrl Z'], card: ['Ctrl J'], accept: ['Enter'], back: ['Esc'], menu: ['Shift F10'], search: ['Ctrl F'], tabs: ['Ctrl ←→'], page: ['PgUp PgDn'], filters: ['F2'], settings: ['Ctrl ,'], system: ['F10'],
   move: ['←↑↓→'], sides: ['←→'], updown: ['↑↓'], scroll: ['Wheel'],
 };
-if (IS_MAC) Object.assign(KEY, { undo: ['⌘ Z'], card: ['⌘ J'], accept: ['⏎'], back: ['esc'], menu: ['⌘ ⏎'], search: ['⌘ F'], tabs: ['⌘ ←→'], filters: ['⌥ ⌘ F'], settings: ['⌘ ,'], system: ['⇧ ⌘ M'] });
+if (IS_MAC) Object.assign(KEY, { undo: ['⌘ Z'], card: ['⌘ J'], accept: ['⏎'], back: ['esc'], menu: ['⌘ ⏎'], search: ['⌘ F'], tabs: ['⌘ ←→'], filters: ['⌥ ⌘ F'], settings: ['⌃ ,'], system: ['⇧ ⌘ M'] });
 
 function svg(w, kids, cls) {
   const s = document.createElementNS(NS, 'svg');

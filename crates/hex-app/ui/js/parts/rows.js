@@ -137,8 +137,8 @@ export function createRows(list) {
           if (cmd === 'left') fi -= col ? 1 : 0;
           else if (cmd === 'right') fi += col < COLS - 1 && fi < tiles - 1 ? 1 : 0;
           else if (cmd === 'pageRight') fi = Math.min(tiles, fIdx.length - 1);
-          else if (cmd === 'up') fi = fi < COLS ? fIdx.length - 1 : fi - COLS;
-          else fi = fi < last ? Math.min(fi + COLS, tiles - 1) : Math.min(tiles, fIdx.length - 1);
+          else if (cmd === 'up') fi = fi >= COLS ? fi - COLS : tiles < fIdx.length ? fIdx.length - 1 : fi;   // round only to rows below the tiles
+          else fi = fi < last ? Math.min(fi + COLS, tiles - 1) : tiles < fIdx.length ? tiles : fi;
           paint(); return true;
         }
         if (cmd === 'up' && fi === tiles) { fi = Math.min(last + col, tiles - 1); paint(); return true; }

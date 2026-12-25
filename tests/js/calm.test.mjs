@@ -86,7 +86,7 @@ test('a card follows the same rule', () => {
 
 test('every menu that can come late or by itself says which, and nobody has a time of his own', () => {
   // file -> words of the menus in it. EVENT: nobody pressed. WAIT: the answer to a press
-  const EVENT = { 'getlauncher.js': ["'gl.signIn'", 'issueText(v), align'], 'actions.js': ["title: t('gog.late'), onclose", "t('quit.ask')"], 'mcp.js': ["'mcp.ask'"], 'parts/goodnight.js': ["true, title: t('night.game')"], 'views/gamescreen.js': ["'gs.ask'"] };
+  const EVENT = { 'getlauncher.js': ["'gl.signIn'", 'issueText(v), align'], 'actions.js': ["title: t('gog.late'), onclose", "t('quit.ask')"], 'mcp.js': ["'mcp.ask'"], 'parts/goodnight.js': ['byItself: true, title, full'], 'views/gamescreen.js': ["'gs.ask'"] };
   const WAIT = { 'getlauncher.js': ["'gl.needPage'"], 'actions.js': ["launch.failTitle', { t: name", 'shortageText(lack), index', "'tp.pick'"], 'family.js': ["'fam.no.' + k), buttons", "'fam.asked'"], 'addons.js': ["'addon.exe.ask'"],
     'addonstores.js': ["'addon.store.where'"], 'addonupdates.js': ["'adu.older', {"], 'steam.js': ["'sw.ask', {"], 'parts/nolauncher.js': ["'nl.which'"] };
   for (const [all, word] of [[EVENT, 'byItself'], [WAIT, 'pressedAt']]) for (const [f, words] of Object.entries(all)) {

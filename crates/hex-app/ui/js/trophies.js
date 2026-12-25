@@ -34,14 +34,16 @@ export const platinumBadge = () => h('span', { class: 'tpl' }, cup('platinum', '
 
 // ---- one answer per game, kept until something changes (the backend has the disk cache)
 const memo = new Map();   // `${id}|${lang}` -> Promise<GameTrophies | null>
+const MEMO_MAX = 60;   // the lists of some games are long: the one looked at longest ago goes. As many as pages are remembered (views/page.js)
 export function trophiesOf(id) {
   const k = id + '|' + tlang();
-  if (!memo.has(k)) {
-    // a rejected read is not remembered: the next ask tries again (a real "no trophies" answer is null and stays)
-    const p = api.getTrophies(id, tlang()).catch(() => { if (memo.get(k) === p) memo.delete(k); return null; });
-    memo.set(k, p);
-  }
-  return memo.get(k);
+  let p = memo.get(k);
+  memo.delete(k);   // asked for now: the youngest
+  // a rejected read is not remembered: the next ask tries again (a real "no trophies" answer is null and stays)
+  p ||= api.getTrophies(id, tlang()).catch(() => { if (memo.get(k) === p) memo.delete(k); return null; });
+  memo.set(k, p);
+  if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value);
+  return p;
 }
 /** Forget the answers (all, or one game): after a session, a sign-in change or a scan step. */
 export function forgetTrophies(id) {

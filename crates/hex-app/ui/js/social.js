@@ -4,7 +4,9 @@ import { api } from './ipc.js';
 import { state, set, gameById, pageFromOverlay } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
-import { play } from './actions.js';
+import { play, quitForNext } from './actions.js';
+import { openMenu } from './parts/menu.js';
+import { isOutside } from './copies.js';
 import { sourceName } from './util.js';
 
 export const storeName = (p) => sourceName(p);
@@ -23,10 +25,20 @@ export async function joinFriend(key, gameId) {
   const join = async () => { try { await api.socialJoin(key); } catch (e) { console.error(e); throw Object.assign(new Error('join'), { said: joinError(e) }); } };
   if (!tile) { toast(t('soc.e.install')); return; }
   if (state.running[tile.id]) { join().catch((e) => toast(e.said)); return; }   // the game runs already: Steam hands the session to it
-  if (Object.keys(state.running).length) { toast(t('soc.e.busy')); return; }
   const c = tile.id === gameId ? tile : (tile.copies || []).find((x) => x.id === gameId);
   if (!c || !c.installed) { pageFromOverlay(tile.id); toast(t('soc.e.install'), 5000); return; }
+  const others = Object.keys(state.running), other = others.length === 1 && state.running[others[0]] === 'running' && !isOutside(others[0]) && gameById(others[0]);
+  if (other) { askClose(other, () => joinFriend(key, gameId)); return; }
+  if (others.length) { toast(t('soc.e.busy')); return; }
   await playFromPanel(tile, tile.id === gameId ? null : { ...tile, id: c.id, source: c.source, installed: true, away: !!c.away }, join);
+}
+
+/** One game at a time: the running one is closed first, as by "Quit game", if the player says so. */
+function askClose(other, next) {
+  openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('soc.closeDo'), run: async () => {
+    toast(t('play.closing'));
+    if (await quitForNext(other.id)) next();
+  } }], { title: t('soc.closeAsk', { t: other.title }), full: true });
 }
 
 /** Starts a game from the panel. play() may ask first (the account of Steam, newer saves): the panel stays until all is answered, so that "Cancel" leads back to it. */

@@ -1,5 +1,7 @@
 # Accounts research (December 2026)
 
+Written before the code. What Hex does today is in [ARCHITECTURE.md](ARCHITECTURE.md) and [privacy.md](privacy.md).
+
 Scope: how open-source launchers sign in and list owned games today, for the "Аккаунты" feature of Hex Launcher.
 Method: read current sources (GitHub raw, 2026-12-12) of Playnite library plugins (JosefNemec/PlayniteExtensions, Jeshibu/PlayniteExtensions), Heroic, heroic-gogdl, Legendary, FriendsOfGalaxy Ubisoft plugin; HTTP-status probes with curl (no sign-in, no cookies); the login page of EA opened once in the built-in browser pane (clean profile), nothing typed.
 

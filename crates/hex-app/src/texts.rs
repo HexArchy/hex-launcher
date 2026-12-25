@@ -45,6 +45,7 @@ hex_core::lang_texts! {
     note_done_many: "Несколько игр готовы к запуску", "Several games are ready to play";
     later_sleep: "Больше ничего не загружается. Через минуту компьютер уснёт", "Nothing is downloading any more. The computer sleeps in a minute";
     later_shutdown: "Больше ничего не загружается. Через минуту компьютер выключится", "Nothing is downloading any more. The computer shuts down in a minute";
+    later_game: "Всё скачано, но идёт игра", "Downloads are done, but a game is running";
     timer_sleep: "Время вышло. Через минуту компьютер уснёт", "Time is up. The computer sleeps in a minute";
     timer_game: "Пора спать, но идёт игра", "Time to sleep, but a game is running";
     timer_ask: "Компьютер ждёт ответа в Hex Launcher", "The computer waits for your answer in Hex Launcher";
