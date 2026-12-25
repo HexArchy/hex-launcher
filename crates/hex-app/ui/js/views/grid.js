@@ -6,7 +6,7 @@ import { launcherMark } from '../parts/launchermark.js';
 import { reveal } from '../nav.js';
 import { columns } from '../scale.js';
 import { sourceName } from '../util.js';
-import { isAway, isReady } from '../state.js';
+import { state, isAway, isReady } from '../state.js';
 
 // Tiles in a row: as many as fit between the margins, 8 and 4 on a 16:9 screen, more on a wider one. Importers see the new number (live bindings);
 // this listener comes before theirs, and the CSS reads the same numbers (.lib-grid, the grids of the store).
@@ -36,6 +36,24 @@ export function placed(el, i, n) {
   el.setAttribute('aria-posinset', String(i + 1)); el.setAttribute('aria-setsize', String(n));
 }
 
+const QUICK_MS = 125;
+let movedAt = -1e9, was = null, quick = false;
+/** Is the mark being held through the tiles? Asked with the tile it goes to. Then nothing fades: a ring that takes 160 ms to appear is never seen
+ *  on a tile that has the focus for 33, and every fade is a layer of its own for that long. The mouse always gets the soft change. */
+export function quickTo(id) {
+  const now = performance.now();
+  if (id === was) return quick && now - movedAt < QUICK_MS;
+  quick = state.input !== 'mouse' && now - movedAt < QUICK_MS;
+  was = id; movedAt = now;
+  return quick;
+}
+/** Gives a tile the mark or takes it away. */
+export function markCell(el, on) {
+  if (el.classList.contains('focus') === on) return;
+  el.classList.toggle('quick', quick);
+  el.classList.toggle('focus', on);
+}
+
 export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   const face = h('span', { class: 'lface' });
   fillFace(face, game, { ratio: 241 / 362 });   // .lface in css/library.css
@@ -49,19 +67,12 @@ export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
       h('span', { class: 'ltext' }, game.title)));
 }
 
-/** Render `games` into `grid`, reusing nothing (lists are small enough; images are lazy). */
-export function renderGrid(grid, games, opts) {
-  const frag = document.createDocumentFragment();
-  for (const g of games) frag.append(cellFor(g, opts));
-  grid.replaceChildren(frag);
-  trimEditionCut(grid);
-}
-
 export function setFocusCell(grid, id, scroll) {
   let target = null;
+  quickTo(id);
   for (const c of grid.children) {
     const on = c.dataset.id === id;
-    c.classList.toggle('focus', on);
+    markCell(c, on);
     if (on) target = c;
   }
   if (target && scroll) reveal(target);

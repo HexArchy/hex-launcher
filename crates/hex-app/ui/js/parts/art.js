@@ -323,7 +323,7 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
   face.textContent = '';
   const list = candidates(game, square, wide, k);
   let there = false;   // decoded before: shown in the same frame, no fade
-  const shown = (img) => { if (!there) img.classList.add('fade-in'); };
+  const shown = (img) => { if (!there && !face.closest('.quick')) img.classList.add('fade-in'); };   // .quick: the focus is held through the tiles (views/grid.js)
   const next = (i) => {
     face.classList.remove('fit');
     for (const el of [...face.children]) if (el.matches('img, .fit-bg, .ph')) el.remove();   // the caller's ring and marks stay
