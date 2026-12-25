@@ -129,8 +129,8 @@ pub fn toast_text(lang: Lang, kind: &str, title: &str, body: &str) -> (String, S
         };
         return (t(lang, if title == "sleep" { T::stayed_sleep } else { T::stayed_shutdown }).to_string(), t(lang, why).to_string());
     }
-    // never sent (see `announce`): the store's name would do
-    if kind == "signin" {
+    // never sent (`announce` sends no `signin`, `data` does not come through it): the store's name would do
+    if matches!(kind, "signin" | "data") {
         return (title.to_string(), String::new());
     }
     let head = match kind {
@@ -295,10 +295,8 @@ pub fn shutdown_cleanup(app: &AppHandle) {
             crate::diag::step("game tracker did not finish in time");
         }
         // clicks the flusher has not written yet
-        match st.store.lock().map(|s| s.flush()) {
-            Ok(Err(e)) => crate::diag::step(&format!("library save on exit failed: {e}")),
-            Err(_) => crate::diag::step("library save on exit skipped: store lock poisoned"),
-            Ok(Ok(_)) => {}
+        if let Err(e) = hex_store::mended(&st.store).flush() {
+            crate::diag::step(&format!("library save on exit failed: {e}"));
         }
         crate::sync::on_exit(app);
         crate::family::flush();
@@ -801,6 +799,7 @@ pub async fn profile_switch(app: AppHandle, id: String, pin: Option<String>) -> 
     .await
     .map_err(err)??;
     crate::stream::host::before_restart();
+    crate::awake::before_restart();
     app.restart();
 }
 

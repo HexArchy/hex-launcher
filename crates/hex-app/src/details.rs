@@ -385,7 +385,11 @@ pub(crate) fn now() -> i64 {
 }
 
 pub(crate) fn read_cache(path: &Path, ttl: i64, allow_stale: bool) -> Option<Value> {
-    let w: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    cache_body(&std::fs::read(path).ok()?, ttl, allow_stale)
+}
+
+pub(crate) fn cache_body(bytes: &[u8], ttl: i64, allow_stale: bool) -> Option<Value> {
+    let w: Value = serde_json::from_slice(bytes).ok()?;
     let at = w.get("fetchedAt")?.as_i64()?;
     // A timestamp in the future (clock set ahead, then corrected) is not fresh, or it would freeze the entry for months.
     (allow_stale || (0..ttl).contains(&(now() - at))).then(|| w.get("body").cloned()).flatten()
@@ -400,7 +404,7 @@ pub(crate) fn write_cache(path: &Path, body: &Value) {
     // Unique temp name, so two writers of the same entry never share (and corrupt) one file.
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = path.with_extension(format!("{}-{seq}.tmp", std::process::id()));
-    if std::fs::write(&tmp, wrapped.to_string()).is_ok() && std::fs::rename(&tmp, path).is_err() {
+    if std::fs::write(&tmp, wrapped.to_string()).and_then(|()| std::fs::rename(&tmp, path)).is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
 }
@@ -675,14 +679,40 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
     Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, hex_core::Lang::from_tag(lang).unwrap_or_default()).filter(|d| d.has_data).unwrap_or_default())
 }
 
+/// Steam's documented address first. It leads to the front page of the store instead of the reviews (seen in December 2026); the store's
+/// own pages ask another one, with the same words and the same answer. Once that was needed, it is asked first until Hex is closed.
+pub(crate) fn ask_reviews(get: impl Fn(&str) -> Result<Vec<u8>, String>, appid: u32, lang: &str) -> Result<Vec<u8>, String> {
+    static MOVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering::Relaxed;
+    let ask = |at: &str| {
+        let body = get(&format!("https://store.steampowered.com/{at}/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary"))?;
+        let answer = serde_json::from_slice::<Value>(&body).is_ok_and(|v| v.get("success").is_some());
+        Ok::<_, String>(answer.then_some(body))
+    };
+    let moved = MOVED.load(Relaxed);
+    let [first, second] = if moved { ["ajaxappreviews", "appreviews"] } else { ["appreviews", "ajaxappreviews"] };
+    if let Some(b) = ask(first)? {
+        return Ok(b);
+    }
+    let b = ask(second)?.ok_or("no reviews in the answer")?;
+    MOVED.store(!moved, Relaxed);
+    Ok(b)
+}
+
 fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, String> {
     let Some(appid) = details_appid(app, id) else { return Ok(Reviews::default()) };
     let dir = cache_dir(app).ok_or("store unavailable")?;
     let lang = safe_lang(lang);
-    let url = format!("https://store.steampowered.com/appreviews/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary");
     let path = dir.join(format!("{appid}-reviews-{lang}.json"));
     let read = |b: &Value| Some(parse_reviews(b)).filter(|r| r.has_data);
-    Ok(shown_json(path, REVIEWS_TTL, move || get_url(&url).map_err(|e| format!("{e:?}")), read, tell_updated(app, id, "reviews"))?.unwrap_or_default())
+    Ok(shown_json(
+        path,
+        REVIEWS_TTL,
+        move || ask_reviews(|url| get_url(url).map_err(|e| format!("{e:?}")), appid, lang),
+        read,
+        tell_updated(app, id, "reviews"),
+    )?
+    .unwrap_or_default())
 }
 
 // ------------------------------------------------------------------ library genres (cached appdetails only)
@@ -750,8 +780,7 @@ fn cached_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
 
 fn page_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     let path = dir.join(format!("{appid}-{lang}.json"));
-    let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
-    let Some(key) = key else { return parse_facts(dir, appid, lang) };
+    let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())))?;
     if let Ok(g) = GENRE_MEMO.lock() {
         if let Some((k, v)) = g.as_ref().and_then(|m| m.get(&path)) {
             if *k == key {
@@ -759,15 +788,16 @@ fn page_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
             }
         }
     }
-    let v = parse_facts(dir, appid, lang);
+    // held for a moment by another program: looked at again next time
+    let v = parse_facts(&std::fs::read(&path).ok()?, appid, lang);
     if let Ok(mut g) = GENRE_MEMO.lock() {
         g.get_or_insert_with(Default::default).insert(path, (key, v.clone()));
     }
     v
 }
 
-fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
-    let body = read_cache(&dir.join(format!("{appid}-{lang}.json")), 0, true)?;
+fn parse_facts(bytes: &[u8], appid: u32, lang: &str) -> Option<Facts> {
+    let body = cache_body(bytes, 0, true)?;
     let data = body.get(appid.to_string())?.get("data")?;
     let list = data.get("genres").and_then(Value::as_array);
     let genres = list.map(|l| {
@@ -1286,9 +1316,28 @@ mod tests {
         ] {
             let body = json!({"9": {"success": true, "data": {"categories": cats}}});
             std::fs::write(d.join("9-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
-            let f = parse_facts(&d, 9, "english").unwrap();
+            let f = parse_facts(&std::fs::read(d.join("9-english.json")).unwrap(), 9, "english").unwrap();
             assert_eq!((f.genres, f.online, f.with), (None, online, with));
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Another program holds the kept answers for a moment: they are not forgotten until they change.
+    #[cfg(windows)]
+    #[test]
+    fn a_kept_answer_that_is_in_use_is_looked_at_again() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("hex-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (page, batch) = (d.join("9-english.json"), d.join(crate::libfacts::FILE));
+        write_cache(&page, &json!({"9": {"success": true, "data": {"genres": [{ "id": "1", "description": "Action" }]}}}));
+        write_cache(&batch, &json!({"10": {"at": 1, "cats": [2], "mac": true}}));
+        let hold = [&page, &batch].map(|p| std::fs::File::options().read(true).share_mode(0).open(p).unwrap());
+        assert!(cached_genres(&d, 9, "english").is_none() && cached_facts(&d, 10, "english").is_none());
+        drop(hold);
+        assert_eq!(cached_genres(&d, 9, "english").map(|g| g.len()), Some(1), "the page");
+        assert!(cached_facts(&d, 10, "english").is_some(), "the batch");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1366,6 +1415,28 @@ mod tests {
         assert!(!parse_details(1, &json!([])).has_data);
         let d = parse_details(1, &json!({"1": {"success": true, "data": {"pc_requirements": []}}}));
         assert!(d.has_data && d.size_bytes.is_none());
+    }
+
+    #[test]
+    fn reviews_are_found_where_the_store_keeps_them_now() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let get = |url: &str| {
+            let at = url.trim_start_matches("https://store.steampowered.com/").split('/').next().unwrap().to_string();
+            asked.borrow_mut().push(at.clone());
+            assert!(url.contains("/42?json=1&language=russian&"));
+            // what Steam does: the documented address ends at the front page of the store
+            Ok(if at == "appreviews" { b"<!DOCTYPE html><html>".to_vec() } else { br#"{"success":1,"reviews":[]}"#.to_vec() })
+        };
+        assert!(ask_reviews(get, 42, "russian").unwrap().starts_with(b"{"));
+        assert!(ask_reviews(get, 42, "russian").is_ok());
+        assert_eq!(*asked.borrow(), ["appreviews", "ajaxappreviews", "ajaxappreviews"], "the front page is loaded once");
+        assert!(ask_reviews(|_| Ok(b"<html>".to_vec()), 42, "russian").is_err());
+        let calls = std::cell::Cell::new(0);
+        let offline = |_: &str| {
+            calls.set(calls.get() + 1);
+            Err("offline".to_string())
+        };
+        assert!(ask_reviews(offline, 42, "russian").is_err() && calls.get() == 1);
     }
 
     #[test]

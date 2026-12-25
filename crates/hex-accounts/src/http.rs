@@ -45,7 +45,7 @@ impl UreqHttp {
     }
 
     fn build(allow: Allow) -> Result<Self> {
-        let tls = native_tls::TlsConnector::new().map_err(|e| AccError::Network(e.to_string()))?;
+        let tls = hex_sources::tls::connector().map_err(|e| AccError::Network(e.to_string()))?;
         let agent = ureq::AgentBuilder::new()
             .tls_connector(Arc::new(tls))
             .redirects(0)

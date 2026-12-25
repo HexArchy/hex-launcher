@@ -2,9 +2,10 @@
 import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
 import { state, set, subscribe, libraryGames, gameById, persistView, hiddenCount, filterNeedsData, smartById, isChild, cmpTitles, titlesLang, backToOverlay } from '../state.js';
-import { hiddenWaiting, openHidden, childEmpty, childHasNone } from '../family.js';
+import { hiddenWaiting, openHidden, childHasNone } from '../family.js';
 import { play, refresh } from '../actions.js';
 import { emptyState } from '../parts/empty.js';
+import { noGames } from '../parts/nogames.js';
 import { t } from '../i18n.js';
 import { beside } from '../sections.js';
 import { letterOf, jump, SIGNS, IDEOGRAPHS } from '../letters.js';
@@ -109,24 +110,24 @@ export function mountLibrary(root) {
       ...(isChild() ? [] : [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => import('./folderscan.js').then((m) => m.openFolderScan()) }]), { label: t('lib.rescan'), run: () => refresh() }], { title: t('hint.actions') });
   }
 
-  const idx = () => list.findIndex((g) => g.id === state.libFocusId);
+  let idxAt = 0;   // asked several times per step: usually the same place as before
+  const idx = () => { const id = state.libFocusId; if (!list[idxAt] || list[idxAt].id !== id) idxAt = list.findIndex((g) => g.id === id); return idxAt; };
 
-  const noLauncher = (act) => import('../parts/nolauncher.js').then((m) => m[act]()).catch((e) => console.error(e));
-  /** What an empty list says and what to do about it: one thing, or `more` beside it. */
+  /** What an empty list says and what to do about it. */
   function whyEmpty() {
-    if (childHasNone()) return childEmpty();
+    if (childHasNone()) return noGames();
     if (libraryFiltersActive()) return { text: t('lib.emptyFiltered'), hint: t('lib.emptyFilteredHint'), act: { label: t('lib.reset'), run: resetAll } };
     if (state.segment === 'hidden') return { text: t('lib.emptyHidden'), hint: t('lib.emptyHiddenHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'favorites') return { text: t('lib.emptyFav'), hint: t('lib.emptyFavHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'installed' && hasAll()) return { text: t('lib.emptyInstalled'), hint: t('lib.emptyInstalledHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: 'all' }); persistView(); } } };
-    if (!state.games.length) return { text: t('home.empty'), hint: t('home.emptyHint'), act: { label: t('nl.install'), run: () => noLauncher('installLauncher') }, more: { label: t('cg.add'), run: () => noLauncher('addGame') } };
+    if (!state.games.length) return noGames();
     return { text: t(state.segment === 'installed' ? 'lib.emptyInstalled' : 'lib.emptyAll'), hint: t('lib.emptyScanHint'), act: { label: t('lib.rescan'), run: () => refresh() } };
   }
 
   function drawEmpty() {
     if (list.length || state.loading) { empty.hidden = true; emptyBtns = []; empty.textContent = ''; return; }
     const e = whyEmpty();
-    const acts = e.acts || [e.act, e.more].filter(Boolean);
+    const acts = e.acts || [e.act];
     if (acts.length !== emptyBtns.length) emptyAt = 0;
     const say = emptyState({ title: e.title || e.text, hint: e.hint, acts });
     emptyBtns = say.btns;
@@ -250,6 +251,7 @@ export function mountLibrary(root) {
       if (state.screen === 'library') { catchUp(); if (keys.has('segment')) vg.reveal(idx()); }
     }
     else if (keys.has('loading') || keys.has('family') || keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
+    if (keys.has('accounts') && !state.games.length && state.screen === 'library') drawEmpty();
     if (keys.has('sel')) paintSelect();
     if (keys.has('screen') && state.screen !== 'library') stopSelect();
     if (keys.has('screen') && state.screen === 'library') {

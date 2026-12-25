@@ -4,8 +4,8 @@ The owner's rules for every screen. The e2e checks (`docs/testing.md`) enforce s
 
 ## Calm
 
-- One primary row of controls per screen at most. Filters live in one sheet opened by one control (Select/View on the gamepad); the screen shows only a short summary of active filters ("Экшен · до 500 ₽ · ×") with one way to reset.
-- Secondary actions go into the existing "…" menu, not into new buttons. Keep that menu to about five short items; longer lists become a calm full screen with sections (like "Управление игрой"), never submenus.
+- One primary row of controls per screen at most. Filters live in one sheet opened by one control (Select/View on the gamepad); the screen shows only a short summary of active filters ("Action · under 500 ₽ · ×") with one way to reset.
+- Secondary actions go into the existing "…" menu, not into new buttons. Keep that menu to about five short items; longer lists become a calm full screen with sections (like "Manage game"), never submenus.
 - Data-heavy extras (PCGamingWiki, stats, price history, similar games) go on a second screen reached by "down", like the game details screen.
 - Empty, loading and error states have one clear action. A whole page that is empty, was not read or still loads looks the same everywhere: `emptyState()` or, in place of a list, `emptyPage()` (`js/parts/empty.js`): a title, at most one line that says what to do, one button with the focus, in the middle. A second button only where both really help.
 
@@ -123,6 +123,7 @@ The built-in speech (`js/parts/speak.js`, "Read the screen aloud") reads the sam
 
 - Animate only `transform` and `opacity`, scope `will-change`, no layout thrash; 60 fps on a mid-range PC. Honour `prefers-reduced-motion` and `Settings.reduceMotion`.
 - Between screens the picture leads: the backdrop stays or grows at once, the old words are gone within 120 ms, the new ones come after 90 ms, and Back is the same move reversed. Input works from the first frame.
+- `js/parts/ground.js` lets the dark ground of a page go softly when it is left, so two dark pages in a row never show the bright backdrop between them. A new full page with a ground of its own gives it the class `g-<id>` too. A list drawn again keeps the pictures that stand there (`keepFaces`), the heights of its cards and its sideways place: Back must find every tile where it was.
 - A word for waiting ("Loading...") shows only after half a second. A full-window move ends within about a second; one that has to go on uses `steps()` at 10 a second.
 
 ## Text and data

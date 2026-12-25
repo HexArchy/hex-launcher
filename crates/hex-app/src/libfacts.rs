@@ -69,7 +69,9 @@ pub(crate) fn kept(dir: &Path) -> Arc<Facts> {
     if let Some((_, f)) = memo.as_ref().filter(|(s, _)| *s == seen) {
         return f.clone();
     }
-    let f: Arc<Facts> = Arc::new(crate::details::read_cache(&path, 0, true).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default());
+    // held for a moment by another program: looked at again next time
+    let Ok(bytes) = std::fs::read(&path) else { return Default::default() };
+    let f: Arc<Facts> = Arc::new(crate::details::cache_body(&bytes, 0, true).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default());
     *memo = Some((seen, f.clone()));
     f
 }
@@ -118,7 +120,7 @@ fn pause() {
     std::thread::sleep(if cfg!(test) { Duration::ZERO } else { GAP });
 }
 
-fn ask(http: &dyn Http, ids: &[u32], country: &str, now: i64) -> Result<Facts, NetError> {
+pub(crate) fn ask(http: &dyn Http, ids: &[u32], country: &str, now: i64) -> Result<Facts, NetError> {
     let get = |ids: &[u32], country: &str| parse(&http.get(&url(ids, country))?, now).ok_or_else(|| NetError::Net("no list".into()));
     let (mut facts, closed) = get(ids, country)?;
     // What is not sold in this country is the same game everywhere. Without an answer the first one still counts.

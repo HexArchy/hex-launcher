@@ -81,7 +81,7 @@ pub struct HttpFetcher {
 
 /// An agent that never follows redirects by itself: callers check every hop against their own host list.
 pub(crate) fn http_agent(timeout_secs: u64) -> Result<ureq::Agent, String> {
-    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+    let tls = hex_sources::tls::connector().map_err(|e| e.to_string())?;
     Ok(ureq::AgentBuilder::new()
         .tls_connector(Arc::new(tls))
         .timeout_connect(Duration::from_secs(10))
@@ -538,9 +538,7 @@ fn sniff(bytes: &[u8]) -> Option<(u32, &'static str)> {
 }
 
 pub(crate) fn write_atomic(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = dest.with_extension("part");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, dest)
+    crate::images::write_whole(dest, bytes)
 }
 
 struct Ctx<'a> {
@@ -564,10 +562,11 @@ struct Got {
     fresh: bool,
 }
 
-/// Removes the cached `stem` picture in any extension, so a new one in another format does not sit next to it.
-fn remove_art(dir: &Path, stem: &str) {
-    for e in ["jpg", "png"] {
-        let _ = std::fs::remove_file(dir.join(format!("{stem}.{e}")));
+/// Removes the cached `stem` picture in every other format than `new`, so they do not sit next to each other. Only once `new` is
+/// written: a full disk must not cost the picture.
+fn remove_other(dir: &Path, stem: &str, new: &Path) {
+    for p in ["jpg", "png"].map(|e| dir.join(format!("{stem}.{e}"))).iter().filter(|p| *p != new) {
+        let _ = std::fs::remove_file(p);
     }
 }
 
@@ -661,14 +660,22 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
         if *w <= ex_w && existing.is_some() {
             return existing;
         }
-        remove_art(dir, k.stem);
-        match cache_image(p, dir, k.stem, k.max) {
-            Ok((d, _)) => {
+        let next = format!("{}-new", k.stem);
+        let made = cache_image(p, dir, &next, k.max).and_then(|(new, _)| {
+            let d = dir.join(k.stem).with_extension(new.extension().unwrap_or_default());
+            std::fs::rename(new, &d).map(|()| d)
+        });
+        match made {
+            Ok(d) => {
+                remove_other(dir, k.stem, &d);
                 rep.from_local += 1;
                 copied.set(true);
                 Some(d)
             }
-            Err(_) => existing,
+            Err(_) => {
+                remove_other(dir, &next, Path::new(""));
+                existing
+            }
         }
     };
     if let Some((w, _)) = &best_local {
@@ -694,18 +701,19 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
                 if w <= ex_w.max(best_w) && (existing.is_some() || best_local.is_some()) {
                     continue; // not better than what we have
                 }
-                if std::fs::create_dir_all(dir).is_err() {
-                    continue;
-                }
-                remove_art(dir, k.stem);
                 let dest = dir.join(format!("{}.{ext}", k.stem));
-                if write_atomic(&dest, &bytes).is_ok() {
-                    rep.downloaded += 1;
-                    if w >= k.want_w {
-                        misses.clear();
-                    }
-                    return Got { path: Some(dest), misses, net: false, fresh: true };
+                if std::fs::create_dir_all(dir).and_then(|()| write_atomic(&dest, &bytes)).is_err() {
+                    // it is there, only the disk did not take it: nothing to remember
+                    net = true;
+                    misses.clear();
+                    break;
                 }
+                remove_other(dir, k.stem, &dest);
+                rep.downloaded += 1;
+                if w >= k.want_w {
+                    misses.clear();
+                }
+                return Got { path: Some(dest), misses, net: false, fresh: true };
             }
             Err(FetchError::NotFound) => cx.offline.store(0, Ordering::Relaxed),
             Err(FetchError::Net(_)) => {
@@ -1479,6 +1487,40 @@ mod tests {
         assert!(calls.contains(&"30/library_600x900.jpg".to_string()) || calls.contains(&"30/library_600x900_2x.jpg".to_string()));
         run_pass(&store, None, steam.clone(), &one_by_one(), &|| {});
         assert_eq!(steam.asked(), Vec::<String>::new(), "nothing is asked twice");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The disk refuses the new picture (here a folder stands in its place): the old one stays, and nothing is remembered as missing.
+    #[test]
+    fn a_picture_that_cannot_be_saved_costs_neither_the_old_one_nor_the_next_try() {
+        let (d, store) = library("full", &[20]);
+        let dir = art_dir(&store.lock().unwrap().paths().covers(), 20);
+        let lc = d.join("steam/appcache/librarycache/20");
+        for p in [dir.join("art-hero.png/x"), dir.join("art-logo.png/x"), lc.clone()] {
+            std::fs::create_dir_all(p).unwrap();
+        }
+        let old = image::RgbImage::new(200, 100);
+        old.save(dir.join("art-hero.jpg")).unwrap();
+        old.save(dir.join("art-logo.jpg")).unwrap();
+        std::fs::write(lc.join("logo.png"), png(1200, 600)).unwrap();
+        let steam = Arc::new(Steam::default().file(20, "library_hero_2x.jpg", 3840, 1240));
+        let pass = || run_pass(&store, Some(d.join("steam")), steam.clone(), &one_by_one(), &|| {});
+        pass();
+        assert!(dir.join("art-hero.jpg").is_file(), "from the network");
+        assert!(dir.join("art-logo.jpg").is_file(), "from Steam's own folder");
+        assert!(store.lock().unwrap().art_failed_at("20:hero").is_none());
+        // room again
+        for n in ["art-hero.png", "art-logo.png"] {
+            std::fs::remove_dir_all(dir.join(n)).unwrap();
+        }
+        pass();
+        let names = |s: &str| ["jpg", "png"].iter().filter(|e| dir.join(format!("{s}.{e}")).is_file()).count();
+        assert_eq!((names("art-hero"), names("art-logo")), (1, 1));
+        assert_eq!(
+            (find_dest(&dir, "art-hero").as_deref().and_then(width_of), find_dest(&dir, "art-logo").as_deref().and_then(width_of)),
+            (Some(3840), Some(1200))
+        );
+        assert!(find_dest(&dir, "art-logo-new").is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 

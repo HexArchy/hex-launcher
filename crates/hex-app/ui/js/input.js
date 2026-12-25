@@ -71,7 +71,7 @@ export function mountInput(v) {   // v: the mounted views by name
 
   const zones = () => ZONES[state.screen] || [];
   /** Empty while the view it belongs to is still on its way (lazy.js). */
-  const items = (sel) => [...document.querySelectorAll(sel + ' :is(' + FOCUSABLE + ')')].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
+  const items = (sel) => [...(document.querySelector(sel)?.querySelectorAll(FOCUSABLE) || [])].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
   const zoneIndex = () => {
     const ae = document.activeElement;
     if (!ae || ae === document.body) return -1;
@@ -137,6 +137,7 @@ export function mountInput(v) {   // v: the mounted views by name
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */
   const ARROWS = new Set(['up', 'down', 'left', 'right']);
   function dispatch(cmd, repeat) {
+    state.held = !!repeat;
     const handled = run(cmd, repeat);
     followSoon();   // the browser's focus goes where the ring went
     stepAside();
@@ -151,15 +152,24 @@ export function mountInput(v) {   // v: the mounted views by name
     if (cmd === 'system') return repeat || toggleCouch();
     if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd, repeat);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
-    const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
+    const before = snapshot(layer), screen = state.screen, overlay = state.overlay, tile = state.focusId;
     const handled = dispatchInner(cmd, repeat);
-    if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
+    if (!layer || screen !== state.screen || overlay !== state.overlay || tile !== state.focusId || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
     if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
   }
 
   // no key was pressed here, so the mode stays; only the focus must be seen
   remote = (cmd) => { if (state.input === 'mouse') setMode('kbd', true); root.classList.add('kbd'); return dispatch(cmd); };
+
+  /** Cmd+, of a Mac: the settings themselves, where Start opens the menu beside them. A page of the settings stays. */
+  function toSettings() {
+    if (state.overlay === 'settings') return v.settings.command('nextTab');
+    if (NO_MENU.includes(state.overlay)) return true;
+    const at = state.overlay && v[state.overlay].here();
+    if (at) settingsFrom('root', null, { ...at, keep: true }); else if (!state.overlay) set({ overlay: 'settings', settingsPage: 'root' });
+    return true;
+  }
 
   function dispatchInner(cmd, repeat) {
     if (isStageOpen()) return stageCommand(cmd);
@@ -183,6 +193,7 @@ export function mountInput(v) {   // v: the mounted views by name
       const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
       if (at) { set({ overlay: 'search', searchFrom: { overlay: state.overlay, at: { ...at, keep: true, line: row && row.dataset.key } } }); return true; }
     }
+    if (cmd === 'prefs') return toSettings();
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
     if (state.overlay === 'stats') return v.stats.command(cmd);
@@ -226,7 +237,7 @@ export function mountInput(v) {   // v: the mounted views by name
       }
       if (cmd === 'up') { if (!repeat) enterFrom(zi, -1); return true; }
       if (cmd === 'down') { if (!enterFrom(zi, 1)) leaveZone(); return true; }
-      if (cmd === 'accept') { ae.click(); return true; }
+      if (cmd === 'accept') { ae.click(); if (ae.closest('.tabs')) leaveZone(); return true; }   // Games, Store: into the section, as LB / RB do
       if (cmd === 'back') { leaveZone(); return true; }
       return false;
     }
@@ -247,7 +258,7 @@ export function mountInput(v) {   // v: the mounted views by name
   const macKey = (e) => {
     if (!IS_MAC || !e.metaKey) return null;
     const mods = (e.shiftKey ? 'S' : '') + (e.altKey ? 'A' : '') + (e.ctrlKey ? 'C' : '');
-    return { 'S:m': 'system', 'C:f': 'fullscreen', 'A:f': 'filters', ':,': 'settings', ':ArrowLeft': 'prevTab', ':ArrowRight': 'nextTab', ':Enter': 'menu', ':f': 'search', ':k': 'search' }[mods + ':' + letterOf(e)] || null;
+    return { 'S:m': 'system', 'C:f': 'fullscreen', 'A:f': 'filters', ':,': 'prefs', ':ArrowLeft': 'prevTab', ':ArrowRight': 'nextTab', ':Enter': 'menu', ':f': 'search', ':k': 'search' }[mods + ':' + letterOf(e)] || null;
   };
   // the system menu opens from text fields too, which keep their keys to themselves: capture phase
   window.addEventListener('keydown', (e) => {
@@ -405,7 +416,7 @@ export function mountInput(v) {   // v: the mounted views by name
   }
 
   mountGamepad(dispatch, root, stick);
-  onBackendEvent('app-command', (cmd) => { if (state.overlay !== cmd) press(cmd); });   // chosen in the menu bar of macOS
+  onBackendEvent('app-command', () => press('prefs'));   // "Settings…", chosen in the menu bar of macOS
 }
 
 

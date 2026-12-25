@@ -83,6 +83,10 @@ const SHELF = () => [
   { id: 'dev.example.quotes', name: { ru: 'Фраза дня', en: 'Line of the day' }, author: 'Ada', description: { ru: 'Одна строка из игр на главной', en: 'One line from a game on Home' }, version: '1.2.0' },
 ];
 
+/** An add-on as Rust sends it: every field is there. */
+const whole = (a) => ({ fingerprint: null, updateHost: null, whatsNew: '', stopped: null, overrides: [], exeRoots: [], ...a, contributes: { homeSections: [], gameActions: [], librarySources: [], themes: [], commands: [], gamePanels: [], storeSources: [], metadata: [], wallpapers: [], launchHooks: [], tasks: [], events: [], stores: [], provider: null, locales: {}, ...a.contributes,
+  settings: a.contributes.settings.map((s) => ({ description: null, options: [], min: null, max: null, maxLength: null, default: null, ...s })) } });
+
 export function makeAddonCommands() {
   const later = (ms) => new Promise((r) => setTimeout(r, ms));
   let looks = true, ready = flag('aupd') ? NEXT() : [], key = flag('akey');
@@ -101,7 +105,7 @@ export function makeAddonCommands() {
     const a = { ...MOCK_STORE(), id: 'dev.example.my-addon', name, version: '0.1.0', author: 'Your name', description: 'A row on Home', enabled: false, devPath: path, storageBytes: 0,
       permissions: [perm('home.sections', false)], contributes: { homeSections: [{ id: 'hello', title: 'Hello' }], gameActions: [], librarySources: [], themes: [], settings: [], events: [], stores: [] } };
     addons = [...addons.filter((x) => x.id !== a.id), a];
-    return { id: a.id, name: a.name, version: a.version, replaced: null, needsGrant: ['home.sections'] };
+    return { id: a.id, name: a.name, version: a.version, replaced: null, signed: false, needsGrant: ['home.sections'] };
   };
   const overrides = {};   // builtin id -> addon id
   let fallbacks = {};
@@ -118,7 +122,7 @@ export function makeAddonCommands() {
   };
 
   return {
-    addons_list: () => JSON.parse(JSON.stringify(addons.map((a) => ({ fingerprint: null, updateHost: null, whatsNew: '', stopped: null, ...a })))),
+    addons_list: () => JSON.parse(JSON.stringify(addons.map(whole))),
     addons_install: async ({ path, older, otherAuthor }) => {
       if (!String(path || '').trim()) throw 'empty path';
       if (/bad/i.test(path)) throw 'file type not allowed in an addon: tool.exe';
@@ -127,7 +131,7 @@ export function makeAddonCommands() {
         icon: null, hasEntry: true, enabled: false, error: null, storageBytes: 0, permissions: [perm('storage', false), perm('notifications', false)],
         contributes: { homeSections: [], gameActions: [], librarySources: [], themes: [], settings: [] }, settings: {} };
       addons = [...addons.filter((x) => x.id !== a.id), a];
-      return { id: a.id, name: a.name, version: a.version, replaced: null, needsGrant: a.permissions.map((p) => p.name) };
+      return { id: a.id, name: a.name, version: a.version, replaced: null, signed: false, needsGrant: a.permissions.map((p) => p.name) };
     },
     addons_remove: ({ id }) => { need(id); addons = addons.filter((a) => a.id !== id); if (theme && theme.addon === id) theme = null; },
     addons_set_enabled: ({ id, enabled }) => { const a = need(id); a.enabled = !!enabled; if (enabled) a.error = null; if (!enabled && theme && theme.addon === id) theme = null; },

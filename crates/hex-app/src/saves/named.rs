@@ -276,7 +276,7 @@ fn gog_fetch(url: &str) -> Result<Vec<u8>, NetError> {
     }
     let net = |e: String| NetError::Net(e);
     let ask = || {
-        let tls = ureq::native_tls::TlsConnector::new().map_err(|e| net(e.to_string()))?;
+        let tls = hex_sources::tls::connector().map_err(|e| net(e.to_string()))?;
         let agent = ureq::AgentBuilder::new()
             .tls_connector(std::sync::Arc::new(tls))
             .timeout(Duration::from_secs(5))

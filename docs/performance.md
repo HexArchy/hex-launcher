@@ -30,11 +30,11 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 | tool | what |
 |---|---|
 | `hex-perf` | the real app (selftest build, off-screen): frames, input, memory, idle CPU. The only one that sees WebView2 and a real GPU |
-| `node tools/perf-ui.mjs` and `start`, `screens`, `load`, `art`, `leaks`, `info` or `gallery` | the page alone in headless Edge; `--uis=old@<folder>,now@<folder>` compares. `--ipc=<ms>` is the way to the backend and back, `--delay=<ms>` the wait for a backdrop |
+| `node tools/perf-ui.mjs` and `start`, `screens`, `load`, `art`, `leaks`, `walks`, `info`, `gallery`, `ways`, `trace` or `hour` | the page alone in headless Edge; `ways` is every way through the interface in CPU time and frames, `trace` the functions and forced layouts behind it, `hour` a session of an hour in fast motion; `--uis=old@<folder>,now@<folder>` compares. `--ipc=<ms>` is the way to the backend and back, `--delay=<ms>` the wait for a backdrop |
 | `node tools/perf-play.mjs` | from Play to the launch screen; `--only=again` is a second start right after the game |
 | `node tools/start-files.mjs` | what `main.js` loads, and through which module |
 | `cargo run --release -p hex-sources --example scan_cost` | the scan, reader by reader |
-| `cargo run --release -p hex-play --example frames_cost [seconds]` | the helper beside a running game ("How games run"): processor time and memory with 60, 240 and 1000 pictures a second told through Windows, no game needed |
+| `cargo run --release -p hex-play --example frames_cost [seconds]` | the helper beside a running game ("Watch how smoothly games run"): processor time and memory with 60, 240 and 1000 pictures a second told through Windows, no game needed |
 | `cargo run --release -p hex-store --example bench_core -- <scratch dir> [games] [reps]` | store, scan and art passes on a made-up library; `<scratch dir> squares` and `<scratch dir> emulated [games] [emulated]` for those |
 
 * **Compare two builds in turns, in one call, and look at the ranges.** One run in favour of a change proves nothing on a PC that does other work. Numbers of two calls or two tables are not
@@ -63,7 +63,7 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 * One element moves, not all: the tiles of Home sit in one `.track`, a move animates it and the two tiles that change their role (`views/row.js`).
 * No motion runs on `setTimeout` or `setInterval`; the pad's stick scrolls by the time between frames. In normal use no WebView2 switch is set.
 * An inherited CSS variable restyles everything below it: `--tint` sits on the info cards, not on `#app` (except in high contrast).
-* `getAnimations()` and reads of positions flush styles and layout: read first, then write.
+* `getAnimations()` and reads of positions flush styles and layout: read first, then write. What changes only with the window (the tabs at the top) is measured once per size.
 
 ### Pictures
 
@@ -79,6 +79,9 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 * The Library and the search draw with one virtual grid (`views/vgrid.js`). A hidden Library or Store is marked stale, not redrawn.
 * Trophies, statistics and drives keep their last answer (`parts/kept.js`; the statistics keep one more month, and the history as deep as it opens) and draw it in the first frame of the next visit.
   They ask again as before and draw anew only what differs.
+* Under a held button the tiles of the Library do not fade (`quickTo` in `views/grid.js`, class `quick`): a ring that takes 160 ms is never seen on a tile that has the focus for 33, and each fade is a layer
+  of its own. Held is what `input.js` says (`state.held`), not the time alone: on a slow PC a step takes longer than any limit. `.lib-scroll` is a layer of its own, or each step draws the whole window.
+* The search keeps each title as joined strings and the list of games that can be found (`searchindex.js`, `libsearch.js`): no closures and no arrays per title and letter.
 * The Store's catalogue appends tiles, it does not draw anew. An arrow press looks for what it can scroll without the insides of tiles (`CARDS` in `js/nav.js`); a new kind of tile is added there.
 * Titles are compared with one `Intl.Collator`; `localeCompare` with options sets one up per call (5000 titles: 330 instead of 8 ms).
 * The browser's focus for screen readers follows a held arrow ten times a second, not every frame.
@@ -147,6 +150,9 @@ With a backend that answers at once, `head.js` brings nothing.
 | Library, 5000 games, a held letter jump | p95 17 ms |
 | arrow held in the Library, 5000 games: 1920x1080 / 2560x1080 / 3440x1440 | 52 / 49 / 21 frames a second |
 | arrow held on Home, the same windows | 33 / 26 / 9 frames a second (the crossfade of window-sized pictures decides) |
+| 2000 games, eight walks through every screen with other games each time (`walks`): nodes / listeners / JS heap / private memory of the renderer after the 2nd and the 8th | 6127, 6053 / 1320, 1325 / 16.8, 19.2 MB / 139, 157 MB |
+| the pages of 100, 200, 300 games one after the other (`walks --pages=300 --walks=0`), JS heap | 13.5, 13.7, 14.0 MB (before the trophies of only the last 60 games were kept: 14.0, 15.4, 16.7) |
+| main thread with no input: Home / beside a game, window seen / minimised | 1.4-2.1 / 0.4-0.9 / 0.1-0.8 ms a second (once 7.4 minimised) |
 | 5000 games, sort / a letter in the search | 17 / 18-20 ms to the next frame; at 4x 29-147 / 99-106 ms |
 
 ### Rust side
@@ -178,7 +184,7 @@ turned). `wake::rest` (friends, shop) and the pauses of the download service use
 | `background.rs`, the guard of the page (Windows) | – | in the tray –; minimised or behind a game 5 s, 1 s while the page is asked for | whether a hidden page has to draw again. The window tells of its activation itself (`platform/activation.rs`); this is for an event that was missed |
 | `outside.rs`, no thread of its own | 30 to 120 s | the same, on the wake-ups above | the list of processes, for games started elsewhere; off with its switch; 10 s apart only while a program may be a game |
 | `state.rs`, the library writer | – | – | asleep on a bell in the store; a change rings, it is written a second later |
-| `vibepollo.rs`, a new pad (XInput and the list of HID devices, nothing is opened) | 1.5 s | 1.5 s | only with "Big screen when a pad connects" on (off from the start); else asleep, a look at the switch every 10 min |
+| `vibepollo.rs`, a new pad (XInput and the list of HID devices, nothing is opened) | 1.5 s | 1.5 s | only with "Big screen when a controller connects" on (off from the start); else asleep, a look at the switch every 10 min |
 | `sync.rs` | 10 s | 60 s | the folder of the sync. Off: reads its switch every 2 min, hidden 10 min |
 | `signins.rs` | 15 s | 2 min | the folder of the sign-ins. Off: as above |
 | `downloads.rs`, `downloads/service.rs` | 20 s, busy 10 s, waiting 5 s | 60 s | progress of the stores' downloads, read from their files; one look more when the window comes to the front (10 s apart at least). A store that installed or removed a game by itself: the libraries are read again (30 s apart at least), one look after the other (`scanturn.rs`) |
@@ -201,16 +207,16 @@ Hidden with the settings of a fresh install, counted in the code (not measured):
 | `stage.rs` | 400 | 120 | is the game's window there, who is in front: every 500 ms; 150 ms as soon as the window is gone or minimised. Hex coming to the front rings |
 | `background.rs`, the guard | 96 | 12 | see above |
 | all that rests while hidden | 2 moments | 2 moments | the table above; art, shop, friends, sync and sign-ins do nothing while a game runs |
-| `frames.rs`, "How games run" on | 12, two lists each | 12, one list each | the game's process numbers |
+| `frames.rs`, "Watch how smoothly games run" on | 12, two lists each | 12, one list each | the game's process numbers |
 | `play/lib.rs`, the same switch, a process of its own | 240 | 240 | reads the frames |
 | `family/mod.rs`, child profile | 6 | 6 | the clock of the play time |
 
 Rust, only while something is going on, and over with it: `accounts.rs`, `accounts/accounts.rs`, `accounts/friends.rs`, `accounts/steam.rs`, `addons/host.rs`, `awake.rs` (downloads or a
 stream keep the PC awake; a sleep timer that is set looks every 30 s; parked else), `backup.rs`, `commands.rs`, `details.rs`, `diag.rs` (the first two minutes), `display.rs`, `dldone.rs`, `family/ages.rs` (while a parent has the games of a child open), `downloads/butler/licence.rs`,
-`downloads/butler/mod.rs`, `downloads/butler/rpc.rs`, `downloads/butler/signin.rs`, `downloads/butler/tool.rs`, `downloads/safe.rs`, `extras.rs`, `frames.rs` (a game runs and "How games run" is on: its process numbers every 5 s, after two minutes every 15 s), `folderscan.rs` (once, 45 s after the start), `getlauncher.rs` (a launcher's setup is open: a look every 3 s whether it is there, for two hours at most), `gogstart.rs` (2 s, until a GOG game asked of Galaxy is up, over with the launch; 1 s for at most 25 s after an install asked of Galaxy), `libfacts.rs` (facts for the filters: 1.5 s between two hundreds of games, none while a game runs), `gamereturn.rs` (1.5 s at most after "Back to game"),
+`downloads/butler/mod.rs`, `downloads/butler/rpc.rs`, `downloads/butler/signin.rs`, `downloads/butler/tool.rs`, `downloads/safe.rs`, `extras.rs`, `frames.rs` (a game runs and "Watch how smoothly games run" is on: its process numbers every 5 s, after two minutes every 15 s), `folderscan.rs` (once, 45 s after the start), `getlauncher.rs` (a launcher's setup is open: a look every 3 s whether it is there, for two hours at most), `gogstart.rs` (2 s, until a GOG game asked of Galaxy is up, over with the launch; 1 s for at most 25 s after an install asked of Galaxy), `libfacts.rs` (facts for the filters: 1.5 s between two hundreds of games, none while a game runs), `gamereturn.rs` (1.5 s at most after "Back to game"),
 `hardware.rs`, `haptics/mod.rs` (parked without a rumble; a pad that is known is played on at once, the look for others comes 0.3 to 2 s after a press, once, in the silence), `macpads.rs`, `main.rs`, `mcp.rs`, `mcp/pipe.rs`, `media/mod.rs` (a walk that waits for the window looks once a minute),
 `padmouse/mod.rs`, `phoneask.rs`, `platform/clientwin_linux.rs`, `platform/clientwin_macos.rs`, `platform/display_linux.rs`, `platform/drives.rs`, `platform/unix.rs`,
-`platform/windows/desk.rs`, `platform/windows/pointer.rs`, `play/lib.rs` (the helper beside a game, a process of its own that is there only with "How games run" on: four looks a second, over with the game), `platform/windows/toast.rs`, `prompts/mod.rs`, `prompts/after.rs` (40 looks a second at pads and the last input, ten seconds after a game at most), `saves.rs`, `selfshot.rs`, `shop/net.rs`, `shop/titleart.rs`, `shop/wishlist.rs`,
+`platform/windows/desk.rs`, `platform/windows/pointer.rs`, `play/lib.rs` (the helper beside a game, a process of its own that is there only with "Watch how smoothly games run" on: four looks a second, over with the game), `platform/windows/toast.rs`, `prompts/mod.rs`, `prompts/after.rs` (40 looks a second at pads and the last input, ten seconds after a game at most), `saves.rs`, `selfshot.rs`, `shop/net.rs`, `shop/titleart.rs`, `shop/wishlist.rs`,
 `sources/sqlite.rs`, `stage.rs`, `steamswitch.rs`, `storage.rs`, `store/artlink.rs`, `store/components.rs`, `store/diskuse.rs`, `store/enhance.rs`, `store/launch.rs` (a running game),
 `addons/storage.rs`, `downloads/relocate.rs`, `platform/files.rs` (a file another program holds is tried again, a few times), `store/persist.rs`, `store/saves/travel/shelf.rs`, `store/sealed.rs`, `store/squareart.rs`, `store/steamart.rs`, `stream/wake.rs`, `syncfolder.rs`, `sysmod.rs`, `trophies.rs` (a scan of the library is open: one game every 12 s, none while a game runs),
 `webprofile.rs` (macOS, after signing out: until WebKit lets go of the session, 4 s at most), `wakeup.rs` (a store's client that starts, 20 s at most), `webcrash.rs` (the web engine stopped: 1 s, 30 s while hidden, until the page is back), `webview_rt.rs`, `winstate.rs`, `xboxhelp.rs` (the help of a failed start asks why, 3 s at most).
@@ -247,6 +253,8 @@ All Russian and English texts are in `i18n.js`, one block per area (`// ==== <ar
 * Measuring the tiles of all pictures that arrive in one frame together: 18 % less layout under a held arrow, but the Library's first tiles came at 112 instead of 76 ms.
 * One shade over the backdrop instead of three: 13 % at 3440x1440.
 * Filters, shadows, badges and names of the tiles, switched off one by one: no share that could be told from the noise.
+* Home under a held arrow without the logo, the buttons and the facts of the game: 241 and 228 instead of 266 and 245 ms of CPU to the right at 4x, 271 and 260 instead of 263 and 266 to the left: noise; the crossfade of the backdrop decides there.
+* A layer of its own for the Store's scroller: no gain. The words of the search built while idle: 18 ms once against 0.9 MB for good.
 
 ## Left
 
@@ -258,7 +266,9 @@ All Russian and English texts are in `i18n.js`, one block per area (`// ==== <ar
 * **The 46-50 ms before "window shown"**: put a `diag::step` after each of these and look at 20 starts: `winstate::restore_and_track` (size, place, maximise), `fullscreen::enter`, `sysmod::sync_tray` (makes the icon and
   its menu) and `win.show()`. The rest in between starts threads or reads one small file. If the tray icon costs most, it can come after `win.show()` unless the start is hidden: `setup` holds the main thread, so no
   close comes in between. That shows the window sooner, not the page.
-* 5000 games at 4x: a key press in the search takes about 100 ms, above the budget of 50.
+* 5000 games at 4x: a key press in the search still takes more than the budget of 50 ms (typing "dark star" 262 -> 203 ms of CPU, late frames 33 -> 14). The Library under a held arrow: right 457 -> 316 ms,
+  late frames 15 -> 7; down 551 -> 511 ms, 92 -> 65; by the wheel 47 -> 11 (medians of 7, software drawing). Measured again on a busy PC:
+  search 227 -> 195 ms (9 rounds), right 435 -> 241, down 579 -> 455, late frames 74 -> 51, wheel 46 -> 11 (7 rounds); late frames under a held Down differ a lot from round to round. On Home the crossfade of the backdrop decides.
 * One frame of 75-92 ms at the first video of a session: the GPU process sets up its video path. Not removable from the page; it falls on the still poster. The first trailer also leaves about 195 MB in
   Chromium's media stack, the second adds 10.
 * Only a person at the PC can confirm: display pacing on 144 / 165 Hz or VRR monitors, GPU memory with a real library, rumble, the tray of the installed build.

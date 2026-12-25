@@ -9,7 +9,7 @@ async function call(path, body) {
     headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
     ...(body && { body: JSON.stringify(body) }),
   });
-  if (!r.ok) throw new Error('My store answered ' + r.status);
+  if (!r.ok) throw new Error('The store answered ' + r.status);
   return r.json();
 }
 

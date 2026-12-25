@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, State};
@@ -48,6 +49,8 @@ pub(crate) struct CfgData {
 pub struct Cfg {
     path: PathBuf,
     inner: Mutex<CfgData>,
+    /// The file could not be read so far: `inner` holds defaults, not what the user chose.
+    unread: AtomicBool,
     vault: Arc<hex_accounts::Accounts>,
 }
 
@@ -80,18 +83,28 @@ impl Cfg {
         let cache = root.join("store-cache");
         std::thread::spawn(move || forget_old_friends(&cache));
         let path = root.join("extras.json");
-        let mut d = persist::read_json_lenient::<CfgData>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
+        let read = Self::read(&path, &vault);
+        let unread = AtomicBool::new(read.is_none());
+        let d = read.unwrap_or_else(|| CfgData { key: Self::vault_key(&vault), ..CfgData::default() });
+        Cfg { path, inner: Mutex::new(d), unread, vault }
+    }
+    fn vault_key(vault: &hex_accounts::Accounts) -> String {
+        vault.named_credential(VAULT_KEY).and_then(|c| c.access_token).unwrap_or_default()
+    }
+    /// `None`: the file is there and cannot be read now.
+    fn read(path: &Path, vault: &hex_accounts::Accounts) -> Option<CfgData> {
+        let mut d = persist::read_json_lenient::<CfgData>(path).ok()?.0.unwrap_or_default();
         if !d.key.is_empty() {
             // migration: the key used to be kept in plain text here; wipe it from the files only once the vault has it
             let stored = vault.put_named(VAULT_KEY, key_credential(&d.key)).is_ok();
             if stored {
-                let _ = persist::write_json_atomic(&path, &d);
-                let _ = std::fs::remove_file(persist::backup_path(&path));
+                let _ = persist::write_json_atomic(path, &d);
+                let _ = std::fs::remove_file(persist::backup_path(path));
             }
         } else {
-            d.key = vault.named_credential(VAULT_KEY).and_then(|c| c.access_token).unwrap_or_default();
+            d.key = Self::vault_key(vault);
         }
-        Cfg { path, inner: Mutex::new(d), vault }
+        Some(d)
     }
     pub(crate) fn data(&self) -> CfgData {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -103,6 +116,13 @@ impl Cfg {
     /// Patch: `None` leaves a value as it is; an empty key / profile clears it.
     pub fn patch(&self, enabled: Option<bool>, key: Option<String>, profile: Option<String>, hltb: Option<bool>) -> Result<(), String> {
         let mut d = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        // held at the start and free now: what it says comes first, or no change could be saved for the whole session
+        if self.unread.load(Ordering::SeqCst) {
+            if let Some(read) = Self::read(&self.path, &self.vault) {
+                *d = read;
+                self.unread.store(false, Ordering::SeqCst);
+            }
+        }
         if let Some(k) = key {
             let k = k.trim().to_string();
             if !k.is_empty() && !(k.len() == 32 && k.chars().all(|c| c.is_ascii_hexdigit())) {
@@ -489,7 +509,7 @@ fn wikitext(v: &Value) -> Option<&str> {
 }
 
 /// A game Steam does not have: the page with exactly this title. Only the title is sent.
-fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
+pub(crate) fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
     let name: String = title.chars().filter(|c| !matches!(c, '™' | '®' | '©')).collect();
     let name = name.trim();
     if name.is_empty() || name.len() > 200 || name.contains(['#', '<', '>', '[', ']', '|', '{', '}', '_']) {
@@ -509,7 +529,7 @@ fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
 }
 
 /// Ok(None): the wiki has no page for this appid. Err: the service could not be asked.
-fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
+pub(crate) fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
     let html = match http.get(&format!("https://www.pcgamingwiki.com/api/appid.php?appid={appid}")) {
         Ok(b) => String::from_utf8_lossy(&b).into_owned(),
         Err(NetError::NotFound) => return Ok(None),
@@ -821,7 +841,7 @@ fn xml_tag(s: &str, name: &str) -> Option<String> {
     Some(v.trim().to_string())
 }
 
-fn resolve_vanity(http: &dyn Http, name: &str) -> Option<String> {
+pub(crate) fn resolve_vanity(http: &dyn Http, name: &str) -> Option<String> {
     let b = http.get(&format!("https://steamcommunity.com/id/{}?xml=1", enc(name))).ok()?;
     xml_tag(&String::from_utf8_lossy(&b), "steamID64").filter(|i| steam_id64(i))
 }
@@ -991,6 +1011,28 @@ mod tests {
         assert!(!d.join("extras.json.bak").exists(), "the copy with the key is gone too");
         // next start: the key comes from the vault
         assert_eq!(Cfg::open(&d, vault).data().key, "fedcba9876543210fedcba9876543210");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A backup program reads the file while Hex starts.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_in_use_at_the_start_can_be_changed_later_and_keeps_the_rest() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("hex-test-extras-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join("extras.json");
+        std::fs::write(&file, r#"{"schemaVersion":1,"enabled":true,"profile":"mine","hltb":false}"#).unwrap();
+        let vault = Arc::new(test_vault(&d));
+        let hold = std::fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+        let c = Cfg::open(&d, vault.clone());
+        assert!(c.patch(None, None, None, Some(true)).is_err(), "still held");
+        drop(hold);
+        c.patch(None, None, None, Some(true)).unwrap();
+        for v in [c.view(), Cfg::open(&d, vault).view()] {
+            assert_eq!((v.enabled, v.profile.as_str(), v.hltb), (true, "mine", true));
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

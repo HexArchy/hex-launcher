@@ -125,6 +125,8 @@ pub struct DownloadService {
     backends: RwLock<Vec<Arc<dyn DownloadBackend>>>,
     dir: PathBuf,
     state: Mutex<State>,
+    /// Held during a look at the stores; taken before `state`.
+    looks: Mutex<()>,
     cancel: AtomicBool,
     wake: (Mutex<bool>, Condvar),
 }
@@ -181,6 +183,7 @@ impl DownloadService {
             backends: RwLock::new(backends.into_iter().map(Arc::from).collect()),
             dir,
             state,
+            looks: Mutex::new(()),
             cancel: AtomicBool::new(false),
             wake: (Mutex::new(false), Condvar::new()),
         }
@@ -559,6 +562,8 @@ impl DownloadService {
 
     /// One look at every store.
     pub fn tick(&self) {
+        // two at once could end in the wrong order, and what one had read first would replace what the other had read last
+        let _turn = self.looks.lock().unwrap_or_else(PoisonError::into_inner);
         self.bring_back();
         for b in self.backends().iter().filter(|b| b.drives()) {
             b.keep(self.host.game_running() || (b.has_work() && self.host.game_running_now()));
@@ -771,8 +776,10 @@ impl DownloadService {
         let row = |i: &DownloadItem| format!("{} {:?}", i.id, i.state);
         let key = s.view.active.iter().chain(&s.view.recent).map(row).collect::<Vec<_>>().join("\n");
         if key != s.saved_key {
-            s.saved_key = key;
-            let _ = hex_store::persist::write_json_atomic(&self.dir.join("downloads.json"), &s.saved);
+            // a full disk or a file in use: the next look writes it
+            if hex_store::persist::write_json_atomic(&self.dir.join("downloads.json"), &s.saved).is_ok() {
+                s.saved_key = key;
+            }
         }
     }
 
@@ -1748,6 +1755,101 @@ mod tests {
             assert!(photo.exists() && note.exists() && one.join("a.jpg").exists() && lib.join("appmanifest_1.acf").exists(), "{id}");
             assert!(j.exists());
         }
+    }
+
+    /// A store whose first look after `slow` takes so long that another one could overtake it.
+    struct Slow {
+        busy: AtomicBool,
+        slow: AtomicBool,
+        reading: AtomicBool,
+        overtaken: AtomicBool,
+    }
+    impl DownloadBackend for Slow {
+        fn source(&self) -> Source {
+            Source::Steam
+        }
+        fn info(&self) -> BackendInfo {
+            BackendInfo {
+                source: Source::Steam,
+                level: hex_core::ControlLevel::Full,
+                actions: Vec::new(),
+                drive_choice: false,
+                watches: true,
+                shows_progress: true,
+                shows_speed: false,
+                installed: true,
+            }
+        }
+        fn watch(&self, _: bool) -> Result<Vec<ObservedDownload>, hex_core::SourceError> {
+            let one = ObservedDownload {
+                native_id: "2".into(),
+                title: None,
+                kind: DownloadKind::Install,
+                state: DownloadState::Downloading,
+                issue: None,
+                bytes_done: Some(1),
+                bytes_total: Some(2),
+                estimated: false,
+                wait: None,
+                speed_bps: None,
+                folder: None,
+            };
+            let seen = if self.busy.load(Ordering::SeqCst) { vec![one] } else { Vec::new() };
+            if self.slow.swap(false, Ordering::SeqCst) {
+                self.reading.store(true, Ordering::SeqCst);
+                let from = Instant::now();
+                while !self.overtaken.load(Ordering::SeqCst) && from.elapsed() < Duration::from_millis(400) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+            Ok(seen)
+        }
+        fn is_installed(&self, _: &str) -> bool {
+            !self.busy.load(Ordering::SeqCst)
+        }
+        fn route(&self, _: &DownloadRequest) -> Result<ActionRoute, DownloadIssue> {
+            Err(DownloadIssue::NotNow)
+        }
+        fn step(&self, _: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
+            Err(DownloadIssue::NotNow)
+        }
+    }
+
+    /// The thread that polls has read the files, then the download ends and a click looks as well.
+    #[test]
+    fn a_slow_look_does_not_bring_a_finished_download_back() {
+        let d = Dir::new("svc-turns");
+        let f = Arc::new(Fake::new());
+        let store = Arc::new(Slow { busy: true.into(), slow: false.into(), reading: false.into(), overtaken: false.into() });
+        let s = DownloadService::new(f.clone(), vec![Box::new(store.clone())], d.0.join("hex"));
+        s.tick();
+        store.slow.store(true, Ordering::SeqCst);
+        std::thread::scope(|sc| {
+            sc.spawn(|| s.tick());
+            while !store.reading.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            store.busy.store(false, Ordering::SeqCst);
+            s.tick();
+            store.overtaken.store(true, Ordering::SeqCst);
+        });
+        assert!(s.view().active.is_empty(), "{:?}", s.view().active);
+        s.tick();
+        assert_eq!(f.calls(), "finished steam:2");
+    }
+
+    /// The disk was full, or the file held, at the moment the row came.
+    #[test]
+    fn a_list_that_could_not_be_written_is_written_later() {
+        let d = Dir::new("svc-full");
+        let (_, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_4.acf", &manifest(4, 6, "Four"));
+        // no folder can be made where a file is
+        d.put("hex", "");
+        s.tick();
+        std::fs::remove_file(d.0.join("hex")).unwrap();
+        s.tick();
+        assert!(d.0.join("hex/downloads.json").exists());
     }
 
     #[test]

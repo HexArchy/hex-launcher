@@ -328,6 +328,8 @@ pub struct Report {
     pub(crate) rest: syncrest::Changed,
     /// Pictures that did not fit into this run.
     pub(crate) pictures_left: usize,
+    /// What this run has carried, see [`SEEN`]. A click made while the files were still being written is for the next one.
+    seen: (u64, u64),
 }
 
 /// `full` when the disk of this computer is, else `failed`.
@@ -374,7 +376,7 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
         }
     }
     // the store stays locked from reading the library to writing it: a click in between is not lost
-    let (doc, changed, installed, rest, pics) = {
+    let (doc, changed, installed, rest, pics, seen) = {
         let mut st = d.store.lock().map_err(|e| fail(&e))?;
         // the replica must not know a click that a crash can still take away: its absence would look like the user undoing it
         st.flush().map_err(io)?;
@@ -402,7 +404,8 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
             changed = differs(&l, &lib);
             st.replace_library(l).map_err(io)?;
         }
-        (o.replica.doc, changed, c.tell.then(|| installed_here(&st)), rest, pics)
+        let seen = (st.change_count(), syncrest::mark_of(d, &st));
+        (o.replica.doc, changed, c.tell.then(|| installed_here(&st)), rest, pics, seen)
     };
     let own = hex_store::Paths::new(&d.root).user_art();
     let pictures_left = brought.left + syncrest::send(&folder, &own, &doc, &pics, &brought.list, files.key.as_ref());
@@ -465,6 +468,7 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
         others,
         rest,
         pictures_left,
+        seen,
     })
 }
 
@@ -529,16 +533,20 @@ pub struct Offer {
 
 static LIVE: Mutex<Option<Status>> = Mutex::new(None);
 static RUNNING: AtomicBool = AtomicBool::new(false);
-/// `Store::change_count` at the end of the last run.
+/// `Store::change_count` when the last run read the library.
 static SEEN: AtomicU64 = AtomicU64::new(u64::MAX);
 /// `syncrest::mark` then.
 static SEEN_REST: AtomicU64 = AtomicU64::new(0);
 /// Pictures are still to come or to go.
 static MORE: AtomicBool = AtomicBool::new(false);
 
+fn changed_since(d: &Data, seen: (u64, u64)) -> bool {
+    d.store.lock().is_ok_and(|s| s.change_count() != seen.0) || syncrest::mark(d) != seen.1
+}
+
 /// Something here has changed since the last run.
 fn pending(d: &Data) -> bool {
-    d.store.lock().is_ok_and(|s| s.change_count() != SEEN.load(Ordering::SeqCst)) || syncrest::mark(d) != SEEN_REST.load(Ordering::SeqCst)
+    changed_since(d, (SEEN.load(Ordering::SeqCst), SEEN_REST.load(Ordering::SeqCst)))
 }
 
 fn live(f: impl FnOnce(&mut Status)) {
@@ -634,6 +642,11 @@ pub fn working() -> bool {
     RUNNING.load(Ordering::SeqCst) || backup::working()
 }
 
+/// A panic becomes a failed run: it must not end the sync for the session.
+fn unharmed<T>(f: impl FnOnce() -> CmdResult<T>) -> CmdResult<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err("failed".into()))
+}
+
 /// A run with everything around it. Waits for a restore or another run to end.
 fn run(app: &AppHandle) -> CmdResult<()> {
     let _run = ONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -649,12 +662,12 @@ fn run(app: &AppHandle) -> CmdResult<()> {
     };
     RUNNING.store(true, Ordering::SeqCst);
     let _ = app.emit("sync-changed", ());
-    let r = run_with(&d, &c);
+    let r = unharmed(|| run_with(&d, &c));
     RUNNING.store(false, Ordering::SeqCst);
     let out = match r {
         Ok(r) => {
-            SEEN.store(d.store.lock().map(|s| s.change_count()).unwrap_or(u64::MAX), Ordering::SeqCst);
-            SEEN_REST.store(syncrest::mark(&d), Ordering::SeqCst);
+            SEEN.store(r.seen.0, Ordering::SeqCst);
+            SEEN_REST.store(r.seen.1, Ordering::SeqCst);
             MORE.store(r.pictures_left > 0, Ordering::SeqCst);
             if r.changed {
                 crate::commands::emit_library_if_changed(app);
@@ -797,7 +810,7 @@ pub fn start_background(app: &AppHandle) {
                     within(READ_WAIT, move || syncfolder::seen(&f, crate::platform::get().clouds())).unwrap_or_default()
                 };
                 if run_due(&look, || Data::of(&app).is_ok_and(|d| pending(&d)), || seen() != seen_folder) {
-                    failed = run(&app).is_err();
+                    failed = unharmed(|| run(&app)).is_err();
                     seen_folder = seen();
                     last = Some(Instant::now());
                 }
@@ -1040,6 +1053,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_panic_is_a_failed_run() {
+        assert_eq!(unharmed::<()>(|| panic!("a run that breaks")), Err("failed".into()));
+        assert_eq!(unharmed(|| Ok(1)), Ok(1));
+    }
+
+    #[test]
     fn a_hidden_window_leaves_the_folder_alone_but_sends_what_was_played() {
         let asked = std::cell::Cell::new(0);
         let due = |secs: u64, failed, more, hidden, mine: bool| {
@@ -1158,6 +1177,23 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// The files go to a slow folder after the library was read: what is clicked then is not in them.
+    #[test]
+    fn a_click_during_a_run_is_left_for_the_next_one() {
+        let t = Tmp::new("during");
+        let mut a = t.pc("a");
+        let changed = |a: &Pc, r: &Report| {
+            let d = Data { root: a.root.clone(), store: &a.store, shop: &a.shop, display: &a.display, launch: &a.launch, room: Default::default() };
+            changed_since(&d, r.seen)
+        };
+        let r = a.sync(T).unwrap();
+        assert!(!changed(&a, &r), "a run is no change of its own");
+        a.s().set_favorite("steam:1", true).unwrap();
+        assert!(changed(&a, &r));
+        let r = a.sync(T + 2000).unwrap();
+        assert!(!changed(&a, &r));
     }
 
     #[test]

@@ -53,6 +53,11 @@ pub(crate) fn handles(id: &str) -> bool {
     product_of(id).is_some()
 }
 
+/// A page of one of these games' own sites, the way a post names it (`url`): it may be opened in the browser.
+pub(crate) fn on_site(url: &str) -> bool {
+    PRODUCTS.iter().any(|p| url.starts_with(p.site.trim_end_matches("{loc}/")))
+}
+
 /// The `page` object of the site's `__NEXT_DATA__`.
 pub(crate) fn page_of(html: &str) -> Option<Value> {
     let start = html.find(r#"<script id="__NEXT_DATA__" type="application/json">"#)?;
@@ -164,7 +169,7 @@ pub(crate) fn parse(id: &str, page: &Value, ru: bool) -> GameDetails {
     }
 }
 
-fn fetch(http: &dyn Http, url: &str) -> Option<Value> {
+pub(crate) fn fetch(http: &dyn Http, url: &str) -> Option<Value> {
     let body = http.get(url).ok()?;
     page_of(&String::from_utf8_lossy(&body))
 }
@@ -382,6 +387,10 @@ mod tests {
 
         let v = read(Some(&http), now).posts.unwrap();
         assert_eq!((v.len(), http.count()), (10, 2), "the list and the newest post");
+        assert!(v.iter().all(|p| crate::shop::external_allowed(&p.url)), "\"Open on the game's site\" opens it");
+        for bad in ["https://playvalorant.com.evil.example/ru-ru/", "http://playvalorant.com/ru-ru/", "https://evil.example/https://playvalorant.com/"] {
+            assert!(!crate::shop::external_allowed(bad), "{bad}");
+        }
         assert_eq!(
             [&*v[0].title, &*v[1].title, &*v[2].title],
             ["Обновление 13.11", "Обновление 13.10", "Старое"],

@@ -29,6 +29,7 @@ export const isUpdateOpen = () => !!card || !!(full && !full.hidden && !away);
 const canHide = () => !!upd && (upd.phase === 'download' || upd.phase === 'wait');
 export const updateHints = () => (card ? [['accept', 'hint.select'], ['back', 'hint.close']] : canHide() ? [['back', 'upd.hide']] : []);
 
+let waits = false;   // somebody pressed for a check and sees no row that would say how it ended
 const answer = (a, place) => api.updateAnswer(a, place).catch(() => false);
 /** Where the user is, to come back to after the restart. */
 const place = () => ({ screen: state.screen === 'storepage' ? 'store' : state.screen, pageId: state.pageId, pageFrom: state.pageFrom, focusId: state.focusId, fullscreen: !!state.fullscreen });
@@ -78,6 +79,22 @@ function newsList(text) {
 
 const changes = (list) => (list ? [list, []] : [h('p', null, t('upd.elsewhere')), [button(t('upd.page'), () => answer('page'), 'ghost')]]);
 
+/** "Try again": the card is gone, so messages say that Hex looks and, when no update comes of it, why. */
+function tryAgain() {
+  retry = Date.now() + AGAIN;
+  waits = true;
+  toast(t('note.updateHint'));
+  answer('again');
+}
+function checked(c) {
+  set({ updCheck: c });
+  if (!waits || c.phase === 'checking') return;
+  waits = false;
+  const text = { offline: () => t('upd.failed') + ': ' + t('upd.is.offline'), failed: () => t('upd.failed'), later: () => t('upd.afterGame'),
+    newest: () => t('set.about', { v: state.env ? state.env.version : '' }) + ': ' + t('upd.is.newest') }[c.phase];
+  if (text) toast(text());
+}
+
 function askCard() {
   const [body, link] = changes(newsList(upd.notes));
   const later = () => { answer('no'); upd = null; sync(); toast(t('upd.later')); };
@@ -91,15 +108,16 @@ function badCard() {
   const refused = upd.phase === 'refused';
   openCard('upd-' + upd.phase, t(refused ? 'upd.refused' : 'upd.failed'),
     [h('p', null, t(refused ? 'upd.refusedText' : 'upd.failedText', { v: upd.version, c: upd.current }))],   // the reason is English and stands in the log
-    [button(t('upd.again'), () => { close(); retry = Date.now() + AGAIN; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
+    [button(t('upd.again'), () => { close(); tryAgain(); }), button(t('upd.close'), close, 'ghost')], close);
 }
 function newsCard() {
   const n = news;
   const close = () => { news = null; sync(); };
   const title = n.ok ? t('upd.done', { v: n.version }) : t('upd.failed');
   const [body, link] = n.ok ? changes(newsList(n.notes)) : [h('p', null, t('upd.undone')), []];
-  openCard('upd-news', title, [body],
-    n.ok ? [button(t('upd.close'), close), ...link] : [button(t('upd.again'), () => { close(); retry = Date.now() + AGAIN; answer('again'); }), button(t('upd.close'), close, 'ghost')], close);
+  // from a Hex with another menu: where its keys lead now
+  openCard('upd-news', title, [n.moved ? h('p', null, t('upd.moved')) : null, body],
+    n.ok ? [button(t('upd.close'), close), ...link] : [button(t('upd.again'), () => { close(); tryAgain(); }), button(t('upd.close'), close, 'ghost')], close);
 }
 
 /** The download is the first three of the five pieces, the installer goes on with the other two (DOWNLOAD in crates/hex-setup/src/show.rs). */
@@ -184,7 +202,9 @@ function showNow() { away = false; asked = true; sync(); asked = false; }
 /** The notification of an update that was put off. */
 export async function askAgain() {
   if (upd) { showNow(); return; }
-  if (await answer('again')) toast(t('note.updateHint'));
+  waits = true;
+  if (!await answer('again')) waits = false;
+  else if (waits) toast(t('note.updateHint'));   // else the answer was quicker
 }
 
 const FOUND = ['found', 'later'];
@@ -231,7 +251,7 @@ export async function loadUpdate(asked) {
 
 export function mountUpdate() {
   onBackendEvent('update-changed', take);
-  onBackendEvent('update-checked', (c) => set({ updCheck: c }));
+  onBackendEvent('update-checked', checked);
   let moved = 0;
   subscribe((keys) => {
     if (upd && RUNNING.includes(upd.phase) && (keys.has('screen') || keys.has('pageId') || keys.has('focusId'))) { clearTimeout(moved); moved = setTimeout(() => answer('place', place()), 300); }

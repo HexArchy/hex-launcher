@@ -8,6 +8,14 @@ cargo test --workspace
 
 Pure Rust tests of every crate (including the helpers of the UI test harness). No window is opened.
 
+## The mocks and the real commands
+
+The interface is tested on `ui/mock*.js`. `node tools/contract.mjs` (part of `npm test`, about ten seconds) reads the `#[tauri::command]` functions,
+their serde types and the events out of the Rust sources and compares them with the calls in `api.js` and with what every command of the mock
+answers and sends: names, casing, required arguments, missing fields, `null`, enum spellings, whole numbers, error texts. `--cmd=get_stats` shows
+the answers of one command, `--sweep` tries every design switch of the mocks (some minutes). A new command or event may need sample arguments
+or its form in `tools/contract/known.mjs`; the exceptions stand there too, each with its reason.
+
 ## UI end-to-end tests (`hex-e2e`)
 
 `crates/hex-e2e` starts the real app (the "selftest" build), drives it over the DevTools protocol of WebView2 and
@@ -26,7 +34,7 @@ What it does:
   no rescan), `HEX_DRY_RUN`, `HEX_NO_ACCOUNTS`, `HEX_NO_ART`, `HEX_NO_UPDATE` and `HEX_NO_SHOP` are set: nothing is launched,
   no account is touched, no key is used. `HEX_NO_SHOP` means no request for the store at all, also none of the page's own; only
   `shop/wishlist.json` is written (it holds the region). The DevTools port is a free one picked per run.
-- These switches (`HEX_ROUTE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_ADDONS_REGISTRY_KEY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`)
+- These switches (`HEX_ROUTE`, `HEX_SHOTS`, `HEX_TRAY`, `HEX_SIGNIN_TRACE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_ADDONS_REGISTRY_KEY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`)
   are read only by debug builds and by builds whose identifier starts with `local.hex.selftest` (`crates/hex-app/src/devenv.rs`); a normal release
   build ignores them (audit L10). A selftest build for any other tool must keep that identifier prefix.
 - Debug and selftest builds, runs with `HEX_OFFSCREEN` and any run without an interactive desktop never install or repair WebView2: they log the reason and exit with code 1 (`webview_policy.rs`).
@@ -75,6 +83,7 @@ real app: `#store/deals&mock=shop`, `&mock=accounts.steam.friends`, `&mock=troph
 (`MOCK_GROUPS` in `ui/api.js`). The rest of the app (library, settings) stays real.
 
 The navigation engine itself lives in `ui/js/nav.js` (`reveal`, `edgeScroll`, `snapshot`, `changedSince`); screens call `reveal(el)` instead of `scrollIntoView`.
+
 ### Flows file
 
 `tests/e2e/flows.toml` lists `[[screen]]` entries (route from `ui/js/hashstate.js`, languages, `&kbd`/`&pad` variants,

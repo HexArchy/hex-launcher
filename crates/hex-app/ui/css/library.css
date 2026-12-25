@@ -1,5 +1,5 @@
 /* Library (PS5 Game Library): deep blue-grey black, dimmed art, text tabs, square tiles. Also the tile cells used by Search. */
-.library { background: linear-gradient(180deg, rgba(5, 7, 12, .92), rgba(16, 21, 31, .93)); }
+.library, .g-library { background: linear-gradient(180deg, rgba(5, 7, 12, .92), rgba(16, 21, 31, .93)); }
 [data-screen="library"] .library { }
 .lib-head { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(176 * var(--u)); height: calc(84 * var(--u));
   display: flex; align-items: center; justify-content: space-between; gap: calc(56 * var(--u)); }
@@ -20,6 +20,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .drop .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
 
 .lib-scroll { position: absolute; left: 0; right: 0; top: calc(290 * var(--u)); bottom: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+  will-change: scroll-position;   /* a layer of its own: without it every step of a held arrow draws the whole window anew */
   padding: calc(34 * var(--u)) 0 calc(var(--hints-h) + 50 * var(--u)); scroll-padding-bottom: var(--hints-h); overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u)), #000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); mask-image: linear-gradient(180deg, transparent 0, #000 calc(30 * var(--u)), #000 calc(100% - var(--strip) - 30 * var(--u)), transparent calc(100% - var(--strip))); }
 /* the letter a jump arrived at, for a moment (order by name): in the empty margin beside the tiles, where it covers none */
@@ -47,6 +48,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .dl .ico { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
 .lname { position: absolute; left: calc(24 * var(--u)); top: calc(416 * var(--u)); width: calc(241 * var(--u)); font-size: var(--fs-text); font-weight: 400; line-height: 1.25;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: 0; transition: opacity 160ms ease; }
+.lcell.quick :is(.lface, .lring, .lname, .lface > img, .ph) { transition: none; }   /* the focus is held through the tiles (views/grid.js) */
 .lcell.focus { z-index: 2; }
 .lcell.focus .lface { transform: scale(1.08); }
 .lcell.focus .lring { opacity: 1; }

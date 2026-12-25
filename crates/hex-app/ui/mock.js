@@ -2,6 +2,7 @@
 // Same command names and JSON shapes as the IPC contract in docs/ARCHITECTURE.md.
 // Some games get inline SVG art, others null, so the UI has to handle both.
 
+import { copyIn } from './js/rules.js';
 import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
 import { makeExtraCommands } from './mockextras.js';
@@ -41,7 +42,7 @@ const SOURCE_NAMES = {
   ubisoft: 'Ubisoft', battlenet: 'Battle.net', xbox: 'Xbox', itch: 'itch.io', amazon: 'Amazon Games', rockstar: 'Rockstar', vkplay: 'VK Play', wargaming: 'Wargaming', lesta: 'Lesta Games', hoyoplay: 'HoYoPlay', humble: 'Humble App', indiegala: 'IndieGala', gamejolt: 'Game Jolt', legacy: 'Legacy Games', prism: 'Minecraft (Prism, MultiMC)', hydra: 'Hydra', heroic: 'Heroic', lutris: 'Lutris', crossover: 'CrossOver', emulators: 'Эмуляторы', thirdparty: 'Сторонние лаунчеры', custom: 'Свои',
 };
 const ORDER = ['steam', 'epic', 'ea', 'riot', 'gog', 'battlenet', 'ubisoft', 'xbox', 'itch', 'amazon', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'hoyoplay', 'humble', 'indiegala', 'gamejolt', 'legacy', 'prism', 'hydra', 'heroic', 'lutris', 'crossover', 'thirdparty', 'emulators', 'custom'];   // same order as Source::ALL in hex-core and LAUNCHER_ORDER in util.js
-const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, xbox: true, rockstar: true, amazon: true, itch: true, hydra: true, heroic: false, lutris: false, crossover: false, thirdparty: true, custom: true };
+const LAUNCHER_INSTALLED = { steam: true, epic: true, ea: true, riot: true, gog: true, battlenet: true, ubisoft: false, xbox: true, rockstar: true, amazon: true, itch: true, hydra: true, heroic: false, lutris: false, emulators: true, crossover: false, thirdparty: true, custom: true };
 
 const PALETTES = [
   ['#5b7c99', '#16202b'], ['#8a6f4d', '#251a10'], ['#4f7a6a', '#12251f'], ['#7d7f86', '#1b1d22'],
@@ -185,7 +186,7 @@ if (/[&#]emus/.test(location.hash)) {
     ['Super Nintendo', 'snes', 'The Pixel Courier: Night Shift', 1, 11, false], ['PSP', 'psp', 'Paper Sky', 0, null, true], ['Nintendo Switch', 'switch', 'Tin Orchard', 22, 1, true]].forEach(([system, id, title, hours, ago, withArt], i) => games.push({
     ...games[0], id: `emulators:${id}.${title.toLowerCase().replace(/[^a-z]+/g, '-')}`, source: 'emulators', system, title, rating: null, installDir: null, sizeBytes: null, playtimeSecs: hours * H, playtimeFrom: 'store',
     lastPlayed: ago == null ? null : Math.floor(NOW - ago * D), cover: withArt ? art(600, 850, i + 3, title) : null, hero: null, favorite: false, hidden: false, status: null, collections: [], addedAt: null, exeHint: null }));
-  games.filter((g) => g.system).forEach((g, i) => { g.sizeBytes = [4.3, 3.1, 1.4, 0.003, 0.9, 7.6][i] * 1024 ** 3; });
+  games.filter((g) => g.system).forEach((g, i) => { g.sizeBytes = Math.round([4.3, 3.1, 1.4, 0.003, 0.9, 7.6][i] * 1024 ** 3); });
   // &emuaway: the drive with one of them is not connected
   if (location.hash.includes('emuaway')) Object.assign(games.find((g) => g.id === 'emulators:ps2.lantern-road'), { installed: false, lastPlayed: Math.floor(NOW - 600) });
 }
@@ -250,27 +251,30 @@ let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0,
 let compRun = 0;
 let prepState = { phase: 'idle', done: 0, total: 0, label: null, offline: false, error: null };
 const listeners = new Map();
+/** What is left of a value on its way between Rust and the page: a copy, no undefined, null for nothing. */
+const wire = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
 /** Says something the way the backend does. tools/monkey.mjs uses it from outside too. */
 export function emit(event, payload) {
-  (listeners.get(event) || []).forEach((fn) => fn({ event, payload }));
+  (listeners.get(event) || []).forEach((fn) => fn({ event, payload: wire(payload) }));
 }
 
 const edits = makeEdits({ games, find: (id) => find(id), emit, library: () => library(), art });
 const libMock = makeLibraryCommands({ games, find: (id) => find(id), library: () => library(), emit, collections: () => collections, setCollections: (v) => { collections = v; } });
 let family = null;   // PINs and child profiles (mockfamily.js, made with the system commands)
+const shownGames = (list) => edits.shown(list.map((g) => ({ heroes: [], square: null, rating: null, playtimeFrom: 'hex', ...structuredClone(g) })));
 const library = () => (family ? family.view(everything()) : everything());
 function everything() {
   const off = settings.disabledSources || [];
   const all = games.filter((g) => !off.includes(g.source));
-  if (realLaunchers) return { games: edits.shown(structuredClone(games)), launchers: structuredClone(realLaunchers), collections: [...collections], smart: libMock.smart() };
+  if (realLaunchers) return { games: shownGames(games), launchers: structuredClone(realLaunchers), collections: [...collections], smart: libMock.smart() };
   const launchers = ORDER.map((s) => {
-    const mine = all.filter((g) => g.source === s && !g.hidden);
+    const mine = all.filter((g) => !g.hidden).map((g) => copyIn(g, s)).filter(Boolean);
     return {
-      source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
+      source: s, name: SOURCE_NAMES[s], installed: !!LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
     };
   }).filter((l) => !['custom', 'rockstar', 'amazon', 'itch', 'vkplay', 'wargaming', 'lesta', 'hoyoplay', 'humble', 'indiegala', 'gamejolt', 'legacy', 'prism', 'hydra', 'thirdparty', 'heroic', 'lutris', 'crossover', 'emulators'].includes(l.source) || l.gameCount > 0);
-  return { games: edits.shown(structuredClone(all)), launchers, collections: [...collections], smart: libMock.smart() };
+  return { games: shownGames(all), launchers, collections: [...collections], smart: libMock.smart() };
 }
 
 const find = (id) => games.find((g) => g.id === id) || games.find((g) => g.copies && g.copies.some((c) => c.id === id));
@@ -334,7 +338,7 @@ function mockDetails(g) {
 }
 function mockReviews(g) {
   if (!g) throw 'unknown game';
-  if (location.hash.includes('nodata') || g.source === 'custom') return { hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] };
+  if (location.hash.includes('nodata') || g.source === 'custom') return { hasData: false, scoreDesc: '', score: 0, positivePct: null, total: 0, items: [] };
   const txt = ['Отличная игра, играю уже много часов и не могу оторваться. Сюжет, музыка, мир: всё на высоте. Рекомендую всем, кто любит такие приключения.',
     'Хорошая, но есть технические проблемы: вылеты и просадки FPS после последнего обновления. Надеюсь, исправят.',
     'Не зашла. Слишком много однообразных заданий, к середине стало скучно.', 'Лучшее, во что я играл за последние годы.'];
@@ -390,7 +394,7 @@ const commands = {
     const g = find(id);
     if (!g || !g.installed) throw 'game is not installed';
     // design-time: &playfail = the start fails, &nostart = the game never shows up
-    if (location.hash.includes('playfail')) { await sleep(600); throw 'launcher not installed'; }
+    if (location.hash.includes('playfail')) { await sleep(600); throw 'launcher is not installed'; }
     noLauncher(g);
     emit('game-state', { id, state: 'launching' });
     if (location.hash.includes('nostart')) return;
@@ -495,14 +499,14 @@ const commands = {
     if (r.autostart && location.hash.includes('autoblocked')) { settings.autostart = false; return { ...settings, autostartBlocked: true }; }
     return { ...settings }; },
   get_components: () => [{ ...comp }],
-  get_data_notices: () => [],
+  get_data_notices: () => (/&damaged/.test(location.hash) ? [{ kind: 'restored', file: 'library.json' }, { kind: 'reset', file: 'settings.json' }] : []),   // design-time: #...&damaged
   get_environment: () => ({ version: '0.1.0', systemLanguage: (/sys=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || ((navigator.language || 'en').startsWith('ru') ? 'ru' : 'en'),
-    clock: (/clock=([\w-]+)/.exec(location.hash) || [])[1] || '', vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, onBattery: location.hash.includes('battery'), panelMm: +((/panel=(\d+)/.exec(location.hash) || [])[1]) || undefined, textScale: +((/systext=(\d+)/.exec(location.hash) || [])[1]) || 100, sandboxOff: location.hash.includes('nosandbox') }),
+    clock: (/clock=([\w-]+)/.exec(location.hash) || [])[1] || '', vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, onBattery: location.hash.includes('battery'), panelMm: +((/panel=(\d+)/.exec(location.hash) || [])[1]) || undefined, textScale: +((/systext=(\d+)/.exec(location.hash) || [])[1]) || 100, highContrast: location.hash.includes('syscontrast'), sandboxOff: location.hash.includes('nosandbox') }),
   detect_launchers: async () => {
     await sleep(location.hash.includes('slowscan') ? 60000 : 900);
     const l = library(); emit('library-changed', l);
     return ORDER.filter((s) => s !== 'custom').map((s) => { const x = l.launchers.find((q) => q.source === s) || { gameCount: 0, installedCount: 0 };
-      return { source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s], gameCount: x.gameCount, installedCount: x.installedCount, enabled: !settings.disabledSources.includes(s), error: null }; });
+      return { source: s, name: SOURCE_NAMES[s], installed: !!LAUNCHER_INSTALLED[s], gameCount: x.gameCount, installedCount: x.installedCount, enabled: !settings.disabledSources.includes(s), error: null }; });
   },
   detection_report: async () => [
     'Hex Launcher 0.4.8 detection report (build 26100)',
@@ -548,8 +552,8 @@ const commands = {
   },
   cancel_component: async () => { compRun++; comp = { ...comp, state: 'absent', progress: 0, error: null }; emit('component-progress', { ...comp }); return { ...comp }; },
   remove_component: async () => { compRun++; comp = { ...comp, state: 'absent', progress: 0 }; emit('component-progress', { ...comp }); return { ...comp }; },
-  detect_playnite: async () => (location.hash.includes('noplaynite') ? { found: false, path: null, gameCount: 0 } : { found: true, path: 'Playnite', gameCount: 187 }),
-  import_playnite: async () => { await sleep(1400); if (location.hash.includes('pnfail')) throw 'playnite database is locked'; return { imported: 187 }; },
+  detect_playnite: async () => (location.hash.includes('noplaynite') ? { found: false, dataDir: null, reason: 'no-playnite' } : { found: true, dataDir: 'C:\\Users\\you\\AppData\\Roaming\\Playnite', reason: 'ok' }),
+  import_playnite: async () => { await sleep(1400); if (location.hash.includes('pnfail')) throw 'playnite database is locked'; return { imported: 187, matched: 41, unmatched: 146, duplicates: 2, imagesCopied: 180, imagesFailed: 3 }; },
   window_minimize: async () => {},
   window_toggle_maximize: async () => false,
   window_close: async () => {},
@@ -569,7 +573,7 @@ export async function mockInvoke(cmd, args = {}) {
   if (named('fail')) throw 'mock: failed';   // &fail=get_stats.media_: every command that starts so fails
   if (named('hang')) await new Promise(() => {});   // &hang=...: it never answers
   if (family) family.gate(cmd, args);
-  return fn(args);
+  return wire(await fn(wire(args)));
 }
 
 export async function mockListen(event, handler) {

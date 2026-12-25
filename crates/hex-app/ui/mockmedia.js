@@ -46,7 +46,8 @@ export function makeMediaCommands({ games, NOW, mockShot, setHero, child = () =>
     media_trim: async ({ path: p }) => {
       await sleep(400);
       if (flag('trimfull')) throw 'full';
-      const i = items.findIndex((it) => path(it) === p), of = items[i], name = of[1].replace(/( - clip)?\.mp4$/, ' - clip.mp4');
+      const i = items.findIndex((it) => path(it) === p); if (i < 0) throw 'not in the gallery';
+      const of = items[i], name = of[1].replace(/( - clip)?\.mp4$/, ' - clip.mp4');
       items.splice(i, 0, [of[0], name, of[2], 1e6, of[4]]);
       return { name, at: of[2], size: 1e6 };
     },

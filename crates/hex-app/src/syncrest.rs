@@ -92,8 +92,11 @@ impl Rest {
 
 /// Changes when something here would travel.
 pub fn mark(d: &Data) -> u64 {
-    let Ok(st) = d.store.lock() else { return 0 };
-    let more = read(d, &st).more;
+    d.store.lock().map_or(0, |st| mark_of(d, &st))
+}
+
+pub fn mark_of(d: &Data, st: &Store) -> u64 {
+    let more = read(d, st).more;
     let mut h = std::hash::DefaultHasher::new();
     serde_json::to_string(&(&more.spaces, &more.lists)).unwrap_or_default().hash(&mut h);
     h.finish()
