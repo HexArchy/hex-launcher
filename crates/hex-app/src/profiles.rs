@@ -201,6 +201,21 @@ pub fn create(base: &Path, name: &str, now: i64) -> Result<String, String> {
     Ok(id)
 }
 
+/// Gives a profile another name. The main one may have none: then it is called "Main" in the language of the page.
+pub fn rename(base: &Path, id: &str, name: &str) -> Result<(), String> {
+    let name = clean_name(name);
+    if name.is_empty() && id != DEFAULT_ID {
+        return Err("empty profile name".into());
+    }
+    let _one = changing();
+    let mut f = load_to_change(base)?;
+    if !name.is_empty() && f.list.iter().any(|p| p.id != id && p.name.to_lowercase() == name.to_lowercase()) {
+        return Err("a profile with this name exists".into());
+    }
+    f.list.iter_mut().find(|p| p.id == id).ok_or("unknown profile")?.name = name;
+    save(base, &f)
+}
+
 /// Deletes a profile and its folder. The default and the active profile cannot be deleted.
 pub fn delete(base: &Path, id: &str) -> Result<(), String> {
     let _one = changing();
@@ -275,6 +290,24 @@ mod tests {
         assert!(!root_of(&d, &id).exists());
         assert_eq!(view(&d).len(), 1);
         assert!(set_active(&d, "nope").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn another_name_and_nothing_else() {
+        let d = tmp("rename");
+        let id = create(&d, "Маша", 1000).unwrap();
+        set_child(&d, &id, true).unwrap();
+        let tag = tag(&d, &id).unwrap();
+        rename(&d, &id, "маша").unwrap();
+        rename(&d, &id, "  Даша ").unwrap();
+        let v = view(&d);
+        assert!(v[1].name == "Даша" && v[1].id == id && v[1].child);
+        assert_eq!(by_tag(&d, &tag), Some(id.clone()), "its backups still belong to it");
+        rename(&d, DEFAULT_ID, "Мама").unwrap();
+        assert!(rename(&d, &id, "мама").is_err() && rename(&d, &id, " ").is_err() && rename(&d, "nope", "x").is_err());
+        rename(&d, DEFAULT_ID, "").unwrap();
+        assert_eq!(view(&d).iter().map(|p| p.name.clone()).collect::<Vec<_>>(), ["", "Даша"]);
         let _ = std::fs::remove_dir_all(&d);
     }
 

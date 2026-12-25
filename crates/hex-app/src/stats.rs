@@ -171,6 +171,13 @@ pub fn build(log: &PlayLog, now: i64, zone: &Zone, month: Option<&str>) -> Stats
     s
 }
 
+/// The last seven days: the sum, and the names of the games, most played first.
+pub fn week(log: &PlayLog, now: i64, zone: &Zone, names: usize) -> (Period, Vec<String>) {
+    let today = zone.day(now);
+    let parts: Vec<Part> = parts_of(log, zone).into_iter().filter(|p| p.day <= today && p.day > today - 7).collect();
+    (period(&parts), top_of(log, &parts, names).into_iter().map(|g| g.title).collect())
+}
+
 /// The twelve months of a year.
 pub fn year_months(log: &PlayLog, zone: &Zone, y: i32) -> Vec<MonthView> {
     let parts = parts_of(log, zone);

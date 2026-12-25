@@ -87,7 +87,8 @@ test('a game that is being closed has no way back in the system menu', async () 
   Object.assign(state, { running: { [id]: 'running' }, gameWindows: { [id]: true } });
   openCouch();
   await settle();
-  assert.equal(rows()[0], 'Вернуться в игру');
+  assert.equal(app.querySelector('.cm-n').textContent, state.games[0].title, 'and says into which game');
+  assert.match(rows()[0], /^Вернуться в игру/);
   const quit = quitGame(id);
   await settle();
   assert.deepEqual(rows(), ['Выйти из Hex Launcher']);

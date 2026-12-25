@@ -18,6 +18,9 @@ pub(super) fn read(ram_bytes: Option<u64>) -> Hardware {
     hw.cpu = text(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString");
     let build = text(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild").and_then(|b| b.parse().ok()).unwrap_or(0);
     hw.os_version = (10, 0, build);
+    let boot = lm.open_subkey(r"SYSTEM\CurrentControlSet\Control\SecureBoot\State").and_then(|k| k.get_value::<u32, _>("UEFISecureBootEnabled"));
+    hw.secure_boot = boot.ok().and_then(|v| [false, true].get(v as usize).copied());
+    hw.tpm2 = tpm2();
     // The class key also remembers cards that were taken out, so only the drivers of present devices are looked up in it.
     for driver in present_drivers() {
         let Ok(k) = lm.open_subkey(format!(r"SYSTEM\CurrentControlSet\Control\Class\{driver}")) else { continue };
@@ -56,6 +59,33 @@ fn present_drivers() -> Vec<String> {
         SetupDiDestroyDeviceInfoList(set);
     }
     out
+}
+
+/// Asks the TPM service of Windows which TPM there is; needs no rights.
+fn tpm2() -> Option<bool> {
+    use windows_sys::Win32::Foundation::FreeLibrary;
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    /// `TBS_E_TPM_NOT_FOUND`
+    const NOT_FOUND: u32 = 0x8028_400F;
+    type Info = unsafe extern "system" fn(u32, *mut [u32; 4]) -> u32;
+    let dll: Vec<u16> = "tbs.dll\0".encode_utf16().collect();
+    // SAFETY: a NUL-terminated name, looked for in the system folder only. `Tbsi_GetDeviceInfo` takes the size of a TPM_DEVICE_INFO (four
+    // 32-bit numbers) and fills it; the library is given back after the call.
+    unsafe {
+        let m = LoadLibraryExW(dll.as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if m.is_null() {
+            return None;
+        }
+        let ask = GetProcAddress(m, c"Tbsi_GetDeviceInfo".as_ptr().cast()).map(|f| std::mem::transmute::<unsafe extern "system" fn() -> isize, Info>(f));
+        let mut info = [0u32; 4];
+        let code = ask.map(|f| f(std::mem::size_of_val(&info) as u32, &mut info));
+        FreeLibrary(m);
+        match code? {
+            0 => Some(info[1] == 2),
+            NOT_FOUND => Some(false),
+            _ => None,
+        }
+    }
 }
 
 /// Asks for the real machine: an x64 build of Hex also runs on ARM.

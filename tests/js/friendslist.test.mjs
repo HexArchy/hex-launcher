@@ -45,7 +45,16 @@ test('from the page of a game to the friend: on Join, or on the invitation when 
   await open({ friend: FOX, top: true });
   assert.deepEqual([title(), on()], ['neon_fox', 'Join']);
   view.command('back');
-  assert.deepEqual([title(), on()], ['Friends', 'neon_fox'], 'and Back marks the friend in the list');
+  assert.equal(state.overlay, null, 'and Back leads to the page again, not to a list that was never opened');
+  await open({ friend: FOX, top: true });
+  const left = view.here();
+  await open(left);
+  view.command('back');
+  assert.equal(state.overlay, null, 'also after the menu or another screen in between');
+  await open({ on: 'f-' + FOX });
+  view.command('accept');
+  view.command('back');
+  assert.deepEqual([title(), on(), state.overlay], ['Friends', 'neon_fox', 'friends'], 'from the list Back marks the friend in it');
   await open({ friend: KATE, top: true });
   assert.deepEqual([title(), on()], ['Kate', 'Invite to a game']);
   await open({ friend: KATE });

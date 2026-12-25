@@ -2,7 +2,7 @@
 //!
 //! Every trait has `support()`, a cheap static answer used by [`crate::Platform::capabilities`] (no IO, no prompts).
 
-use crate::error::{Capability, Reason, Result};
+use crate::error::{Capability, PlatformError, Reason, Result};
 use crate::stores::{ExternalGame, StoreId, StoreInstall};
 use crate::streaming::StreamingHostInfo;
 use serde::Serialize;
@@ -240,6 +240,18 @@ pub trait Autostart: Send + Sync {
     fn stored_exe(&self) -> Result<Option<PathBuf>> {
         Ok(None)
     }
+    /// The entry is of an older Hex and lacks something the system shows now.
+    fn outdated(&self) -> bool {
+        false
+    }
+    /// The entry is there, but the person switched it off in the settings of the system; only there can it be switched on again.
+    fn blocked(&self) -> bool {
+        false
+    }
+    /// Opens the page of the system for it.
+    fn open_settings(&self) -> Result<()> {
+        Err(PlatformError::Unsupported { capability: Capability::Autostart, reason: Reason::NotOnThisOs })
+    }
 }
 
 pub trait Elevation: Send + Sync {
@@ -377,7 +389,13 @@ mod tests {
 
     #[test]
     fn uri_check() {
-        for ok in ["steam://rungameid/570", "heroic://launch?appName=x&runner=gog", "lutris:rungameid/3", "https://store.steampowered.com/app/1"] {
+        for ok in [
+            "steam://rungameid/570",
+            "heroic://launch?appName=x&runner=gog",
+            "heroic://launch?appName=x&runner=gog&gui=false",
+            "lutris:rungameid/3",
+            "https://store.steampowered.com/app/1",
+        ] {
             assert!(check_uri(ok).is_ok(), "{ok}");
         }
         for bad in ["file:///etc/passwd", "FILE:/x", "C:\\Windows\\calc.exe", "/usr/bin/x", "steam:", "steam://a\nb", ""] {
