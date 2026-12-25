@@ -441,6 +441,7 @@ ui:acc.privacy cb7a1a
 ui:acc.none 89ca04
 ui:acc.beta f44e64
 ui:acc.out 491fc9
+ui:acc.noNeed 572ca3
 ui:acc.signingIn 7553c7
 ui:acc.in 599a82
 ui:acc.inN 0d0d09
@@ -2439,6 +2440,7 @@ ui:fam.gamesNone adb85c
 ui:fam.day 07b00f
 ui:fam.dayEnd 2ce9ff
 ui:fam.until 017427
+ui:fam.morning c4f36e
 ui:fam.noLimit f7fcff
 ui:fam.dayFree 2c85ee
 ui:fam.untilFree e27024
@@ -2449,7 +2451,7 @@ ui:fam.freeDays 2571e9
 ui:fam.freeWhich 37b498
 ui:fam.freeBoth 01a726
 ui:fam.today e529e6
-ui:fam.played 4e348f
+ui:fam.played 0c268a
 ui:fam.playedLeft f23a10
 ui:fam.over cbb415
 ui:fam.calm 8feab3
@@ -3102,6 +3104,17 @@ ui:pt.anyway 420dc9
 ui:pt.err.gone 148458
 ui:pt.err.file dbc663
 ui:pt.err.other e9fb84
+ui:fit.machine.3 70ca39
+ui:fit.machine.2 edb0b0
+ui:fit.machine.1 8f6af8
+ui:fit.steamos.2 6cb54a
+ui:fit.steamos.1 4dbecb
+ui:fit.anti.machine e0e967
+ui:fit.anti.steamos f36a2b
+ui:auto.blocked d4cfaa
+ui:auto.open ed077f
+ui:fit.fw.secureBoot b124a3
+ui:fit.fw.tpm 94db3d
 ui:off.works 06fb42
 ui:off.needs 267595
 ui:lf.good.offline f9fbd6

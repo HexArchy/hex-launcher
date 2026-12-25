@@ -60,7 +60,7 @@ test('Valve\'s rating: the Deck, the Steam Machine and SteamOS each in their own
 test('Secure Boot or a TPM that is off: after a part that is too weak, before everything else, and before installing', () => {
   setLang('en');
   const off = fit('well', [], { firmware: 'secureBoot', newer: ['graphics'] });
-  assert.equal(fitText(off), 'The game asks for Secure Boot, and it seems to be off here');
+  assert.equal(fitText(off), 'The game needs Secure Boot, and it seems to be off here');
   assert.equal(fitWarning(off), fitText(off));
   assert.match(fitText(fit(null, [], { firmware: 'tpm' })), /TPM 2\.0, and it seems/);
   const weak = { ...off, wont: true, verdict: { level: 'no', parts: ['memory'], need: 12, have: 8 } };
