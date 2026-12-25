@@ -367,13 +367,10 @@ export function callHome(id) {
   if (!g || !shown(g) || homeGames().includes(g)) return null;
   return { startedAt: { ...state.startedAt, [g.id]: Math.floor(Date.now() / 1000) } };
 }
-/** What the library has besides the tiles of Home. */
-export function homeLeft() {
-  const here = new Set(homeGames());
-  return liveAll().filter((g) => !here.has(g)).length;
-}
 /** All games of the library (hidden ones never). */
 export const libraryCount = () => liveAll().length;
+/** What the library has besides the `tiles` games of Home. */
+export const homeLeft = (tiles = homeGames().length) => libraryCount() - tiles;
 
 /** Games played most recently (independent of the chosen Home section); falls back to the default Home list when nothing was played. */
 export function recentlyPlayed(n = 8) {

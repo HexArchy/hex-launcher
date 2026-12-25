@@ -107,3 +107,13 @@ test('the tile under the focus goes away: the focus stays beside it', async () =
   setLibrary(lib(many(7))); await wait();
   assert.equal(state.focusId, 'g6', 'the last one: the one before it');
 });
+
+test('a step along the row does not sort the library again', async () => {
+  pin();
+  let reads = 0;
+  await open(many(300).map((g) => { const at = g.lastPlayed; return Object.defineProperty(g, 'lastPlayed', { enumerable: true, get: () => { reads++; return at; } }); }), 'g0');
+  reads = 0;
+  for (let i = 0; i < 14; i++) { home.command('right'); await wait(0); }
+  assert.equal(state.focusId, SPECIAL_LIB);
+  assert.ok(reads < 300, `${reads} reads for fourteen steps`);
+});

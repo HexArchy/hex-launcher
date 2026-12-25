@@ -145,7 +145,7 @@ export function mountHome(root) {
       ttext.textContent = g.title;
     } else if (e && e.id === SPECIAL_LIB) {
       ttext.textContent = t('home.libraryTitle');
-      const n = libraryCount(), m = homeLeft();
+      const n = libraryCount(), m = homeLeft(entries.length - 1);
       libLine.textContent = m ? t('home.libMore', { m }) : t('home.libLine', { n, w: plural('u.game', n) });
     }
     paintName();
@@ -195,8 +195,10 @@ export function mountHome(root) {
     if (stale) { stale = staleInfo = false; rebuild(); } else if (staleInfo) { staleInfo = false; if (!state.homeRows) fillInfo(); }
   }
   subscribe((keys) => {
-    // somebody asked for a game that has no tile here ("What to play?", a shortcut, back from a game)
-    if (keys.has('focusId') && !state.homeRows) { const p = callHome(state.focusId); if (p) { set(p); stale = true; } }
+    const order = keys.has('libVer') || keys.has('startedAt') || keys.has('homeMove') || (keys.has('settings') && pinsNow() !== pinSig);
+    if (order) { pinSig = pinsNow(); stale = true; }
+    // somebody asked for a game that has no tile here ("What to play?", a shortcut, back from a game). A step along the row does not ask: sorting 3000 games takes 10 ms
+    if (keys.has('focusId') && !state.homeRows && (stale || !entries.some((e) => e.id === state.focusId))) { const p = callHome(state.focusId); if (p) { set(p); stale = true; } }
     if (keys.has('homeJump') && state.homeJump || keys.has('focusId')) catchUp();
     if (keys.has('homeJump') && state.homeJump) {
       const j = state.homeJump;
@@ -207,8 +209,6 @@ export function mountHome(root) {
     if (state.homeMove && ((keys.has('screen') && state.screen !== 'home') || (keys.has('overlay') && state.overlay))) endPinMove();
     if (keys.has('homeRows')) paintMode();
     if (keys.has('libVer') || keys.has('settings') || keys.has('addonSections') || keys.has('homeRows')) staleRows = true;
-    const order = keys.has('libVer') || keys.has('startedAt') || keys.has('homeMove') || (keys.has('settings') && pinsNow() !== pinSig);
-    if (order) { pinSig = pinsNow(); stale = true; }
     if (keys.has('settings') || keys.has('running') || keys.has('downloads') || keys.has('launcherSetup')) staleInfo = true;
     // the rows are open or closed by whoever stands on Home: their state is never left behind
     if (state.screen === 'home' || keys.has('homeRows')) catchUp();
