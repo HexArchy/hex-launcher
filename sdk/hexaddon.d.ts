@@ -19,7 +19,7 @@ interface HexApi {
 
   info(): Promise<{ apiVersion: number; hostApiVersion: number; version: string }>;
 
-  /** Lines for you, up to 600 characters each. Read them in Settings > Connections and add-ons > Add-ons > For developers > your add-on > Log. `console.log` and
+  /** Lines for you, up to 600 characters each. Read them in Settings > Add-ons > For developers > your add-on > Log. `console.log` and
    * friends go there too, with any `apiVersion`. Outside developer mode nothing is kept. (API 2) */
   readonly log: Record<'debug' | 'info' | 'warn' | 'error', (...values: unknown[]) => void>;
 
@@ -45,7 +45,7 @@ interface HexApi {
 
   /** Your own small store. Needs `storage`. 128 keys, 32 KB per value, 256 KB in total. */
   readonly storage: {
-    get<T = unknown>(key: string): Promise<T | null>;
+    get<T = any>(key: string): Promise<T | null>;
     /** `fallback` is returned when nothing is stored. (API 2) */
     get<T>(key: string, fallback: T): Promise<T>;
     set(key: string, value: HexJson): Promise<true>;
@@ -138,7 +138,8 @@ interface HexResponse {
   text: string;
   /** The answer was longer than 512 KB and was cut. */
   truncated: boolean;
-  json<T = unknown>(): T;
+  /** The answer as JSON. Throws when it is not JSON. */
+  json<T = any>(): T;
 }
 
 /**
@@ -219,9 +220,10 @@ type HexNode =
 
 interface HexHandlers {
   'home.section': { request: { section: string; lang: string }; answer: HexList<HexTile> };
-  'tile.activate': { request: { section: string; item: string }; answer: HexAction };
-  'game.action': { request: { action: string; game: HexGameRef }; answer: HexAction };
-  'game.panel': { request: { panel: string; game: HexGameRef; action?: string; lang: string }; answer: { ui: HexNode } };
+  'tile.activate': { request: { section: string; item: string; lang: string }; answer: HexAction };
+  'game.action': { request: { action: string; game: HexGameRef; lang: string }; answer: HexAction };
+  /** `action`: the id of the button the user pressed. Null: nothing to say about this game, so no block is drawn. */
+  'game.panel': { request: { panel: string; game: HexGameRef; action?: string; lang: string }; answer: { ui: HexNode } | null };
   'library.games': { request: { source: string; lang: string }; answer: HexList<HexTile & { launch: HexLaunch }> };
   /** A row of offers on Home, off until the user turns it on. Only sources of the kind `deals` are asked. */
   'store.data': {
@@ -230,7 +232,7 @@ interface HexHandlers {
   };
   'metadata.get': {
     request: { provider: string; game: HexGameRef; lang: string };
-    answer: { description?: string; developer?: string; publisher?: string; release?: string; genres?: string[]; art?: HexArt };
+    answer: { description?: string; developer?: string; publisher?: string; release?: string; genres?: string[]; art?: HexArt } | null;
   };
   'command.run': { request: { command: string; lang: string }; answer: HexAction };
   'task.run': { request: { task: string; lang: string }; answer: void };

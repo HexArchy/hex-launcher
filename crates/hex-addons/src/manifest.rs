@@ -288,73 +288,85 @@ fn unique_ids<'a>(field: &str, ids: impl ExactSizeIterator<Item = &'a String>) -
 impl Manifest {
     /// Parses and validates `hexaddon.json`.
     pub fn parse(json: &str) -> Result<Manifest, ManifestError> {
-        if json.len() > MAX_MANIFEST {
-            return bad("manifest", "too large");
-        }
-        let m: Manifest =
-            serde_json::from_str(json.trim_start_matches('\u{feff}')).map_err(|e| ManifestError { field: "manifest".into(), message: e.to_string() })?;
+        let m = Manifest::read(json)?;
         m.validate()?;
         Ok(m)
     }
 
-    pub fn validate(&self) -> Result<(), ManifestError> {
-        if !valid_id(&self.id) {
-            return bad("id", "reverse-dns, lower case, like dev.example.my-addon");
+    /// Only the shape: whether it makes sense is what [`Manifest::problems`] says.
+    pub(crate) fn read(json: &str) -> Result<Manifest, ManifestError> {
+        if json.len() > MAX_MANIFEST {
+            return bad("manifest", "too large");
         }
-        self.name.check("name", 48, true)?;
-        self.description.check("description", 240, false)?;
+        serde_json::from_str(json.trim_start_matches('\u{feff}')).map_err(|e| ManifestError { field: "manifest".into(), message: e.to_string() })
+    }
+
+    /// Hex refuses a manifest at its first mistake.
+    pub fn validate(&self) -> Result<(), ManifestError> {
+        self.problems().into_iter().next().map_or(Ok(()), Err)
+    }
+
+    /// Every mistake at once, for the author. A manifest without any is valid.
+    pub fn problems(&self) -> Vec<ManifestError> {
+        let mut all = Vec::new();
+        let mut say = |r: Result<(), ManifestError>| all.extend(r.err());
+        if !valid_id(&self.id) {
+            say(bad("id", "reverse-dns, lower case, like dev.example.my-addon"));
+        }
+        say(self.name.check("name", 48, true));
+        say(self.description.check("description", 240, false));
         if Version::parse(&self.version).is_none() {
-            return bad("version", "semantic version like 1.2.3");
+            say(bad("version", "semantic version like 1.2.3"));
         }
         if self.api_version == 0 {
-            return bad("apiVersion", "must be 1 or more");
+            say(bad("apiVersion", "must be 1 or more"));
         }
         if self.api_version > crate::API_VERSION {
-            return bad("apiVersion", &format!("needs a newer Hex Launcher (API {}, this one has {})", self.api_version, crate::API_VERSION));
+            say(bad("apiVersion", &format!("needs a newer Hex Launcher (API {}, this one has {})", self.api_version, crate::API_VERSION)));
         }
         let author = self.author.trim();
         if author.is_empty() || author.chars().count() > 64 || author.chars().any(|c| c.is_control() || crate::content::is_invisible(c)) {
-            return bad("author", "1 to 64 characters, no control or invisible ones");
+            say(bad("author", "1 to 64 characters, no control or invisible ones"));
         }
         if let Some(i) = &self.icon {
             if !is_image_path(i) {
-                return bad("icon", "a png / jpg / webp file inside the package");
+                say(bad("icon", "a png / jpg / webp file inside the package"));
             }
         }
         if let Some(e) = &self.entry {
             if !safe_rel_path(e) || ext_of(e) != "js" {
-                return bad("entry", "a .js file inside the package");
+                say(bad("entry", "a .js file inside the package"));
             }
         }
-        self.whats_new.check("whatsNew", MAX_WHATS_NEW, false)?;
+        say(self.whats_new.check("whatsNew", MAX_WHATS_NEW, false));
         if let Some(u) = &self.update_url {
             if let Err(e) = crate::registry::web_host(u) {
-                return bad("updateUrl", &e);
+                say(bad("updateUrl", &e));
             }
             let name = u.rsplit('/').next().unwrap_or("");
             if !name.ends_with(".json") || !safe_rel_path(name) {
-                return bad("updateUrl", "ends with the name of a .json file, like https://you.github.io/my-addon/update.json");
+                say(bad("updateUrl", "ends with the name of a .json file, like https://you.github.io/my-addon/update.json"));
             }
         }
         if self.api_version < 2 {
             for (used, field) in [(self.update_url.is_some(), "updateUrl"), (!self.whats_new.strings().iter().all(|s| s.is_empty()), "whatsNew")] {
                 if used {
-                    return bad(field, "needs \"apiVersion\": 2");
+                    say(bad(field, "needs \"apiVersion\": 2"));
                 }
             }
         }
         if self.permissions.len() > 16 {
-            return bad("permissions", "at most 16");
+            say(bad("permissions", "at most 16"));
         }
         let mut perms = BTreeSet::new();
         for p in &self.permissions {
             match Permission::parse(p) {
                 Some(x) => {
                     if !perms.insert(x) {
-                        return bad("permissions", &format!("{p} listed twice"));
+                        say(bad("permissions", &format!("{p} listed twice")));
                     }
                 }
-                None => return bad("permissions", &format!("unknown permission {p:?}")),
+                None => say(bad("permissions", &format!("unknown permission {p:?}"))),
             }
         }
         let c = &self.contributes;
@@ -371,10 +383,10 @@ impl Manifest {
             || !c.stores.is_empty()
             || !c.events.is_empty();
         if needs_code && self.entry.is_none() {
-            return bad(
+            say(bad(
                 "entry",
                 "required when the addon contributes anything that runs code (sections, actions, sources, a provider, panels, hooks, commands, tasks, stores, events)",
-            );
+            ));
         }
         let need = |cond: bool, field: &str, p: Permission| -> Result<(), ManifestError> {
             if cond && !perms.contains(&p) {
@@ -382,29 +394,30 @@ impl Manifest {
             }
             Ok(())
         };
-        need(!c.home_sections.is_empty(), "contributes.homeSections", Permission::HomeSections)?;
-        need(!c.game_actions.is_empty(), "contributes.gameActions", Permission::GameActions)?;
-        need(!c.library_sources.is_empty(), "contributes.librarySources", Permission::LibrarySource)?;
-        need(!c.themes.is_empty(), "contributes.themes", Permission::Theme)?;
-        need(!c.game_panels.is_empty(), "contributes.gamePanels", Permission::GamePanels)?;
-        need(!c.store_sources.is_empty(), "contributes.storeSources", Permission::StoreData)?;
-        need(!c.metadata.is_empty(), "contributes.metadata", Permission::Metadata)?;
-        need(!c.metadata.is_empty(), "contributes.metadata (the game is handed over)", Permission::GamesRead)?;
-        need(!c.wallpapers.is_empty(), "contributes.wallpapers", Permission::Wallpapers)?;
-        need(!c.launch_hooks.is_empty(), "contributes.launchHooks", Permission::LaunchHooks)?;
-        need(!c.commands.is_empty(), "contributes.commands", Permission::Commands)?;
-        need(!c.tasks.is_empty(), "contributes.tasks", Permission::Background)?;
-        need(!c.stores.is_empty(), "contributes.stores", Permission::StoreProvider)?;
+        say(need(!c.home_sections.is_empty(), "contributes.homeSections", Permission::HomeSections));
+        say(need(!c.game_actions.is_empty(), "contributes.gameActions", Permission::GameActions));
+        say(need(!c.library_sources.is_empty(), "contributes.librarySources", Permission::LibrarySource));
+        say(need(!c.themes.is_empty(), "contributes.themes", Permission::Theme));
+        say(need(!c.game_panels.is_empty(), "contributes.gamePanels", Permission::GamePanels));
+        say(need(!c.store_sources.is_empty(), "contributes.storeSources", Permission::StoreData));
+        say(need(!c.metadata.is_empty(), "contributes.metadata", Permission::Metadata));
+        say(need(!c.metadata.is_empty(), "contributes.metadata (the game is handed over)", Permission::GamesRead));
+        say(need(!c.wallpapers.is_empty(), "contributes.wallpapers", Permission::Wallpapers));
+        say(need(!c.launch_hooks.is_empty(), "contributes.launchHooks", Permission::LaunchHooks));
+        say(need(!c.commands.is_empty(), "contributes.commands", Permission::Commands));
+        say(need(!c.tasks.is_empty(), "contributes.tasks", Permission::Background));
+        say(need(!c.stores.is_empty(), "contributes.stores", Permission::StoreProvider));
         for e in &c.events {
-            let p = crate::perms::event_need(e)
-                .ok_or_else(|| ManifestError { field: "contributes.events".into(), message: format!("unknown event {e:?}; one of: {}", event_names()) })?;
-            need(true, &format!("the event {e}"), p)?;
+            match crate::perms::event_need(e) {
+                Some(p) => say(need(true, &format!("the event {e}"), p)),
+                None => say(bad("contributes.events", &format!("unknown event {e:?}; one of: {}", event_names()))),
+            }
         }
-        need(perms.contains(&Permission::GamesActivity), "games.activity", Permission::GamesRead)?;
+        say(need(perms.contains(&Permission::GamesActivity), "games.activity", Permission::GamesRead));
         if let Some(p) = perms.iter().find(|p| p.since() > self.api_version) {
-            return bad("apiVersion", &format!("{p} needs \"apiVersion\": {}", p.since()));
+            say(bad("apiVersion", &format!("{p} needs \"apiVersion\": {}", p.since())));
         }
-        self.validate_overrides(&perms)?;
+        self.check_overrides(&perms, &mut say);
         for (field, list) in [
             ("contributes.homeSections", &c.home_sections),
             ("contributes.gameActions", &c.game_actions),
@@ -413,115 +426,113 @@ impl Manifest {
             ("contributes.metadata", &c.metadata),
             ("contributes.commands", &c.commands),
         ] {
-            unique_ids(field, list.iter().map(|it| &it.id))?;
+            say(unique_ids(field, list.iter().map(|it| &it.id)));
             for it in list {
-                it.title.check(&format!("{field}.{}.title", it.id), 48, true)?;
+                say(it.title.check(&format!("{field}.{}.title", it.id), 48, true));
             }
         }
-        unique_ids("contributes.themes", c.themes.iter().map(|t| &t.id))?;
+        say(unique_ids("contributes.themes", c.themes.iter().map(|t| &t.id)));
         for th in &c.themes {
-            th.name.check(&format!("contributes.themes.{}.name", th.id), 32, true)?;
-            crate::theme::validate_vars(&th.vars).map_err(|e| ManifestError { field: format!("contributes.themes.{}.vars", th.id), message: e })?;
+            say(th.name.check(&format!("contributes.themes.{}.name", th.id), 32, true));
+            say(crate::theme::validate_vars(&th.vars).map_err(|e| ManifestError { field: format!("contributes.themes.{}.vars", th.id), message: e }));
         }
-        self.validate_rich()?;
+        self.check_rich(&mut say);
         if c.settings.len() > MAX_SETTINGS {
-            return bad("contributes.settings", &format!("at most {MAX_SETTINGS}"));
+            say(bad("contributes.settings", &format!("at most {MAX_SETTINGS}")));
         }
         let mut seen = BTreeSet::new();
         for f in &c.settings {
             if !seen.insert(&f.key) {
-                return bad("contributes.settings", &format!("key {:?} twice", f.key));
+                say(bad("contributes.settings", &format!("key {:?} twice", f.key)));
             }
-            f.validate().map_err(|e| ManifestError { field: format!("contributes.settings.{}", f.key), message: e })?;
+            say(f.validate().map_err(|e| ManifestError { field: format!("contributes.settings.{}", f.key), message: e }));
         }
-        Ok(())
+        all
     }
 
-    fn validate_overrides(&self, perms: &BTreeSet<Permission>) -> Result<(), ManifestError> {
+    fn check_overrides(&self, perms: &BTreeSet<Permission>, say: &mut impl FnMut(Result<(), ManifestError>)) {
         let c = &self.contributes;
         if self.overrides.len() > 4 {
-            return bad("overrides", "at most 4 integrations");
+            say(bad("overrides", "at most 4 integrations"));
         }
         let mut seen = BTreeSet::new();
         for o in &self.overrides {
             if !crate::providers::is_builtin(o) {
-                return bad("overrides", &format!("{o:?} is not a built-in integration"));
+                say(bad("overrides", &format!("{o:?} is not a built-in integration")));
             }
             if !seen.insert(o) {
-                return bad("overrides", &format!("{o} listed twice"));
+                say(bad("overrides", &format!("{o} listed twice")));
             }
             if !perms.contains(&Permission::Override(o.clone())) {
-                return bad("permissions", &format!("override:{o} is required by overrides"));
+                say(bad("permissions", &format!("override:{o} is required by overrides")));
             }
         }
         match (&c.provider, self.overrides.is_empty()) {
             (None, true) => {}
-            (None, false) => return bad("contributes.provider", "required when the addon overrides an integration"),
-            (Some(_), true) => return bad("overrides", "contributes.provider needs overrides (the integrations it replaces)"),
-            (Some(p), false) => p.validate(&self.overrides).map_err(|e| ManifestError { field: "contributes.provider".into(), message: e })?,
+            (None, false) => say(bad("contributes.provider", "required when the addon overrides an integration")),
+            (Some(_), true) => say(bad("overrides", "contributes.provider needs overrides (the integrations it replaces)")),
+            (Some(p), false) => say(p.validate(&self.overrides).map_err(|e| ManifestError { field: "contributes.provider".into(), message: e })),
         }
         for p in perms {
             if let Permission::Override(id) = p {
                 if !self.overrides.contains(id) {
-                    return bad("permissions", &format!("override:{id} without overrides: [\"{id}\"]"));
+                    say(bad("permissions", &format!("override:{id} without overrides: [\"{id}\"]")));
                 }
             }
         }
-        Ok(())
     }
 
-    fn validate_rich(&self) -> Result<(), ManifestError> {
+    fn check_rich(&self, say: &mut impl FnMut(Result<(), ManifestError>)) {
         let c = &self.contributes;
-        unique_ids("contributes.storeSources", c.store_sources.iter().map(|s| &s.id))?;
-        unique_ids("contributes.wallpapers", c.wallpapers.iter().map(|s| &s.id))?;
-        unique_ids("contributes.launchHooks", c.launch_hooks.iter().map(|s| &s.id))?;
-        unique_ids("contributes.tasks", c.tasks.iter().map(|s| &s.id))?;
-        unique_ids("contributes.stores", c.stores.iter().map(|s| &s.id))?;
+        say(unique_ids("contributes.storeSources", c.store_sources.iter().map(|s| &s.id)));
+        say(unique_ids("contributes.wallpapers", c.wallpapers.iter().map(|s| &s.id)));
+        say(unique_ids("contributes.launchHooks", c.launch_hooks.iter().map(|s| &s.id)));
+        say(unique_ids("contributes.tasks", c.tasks.iter().map(|s| &s.id)));
+        say(unique_ids("contributes.stores", c.stores.iter().map(|s| &s.id)));
         for s in &c.stores {
-            s.name.check(&format!("contributes.stores.{}.name", s.id), 32, true)?;
-            crate::store::validate_capabilities(&s.capabilities)
-                .map_err(|e| ManifestError { field: format!("contributes.stores.{}.capabilities", s.id), message: e })?;
+            say(s.name.check(&format!("contributes.stores.{}.name", s.id), 32, true));
+            say(crate::store::validate_capabilities(&s.capabilities)
+                .map_err(|e| ManifestError { field: format!("contributes.stores.{}.capabilities", s.id), message: e }));
         }
         if c.events.iter().collect::<BTreeSet<_>>().len() != c.events.len() {
-            return bad("contributes.events", "an event is listed twice");
+            say(bad("contributes.events", "an event is listed twice"));
         }
         for s in &c.store_sources {
-            s.title.check(&format!("contributes.storeSources.{}.title", s.id), 48, true)?;
+            say(s.title.check(&format!("contributes.storeSources.{}.title", s.id), 48, true));
             if s.kind != "deals" && s.kind != "prices" {
-                return bad("contributes.storeSources", "kind: deals or prices");
+                say(bad("contributes.storeSources", "kind: deals or prices"));
             }
         }
         for w in &c.wallpapers {
-            w.name.check(&format!("contributes.wallpapers.{}.name", w.id), 48, true)?;
+            say(w.name.check(&format!("contributes.wallpapers.{}.name", w.id), 48, true));
             if !is_image_path(&w.image) {
-                return bad("contributes.wallpapers", "image: a png / jpg / webp file inside the package");
+                say(bad("contributes.wallpapers", "image: a png / jpg / webp file inside the package"));
             }
         }
         for h in &c.launch_hooks {
             if h.when != "before" && h.when != "after" {
-                return bad("contributes.launchHooks", "when: before or after");
+                say(bad("contributes.launchHooks", "when: before or after"));
             }
             if h.timeout_ms.is_some_and(|t| !(100..=3000).contains(&t)) {
-                return bad("contributes.launchHooks", "timeoutMs: 100 to 3000");
+                say(bad("contributes.launchHooks", "timeoutMs: 100 to 3000"));
             }
         }
         for t in &c.tasks {
             if !(15..=1440).contains(&t.every_minutes) {
-                return bad("contributes.tasks", "everyMinutes: 15 to 1440");
+                say(bad("contributes.tasks", "everyMinutes: 15 to 1440"));
             }
         }
         if c.locales.len() > 8 {
-            return bad("contributes.locales", "at most 8 languages");
+            say(bad("contributes.locales", "at most 8 languages"));
         }
         for (lang, path) in &c.locales {
             if lang.len() < 2 || lang.len() > 5 || !lang.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-') {
-                return bad("contributes.locales", "language keys must be codes like ru / en");
+                say(bad("contributes.locales", "language keys must be codes like ru / en"));
             }
             if !safe_rel_path(path) || ext_of(path) != "json" {
-                return bad("contributes.locales", "a .json file inside the package");
+                say(bad("contributes.locales", "a .json file inside the package"));
             }
         }
-        Ok(())
     }
 
     /// The declared permissions, parsed (a validated manifest has no unknown ones).

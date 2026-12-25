@@ -112,7 +112,7 @@ export function createDevPages({ rl, show, current, rerender, details }) {
       addoncheck() {
         if (!report) return [{ key: 'wait', kind: 'info', label: t('addon.dev.checking') }];
         const rows = [{ key: 'sum', kind: 'info', label: !report.ok ? t('addon.dev.checkBad') : report.problems.length ? t('addon.dev.checkWarn') : t('addon.dev.checkOk') }];
-        report.problems.forEach((p, i) => rows.push({ key: 'p-' + i, kind: 'item', label: p.message, desc: [p.file + (p.field ? ' → ' + p.field : ''), p.hint].filter(Boolean).join('  ·  '), value: t(p.level === 'error' ? 'addon.dev.lv.error' : 'addon.dev.lv.warn') }));
+        report.problems.forEach((p, i) => rows.push({ key: 'p-' + i, kind: 'item', label: p.message, desc: [p.file + (p.line ? ':' + p.line : '') + (p.field ? ' → ' + p.field : ''), p.hint].filter(Boolean).join('  ·  '), value: t(p.level === 'error' ? 'addon.dev.lv.error' : 'addon.dev.lv.warn') }));
         rows.push({ key: 'again', kind: 'action', label: t('addon.dev.checkAgain'), run: () => openCheck(cur) });
         return rows;
       },

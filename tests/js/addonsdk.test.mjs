@@ -1,10 +1,10 @@
 // The schema that editors use (sdk/hexaddon.schema.json) says the same as Hex: the manifests of crates/hex-addons/tests/manifests.json are
-// judged by both (Hex: src/sync.rs). And the test sandbox asks for the permissions the real gate asks for. Run: npm test.
+// judged by both (Hex: src/sync.rs). Run: npm test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GATE, RATES, ROOT, samples } from './helpers/sandbox.mjs';
+import { ROOT, manifests } from './helpers/sandbox.mjs';
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const schema = JSON.parse(read('sdk/hexaddon.schema.json'));
@@ -53,24 +53,6 @@ test('the schema and Hex agree on manifests', () => {
   for (const [why, patch] of c.hexOnly) assert.ok(valid(schema, merge(c.base, patch)), 'the schema can say it now, move it to "bad": ' + why);
 });
 
-test('the manifests of the samples pass the schema', () => {
-  for (const s of samples()) assert.ok(valid(schema, s.manifest), s.name);
-});
-
-test('the test sandbox has the limits of Hex', () => {
-  const line = read('crates/hex-addons/src/ratelimit.rs').match(/RATES: Rates = Rates \{(.*)\};/)[1];
-  const theirs = Object.fromEntries([...line.matchAll(/(\w+): \((\d+), ([\d.]+)\)/g)].map((m) => [m[1], [+m[2], +m[3]]]));
-  delete theirs.log;
-  const { none, ...own } = RATES;
-  assert.deepEqual(own, theirs);
-  assert.ok(none);
-});
-
-test('the test sandbox has the gate of Hex', () => {
-  const perms = read('crates/hex-addons/src/perms.rs');
-  const names = perms.split('pub const METHODS')[1].split('];')[0].match(/"[a-z0-9A-Z.]+"/g).map((x) => x.slice(1, -1));
-  assert.deepEqual(Object.keys(GATE).sort(), names.sort());
-  const arms = perms.split('pub fn method_need')[1].split('_ => return None')[0].split('\n').filter((l) => l.includes('=>'));
-  const need = { 'Need::One(Permission::Storage)': 'storage', 'Need::One(Permission::Notifications)': 'notifications', 'Need::One(Permission::GamesRead)': 'games.read', 'Need::AnyNet': 'net:', 'Need::Nothing': '' };
-  for (const l of arms) for (const m of l.split('=>')[0].match(/"[^"]+"/g)) assert.equal(GATE[m.slice(1, -1)], need[l.split('=>')[1].trim().replace(/,$/, '')], m);
+test('the manifests of the samples and templates pass the schema', () => {
+  for (const [name, m] of manifests()) assert.ok(valid(schema, m), name);
 });

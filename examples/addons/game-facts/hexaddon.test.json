@@ -1,0 +1,17 @@
+{
+  "games": [{ "id": "steam:620", "title": "Portal 2", "installed": true }],
+  "web": {
+    "action=query": { "query": { "search": [{ "title": "Q279446" }] } },
+    "props=claims": {
+      "entities": {
+        "Q279446": {
+          "claims": {
+            "P179": [{ "mainsnak": { "datavalue": { "value": { "id": "Q7231475" } } } }],
+            "P408": [{ "mainsnak": { "datavalue": { "value": { "id": "Q643572" } } } }]
+          }
+        }
+      }
+    },
+    "props=labels": { "entities": { "Q7231475": { "labels": { "en": { "value": "Portal" } } }, "Q643572": { "labels": { "en": { "value": "Source" } } } } }
+  }
+}
