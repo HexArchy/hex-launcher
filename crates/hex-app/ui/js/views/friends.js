@@ -223,6 +223,7 @@ export function mountFriends(root) {
     return e.el;
   }
 
+  const sign = (i) => h('span', { class: 'fr-pic sign' }, ico(i));
   const fits = (p, q) => [p.name, ...p.accounts.map((a) => a.name)].some((n) => normalize(n).includes(q));
   /** Shows only the people called `q`; nothing: everyone again. The one who was marked stays marked while they are to be seen. */
   function look(q) {
@@ -280,7 +281,7 @@ export function mountFriends(root) {
     else if (query) {
       const q = normalize(query), hit = all.filter((p) => fits(p, q));
       if (!hit.length) kids.push(empty(t('fr.findNone'), '', t('fr.findAll'), () => look('')));
-      else kids.push(h('div', { class: 'fr-items fr-page' }, pageRow(t('soc.findNow', { q: query }), '', find, { key: 'find' }), pageRow(t('fr.findAll'), '', () => look(''), { key: 'all' }), hit.map((p) => personRow(p, !!p.game))));
+      else kids.push(h('div', { class: 'fr-items fr-page' }, pageRow(t('soc.findNow', { q: query }), '', find, { key: 'find', lead: sign('search') }), pageRow(t('fr.findAll'), '', () => look(''), { key: 'all', lead: sign('close') }), hit.map((p) => personRow(p, !!p.game))));
     } else if (state.offline) kids.push(h('div', { class: 'fr-items fr-page' }, all.map((p) => personRow(p, false))));
     else {
       const ing = all.filter((p) => p.game);
@@ -346,16 +347,24 @@ export function mountFriends(root) {
   function onOpen() {
     const at = takeOverlayAt();   // back from a game's page: the same friend, on the row that opened it; `top`: from that page to the friend, on what one can do with them
     stack = []; who = null; note = query = ''; if (!at || !at.stack) pages.forget();
-    data = null; failed = false; offOpen = !!at && !!at.off; untouched = true; fi = -1; sig = ''; rows = [];
-    loadFriendsCfg();
-    render();
-    load(false).then(() => {
-      if (state.overlay !== 'friends') return;
+    // to a place in the list: what was shown last stands there until the backend has answered, or for that long nothing has the focus
+    if (!at || !data || !data.enabled || !state.friends.enabled) { data = null; sig = ''; }
+    failed = false; offOpen = !!at && !!at.off; untouched = true; fi = -1; rows = [];
+    /** Goes to where the panel was asked to open; says whether that is there. */
+    const place = () => {
       const p = at && at.friend && people().find((x) => x.key === at.friend);
       if (p && at.stack) {   // back from the menu: the same page of the friend, deeper ones too
         who = p.key; stack = at.stack; listAt = at.list; render();
         const i = rows.findIndex((r) => r.key === at.on); fi = i >= 0 ? i : first(); paint(true);
-      } else if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p); fi = at.top ? first() : Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); } else if (at && at.on) { const i = rows.findIndex((r) => r.key === at.on); if (i >= 0) { fi = i; untouched = false; paint(true); } }
+      } else if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p); fi = at.top ? first() : Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); } else if (at && at.on) { const i = rows.findIndex((r) => r.key === at.on); if (i >= 0) { fi = i; untouched = false; paint(true); } else return false; }
+      return !at || !at.friend || !!p;
+    };
+    loadFriendsCfg();
+    render();
+    const there = !!data && place();
+    load(false).then(() => {
+      if (state.overlay !== 'friends') return;
+      if (!there) place();
       load(true);
     });
     clearInterval(timer);
