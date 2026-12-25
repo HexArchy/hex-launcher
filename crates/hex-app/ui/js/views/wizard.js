@@ -5,7 +5,7 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts, copyDetectionReport } from '../actions.js';
-import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey } from '../friends.js';
+import { loadFriendsCfg, setFriendsCfg, switchFriends, loadSteamKey, askSteamKey } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts, usesStore } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
@@ -197,7 +197,7 @@ export function mountWizard(root) {
         const can = plats.some((p) => p.connected);
         return {
           title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
-          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : 'wz.f.need'), on: can && c.enabled, disabled: !can, onToggle: (v) => setFriendsCfg({ enabled: v }).then(() => { if (state.overlay === 'wizard') render(false); }) })), note(t('wz.f.short'), 'quiet')],
+          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : 'wz.f.need'), on: can && c.enabled, disabled: !can, onToggle: (v) => switchFriends(v).then(() => { if (state.overlay === 'wizard') render(false); }) })), note(t('wz.f.short'), 'quiet')],
           foot: [backBtn(), nextBtn()],
         };
       }
@@ -389,7 +389,7 @@ export function mountWizard(root) {
       const any = !!cfg && cfg.platforms.some((p) => p.connected), on = fd.enabled && any;
       for (const p of cfg ? cfg.platforms : []) if (p.connected && p.on === fd.off.has(p.platform)) await setFriendsCfg({ platform: p.platform, on: !fd.off.has(p.platform) });
       // switching off deletes the friends: never only because no account answers now (an expired sign-in) or the answer is not here yet
-      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on)) await setFriendsCfg({ enabled: on });
+      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on)) await switchFriends(on);
     }
     if (patchObj.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
     if (draft.winPicked && draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);

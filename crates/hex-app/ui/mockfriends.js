@@ -149,7 +149,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     friends_count: () => count(),
     friends_get_config: () => cfgView(),
     friends_set_config: async ({ enabled, platform, on }) => {
-      if (enabled != null) cfg.enabled = !!enabled;
+      if (enabled != null) { cfg.enabled = !!enabled; social.on = social.on && cfg.enabled; }
       if (platform != null && on != null) { if (!PLATFORMS.includes(platform)) throw 'unknown platform'; cfg.off = cfg.off.filter((x) => x !== platform); if (!on) cfg.off.push(platform); }
       changed(); return cfgView();
     },

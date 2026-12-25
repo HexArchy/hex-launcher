@@ -41,7 +41,17 @@ struct CfgData {
     social: Social,
 }
 
-/// Writing, invitations and joining: a switch of its own, off until the user turns it on.
+impl CfgData {
+    /// The master switch; true: it was off until now. Off also ends the consent to invitations: it is given with the switch.
+    fn switch(&mut self, on: bool) -> bool {
+        self.social.on = on && self.social.on;
+        let was = std::mem::replace(&mut self.enabled, on);
+        on && !was
+    }
+}
+
+/// Invitations and joining. `on` is agreed to where the user switches friends on: the page says there what Steam is asked. Friends that
+/// came on by a sign-in or in an older Hex are asked with the first invitation.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Social {
@@ -867,8 +877,7 @@ pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Optio
     {
         let mut c = lock(&f.cfg);
         if let Some(e) = enabled {
-            started = e && !c.enabled;
-            c.enabled = e;
+            started = c.switch(e);
         }
         if let (Some(p), Some(on)) = (platform.as_deref(), on) {
             if !PLATFORMS.contains(&p) {
@@ -883,6 +892,7 @@ pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Optio
         f.save_cfg(&c);
     }
     if enabled == Some(false) {
+        f.memory.clear();
         f.forget_all();
     }
     if let (Some(p), Some(false)) = (platform.as_deref(), on) {
@@ -1145,5 +1155,10 @@ mod tests {
         assert!(f.social().on && f.social().announce && f.joinable().is_empty());
         assert_eq!(f.view().people[0].join, None);
         assert_eq!(f.accounts_of("steam:76561198000000002").unwrap().len(), 1);
+        // friends off takes the consent to invitations back, and on again does not give it by itself
+        let mut c = lock(&f.cfg);
+        assert!(!c.switch(true) && c.social.on, "on already");
+        assert!(!c.switch(false) && !c.enabled && !c.social.on);
+        assert!(c.switch(true) && c.enabled && !c.social.on);
     }
 }
