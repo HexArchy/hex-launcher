@@ -76,7 +76,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
   let H = innerHeight - e.y - Math.round(150 * unitPx());
   const info = state.screen === "page" && !state.overlay ? document.querySelector(".page:not(.det)") : null;
   const sec = info ? info.querySelector(".psec") : null;
-  if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(sec.getBoundingClientRect().top - 24 * unitPx())));   // never over the info row (viewport coords)
+  if (sec) H = Math.min(H, Math.max(Math.round(200 * unitPx()), Math.round(atRest(sec).top - 24 * unitPx())));   // never over the info row (viewport coords)
   box.style.maxHeight = Math.max(Math.round(120 * unitPx()), Math.min(900 * unitPx(), H - e.y - 2 * m)) + 'px';
   const bw = box.offsetWidth, bh = box.offsetHeight;
   let x, y;
@@ -86,7 +86,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
   } else if (!anchor) {
     x = (innerWidth - bw) / 2; y = (H - bh) / 2;
   } else {
-    const r = (anchor.classList.contains('lcell') && anchor.querySelector('.lface') || anchor).getBoundingClientRect();
+    const r = atRest(anchor.classList.contains('lcell') && anchor.querySelector('.lface') || anchor);
     x = align === 'right' ? r.right - bw : r.left; y = r.bottom + 14;
     if (y + bh > H - m) y = r.top - bh - 14;
     // a long list fits neither under nor over its row: centre it on the row
@@ -95,7 +95,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
     // If that does not fit, go below or above the button, whichever clears the title.
     const art = anchor.classList.contains('more') && anchor.closest('.gblock') ? anchor.closest('.gblock').querySelector('.gart') : null;
     if (anchor.classList.contains('more') && r.right + 18 + bw <= W - m) {
-      const floor = art ? art.getBoundingClientRect().bottom + m : top;
+      const floor = art ? atRest(art).bottom + m : top;
       const ry = Math.max(r.bottom - bh, floor);
       if (ry + bh <= H - m) { x = r.right + 18; y = ry; }
       else if (r.bottom + 14 + bh <= H - m) { x = r.left; y = r.bottom + 14; }
@@ -104,7 +104,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
     }
   }
   // a tile stays visible: its menu opens beside it, on the side with room
-  const tile = !at && anchor && anchor.classList.contains('lcell') ? (anchor.querySelector('.lface') || anchor).getBoundingClientRect() : null;
+  const tile = !at && anchor && anchor.classList.contains('lcell') ? atRest(anchor.querySelector('.lface') || anchor) : null;
   if (tile) { const gap = Math.round(24 * unitPx()); x = tile.right + gap + bw <= W - m ? tile.right + gap : tile.left - gap - bw; y = tile.top; }
   // a menu hanging off a control stays inside the content edge (220u from the right)
   const edge = at || !anchor || tile ? W - m : W - Math.round(220 * unitPx());
@@ -120,7 +120,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
   }
   box.style.transform = at && at.right ? `translate(calc(${x + bw}px - 100%), ${y}px)` : `translate(${x}px, ${y}px)`;   // hung by its right corner, it grows to the left with larger text
   // the menu grows out of what it hangs on, not out of its own corner
-  const ar = !at && anchor ? anchor.getBoundingClientRect() : null;
+  const ar = !at && anchor ? atRest(anchor) : null;
   const ax = at ? at.x : ar ? ar.left + ar.width / 2 : x, ay = at ? at.y : ar ? ar.top + ar.height / 2 : y;
   // the box is laid out at 0,0 and moved by its translate, so the origin is in page coordinates, kept inside the menu
   box.style.transformOrigin = `${Math.max(x, Math.min(x + bw, ax))}px ${Math.max(y, Math.min(y + bh, ay))}px`;
@@ -129,13 +129,20 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
   requestAnimationFrame(() => box.classList.add('shown'));
 }
 
+/** Where `box` (of `el`) will stand: while its screen still slides in, what is left of the way is taken off. */
+function atRest(el, box = el) {
+  const r = box.getBoundingClientRect(), screen = el.closest('.screen.active'), way = screen ? getComputedStyle(screen).transform : 'none';
+  const dy = way === 'none' ? 0 : new DOMMatrixReadOnly(way).m42;
+  return dy ? new DOMRect(r.x, r.y - dy, r.width, r.height) : r;
+}
+
 /** What is written or drawn of a game's name over the button `anchor`, in window coordinates; null elsewhere. */
 function nameRect(anchor) {
   const el = anchor.closest('.gblock')?.querySelector('.gart .gtitle, .gart .logo');
   if (!el) return null;
   const range = document.createRange();
   range.selectNodeContents(el);
-  const r = (el.classList.contains('logo') ? el : range).getBoundingClientRect();
+  const r = atRest(el, el.classList.contains('logo') ? el : range);
   return r.width ? r : null;
 }
 
