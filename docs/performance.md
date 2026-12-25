@@ -30,7 +30,7 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 | tool | what |
 |---|---|
 | `hex-perf` | the real app (selftest build, off-screen): frames, input, memory, idle CPU. The only one that sees WebView2 and a real GPU |
-| `node tools/perf-ui.mjs` and `start`, `screens`, `load`, `art`, `leaks`, `info` or `gallery` | the page alone in headless Edge; `--uis=old@<folder>,now@<folder>` compares. `--ipc=<ms>` is the way to the backend and back, `--delay=<ms>` the wait for a backdrop |
+| `node tools/perf-ui.mjs` and `start`, `screens`, `load`, `art`, `leaks`, `info`, `gallery` or `taps` | the page alone in headless Edge; `--uis=old@<folder>,now@<folder>` compares. `--ipc=<ms>` is the way to the backend and back, `--delay=<ms>` the wait for a backdrop |
 | `node tools/perf-play.mjs` | from Play to the launch screen; `--only=again` is a second start right after the game |
 | `node tools/start-files.mjs` | what `main.js` loads, and through which module |
 | `cargo run --release -p hex-sources --example scan_cost` | the scan, reader by reader |
@@ -64,6 +64,13 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 * No motion runs on `setTimeout` or `setInterval`; the pad's stick scrolls by the time between frames. In normal use no WebView2 switch is set.
 * An inherited CSS variable restyles everything below it: `--tint` sits on the info cards, not on `#app` (except in high contrast).
 * `getAnimations()` and reads of positions flush styles and layout: read first, then write.
+
+### The pad
+
+* The browser has no event for a button, only `getGamepads()`, and a press that is over between two readings is lost. While the pad is in use it is read on every frame **and by a timer of 8 ms between
+  them**: frames wait for the compositor (100 ms apart while a page is drawn for the first time) although no script runs. The timer only counts presses and releases, with the same record of what is held;
+  a held arrow and the right stick stay with the frames. At rest nothing changed (25 ms, 50 on battery).
+* What the timer cannot help is a script longer than the press. `timestamp` of the pad does not either: it says that something changed, not which button nor how often.
 
 ### Pictures
 
@@ -130,6 +137,21 @@ of a session, no frame over 33 ms; pinned to two cores (`--cores 2`) p95 is the 
 | GPU dedicated, the same | 227 / 300-445 MB (short peaks; the browser sizes its texture cache itself) |
 | idle CPU, visible without a pad / hidden in the tray | 0.9 / 0.3 % of a core |
 | soak, 12 minutes | nodes, listeners and timers flat, JS heap 3.3 -> 3.4 MB, RSS 518 -> 546 MB (caches of pictures and decoders fill in the first ten cycles) |
+
+### Short presses (`perf-ui.mjs taps`, headless Edge, 3000 games, 6 rounds in turns)
+
+Lost of all presses of 30 / 45 / 60 / 80 ms, in %, worked out from the gaps between readings; the other ways lost under 3 % at full speed and now 0.
+
+| | read on frames only | with the timer |
+|---|---|---|
+| game page opens: longest gap | 103 ms | 28 ms |
+| lost | 20.5 / 10.5 / 4.6 / 0.7 | 0 / 0 / 0 / 0 |
+| Store opens: longest gap | 121 ms | 21 ms |
+| lost | 28.1 / 14.8 / 7.4 / 2.2 | 0 / 0 / 0 / 0 |
+| game page opens, 4x: lost | 38.8 / 21.1 / 11.6 / 5.3 | 12.6 / 5.4 / 3.0 / 1.7 |
+| Store opens, 4x: lost | 28.4 / 15.8 / 8.8 / 3.5 | 12.8 / 5.7 / 2.4 / 1.0 |
+
+What is left at 4x are single scripts of 40 to 330 ms (the first drawing of a screen, the idle work after the start). With a real GPU frames are far closer together: no frame over 33 ms in `hex-perf`.
 
 ### The page alone (headless Edge)
 
@@ -218,7 +240,7 @@ stream keep the PC awake; a sleep timer that is set looks every 30 s; parked els
 The page has no repeating timer while the window is hidden and nothing is going on. `everySeen()` of `parts/quiet.js` stops with the window and runs once when it is back: `parts/topbar.js` (clock
 15 s), `parts/hints.js` (2 s), `addons.js` (watchdog and tasks of add-ons, 60 s, only with such an add-on), `parts/couch.js` (system menu open), `parts/timeleft.js` (a child's profile only: the time
 left, 60 s). Others live only as long as what they
-belong to: `input.js` (a pad is there and the window is seen), `parts/goodnight.js` (the countdown), `parts/idle.js` (ambient picture on battery), `parts/opening.js`, `parts/phonerows.js`,
+belong to: `input.js` (a pad is there and the window is seen; every 8 ms for 1.5 s after a press), `parts/goodnight.js` (the countdown), `parts/idle.js` (ambient picture on battery), `parts/opening.js`, `parts/phonerows.js`,
 `parts/pinpad.js`, `parts/streamplay.js`, `phone.js` (a phone is in use), `views/friends.js`, `views/padtest.js`, `parts/addondevpages.js`
 (their screen is open), `searchindex.js` (titles taken apart, over in a second), `views/background.js` (the next picture of a game after 15 s; ends with the window and starts anew with it).
 `addonupdates.js` looks once an hour what is due (each add-on once a day), hidden too. The guard also
