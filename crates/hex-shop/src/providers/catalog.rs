@@ -156,7 +156,7 @@ pub fn parse_game(i: &Value, currency: &str, idx: u32, wanted: i64) -> Option<Ra
         let fin = num(p.get("final_price_in_cents")?)?;
         let initial = p.get("original_price_in_cents").and_then(num).unwrap_or(fin);
         let discount = p.get("discount_pct").and_then(num).map(|d| d.clamp(0, 100) as u32).unwrap_or(0);
-        Some(Raw { currency: currency.to_string(), initial: initial.max(fin), fin, discount })
+        Some(Raw { currency: currency.to_string(), initial: initial.max(fin), fin, discount, ends_at: None })
     });
     let rev = i.pointer("/reviews/summary_filtered");
     let count = rev.and_then(|r| r.get("review_count")).and_then(num).unwrap_or(0).max(0) as u64;

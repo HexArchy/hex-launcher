@@ -149,7 +149,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
 | `get_game_reviews` | `{id, lang}` | `{hasData, scoreDesc, score, positivePct, total, items[{text, up, hours}]}` |
-| `get_game_news` | `{id}` | `{id, at, title, lead, blocks[], cut, url}[]`, rejects when nothing could be read: the developer's own update notes from Steam news, newest first, at most 10, 6 h on disk, older when offline. `blocks` is a flat list made by `hex_shop::markup` (`k`: `h`, `p`, `q`, `li`, `img`, `table`), never markup |
+| `get_game_post` | `{id, post, lang}` | one post of the list below that came without its text (`more`), or `null`. Only a post the list on disk names; kept for 30 days |
+| `get_game_news` | `{id, lang}` | `{id, at, title, lead, blocks[], cut, url, more, from: "steam"/"riot"}[]`, rejects when nothing could be read: the developer's own update notes from Steam news, newest first, at most 10, 6 h on disk, older when offline. In the language of the interface where the studio wrote them in it: the store's event list gives the words, matched by the second of the post; which posts are shown is decided by the English ones. VALORANT and League of Legends (also from Epic): the list of their own site and the text of the newest post, two requests; the others have `more`. `blocks` is a flat list made by `hex_shop::markup` (`k`: `h`, `p`, `q`, `li`, `img`, `table`), never markup |
 | `help_places` | `{id, lang}` | `{places: {kind, url, host, count, ru}[], partial}`: where a stuck player finds help for this game, best first, at most 6 (`hex_shop::guides`: Steam community guides, wiki, PCGamingWiki, Discord or site; Wikidata is CC0). Only what is known to exist; `partial`: a service did not answer. Asked for only when the user opens the list |
 | `help_open` | `{id, kind, achievement, to, lang}` | opens a place of the list just given, by its `kind`, or (`kind` null) a web search for the game or one achievement; `to`: `browser` or `phone` (rejects without a connected phone and for hidden games). The page never sends an address; it is checked in Rust again (`guides::allowed`) |
 | `game_updated_since` | `{id}` | when Steam updated the game after it was last played (from the local `appmanifest`, no network), else `null` |
@@ -219,7 +220,7 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_title_art` | `{title}` | a `data:` URL or `null` |
 | `shop_art_search` | `{term}` | `StoreItem[]` |
 
-**A store page in three questions.** Steam lets us ask 150 times in five minutes, 200 ms apart, so a page asks only for what it shows.
+**A store page in three questions.** Hex asks Steam's store at most 150 times in five minutes, 200 ms apart, so a page asks only for what it shows. `api.steampowered.com` (names, sale ends, news) is counted apart with the same numbers, and so is background work (60, 600 ms apart): `Gates` in `hex-shop/src/net.rs`. The first request refused in a window is a line in the log.
 
 | `cached` | what comes | what it costs |
 |---|---|---|

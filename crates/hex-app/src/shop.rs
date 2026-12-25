@@ -17,6 +17,8 @@ type CmdResult<T> = Result<T, String>;
 const REFRESH_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// The tab asks for a home many times; a network pass is started at most this often.
 const REFRESH_MIN_AGE_SECS: i64 = 10 * 60;
+/// Between a background pass that did not come about and the next try.
+const PASS_AGAIN_SECS: i64 = 60;
 /// Coming back to the window refreshes free games and prices when the data is older than this.
 const FOCUS_MIN_AGE_SECS: i64 = 2 * 60;
 
@@ -91,13 +93,27 @@ fn run_refresh(app: &AppHandle) -> Option<DropReport> {
     let owned = owned_snapshot(app);
     // the Store home redraws as soon as its own data is in (the catalogue and wishlist prices follow in the same pass)
     let report = hex_shop::net::as_background(|| shop(app).refresh_all_with(&owned, &|| emit_changed(app, "home")))?;
+    tell(app, &owned, &report);
+    Some(report)
+}
+
+/// Epic's free games alone, in the minute a giveaway begins or ends.
+fn run_refresh_free(app: &AppHandle) {
+    let owned = owned_snapshot(app);
+    if let Some(report) = hex_shop::net::as_background(|| shop(app).refresh_free(&owned)) {
+        tell(app, &owned, &report);
+    }
+}
+
+/// What a pass found: the page draws again, the notices go out.
+fn tell(app: &AppHandle, owned: &Owned, report: &DropReport) {
     emit_changed(app, "home");
     let _ = app.emit("shop-badge", report.badge);
     for d in report.drops.iter().filter(|d| d.target) {
         crate::sysmod::announce(app, "price", &d.key, &d.title, &crate::notify::money_text(d.to.minor, &d.to.currency));
     }
     if !report.new_free.is_empty() {
-        let free = shop(app).free_games(&owned, false);
+        let free = shop(app).free_games(owned, false);
         for k in &report.new_free {
             let title = free.iter().find(|f| &f.key == k).map(|f| f.title.clone()).unwrap_or_else(|| k.clone());
             crate::sysmod::announce(app, "free", k, &title, "");
@@ -113,7 +129,6 @@ fn run_refresh(app: &AppHandle) -> Option<DropReport> {
     if !hits.is_empty() {
         let _ = app.emit("shop-target-hit", hits);
     }
-    Some(report)
 }
 
 #[tauri::command]
@@ -367,11 +382,32 @@ pub async fn shop_mark_seen(app: AppHandle) -> CmdResult<()> {
     Ok(())
 }
 
-/// First pass 20 s after start, then every 6 h (while the app runs). `HEX_NO_SHOP=1` disables it. Never during the wizard.
+/// Seconds until the next pass: the whole one is due six hours after the last (`age`), one for the free games when a giveaway begins or
+/// ends (`free_in`). `spread` keeps all the Hexes from asking Epic in the same second.
+fn next_pass(age: i64, free_in: Option<i64>, spread: i64) -> i64 {
+    let whole = (REFRESH_EVERY.as_secs() as i64 - age).max(PASS_AGAIN_SECS);
+    free_in.map_or(whole, |s| whole.min(s.max(0) + spread))
+}
+
+/// Whether the whole pass is due: by its age, or because the last look at it was without a network (`missed`) and now there is one.
+fn whole_due(age: i64, missed: bool, offline: bool) -> bool {
+    age >= REFRESH_EVERY.as_secs() as i64 || (missed && !offline)
+}
+
+/// 5 to 60 seconds.
+fn spread() -> i64 {
+    let mut b = [0u8; 1];
+    let _ = getrandom::fill(&mut b);
+    5 + i64::from(b[0]) % 56
+}
+
+/// First pass 20 s after start, then every 6 h (while the app runs), and Epic's free games when a giveaway begins or ends.
+/// `HEX_NO_SHOP=1` disables it. Never during the wizard.
 pub fn start_background(app: &AppHandle) {
     if switched_off() {
         return;
     }
+    hex_shop::net::on_full(|which| crate::diag::note(&format!("[shop] asked too often for now: {which}")));
     let a = app.clone();
     shop(app).on_late_news(move |news| match news {
         LateNews::Rates => emit_changed(&a, "rates"),
@@ -380,20 +416,26 @@ pub fn start_background(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(20));
+        let mut missed = false;
         loop {
             let st = app.state::<AppState>();
             let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(std::sync::atomic::Ordering::SeqCst);
             // a running game (or a hidden window) keeps the network and the CPU to itself: the pass waits and looks again in 5 minutes
             let playing = st.launch.any_active() || crate::background::is_background();
-            if ready && !playing {
-                run_refresh(&app);
-            }
+            let age = || hex_core::age_secs(hex_store::now_unix(), shop(&app).checked_at());
             let every = if !ready {
                 Duration::from_secs(60)
             } else if playing {
                 Duration::from_secs(300)
             } else {
-                REFRESH_EVERY
+                if whole_due(age(), missed, crate::online::offline()) {
+                    run_refresh(&app);
+                } else if shop(&app).free_next().is_some_and(|t| t <= hex_store::now_unix()) {
+                    run_refresh_free(&app);
+                }
+                missed = crate::online::offline();
+                let free_in = shop(&app).free_next().map(|t| t - hex_store::now_unix());
+                Duration::from_secs(next_pass(age(), free_in, spread()).unsigned_abs())
             };
             crate::wake::rest(every, every);
         }
@@ -425,6 +467,22 @@ pub async fn shop_art_search(app: AppHandle, term: String) -> CmdResult<Vec<Stor
 #[cfg(test)]
 mod tests {
     use super::external_allowed as ok;
+
+    #[test]
+    fn a_pass_comes_when_a_giveaway_changes_and_no_later_than_every_six_hours() {
+        use super::{next_pass, spread, whole_due};
+        const H: i64 = 3600;
+        assert_eq!(next_pass(0, None, 9), 6 * H);
+        assert_eq!(next_pass(H, None, 9), 5 * H);
+        assert_eq!(next_pass(0, Some(2 * H), 9), 2 * H + 9);
+        assert_eq!(next_pass(H, Some(8 * H), 9), 5 * H);
+        assert_eq!(next_pass(0, Some(-3), 9), 9, "a giveaway began while this pass was running");
+        assert_eq!(next_pass(20 * H, None, 9), 60, "the pass did not come about: soon again, not at once");
+        assert!(whole_due(6 * H, false, false) && !whole_due(6 * H - 1, false, false));
+        assert!(whole_due(5, true, false), "the network is back: a pass that found none does not count");
+        assert!(!whole_due(5, true, true), "still none: not again every minute");
+        assert!((0..200).all(|_| (5..=60).contains(&spread())));
+    }
 
     #[test]
     fn external_hosts() {

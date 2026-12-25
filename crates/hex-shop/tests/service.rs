@@ -322,7 +322,8 @@ fn history_is_not_recorded_for_other_games() {
 
 #[test]
 fn import_from_steam() {
-    let (s, d) = svc("import", net());
+    let http = net();
+    let (s, d) = svc("import", http.clone());
     let id = "76561198000000000";
     let owned = Owned::new(vec![OwnedRef { id: "steam:1245620".into(), title: "ELDEN RING".into(), installed: false }]);
     assert_eq!(s.import_steam_wishlist(None, &owned).status, ImportStatus::NotSignedIn);
@@ -331,7 +332,18 @@ fn import_from_steam() {
     assert_eq!((r.status, r.added, r.total), (ImportStatus::Ok, 0, 3));
     let r = s.import_steam_wishlist(Some(id), &nothing());
     assert_eq!((r.status, r.added), (ImportStatus::Ok, 1));
-    assert_eq!(s.store_home(&nothing(), true).wishlist.len(), 1);
+    let wishes = s.store_home(&nothing(), true).wishlist;
+    assert_eq!((wishes.len(), wishes[0].added_at), (1, 1_700_000_000), "the day it was wished for on Steam");
+    let now = parse_iso("2026-12-12T12:00:00Z").unwrap();
+    let page = s.game_page("steam:1245620", None, &nothing()).unwrap();
+    assert_eq!(page.history.iter().map(|p| p.at).collect::<Vec<_>>(), [now], "prices are known from the import on");
+    // a clock that runs behind, or no date at all
+    for date in [",\"date_added\":1900000000", ",\"date_added\":0", ""] {
+        s.wishlist_remove("steam:1245620").unwrap();
+        http.set_contains("GetWishlist", format!(r#"{{"response":{{"items":[{{"appid":1245620{date}}}]}}}}"#));
+        assert_eq!(s.import_steam_wishlist(Some(id), &nothing()).added, 1);
+        assert_eq!(s.store_home(&nothing(), true).wishlist[0].added_at, now, "{date}");
+    }
     assert_eq!(s.import_steam_wishlist(Some("not-an-id"), &nothing()).status, ImportStatus::Failed);
     let (s2, d2) = svc("import2", Arc::new(FakeHttp::new().with_contains("GetWishlist", fx("steam_wishlist_private.json"))));
     assert_eq!(s2.import_steam_wishlist(Some(id), &nothing()).status, ImportStatus::PrivateOrEmpty);
@@ -692,5 +704,85 @@ fn a_wished_game_that_comes_out_is_told_once() {
     assert_eq!(s.refresh_all(&nothing()).unwrap().released, vec![("steam:1245620".to_string(), "ELDEN RING".to_string())]);
     s.set_fixed_now(day("2026-12-16T12:00:00Z"));
     assert!(s.refresh_all(&nothing()).unwrap().released.is_empty(), "told once");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_giveaway_that_begins_is_asked_for_alone_and_told_by_its_name() {
+    let at = |t: &str| parse_iso(&format!("2026-12-20T{t}:00Z")).unwrap();
+    let game = |title: &str, id: &str, kind: &str, field: &str, day: u32| {
+        format!(
+            r#"{{"title":"{title}","id":"{id}","offerType":"{kind}","productSlug":"{id}","price":{{"totalPrice":{{"discountPrice":0}}}},"promotions":{{"{field}":[{{"promotionalOffers":[{{"startDate":"2026-12-{day}T16:00:00Z","endDate":"2026-12-{}T16:00:00Z","discountSetting":{{"discountPercentage":0}}}}]}}]}}}}"#,
+            day + 1
+        )
+    };
+    let answer = |games: &[String]| format!(r#"{{"data":{{"Catalog":{{"searchStore":{{"elements":[{}]}}}}}}}}"#, games.join(",")).into_bytes();
+    let mystery = |day| game("Mystery Game", &format!("m{day}"), "OTHERS", "upcomingPromotionalOffers", day);
+    let http = net();
+    http.set_contains("freeGamesPromotions", answer(&[game("Today", "today", "BASE_GAME", "promotionalOffers", 19), mystery(20)]));
+    let (s, d) = svc("edge", http.clone());
+    s.set_fixed_now(at("15:30"));
+    let own = nothing();
+    assert_eq!(s.free_next(), None, "nothing is known yet: the whole pass asks");
+    assert_eq!(s.refresh_all(&own).unwrap().new_free, ["epic:today"]);
+    s.mark_seen();
+    assert_eq!(s.free_next(), Some(at("16:00")));
+    let whole = http.count();
+
+    // at the hour Epic has no name for it yet: asked again after 1, 5 and 15 minutes, then left to the next pass
+    let mut now = at("16:00") + 20;
+    s.set_fixed_now(now);
+    assert_eq!(s.free_next(), Some(at("16:00")));
+    for wait in [Some(60), Some(300), Some(900), None] {
+        let r = s.refresh_free(&own).unwrap();
+        assert!(r.new_free.is_empty() && r.wish_free.is_empty() && !r.badge, "a game without a name is no news");
+        assert_eq!(s.free_next().filter(|t| *t < at("17:00")), wait.map(|w| now + w));
+        now += wait.unwrap_or(0);
+        s.set_fixed_now(now);
+        assert_eq!(s.free_next().filter(|t| *t < at("17:00")), wait.map(|_| now), "the moment does not move away");
+    }
+    assert_eq!(http.count(), whole + 4, "Epic and nobody else");
+    let home = s.store_home(&own, false);
+    assert_eq!((home.free.len(), home.free[0].state, home.free[0].mystery), (1, FreeState::Upcoming, true));
+
+    s.set_fixed_now(at("18:00"));
+    s.wishlist_add("steam:1245620", "Named At Last", &own).unwrap();
+    http.set_contains("freeGamesPromotions", answer(&[game("Named At Last", "named", "BASE_GAME", "promotionalOffers", 20)]));
+    let r = s.refresh_free(&own).unwrap();
+    assert_eq!((r.new_free, r.badge), (vec!["epic:named".to_string()], true));
+    assert_eq!(r.wish_free.iter().map(|f| f.title.as_str()).collect::<Vec<_>>(), ["Named At Last"]);
+    assert_eq!(s.free_next(), Some(at("16:00") + 86400));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_slip_of_the_finger_still_finds_the_game() {
+    let none = br#"{"total":0,"items":[]}"#;
+    let ids = br#"{"response":{"ids":[{"appid":10},{"appid":11},{"appid":12},{"appid":13},{"appid":14}]}}"#;
+    let names = r#"{"response":{"store_items":[{"appid":10,"name":"Keylocker"},{"appid":11,"name":"Cyberpunk 2077"},{"appid":12,"name":"Cyberpunk SFX"},
+        {"appid":13,"name":"Cyberpong"},{"appid":14,"name":"Cyberpunk Again"}]}}"#;
+    let http = Arc::new(
+        FakeHttp::new()
+            .with_contains("storesearch/?term=elden", fx("steam_storesearch.json"))
+            .with_contains("storesearch/?term=broken", b"<html>busy</html>".as_slice())
+            .with_contains("storesearch", none.as_slice())
+            .with_contains("SearchSuggestions", ids.as_slice())
+            .with_contains("GetItems", names),
+    );
+    let (s, d) = svc("guess", http.clone());
+    let asked = || http.calls.lock().unwrap().iter().filter(|u| u.contains("SearchSuggestions")).count();
+    let titles = |v: Vec<StoreItem>| v.into_iter().map(|i| (i.title, i.guess)).collect::<Vec<_>>();
+    assert!(titles(s.search("elden", &nothing())).iter().all(|(_, guess)| !guess));
+    assert!(s.search("broken", &nothing()).is_empty());
+    assert!(s.search("cyb", &nothing()).is_empty());
+    assert!(hex_shop::net::as_background(|| s.search("cyberpnk", &nothing())).is_empty(), "a picture is not looked for by a guess");
+    assert_eq!(asked(), 0, "not after hits, after a failure or for three letters");
+    let want = ["Cyberpunk 2077", "Cyberpunk SFX", "Cyberpong"].map(|t| (t.to_string(), true));
+    assert_eq!(titles(s.search("cyberpnk", &nothing())), want, "Steam's order, at most three, nothing that only fills the list");
+    assert_eq!(titles(s.search("cyberpnk", &nothing())), want);
+    assert_eq!(asked(), 1);
+    assert!(s.search("qqqqqqqq", &nothing()).is_empty());
+    s.search("qqqqqqqq", &nothing());
+    assert_eq!(asked(), 2, "that nothing fits is known for a while too");
     let _ = std::fs::remove_dir_all(d);
 }

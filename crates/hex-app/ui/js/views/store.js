@@ -47,6 +47,14 @@ const sortDeals = (list) => [...list].filter((d) => realCut(d) >= dealsView.min)
     : dealsView.sort === 'ending' ? (a.endsAt || Infinity) - (b.endsAt || Infinity) || realCut(b) - realCut(a)
       : realCut(b) - realCut(a) || priceRub(a.item) - priceRub(b.item));
 
+/** The end of a discount for a wished game: the whole date when nothing else stands there, beside a verdict only the hours of the last two days. */
+export function saleEnd(price, verdict, now = Date.now() / 1000) {
+  const at = price && price.discountPercent > 0 && price.endsAt;
+  if (!at || at <= now) return verdict;
+  if (!verdict) return untilText(at, { now });
+  return at - now <= 48 * 3600 ? verdict + ' · ' + untilText(at, { short: true, now }) : verdict;
+}
+
 export function mountStore(root) {
   const subBtns = SUBS.map(([k, key]) => h('button', { class: 'stab', type: 'button', dataset: { k }, onclick: () => selectSub(k) }, t(key)));
   const stabLine = h('i', { class: 'stab-line', 'aria-hidden': 'true' });
@@ -119,7 +127,7 @@ export function mountStore(root) {
   }
   function wishCell(w) {
     const verdictBadge = w.inflated ? t('store.usualPrice') : w.verdict === 'atLow' ? t('store.lowNote') : w.verdict === 'goodPrice' ? t('store.goodPrice') : null;
-    const badge = isOwned(w) ? null : w.freeNow ? (w.freeNow.endsAt ? untilText(w.freeNow.endsAt) : null) : w.targetHit ? t('store.targetReached') : wont.has(w.key) ? t('fit.wish') : w.target ? t('store.targetNote', { price: moneyText(w.target) }) : verdictBadge;
+    const badge = isOwned(w) ? null : w.freeNow ? (w.freeNow.endsAt ? untilText(w.freeNow.endsAt) : null) : w.targetHit ? t('store.targetReached') : wont.has(w.key) ? t('fit.wish') : w.target ? t('store.targetNote', { price: moneyText(w.target) }) : w.inflated ? verdictBadge : saleEnd(w.priceNow || w.price, verdictBadge);
     const cell = itemCell(w.freeNow ? { ...w, free: true, price: null } : w, { price: w.freeNow ? null : w.inflated ? plainPrice(w.priceNow || w.price) : w.priceNow || w.price, badge });
     cell.menu = () => itemMenu(w, false, true);
     return cell;

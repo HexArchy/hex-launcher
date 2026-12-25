@@ -792,6 +792,7 @@ fn main() {
             details::get_game_details,
             details::get_game_reviews,
             news::get_game_news,
+            news::get_game_post,
             news::game_updated_since,
             gamehelp::help_places,
             gamehelp::help_open,
