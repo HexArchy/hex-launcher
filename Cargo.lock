@@ -1802,7 +1802,7 @@ name = "hex-accounts"
 version = "0.5.1"
 dependencies = [
  "argon2",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chacha20poly1305 0.10.1",
  "getrandom 0.3.4",
  "hex-core",
@@ -1831,7 +1831,7 @@ dependencies = [
 name = "hex-addons"
 version = "0.5.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "native-tls",
  "ring",
  "serde",
@@ -1848,7 +1848,7 @@ name = "hex-app"
 version = "0.5.1"
 dependencies = [
  "argon2",
- "base64 0.22.1",
+ "base64 0.23.1",
  "block2",
  "chacha20poly1305 0.10.1",
  "getrandom 0.3.4",
@@ -1900,7 +1900,7 @@ dependencies = [
 name = "hex-downloads"
 version = "0.5.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "getrandom 0.3.4",
  "hex-core",
  "hex-platform",
@@ -1915,7 +1915,7 @@ dependencies = [
 name = "hex-e2e"
 version = "0.5.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "png",
  "serde",
  "serde_json",
@@ -1949,7 +1949,7 @@ dependencies = [
 name = "hex-mcp-dev"
 version = "0.5.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "rmcp",
  "serde",
  "serde_json",
@@ -1980,7 +1980,7 @@ dependencies = [
 name = "hex-phone"
 version = "0.5.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chacha20poly1305 0.10.1",
  "getrandom 0.3.4",
  "hex-platform",
@@ -1996,7 +1996,7 @@ dependencies = [
 name = "hex-platform"
 version = "0.5.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chacha20poly1305 0.10.1",
  "getrandom 0.2.17",
  "hex-core",
@@ -2065,7 +2065,7 @@ dependencies = [
 name = "hex-sources"
 version = "0.5.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "hex-core",
  "hex-platform",
  "native-tls",
