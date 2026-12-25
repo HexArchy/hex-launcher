@@ -53,6 +53,11 @@ pub(crate) fn handles(id: &str) -> bool {
     product_of(id).is_some()
 }
 
+/// Riot's name of a game, by its id or, when another store lists it, by its title.
+pub(crate) fn product(app: &tauri::AppHandle, id: &str) -> Option<&'static str> {
+    product_of(id).map(|p| p.id).or_else(|| crate::details::game_title(app, id).as_deref().and_then(hex_sources::riot::product_for_title))
+}
+
 /// A page of one of these games' own sites, the way a post names it (`url`): it may be opened in the browser.
 pub(crate) fn on_site(url: &str) -> bool {
     PRODUCTS.iter().any(|p| url.starts_with(p.site.trim_end_matches("{loc}/")))

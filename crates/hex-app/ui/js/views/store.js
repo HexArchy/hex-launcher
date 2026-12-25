@@ -356,7 +356,7 @@ export function mountStore(root) {
       h('b', null, t('sale.' + s.id)),
       h('span', null, s.active ? t('sale.until', { date: dateText(s.endsAt - 86400) }) : t('sale.from', { date: dateText(s.startsAt) })),
       h('i', null, t('sale.' + s.store))));
-    list.append(h('section', { class: 'ssales' }, h('h3', null, t('sale.title')), ...lines, h('p', null, t('sale.approx'))));
+    list.append(h('section', { class: 'ssales' }, h('h3', null, t('sale.title')), ...lines));
   }
 
   function retry() {
