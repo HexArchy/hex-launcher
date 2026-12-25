@@ -104,7 +104,7 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
     }
   }
   // a tile stays visible: its menu opens beside it, on the side with room
-  const tile = !at && anchor && anchor.classList.contains('lcell') ? (anchor.querySelector('.lface') || anchor).getBoundingClientRect() : null;
+  const tile = !at && anchor && ['lcell', 'mcell'].some((c) => anchor.classList.contains(c)) ? (anchor.querySelector('.lface') || anchor).getBoundingClientRect() : null;
   if (tile) { const gap = Math.round(24 * unitPx()); x = tile.right + gap + bw <= W - m ? tile.right + gap : tile.left - gap - bw; y = tile.top; }
   // a menu hanging off a control stays inside the content edge (220u from the right)
   const edge = at || !anchor || tile ? W - m : W - Math.round(220 * unitPx());
