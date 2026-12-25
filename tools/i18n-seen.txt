@@ -341,11 +341,13 @@ ui:toast.hidden 35f2e4
 ui:toast.unhidden ae87f7
 ui:toast.fav 0f08ac
 ui:toast.unfav 3e9a32
-ui:notice.undone b8ad5c
-ui:notice.undoLost 2f89c5
-ui:notice.mended b540f0
-ui:notice.restored 5bdc64
-ui:notice.reset ec4973
+ui:notice.undone 0a6e35
+ui:notice.undoLost 6baed5
+ui:notice.settings.restored 48b19f
+ui:notice.settings.reset 807069
+ui:notice.library.restored 83bd96
+ui:notice.library.reset b20589
+ui:notice.library.mended 06aaa3
 ui:toast.refreshed a23ace
 ui:toast.upToDate ce29b7
 ui:toast.refreshFail 9dad9a
@@ -1937,6 +1939,8 @@ ui:nl.which 0450b0
 ui:nl.others 561f6c
 ui:nl.nothing 8f5efa
 ui:nl.have 4c44cc
+ui:nl.signIn ff896e
+ui:nl.signInHint 6cd1c3
 ui:so.title bc01ae
 ui:so.hint 000b05
 ui:so.never 7887d9

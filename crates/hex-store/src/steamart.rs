@@ -81,7 +81,7 @@ pub struct HttpFetcher {
 
 /// An agent that never follows redirects by itself: callers check every hop against their own host list.
 pub(crate) fn http_agent(timeout_secs: u64) -> Result<ureq::Agent, String> {
-    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+    let tls = hex_sources::tls::connector().map_err(|e| e.to_string())?;
     Ok(ureq::AgentBuilder::new()
         .tls_connector(Arc::new(tls))
         .timeout_connect(Duration::from_secs(10))

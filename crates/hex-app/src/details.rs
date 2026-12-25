@@ -675,14 +675,40 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
     Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, hex_core::Lang::from_tag(lang).unwrap_or_default()).filter(|d| d.has_data).unwrap_or_default())
 }
 
+/// Steam's documented address first. It leads to the front page of the store instead of the reviews (seen in December 2026); the store's
+/// own pages ask another one, with the same words and the same answer. Once that was needed, it is asked first until Hex is closed.
+pub(crate) fn ask_reviews(get: impl Fn(&str) -> Result<Vec<u8>, String>, appid: u32, lang: &str) -> Result<Vec<u8>, String> {
+    static MOVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering::Relaxed;
+    let ask = |at: &str| {
+        let body = get(&format!("https://store.steampowered.com/{at}/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary"))?;
+        let answer = serde_json::from_slice::<Value>(&body).is_ok_and(|v| v.get("success").is_some());
+        Ok::<_, String>(answer.then_some(body))
+    };
+    let moved = MOVED.load(Relaxed);
+    let [first, second] = if moved { ["ajaxappreviews", "appreviews"] } else { ["appreviews", "ajaxappreviews"] };
+    if let Some(b) = ask(first)? {
+        return Ok(b);
+    }
+    let b = ask(second)?.ok_or("no reviews in the answer")?;
+    MOVED.store(!moved, Relaxed);
+    Ok(b)
+}
+
 fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, String> {
     let Some(appid) = details_appid(app, id) else { return Ok(Reviews::default()) };
     let dir = cache_dir(app).ok_or("store unavailable")?;
     let lang = safe_lang(lang);
-    let url = format!("https://store.steampowered.com/appreviews/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary");
     let path = dir.join(format!("{appid}-reviews-{lang}.json"));
     let read = |b: &Value| Some(parse_reviews(b)).filter(|r| r.has_data);
-    Ok(shown_json(path, REVIEWS_TTL, move || get_url(&url).map_err(|e| format!("{e:?}")), read, tell_updated(app, id, "reviews"))?.unwrap_or_default())
+    Ok(shown_json(
+        path,
+        REVIEWS_TTL,
+        move || ask_reviews(|url| get_url(url).map_err(|e| format!("{e:?}")), appid, lang),
+        read,
+        tell_updated(app, id, "reviews"),
+    )?
+    .unwrap_or_default())
 }
 
 // ------------------------------------------------------------------ library genres (cached appdetails only)
@@ -1366,6 +1392,28 @@ mod tests {
         assert!(!parse_details(1, &json!([])).has_data);
         let d = parse_details(1, &json!({"1": {"success": true, "data": {"pc_requirements": []}}}));
         assert!(d.has_data && d.size_bytes.is_none());
+    }
+
+    #[test]
+    fn reviews_are_found_where_the_store_keeps_them_now() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let get = |url: &str| {
+            let at = url.trim_start_matches("https://store.steampowered.com/").split('/').next().unwrap().to_string();
+            asked.borrow_mut().push(at.clone());
+            assert!(url.contains("/42?json=1&language=russian&"));
+            // what Steam does: the documented address ends at the front page of the store
+            Ok(if at == "appreviews" { b"<!DOCTYPE html><html>".to_vec() } else { br#"{"success":1,"reviews":[]}"#.to_vec() })
+        };
+        assert!(ask_reviews(get, 42, "russian").unwrap().starts_with(b"{"));
+        assert!(ask_reviews(get, 42, "russian").is_ok());
+        assert_eq!(*asked.borrow(), ["appreviews", "ajaxappreviews", "ajaxappreviews"], "the front page is loaded once");
+        assert!(ask_reviews(|_| Ok(b"<html>".to_vec()), 42, "russian").is_err());
+        let calls = std::cell::Cell::new(0);
+        let offline = |_: &str| {
+            calls.set(calls.get() + 1);
+            Err("offline".to_string())
+        };
+        assert!(ask_reviews(offline, 42, "russian").is_err() && calls.get() == 1);
     }
 
     #[test]

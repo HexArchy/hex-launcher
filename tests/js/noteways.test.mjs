@@ -9,7 +9,7 @@ globalThis.setTimeout = (...a) => { const x = once(...a); x.unref?.(); return x;
 const ui = '../../crates/hex-app/ui/js/';
 const { api } = await import(ui + 'ipc.js');
 const { state, set } = await import(ui + 'state.js');
-const { tellDone, noteText, openNote, openTold } = await import(ui + 'system.js');
+const { tellDone, tellDamaged, dataText, noteText, openNote, openTold } = await import(ui + 'system.js');
 const { offerUndo, canGoNext, goToNext } = await import(ui + 'undo.js');
 const { currentHints } = await import(ui + 'parts/hints.js');
 const { t } = await import(ui + 'i18n.js');
@@ -69,6 +69,25 @@ test('a store that wants a new sign-in: its row among the accounts, and Back to 
   await openNote(signin);
   assert.equal(state.overlay, 'settings');
   assert.deepEqual(state.overlayAt, { page: 'stores', key: 'nav-store-epic', out: { overlay: null, at: null } });
+});
+
+test('damaged data: one message about the worst of it, a note for each in plain words, and the note leads to the backups', async () => {
+  const was = api.getDataNotices;
+  api.getDataNotices = async () => [{ kind: 'restored', file: 'library.json' }, { kind: 'reset', file: 'settings.json' }];
+  bar.textContent = '';
+  await tellDamaged(); await new Promise((r) => { once(r, 700); });
+  api.getDataNotices = was;
+  assert.equal(bar.textContent, t('notice.settings.reset'));
+  for (const [kind, file] of [['reset', 'settings.json'], ['restored', 'settings.json'], ['reset', 'library.json'], ['restored', 'library.json'], ['mended', 'library.json'], ['undone', 'restore-replaced/1'], ['undoLost', 'restore-undo/1']]) {
+    const s = dataText(kind, file);
+    assert.ok(!/notice\.|\.json|corrupt|restore-|\{/.test(s), s);
+  }
+  const jumps = [], note = { id: 9, kind: 'data', key: 'settings.json', title: 'reset', body: '', at: 1, read: true };
+  assert.equal(noteText(note), t('notice.settings.reset'));
+  set({ overlay: 'settings' });
+  await openNote(note, (...a) => jumps.push(a));
+  assert.deepEqual(jumps, [['backups']]);
+  set({ overlay: null });
 });
 
 test('a click on a system notification opens its note, one that is gone only brings Hex forward', async () => {

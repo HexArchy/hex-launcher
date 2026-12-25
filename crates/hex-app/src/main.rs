@@ -40,6 +40,8 @@ mod images;
 mod itch;
 mod launchopts;
 mod libfacts;
+#[cfg(test)]
+mod live_tests;
 mod macpads;
 mod mcp;
 mod media;
