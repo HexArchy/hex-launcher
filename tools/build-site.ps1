@@ -139,6 +139,24 @@ $version = ([regex]::Match((Read-Text (Join-Path $root 'Cargo.toml')), '(?m)^ver
 if (-not $version) { throw 'no version in Cargo.toml' }
 Edit-Text (Join-Path $app 'mock.js') '__HEX_VERSION__' $version
 
+# The scripts the start needs, named up front: without it the browser finds them one import after another, a round trip each time
+# (a third of the wait on a slow line). The launcher itself has them on its own disk and gains nothing from it.
+$importRe = [regex]'(?m)^\s*(?:import|export)\s(?:[^''"();]*?\sfrom\s*)?[''"](\.[^''"]+)[''"]'   # as in tools/start-files.mjs
+$starts = New-Object Collections.Generic.List[string]
+function Add-Start([string]$rel) {
+  if ($starts.Contains($rel)) { return }
+  $starts.Add($rel)
+  foreach ($m in $importRe.Matches((Read-Text (Join-Path $app $rel)))) {
+    $full = [IO.Path]::GetFullPath((Join-Path (Join-Path $app (Split-Path $rel -Parent)) $m.Groups[1].Value))
+    if ($full.StartsWith($app + '\')) { Add-Start $full.Substring($app.Length + 1) }
+  }
+}
+Add-Start 'js\main.js'
+Add-Start 'mock.js'
+if ($starts.Count -lt 50) { throw "only $($starts.Count) scripts found for the start of the demo" }
+$links = ($starts | ForEach-Object { '<link rel="modulepreload" href="' + $_.Replace('\', '/') + '">' }) -join "`n"
+Edit-Text $index '</head>' "$links`n</head>"
+
 # the demo's own words in the languages the launcher loads one by one (site/demo/demo/texts.js)
 foreach ($f in Get-ChildItem (Join-Path $app 'js\lang') -Filter *.js) {
     $s = [IO.File]::ReadAllText($f.FullName)

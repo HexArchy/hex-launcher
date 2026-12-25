@@ -7,14 +7,14 @@ const TEXT = {
   en: {
     play: 'This is a demo in your browser, and {t} is only shown here. The installed launcher starts it through {s}.', playOwn: 'This is a demo in your browser, and {t} is only shown here. The installed launcher starts it.', got: 'Got it', get: 'Get Hex Launcher',
     install: 'Demo: the installed launcher opens the store’s own window here', launcher: 'Demo: the installed launcher opens the store’s program here', download: 'Demo download: nothing is saved to your computer',
-    folder: 'Demo: the installed launcher opens this folder', files: 'A web page cannot see your files. The installed launcher picks them here', power: 'Demo: the installed launcher does this with your computer', quit: 'Demo: the installed launcher closes here. Your browser tab stays open',
+    folder: 'Demo: the installed launcher opens this folder', files: 'A web page cannot see your files. The installed launcher picks them here', power: 'Demo: the installed launcher does this with your computer', bluetooth: 'Demo: the installed launcher opens the Bluetooth page of your system here', quit: 'Demo: the installed launcher closes here. Your browser tab stays open',
     phone: 'Demo: the installed launcher shows a code here for another phone',
     remove: 'Demo: nothing is removed from your computer', report: 'The demo sends nothing. Please write on GitHub', verify: 'Demo: the installed launcher asks the store to check the files',
   },
   ru: {
     play: 'Это демо в браузере, и {t} здесь только на витрине. Установленный лаунчер запустит её через {s}.', playOwn: 'Это демо в браузере, и {t} здесь только на витрине. Установленный лаунчер её запустит.', got: 'Понятно', get: 'Скачать Hex Launcher',
     install: 'Демо: установленный лаунчер откроет здесь окно самого магазина', launcher: 'Демо: установленный лаунчер откроет здесь программу магазина', download: 'Демо-загрузка: на ваш компьютер ничего не сохраняется',
-    folder: 'Демо: установленный лаунчер откроет эту папку', files: 'Веб-страница не видит ваши файлы. Установленный лаунчер выберет их здесь', power: 'Демо: установленный лаунчер сделает это с компьютером', quit: 'Демо: установленный лаунчер здесь закроется. Вкладка браузера останется',
+    folder: 'Демо: установленный лаунчер откроет эту папку', files: 'Веб-страница не видит ваши файлы. Установленный лаунчер выберет их здесь', power: 'Демо: установленный лаунчер сделает это с компьютером', bluetooth: 'Демо: установленный лаунчер откроет здесь страницу Bluetooth вашей системы', quit: 'Демо: установленный лаунчер здесь закроется. Вкладка браузера останется',
     phone: 'Демо: установленный лаунчер покажет здесь код для ещё одного телефона',
     remove: 'Демо: с вашего компьютера ничего не удаляется', report: 'Демо ничего не отправляет. Напишите нам на GitHub', verify: 'Демо: установленный лаунчер попросит магазин проверить файлы',
   },
