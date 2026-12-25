@@ -88,6 +88,7 @@ export const state = {
   artPickId: null,     // the game of the "Картинки игры" screen
   artEditId: null,     // the game of the "Название и картинки" screen
   manageId: null,      // the game of the "Управление игрой" screen
+  modsFrom: 'manage',  // the screen Back from "Mods" leads to; null: the one below
   prepare: null,       // prepare-progress (first scan, art pass)
   platform: null,      // platform_capabilities: what this OS can do (features.*); null until loaded = show everything
   env: null,           // get_environment

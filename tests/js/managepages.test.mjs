@@ -195,3 +195,15 @@ test('a version shown as a game of its own comes back with one key, and the chos
     assert.deepEqual(await now(), was);
   }
 });
+
+test('Back from the mods leads to where they were opened', async () => {
+  const mods = await page('mods', 'mountMods'), { openMods } = await import(ui + 'js/views/mods.js');
+  set({ overlay: null });
+  set({ manageId: steam.id, overlay: 'mods', modsFrom: null });   // from the message of a failed start (actions.js)
+  mods.command('back');
+  assert.equal(state.overlay, null);
+  openMods(steam.id);
+  mods.command('back');
+  assert.equal(state.overlay, 'manage');
+  set({ overlay: null });
+});
