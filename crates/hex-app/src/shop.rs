@@ -338,7 +338,7 @@ pub fn external_allowed(url: &str) -> bool {
     }
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let host = rest[..end].to_ascii_lowercase();
-    EXTERNAL_HOSTS.contains(&host.as_str()) || KEY_PAGES.contains(&url)
+    EXTERNAL_HOSTS.contains(&host.as_str()) || KEY_PAGES.contains(&url) || crate::riotinfo::on_site(url)
 }
 
 #[tauri::command(async)]
