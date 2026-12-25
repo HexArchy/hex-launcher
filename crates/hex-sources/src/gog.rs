@@ -421,6 +421,7 @@ mod tests {
     #[test]
     fn a_game_of_an_offline_installer_goes_the_whole_way() {
         let tmp = std::env::temp_dir().join(format!("hex-gog-offline-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
         let dir = tmp.join("The Witcher 3 Wild Hunt GOTY");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("unins000.exe"), b"x").unwrap();
