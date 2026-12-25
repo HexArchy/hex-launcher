@@ -78,7 +78,7 @@ export function createNextPage({ start, changed, on }) {
     if (g) {
       at.textContent = t('nx.at', { n: k + 1, m: n });
       name.textContent = g.title;
-      line.textContent = carried ? t('nx.moving') : isAway(g) ? t('emu.away') : !g.installed ? t('info.notInstalled') : g.lastPlayed ? t('wp.why.last', { when: midSentence(fmtLastPlayed(g.lastPlayed)) }) : t('nx.never');
+      line.textContent = moving ? t('nx.moving') : isAway(g) ? t('emu.away') : !g.installed ? t('info.notInstalled') : g.lastPlayed ? t('wp.why.last', { when: midSentence(fmtLastPlayed(g.lastPlayed)) }) : t('nx.never');
       go.dataset.id = g.id;
       go.replaceChildren(h('span', { class: 'plbl' }, playLabel(g)));
     }

@@ -46,9 +46,9 @@ const pageYes = (id) => yes($(`#${id}.det .pdet ${MARKED}`) || $(`#${id}:not(.de
 
 function whatPlayHints() {
   const el = $('#whatplay').classList, next = el.contains('next');
-  if (el.contains('moving')) return [['move', 'nx.move'], ['accept', 'hint.done']];
+  if (el.contains('moving')) return [['sides', 'nx.move'], ['accept', 'hint.done']];
   const on = $('#whatplay :is(.wp-art, .nx-art).focus, #whatplay .wp-btns .is-focus');   // a game or one of its buttons
-  return [...(state.undo ? [['undo', 'hint.undo']] : []), ...yes(on || $(`#whatplay ${MARKED}`)), ...(on && (!next || document.querySelectorAll('#whatplay .nx-tile').length > 1) ? [['menu', next ? 'nx.move' : 'wp.another']] : []), ...(el.contains('two') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
+  return [...(state.undo ? [['undo', 'hint.undo']] : []), ...yes(on || $(`#whatplay ${MARKED}`)), ...(on && (!next || document.querySelectorAll('#whatplay .nx-tile').length > 1) ? [['menu', next ? 'nx.move' : el.contains('last') ? 'wp.putOff' : 'wp.another']] : []), ...(el.contains('two') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
 }
 
 function statsHints() {
