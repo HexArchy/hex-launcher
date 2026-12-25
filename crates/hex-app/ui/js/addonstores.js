@@ -9,7 +9,7 @@ import { lang, t } from './i18n.js';
 import { fmtSize, percent } from './util.js';
 import { toast } from './parts/toast.js';
 import { openMenu, setStoreMenu } from './parts/menu.js';
-import { invoke, loc, addonById, hasPerm, assetUrl, follow, speaker, whyNot, refreshContent, note } from './addons.js';
+import { invoke, loc, addonById, hasPerm, assetUrl, follow, speaker, whyNot, refreshContent } from './addons.js';
 import { emitAddonEvent } from './addonevents.js';
 
 const POLL = 1000;
@@ -51,7 +51,6 @@ export async function storeGames(a) {
       const raw = await invoke(a.id, 'store.library', { store: s.id, lang: lang() });
       const games = await api.addonsStoreAnswer(a.id, s.id, 'library', raw);
       out.push(...games.map((g) => toGame(a, s, g)));
-      note(a, 'store.library', raw, games);
       if (can(s, 'progress')) { watched.add(key(a.id, s.id)); wake(); }   // something may still be running from before
     } catch (e) { console.warn('addon', a.id, 'store.library', e && e.message); }
   }

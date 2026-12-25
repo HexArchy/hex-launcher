@@ -14,6 +14,8 @@ function workerMain(boot) {
   const HOST_METHODS = ['home.section', 'game.action', 'library.games', 'tile.activate', 'provider.library', 'provider.launch', 'provider.art', 'provider.storeData',
     'game.panel', 'store.data', 'metadata.get', 'launch.before', 'launch.after', 'command.run', 'task.run',
     'store.library', 'store.launch', 'store.install', 'store.update', 'store.uninstall', 'store.pause', 'store.resume', 'store.cancel', 'store.move', 'store.downloads'];
+  /** The names that begin like the wrong one, or all of them. */
+  const meant = (name, all) => { const s = String(name), near = all.filter((x) => s.startsWith(x) || x.startsWith(s) || x.split('.')[0] === s.split('.')[0]); return "'" + (near.length ? near : all).join("', '") + "'"; };
   let lang = 'en';   // the UI language, as the host last told it (every invoke carries it)
 
   const call = (method, params) => new Promise((resolve, reject) => {
@@ -56,7 +58,7 @@ function workerMain(boot) {
     apiVersion: boot.api,
     /** hex.on('home.section', async ({ section }) => ({ items: [...] })): handlers for what the host asks. */
     on(name, fn) {
-      if (!HOST_METHODS.includes(name)) throw new Error('hex.on: unknown handler ' + name + (boot.events.includes(name) ? ' (it is an event: use hex.events.on)' : '. Known: ' + HOST_METHODS.join(', ')));
+      if (!HOST_METHODS.includes(name)) throw new Error("hex.on: there is no handler '" + name + (boot.events.includes(name) ? "', it is an event: use hex.events.on" : "'. There is " + meant(name, HOST_METHODS)));
       if (typeof fn !== 'function') throw new Error('hex.on: the second argument must be a function');
       handlers.set(name, fn);
     },
@@ -114,7 +116,7 @@ function workerMain(boot) {
       if (m.params && typeof m.params.lang === 'string' && m.params.lang.length <= 5) lang = m.params.lang;
       const fn = handlers.get(m.method);
 
-      if (!fn) { post({ t: 'result', id: m.id, ok: false, error: 'no handler for ' + m.method }); return; }
+      if (!fn) { post({ t: 'result', id: m.id, ok: false, error: 'no handler for ' + m.method + ": add hex.on('" + m.method + "', async (request) => ...)" }); return; }
       try { post({ t: 'result', id: m.id, ok: true, value: await fn(m.params || {}) }); }
       catch (err) { post({ t: 'result', id: m.id, ok: false, error: String((err && err.message) || err), where: explain(err) }); }
     } else if (m.t === 'event') {
