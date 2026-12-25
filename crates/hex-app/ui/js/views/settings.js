@@ -141,6 +141,8 @@ export function mountSettings(root) {
     set({ overlay, overlayAt: at });
     if (at && at.keep) setTimeout(() => { if (state.overlayAt === at) state.overlayAt = null; }, 0);   // a screen that needs none of it
   };
+  /** What page `p` was opened over from outside of Settings. */
+  const outside = (p) => (cameFrom && cameFrom.page === p && !cameFrom.below ? { overlay: cameFrom.overlay, at: cameFrom.at } : null);
   const goBack = () => {
     if (cameFrom && page === cameFrom.page && cameFrom.below) {
       const { below, before } = cameFrom;
@@ -277,7 +279,7 @@ export function mountSettings(root) {
       if (!n.items.length) return [...tell, ...(lost.has('notifications') ? pageLost('notifications', t('set.n.fail')) : [{ key: 'none', kind: 'info', label: t('set.n.none') }]), { key: 'about', kind: 'info', quiet: true, label: t('set.n.about') }];
       seen(n.items);
       return [
-        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x, jump) })),
+        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x, jump, outside('notifications')) })),
         ...(tell.length ? [{ key: 'h-tell', kind: 'head', label: t('set.title') }, ...tell] : []),
         ...awayRows([{ key: 'clear', label: t('set.n.clearIt'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) }]),
       ];

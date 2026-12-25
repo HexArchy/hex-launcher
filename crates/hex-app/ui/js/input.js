@@ -142,9 +142,9 @@ export function mountInput(v) {   // v: the mounted views by name
     if (cmd === 'system') return repeat || toggleCouch();
     if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
-    const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
+    const before = snapshot(layer), screen = state.screen, overlay = state.overlay, tile = state.focusId;
     const handled = dispatchInner(cmd);
-    if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
+    if (!layer || screen !== state.screen || overlay !== state.overlay || tile !== state.focusId || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
     if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
   }
