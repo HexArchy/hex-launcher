@@ -70,7 +70,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | command | args | returns |
 |---|---|---|
 | `get_library` | none | `LibraryPayload` |
-| `refresh` | none | `null \| true \| LibraryPayload` (rescans all launchers off the UI thread; `null`: nothing new, `true`: the library went out as `library-changed`, `LibraryPayload`: the same for a page that does not listen yet) |
+| `refresh` | none | `null \| true \| LibraryPayload` (rescans all launchers off the UI thread; looks go one after the other, a request that waited for one that began after it does not look again (`scanturn.rs`); `null`: nothing new, `true`: the library went out as `library-changed`, `LibraryPayload`: the same for a page that does not listen yet) |
 | `library_heard` | none | `null` (called once per load of the page, after its `listen('library-changed')` has resolved: events sent before that were lost) |
 | `game_end_now` | `{id, waiting?}` | `boolean` (Play was pressed while the last run of this game is only waited out: `true` when that run was ended now, `false` when nothing was ended. `waiting: true`: the game of that run never came and the user gave it up, so it ends too unless something of the game runs) |
 | `launch_give_up` | `{id}` | `null` ("Stop waiting": the client is not asked for the game again; a game that still comes is followed as ever) |
@@ -190,7 +190,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `profile_switch` | `{id, pin?}` | `null`; restarts the launcher |
 | `family_*` (16 commands) | see "Family" | the state of the PINs and child profiles |
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
-| `get_data_notices` | none | `{kind, file}[]`: `restored`, `reset`, `undone`, `undoLost` |
+| `get_data_notices` | none | `{kind, file}[]`: `restored`, `mended`, `reset`, `undone`, `undoLost`. The page tells the worst one; `open_data` leaves a note of kind `data` for each (`title` = the kind, `key` = the file), which opens Backups |
 | `export_diagnostics` | `{text?}` | path of the redacted report in `backups/`, below what the user wrote when it could not be sent; also shown in the file manager |
 | `bug_report_preview` | none | `{version, os, diagnostics}`: everything a report would hold besides the user's text (`bugreport.rs`; free text goes through `scrub.rs`). Kept until the next one |
 | `send_bug_report` | `{text, withDiagnostics}` | report number; posts the previewed text to `hexlauncher.hexarch.me/report`, only on the user's press; an error when nothing was previewed |
@@ -811,7 +811,7 @@ interface AccountInfo {
 
 `Game` gets one more wire field `owned: boolean` (always present): true when the game is installed OR an account says it is bought. `installed` keeps its meaning
 (files on this PC). An owned-only game has `installed:false, owned:true`; a local scan and an account entry for the same game are ONE entry through the existing
-merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only; `installedCount` stays installed only.
+merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only, one with copies from several stores for each of them; `installedCount` stays installed only.
 UI filter "Только установленные / Все купленные" = `Settings.segment` `installed|all`; owned-only games appear in `all`.
 A game the account played through its Steam family (`family_shared`) has `family:true` and stays while Steam names it: not installed `owned:false`, installed `owned:true`, and never
 "in the library" for the store (`Game::is_bought`). Neither the flag nor a name known only from the family is synced or backed up.

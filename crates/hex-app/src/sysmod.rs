@@ -129,8 +129,8 @@ pub fn toast_text(lang: Lang, kind: &str, title: &str, body: &str) -> (String, S
         };
         return (t(lang, if title == "sleep" { T::stayed_sleep } else { T::stayed_shutdown }).to_string(), t(lang, why).to_string());
     }
-    // never sent (see `announce`): the store's name would do
-    if kind == "signin" {
+    // never sent (`announce` sends no `signin`, `data` does not come through it): the store's name would do
+    if matches!(kind, "signin" | "data") {
         return (title.to_string(), String::new());
     }
     let head = match kind {

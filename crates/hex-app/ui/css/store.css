@@ -27,7 +27,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 
 /* ---- wide tile (Steam banner shape): art, title, price */
 .scard { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: calc(8 * var(--u)); width: var(--sw, calc(530 * var(--u))); padding: calc(20 * var(--u)); text-align: left; content-visibility: auto;
-  contain-intrinsic-size: calc(530 * var(--u)) calc(400 * var(--u)); }
+  contain-intrinsic-size: auto calc(530 * var(--u)) auto calc(400 * var(--u)); }
 .sfwrap { position: relative; display: block; flex: none; width: 100%; aspect-ratio: 490 / 229; margin-bottom: calc(10 * var(--u)); transition: transform var(--dur-focus) var(--ease-spring); }
 .sface { position: absolute; inset: 0; display: block; border-radius: calc(22 * var(--u)); overflow: hidden; background: #1a1f28; box-shadow: 0 calc(8 * var(--u)) calc(24 * var(--u)) rgba(0, 0, 0, .34); }
 .sface > img:not(.fit-bg) { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
@@ -117,6 +117,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .crow h3 { margin: 0 0 calc(2 * var(--u)) calc(20 * var(--u)); font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
 .crow-items { display: flex; overflow: hidden; padding: calc(10 * var(--u)) 0 calc(6 * var(--u)); }   /* reaches the screen edge: the next tile peeks in */
 .crow-items .scard { flex: none; }
+.scard.call { content-visibility: visible; }   /* as tall as its row: a guessed height would stretch the row instead */
 .scard.call { align-items: flex-start; }
 .call-in { display: grid; grid-auto-flow: column; gap: calc(14 * var(--u)); place-content: center; width: calc(490 * var(--u)); height: calc(229 * var(--u)); border-radius: calc(22 * var(--u));
   background: rgba(255, 255, 255, .1); font-size: var(--fs-row); font-weight: 600; transition: transform var(--dur-focus) var(--ease-spring), background-color 160ms ease, color 160ms ease; }

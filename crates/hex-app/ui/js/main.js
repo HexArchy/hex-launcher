@@ -8,7 +8,6 @@ import { loadGenres, loadGoodFor, homeNeedsData } from './libdata.js';
 import { bindOffline, onNetworkBack } from './offline.js';
 import { state, set, setLibrary, subscribe, isOnboarded, onMac } from './state.js';
 import { bindBackendEvents, loadRunning, refresh, loadComponents, loadThirdParty, patchSettings, syncMissed } from './actions.js';
-import { toast } from './parts/toast.js';
 import { loadLang, setSystemLang, t, warmLang } from './i18n.js';
 import { setClock } from './util.js';
 import { bindFamily, showLock } from './family.js';
@@ -35,7 +34,7 @@ import { mountIdle } from './parts/idle.js';
 import { setUiScale, setScreenEdges, setTextSize, sizeForPanel } from './scale.js';
 import { mountPower } from './power.js';
 import { applyTheme } from './theme.js';
-import { loadNotes, bindSystemEvents, tellHiddenMoved } from './system.js';
+import { loadNotes, bindSystemEvents, tellDamaged, tellHiddenMoved } from './system.js';
 import { loadAddonTheme } from './addontheme.js';
 
 const $ = (id) => document.getElementById(id);
@@ -161,7 +160,7 @@ async function boot() {
   syncScreen();
   const routed = location.hash.length > 1 || (settings.view === 'library' && !returned);
   if (!routed) bg.start();   // Home it is: its picture is asked for before everything below
-  api.getDataNotices().then((ns) => ns.forEach((n, i) => setTimeout(() => toast(t('notice.' + n.kind, { f: n.file })), 600 + i * 3400))).catch(() => {});
+  tellDamaged();
   bindBackendEvents();
   bindShopEvents();
   bindFriendsEvents();

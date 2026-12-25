@@ -489,7 +489,7 @@ fn wikitext(v: &Value) -> Option<&str> {
 }
 
 /// A game Steam does not have: the page with exactly this title. Only the title is sent.
-fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
+pub(crate) fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
     let name: String = title.chars().filter(|c| !matches!(c, '™' | '®' | '©')).collect();
     let name = name.trim();
     if name.is_empty() || name.len() > 200 || name.contains(['#', '<', '>', '[', ']', '|', '{', '}', '_']) {
@@ -509,7 +509,7 @@ fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
 }
 
 /// Ok(None): the wiki has no page for this appid. Err: the service could not be asked.
-fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
+pub(crate) fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
     let html = match http.get(&format!("https://www.pcgamingwiki.com/api/appid.php?appid={appid}")) {
         Ok(b) => String::from_utf8_lossy(&b).into_owned(),
         Err(NetError::NotFound) => return Ok(None),
@@ -821,7 +821,7 @@ fn xml_tag(s: &str, name: &str) -> Option<String> {
     Some(v.trim().to_string())
 }
 
-fn resolve_vanity(http: &dyn Http, name: &str) -> Option<String> {
+pub(crate) fn resolve_vanity(http: &dyn Http, name: &str) -> Option<String> {
     let b = http.get(&format!("https://steamcommunity.com/id/{}?xml=1", enc(name))).ok()?;
     xml_tag(&String::from_utf8_lossy(&b), "steamID64").filter(|i| steam_id64(i))
 }

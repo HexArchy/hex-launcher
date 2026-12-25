@@ -192,7 +192,7 @@ pub struct EpicProduct {
     pub final_minor: i64,
 }
 
-const SEARCH_QUERY: &str = "query($c:String,$l:String){Catalog{searchStore(count:14,country:$c,locale:$l,sortBy:\"currentPrice\",sortDir:\"DESC\",category:\"games/edition/base\",onSale:true){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
+const SEARCH_QUERY: &str = "query($c:String!,$l:String){Catalog{searchStore(count:14,country:$c,locale:$l,sortBy:\"currentPrice\",sortDir:\"DESC\",category:\"games/edition/base\",onSale:true){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
 
 /// Slugs may only contain `[a-z0-9-/]`, which also keeps them safe in links.
 fn clean_slug(s: &str) -> Option<String> {
@@ -251,7 +251,7 @@ fn graphql_url(query: &str, vars: &serde_json::Value) -> String {
     format!("https://store.epicgames.com/graphql?query={}&variables={}", enc(query), enc(&vars.to_string()))
 }
 
-const FIND_QUERY: &str = "query($k:String,$c:String,$l:String){Catalog{searchStore(keywords:$k,count:8,country:$c,locale:$l,category:\"games/edition/base\"){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
+const FIND_QUERY: &str = "query($k:String,$c:String!,$l:String){Catalog{searchStore(keywords:$k,count:8,country:$c,locale:$l,category:\"games/edition/base\"){elements{title urlSlug productSlug offerMappings{pageSlug pageType} keyImages{type url} price(country:$c){totalPrice{discountPrice originalPrice currencyCode currencyInfo{decimals}}}}}}}";
 
 /// Search accepts only a product whose normalised title equals the wanted one (like GOG): editions, DLC and sequels never match.
 pub fn pick<'a>(products: &'a [EpicProduct], title: &str) -> Option<&'a EpicProduct> {
@@ -496,5 +496,13 @@ mod tests {
         assert!(quote(&ctx2, "Hades", "US", "US", "en").is_none());
         let _ = std::fs::remove_dir_all(&cache.root);
         let _ = std::fs::remove_dir_all(&c2.root);
+    }
+
+    /// Epic answers 400 to a query whose country may be missing (`price` wants `String!`): both lists stayed empty for ever.
+    #[test]
+    fn the_country_is_not_optional() {
+        for q in [SEARCH_QUERY, FIND_QUERY] {
+            assert!(q.contains("price(country:$c)") && q.contains("$c:String!,"), "{q}");
+        }
     }
 }

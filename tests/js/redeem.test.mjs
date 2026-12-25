@@ -32,13 +32,13 @@ const STUBS = {
   'dom.js': null, 'keyshape.js': null, 'redeem.js': null, 'searchindex.js': null,
   'fly.js': 'export const flyToPage = () => {};', 'offline.js': 'export const onNetworkBack = () => {};',
   'ipc.js': G + 'export const api = new Proxy({}, { get: (_, cmd) => async (...a) => { x.asked.push([cmd, ...a]); return cmd === "shopSearch" ? x.shop : undefined; } });',
-  'state.js': G + `export const state = x.state; export const set = (s) => Object.assign(x.state, s); export const subscribe = (f) => x.listeners.push(f); export const isChild = () => x.child;
+  'state.js': G + `export const state = x.state; export const set = (s) => Object.assign(x.state, s); export const subscribe = (f) => x.listeners.push(f); export const isChild = () => x.child; export const returnTo = (to) => Object.assign(x.state, to);
     export const launcherInfo = (s) => x.launchers[s] || null; export const gameById = () => null; export const searchGames = (q) => (/half/i.test(q) ? [{ id: 'steam:1', title: 'Half' }] : []);
     export const recentlyPlayed = () => []; export const pageFromOverlay = () => {}; export const takeOverlayAt = () => null; export const warmSearch = () => {};`,
   'actions.js': 'export const play = () => {};', 'i18n.js': 'export const t = (k, p) => k + (p ? JSON.stringify(p) : "");',
   'util.js': 'export const debounce = (f) => (...a) => setTimeout(f, 0, ...a); export const sourceShort = (s) => s;',
   'a11y.js': G + 'export const say = (s) => x.said.push(s);', 'grid.js': 'export const repeated = () => new Set(); export const setFocusCell = () => {}; export const COLS = 6, STORE_COLS = 4;',
-  'vgrid.js': 'export const createVGrid = () => ({ setList() {}, has: () => true, reveal() {} });', 'storecard.js': 'export const createStoreCard = () => document.createElement("div");',
+  'vgrid.js': 'export const createVGrid = () => ({ setList() {}, has: () => true, reveal() {} });', 'storecard.js': 'export const keepFaces = () => {}; export const createStoreCard = () => document.createElement("div");',
   'shop.js': 'export const openStorePage = () => {};', 'osk.js': 'export const openOsk = () => {}, closeOsk = () => {}, isOskOpen = () => false, oskTarget = () => null;',
   'scale.js': 'export const unitPx = () => 1;', 'nav.js': 'export const reveal = () => {};', 'ime.js': 'export const unfinished = () => false;',
   'settingsindex.js': 'export const findSettings = (q) => (q === "sound" ? [{ page: "sound", key: "s", label: "Sound" }] : []); export const learn = async () => {};',

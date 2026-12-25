@@ -1,0 +1,10 @@
+{
+  "web": {
+    "/news": {
+      "items": [
+        { "id": 1, "title": "Season two is here", "from": "Example News", "url": "https://example.com/news/1" },
+        { "id": 2, "title": "The river is open", "from": "Example News", "url": "https://example.com/news/2" }
+      ]
+    }
+  }
+}

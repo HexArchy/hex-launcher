@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, feature, takeOverlayAt, isChild } from '../state.js';
+import { state, set, subscribe, feature, takeOverlayAt, returnTo, isChild } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadAccounts, loadComponents } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
@@ -136,13 +136,9 @@ export function mountSettings(root) {
     if (topKey[top]) rl.focusKey(topKey[top]);
   }
   const keepTop = () => { const r = rl.current(); if (r) topKey[top] = r.key; };
-  const outAgain = () => {
-    const { overlay, at } = cameFrom;
-    set({ overlay, overlayAt: at });
-    if (at && at.keep) setTimeout(() => { if (state.overlayAt === at) state.overlayAt = null; }, 0);   // a screen that needs none of it
-  };
   /** What page `p` was opened over from outside of Settings. */
   const outside = (p) => (cameFrom && cameFrom.page === p && !cameFrom.below ? { overlay: cameFrom.overlay, at: cameFrom.at } : null);
+  const outAgain = () => returnTo(cameFrom);
   const goBack = () => {
     if (cameFrom && page === cameFrom.page && cameFrom.below) {
       const { below, before } = cameFrom;
@@ -162,20 +158,21 @@ export function mountSettings(root) {
   const jump = (p, key) => {
     const r = rl.current(), below = { page, key: r && r.key };
     cameFrom = { page: p, below, before: cameFrom };
-    open(p);
-    if (rl.el(key)) rl.focusKey(key); else wantKey = key;
+    open(p, key);
   };
-  const open = (p) => {
+  /** `key`: the row the focus goes to, when it is not the first one. */
+  const open = (p, key = null) => {
     if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; }
     const up = parentOf(p), r = rl.current();
     if (!page && up === top) keepTop();
     else if (page === up && r) cameBy[p] = r.key;
     page = p; rl.fi = 0; lost.delete(p); read(p); render(true);
+    if (key) { if (rl.el(key)) rl.focusKey(key); else wantKey = key; }
     if (p === 'sync') sync.load(); if (p === 'signins') signins.load();
   };
 
   /** What the pages in files of their own work with: parts/storepages.js says what it is. */
-  const shared = { rl, nav, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
+  const shared = { rl, nav, show: (p, key) => open(p, key), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
   const frames = framesRow(rl, shared.rerender);
   const modules = [createStorePages(shared), createSystemPages(shared)];
   for (const m of modules) { Object.assign(load, m.load); Object.assign(blank, m.blank); }
@@ -460,6 +457,8 @@ export function mountSettings(root) {
   });
 
   return {
+    /** For the search over this page (false: a page of one add-on, or a page behind it, has no address). */
+    here: () => { const out = outside(page || top); return page !== 'addon' && !DEV_UP[page] && { page: page || top, key: (rl.current() || {}).key, ...(out ? { out } : {}) }; },
     command(cmd) {
       wantKey = null;
       if (rl.command(cmd)) return true;

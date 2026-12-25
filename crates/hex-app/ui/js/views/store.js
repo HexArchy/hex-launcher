@@ -521,17 +521,30 @@ export function mountStore(root) {
   /** The view as it stands: with another one the focus starts anew. */
   const viewSig = () => state.storeTab + (state.storeTab === 'catalog' ? cat.mode : '') + (cells.some((r) => r.nothing) ? ':none' : '');
 
+  /** Where the focused tile stands in the list. */
+  const placeOf = () => { const c = cur(); return c && c.el.isConnected ? { id: idOf(c), y: c.el.getBoundingClientRect().top - list.getBoundingClientRect().top } : null; };
+  /** Cards out of view have a guessed height until they are seen: drawn again they take the one they had, or everything below them moves. */
+  function keepHeights(tall) {
+    const again = cells.flat().filter((c) => c.item && tall.get(idOf(c)));
+    if (!again.length) return;
+    const cs = getComputedStyle(again[0].el), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) || 0;
+    for (const c of again) c.el.style.containIntrinsicHeight = `auto ${tall.get(idOf(c)) - pad}px`;
+  }
+
   function render(animate = false) {
     if (!animate && growGrid()) { paint(false); return; }
-    const at = viewSig() === shownSig ? scroll.scrollTop : 0;
+    const at = viewSig() === shownSig ? scroll.scrollTop : 0, stood = placeOf(), tall = new Map(cells.flat().filter((c) => c.item).map((c) => [idOf(c), c.el.offsetHeight]));
     renderBody();
+    keepHeights(tall);
     const sig = viewSig();
     // the same view with more in it stays where it is, the front comes back where one left it, another view starts at its top
     const top = landing ? landing.top : sig === shownSig ? at : 0;
     const landed = !!landing && moved;   // its row may stand scrolled sideways
     if (landed) landing = null;
     if (scroll.scrollTop !== top) scroll.scrollTop = top;
-    paint((top > 0 || landed) && state.input !== 'mouse');
+    // the tile where it was needs no scrolling; on the way in the screen still slides, and it would be measured too low
+    const now = placeOf(), still = sig === shownSig && top === at && now && stood && now.id === stood.id && Math.abs(now.y - stood.y) < 2;
+    paint((top > 0 || landed) && !still && state.input !== 'mouse');
     if (animate || sig !== shownSig) enter([...list.children].slice(0, 12), 0);
     shownSig = sig;
   }

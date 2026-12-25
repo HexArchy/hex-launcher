@@ -51,6 +51,25 @@ test('Exit asks first, and a double press never answers', async () => {
   state.running = {};
 });
 
+test('the rows go round for a press, and stop at the ends while the arrow is held', async () => {
+  const was = api.couchStatus;
+  api.couchStatus = async () => ({ audio: null, power: { sleep: true, restart: true, shutdown: true } });
+  openCouch();
+  await settle();
+  const on = () => app.querySelectorAll('.cm-row').findIndex((x) => x.names.has('on')), last = rows().length - 1;
+  couchCommand('first');
+  couchCommand('up', true);
+  assert.equal(on(), 0);
+  couchCommand('up');
+  assert.equal(on(), last);
+  couchCommand('down', true);
+  assert.equal(on(), last);
+  couchCommand('down');
+  assert.equal(on(), 0);
+  couchCommand('back');
+  api.couchStatus = was;
+});
+
 test('the volume says that Left and Right change it', async () => {
   const was = api.couchStatus;
   api.couchStatus = async () => ({ audio: { volume: 40, muted: false, outputs: [] }, power: {} });

@@ -19,6 +19,15 @@ export async function loadNotes() {
   try { set({ notes: await api.notesList() }); return true; } catch (e) { console.error(e); return false; }
 }
 
+/** What was damaged at the start (`get_data_notices`, a note of kind `data`). `file`: what the backend read; the page speaks of settings and library, not of files. */
+export const dataText = (kind, file) => t(/^undo/.test(kind) ? 'notice.' + kind : `notice.${file.startsWith('settings') ? 'settings' : 'library'}.${kind}`);
+const WORST = ['undoLost', 'reset', 'mended', 'restored', 'undone'];
+/** One message, the worst of them; each has its note behind the bell. */
+export async function tellDamaged() {
+  const list = await api.getDataNotices().catch(() => []), n = list.sort((a, b) => WORST.indexOf(a.kind) - WORST.indexOf(b.kind))[0];
+  if (n) setTimeout(() => toast(dataText(n.kind, n.file)), 600);
+}
+
 /** One line for a note: the backend stores facts (kind, game title, a price / count), the words come from here. */
 export function noteText(n) {
   switch (n.kind) {
@@ -31,6 +40,7 @@ export function noteText(n) {
     case 'stayed': return t('note.stayed.' + n.title, { why: t('note.why.' + n.body) });
     case 'update': return t('note.update', { v: n.title });
     case 'signin': return t('note.signin', { p: n.title });
+    case 'data': return dataText(n.title, n.key);
     case 'time': return n.title === '0' ? t('note.time.over') : t(n.body === 'evening' ? 'note.time.evening' : 'note.time.day', { n: n.title });
     default: return n.title;
   }
@@ -127,6 +137,7 @@ export async function openNote(n, jump = null, out = null) {
   else if (n.kind === 'done') { const g = gameById(n.key); tab(g ? { screen: 'page', pageId: g.id, pageOver: null, pageFrom: state.screen === 'page' ? state.pageFrom : state.screen } : { screen: 'home', homeJump: 'recent' }); }
   else if (n.kind === 'update') import('./parts/update.js').then((m) => m.askAgain());
   else if (n.kind === 'signin') (jump || settingsFrom)('stores', 'nav-store-' + n.key);
+  else if (n.kind === 'data') (jump || settingsFrom)('backups');
 }
 
 /** The system notification of this note was clicked; the window is in front already. A note that is gone by now leads nowhere. */
