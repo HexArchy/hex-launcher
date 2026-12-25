@@ -312,11 +312,12 @@ pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashM
     out
 }
 
-/// Wishlist appids; empty for a private or empty profile (`{"response":{}}`).
-pub fn parse_wishlist(bytes: &[u8]) -> Option<Vec<u32>> {
+/// Wishlist appids and when each was wished for; empty for a private or empty profile (`{"response":{}}`).
+pub fn parse_wishlist(bytes: &[u8]) -> Option<Vec<(u32, Option<i64>)>> {
     let v: Value = serde_json::from_slice(bytes).ok()?;
     let r = v.get("response")?;
-    Some(r.get("items").and_then(Value::as_array).map(|a| a.iter().filter_map(|i| u32::try_from(num(i.get("appid")?)?).ok()).collect()).unwrap_or_default())
+    let item = |i: &Value| Some((u32::try_from(num(i.get("appid")?)?).ok()?, i.get("date_added").and_then(num)));
+    Some(r.get("items").and_then(Value::as_array).map(|a| a.iter().filter_map(item).collect()).unwrap_or_default())
 }
 
 pub fn to_price(raw: &Raw, ctx: &Ctx, fetched_at: i64, stale: bool) -> Price {
@@ -514,9 +515,9 @@ pub fn meta(ctx: &Ctx, appids: &[u32], region: &str, lang: &str, network: bool) 
     out
 }
 
-/// `Ok(appids)` (empty: private profile or empty list) or `Err(())` when Steam did not answer.
+/// `Ok(what parse_wishlist finds)` (empty: private profile or empty list) or `Err(())` when Steam did not answer.
 #[allow(clippy::result_unit_err, reason = "the only failure is \"Steam did not answer\"; callers map it to a status")]
-pub fn fetch_wishlist(ctx: &Ctx, steamid: &str) -> Result<Vec<u32>, ()> {
+pub fn fetch_wishlist(ctx: &Ctx, steamid: &str) -> Result<Vec<(u32, Option<i64>)>, ()> {
     if steamid.len() != 17 || !steamid.bytes().all(|b| b.is_ascii_digit()) {
         return Err(());
     }
@@ -585,8 +586,9 @@ mod tests {
         assert_eq!(m[0].0, 1245620);
         assert_eq!(m[0].1.name, "ELDEN RING");
         assert!(m[0].1.description.as_ref().unwrap().contains("ФЭНТЕЗИЙНЫЙ"));
-        assert_eq!(parse_wishlist(&fx("steam_wishlist.json")).unwrap(), vec![1245620, 1145360, 570]);
-        assert_eq!(parse_wishlist(&fx("steam_wishlist_private.json")).unwrap(), Vec::<u32>::new());
+        assert_eq!(parse_wishlist(&fx("steam_wishlist.json")).unwrap(), [(1245620, Some(1700000000)), (1145360, Some(1700000100)), (570, Some(1700000200))]);
+        assert_eq!(parse_wishlist(br#"{"response":{"items":[{"appid":5}]}}"#).unwrap(), [(5, None)]);
+        assert!(parse_wishlist(&fx("steam_wishlist_private.json")).unwrap().is_empty());
         assert!(parse_wishlist(b"<html>").is_none());
     }
 

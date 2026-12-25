@@ -699,21 +699,24 @@ impl ShopService {
     /// Import the public Steam wishlist of the signed-in account. Owned games and games already listed are skipped.
     pub fn import_steam_wishlist(&self, steamid: Option<&str>, owned: &Owned) -> ImportResult {
         let Some(steamid) = steamid else { return ImportResult { added: 0, total: 0, status: ImportStatus::NotSignedIn } };
-        let Ok(ids) = self.with_ctx(true, |ctx| steam::fetch_wishlist(ctx, steamid)) else {
+        let Ok(wished) = self.with_ctx(true, |ctx| steam::fetch_wishlist(ctx, steamid)) else {
             return ImportResult { added: 0, total: 0, status: ImportStatus::Failed };
         };
-        if ids.is_empty() {
+        if wished.is_empty() {
             return ImportResult { added: 0, total: 0, status: ImportStatus::PrivateOrEmpty };
         }
-        let total = ids.len() as u32;
+        let total = wished.len() as u32;
+        let ids: Vec<u32> = wished.iter().map(|w| w.0).collect();
         let metas = self.with_ctx(true, |ctx| steam::meta(ctx, &ids, &ctx.settings.region, ctx.settings.names_lang(), true));
         let now = self.now();
         let new = |w: &mut Wishlist| {
             let mut added = 0;
-            for id in &ids {
+            for (id, at) in &wished {
                 let key = format!("steam:{id}");
                 let Some(m) = metas.get(id) else { continue };
-                if !owned.check(&key, &m.name).owned && w.add(&key, &m.name, now) {
+                // wished for on Steam long ago, not today; the price history begins today all the same
+                let since = at.filter(|t| *t > 0 && *t <= now).unwrap_or(now);
+                if !owned.check(&key, &m.name).owned && w.add(&key, &m.name, since) {
                     added += 1;
                 }
             }

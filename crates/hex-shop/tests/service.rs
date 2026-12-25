@@ -322,7 +322,8 @@ fn history_is_not_recorded_for_other_games() {
 
 #[test]
 fn import_from_steam() {
-    let (s, d) = svc("import", net());
+    let http = net();
+    let (s, d) = svc("import", http.clone());
     let id = "76561198000000000";
     let owned = Owned::new(vec![OwnedRef { id: "steam:1245620".into(), title: "ELDEN RING".into(), installed: false }]);
     assert_eq!(s.import_steam_wishlist(None, &owned).status, ImportStatus::NotSignedIn);
@@ -331,7 +332,18 @@ fn import_from_steam() {
     assert_eq!((r.status, r.added, r.total), (ImportStatus::Ok, 0, 3));
     let r = s.import_steam_wishlist(Some(id), &nothing());
     assert_eq!((r.status, r.added), (ImportStatus::Ok, 1));
-    assert_eq!(s.store_home(&nothing(), true).wishlist.len(), 1);
+    let wishes = s.store_home(&nothing(), true).wishlist;
+    assert_eq!((wishes.len(), wishes[0].added_at), (1, 1_700_000_000), "the day it was wished for on Steam");
+    let now = parse_iso("2026-12-12T12:00:00Z").unwrap();
+    let page = s.game_page("steam:1245620", None, &nothing()).unwrap();
+    assert_eq!(page.history.iter().map(|p| p.at).collect::<Vec<_>>(), [now], "prices are known from the import on");
+    // a clock that runs behind, or no date at all
+    for date in [",\"date_added\":1900000000", ",\"date_added\":0", ""] {
+        s.wishlist_remove("steam:1245620").unwrap();
+        http.set_contains("GetWishlist", format!(r#"{{"response":{{"items":[{{"appid":1245620{date}}}]}}}}"#));
+        assert_eq!(s.import_steam_wishlist(Some(id), &nothing()).added, 1);
+        assert_eq!(s.store_home(&nothing(), true).wishlist[0].added_at, now, "{date}");
+    }
     assert_eq!(s.import_steam_wishlist(Some("not-an-id"), &nothing()).status, ImportStatus::Failed);
     let (s2, d2) = svc("import2", Arc::new(FakeHttp::new().with_contains("GetWishlist", fx("steam_wishlist_private.json"))));
     assert_eq!(s2.import_steam_wishlist(Some(id), &nothing()).status, ImportStatus::PrivateOrEmpty);
