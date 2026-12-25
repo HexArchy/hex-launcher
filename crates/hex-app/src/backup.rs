@@ -10,7 +10,7 @@ use crate::launchopts::{self, Opts};
 use crate::state::AppState;
 use crate::syncfolder::{self, within};
 use crate::synclock::Place;
-use crate::sysmod::{base_root, open_dir, stamp, sync_tray};
+use crate::sysmod::{base_root, stamp, sync_tray};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use hex_core::Settings;
 use hex_shop::{ShopBackup, ShopService};
@@ -737,8 +737,10 @@ pub fn backup_list(app: AppHandle) -> Vec<BackupEntry> {
 }
 
 #[tauri::command(async)]
-pub fn backup_open_folder() {
-    open_dir(&backups_dir());
+pub fn backup_open_folder() -> CmdResult<()> {
+    let dir = backups_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    crate::platform::get().launcher().open_path(&dir).map_err(|e| e.to_string())
 }
 
 /// What a backup holds and what restoring it would change. Changes nothing.

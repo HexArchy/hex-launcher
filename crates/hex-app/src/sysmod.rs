@@ -693,7 +693,7 @@ pub fn reveal(path: &Path) {
     let _ = crate::platform::get().launcher().reveal(path);
 }
 
-pub fn open_dir(dir: &Path) {
+fn open_dir(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     let _ = crate::platform::get().launcher().open_path(dir);
 }

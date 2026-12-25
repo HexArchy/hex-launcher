@@ -702,13 +702,19 @@ pub async fn saves_set(
 #[serde(rename_all = "camelCase")]
 pub struct SavesSettings {
     auto_all: bool,
+    /// How many copies of each kind a game keeps.
+    keep: u32,
     /// Saves go on on the other PCs; nothing while the library is not synced.
     travel_all: Option<bool>,
 }
 
 #[tauri::command]
 pub async fn saves_settings(app: AppHandle) -> CmdResult<SavesSettings> {
-    blocking(move || Ok(SavesSettings { auto_all: cfg().auto_all, travel_all: travel::all(&app) })).await
+    blocking(move || {
+        let c = cfg();
+        Ok(SavesSettings { auto_all: c.auto_all, keep: c.keep, travel_all: travel::all(&app) })
+    })
+    .await
 }
 
 /// `what`: "exclude", "include", "remove" (a folder the user added) or "open".

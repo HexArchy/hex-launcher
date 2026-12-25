@@ -13,7 +13,9 @@ const { state, set, setLibrary } = await import(ui + 'js/state.js');
 const { mountManage, openManage } = await import(ui + 'js/views/manage.js');
 const { ACTIONS } = await import(ui + 'js/searchplaces.js');
 const { t } = await import(ui + 'js/i18n.js');
-const { closeMenu, isMenuOpen } = await import(ui + 'js/parts/menu.js');
+const { closeMenu, isMenuOpen, menuCommand } = await import(ui + 'js/parts/menu.js');
+
+const { pinCommand, isPinOpen } = await import(ui + 'js/parts/pinpad.js');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 Object.getPrototypeOf(app).animate = () => ({});
@@ -81,4 +83,74 @@ test('the search lands on the row, or in "More..." on the thing itself, and star
       } else assert.ok(on === key || (id === 'opts' && on === 'args'), `${g.id} ${id}: ${on}`);
     }
   }
+});
+
+const items = () => menu.querySelectorAll('.menu-item').map((r) => r.querySelector('.menu-lbl').textContent);
+/** A home with children; the rules are known only after the PIN, as in src/family. Answers with what was saved. */
+function home(rules, parent = false) {
+  const saved = [], was = { ask: api.familyState, pin: api.familyParent, set: api.familyChildSet, list: api.profilesList };
+  const view = () => ({ profile: 'default', child: false, broken: false, pins: ['default'], asks: [], parent, folder: '', children: Object.fromEntries(Object.entries(rules).map(([k, r]) => [k, parent ? { rules: r } : null])) });
+  api.familyState = async () => view();
+  api.familyParent = async () => { parent = true; return view(); };
+  api.familyChildSet = async (p, r) => { if (!parent) throw 'family:pin'; saved.push([p, r]); rules[p] = r; return view(); };
+  api.profilesList = async () => [{ id: 'default', name: '' }, { id: 'k1', name: 'Ann' }, { id: 'k2', name: 'Kim' }].filter((p) => p.id === 'default' || rules[p.id]);
+  set({ family: view() });
+  return { saved, lapse() { parent = false; set({ family: view() }); }, end() { Object.assign(api, { familyState: was.ask, familyParent: was.pin, familyChildSet: was.set, profilesList: was.list }); set({ family: null }); } };
+}
+const LIMITS = { minutes: 60, until: 1260, freeMinutes: 120, freeUntil: null, freeDays: 96 };
+
+test('"Allow for a child" is the first thing behind "More...", only where there is a child, and the page has no row for it', async () => {
+  const { canAllowKid } = await import(ui + 'js/family.js'), label = t('fam.allowGame');
+  const more = async (g) => { await open(() => openManage(g.id)); root.querySelectorAll('.st-row').find((r) => r.dataset.key === 'more').click(); return items(); };
+  assert.ok(!(await more(steam)).includes(label));
+  const h = home({ k1: { ...LIMITS, games: [] } });
+  assert.equal((await more(steam))[0], label);
+  assert.ok(!rows().includes('kid') && rows().length <= 12);
+  await open(() => ACTIONS.kid[1](steam), 400);
+  assert.ok(isMenuOpen() && item() === label, 'the search lands on it');
+  assert.deepEqual([{ installed: false }, { hidden: true }, { addon: 'x' }].map((x) => canAllowKid({ ...steam, ...x })), [false, false, false]);
+  set({ family: { ...state.family, child: true } });
+  assert.equal(canAllowKid(steam), false, 'not in a child\'s own profile');
+  h.end();
+});
+
+test('a tick allows the game and takes it back: the limits, the other games and the other child stay as they are', async () => {
+  const { allowForChild } = await import(ui + 'js/family.js');
+  const two = state.games.find((g) => g.copies && g.copies.length > 1), ids = two.copies.map((c) => c.id);
+  const h = home({ k1: { ...LIMITS, games: ['epic:other'] }, k2: { ...LIMITS, games: ['epic:other', ids[1]] } });
+  const ask = () => { const p = allowForChild(two, () => null); return { p }; };
+  closeMenu();
+  const { p } = ask();
+  await wait(20);
+  assert.ok(isPinOpen() && !isMenuOpen(), 'the PIN first');
+  for (let i = 0; i < 4; i++) pinCommand('accept');
+  pinCommand('settings');
+  await p;
+  assert.deepEqual(items(), ['Ann', 'Kim']);
+  assert.deepEqual(menu.querySelectorAll('.menu-item').map((r) => r.getAttribute('aria-checked')), ['false', 'true']);
+  menuCommand('accept');
+  assert.deepEqual(h.saved, [], 'a press left over from the PIN chooses nobody');
+  const press = async (i) => { await wait(20); menu.querySelectorAll('.menu-item')[i].click(); await wait(20); };
+  await wait(620);
+  await press(0);
+  assert.equal(h.saved[0][0], 'k1');
+  assert.deepEqual({ ...h.saved[0][1], games: [...h.saved[0][1].games].sort() }, { ...LIMITS, games: ['epic:other', ...new Set([two.id, ...ids])].sort() });
+  await ask().p;
+  assert.ok(!isPinOpen(), 'a parent is asked once');
+  await press(1);
+  assert.deepEqual(h.saved[1], ['k2', { ...LIMITS, games: ['epic:other'] }], 'every version is taken back');
+  await ask().p;
+  await press(0);
+  assert.deepEqual(h.saved[2], ['k1', { ...LIMITS, games: ['epic:other'] }]);
+  // the parent's time ran out while the menu stood open: the PIN again, and the rules are whole
+  await ask().p;
+  h.lapse();
+  await press(1);
+  assert.ok(isPinOpen());
+  for (let i = 0; i < 4; i++) pinCommand('accept');
+  pinCommand('settings');
+  await wait(50);
+  assert.equal(h.saved.length, 4);
+  assert.deepEqual([h.saved[3][0], { ...h.saved[3][1], games: [...h.saved[3][1].games].sort() }], ['k2', { ...LIMITS, games: ['epic:other', ...new Set([two.id, ...ids])].sort() }]);
+  h.end();
 });

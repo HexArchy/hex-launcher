@@ -277,3 +277,50 @@ test('the hint bar names what the press does with this game, and nothing while t
   assert.equal(startHint(two), 'play.play');
   await p;
 });
+
+test('beside a running game Play asks first: nothing, close it and play, or both', async () => {
+  const say = (i) => { layer.querySelectorAll('.menu-item')[i].click(); };
+  answer.quit_game = () => 1;
+  answer.game_process_count = () => 0;
+  answer.game_end_now = () => true;
+  tell(two.id, 'running');
+  const l = launch();
+  let p = l.run();
+  await sleep(20);
+  assert.ok(isMenuOpen() && layer.textContent.includes(two.id));
+  say(0);
+  await p;
+  assert.deepEqual([l.n, calls('quit_game').length, state.pressed], [0, 0, null]);
+  p = l.run();
+  await sleep(20);
+  say(1);
+  await p;
+  assert.deepEqual([l.n, calls('quit_game').length], [1, 1]);
+  stopWaiting(one.id);
+  tell(one.id, 'stopped');
+  p = l.run();
+  await sleep(20);
+  say(2);
+  await p;
+  assert.deepEqual([l.n, calls('quit_game').length, state.running[two.id]], [2, 1, 'running']);
+});
+
+test('no question when the other game does not close, runs on another PC, or this start is one for another PC', async () => {
+  answer.quit_game = () => 0;
+  answer.game_process_count = () => 1;
+  tell(two.id, 'running');
+  const l = launch(), p = l.run();
+  await sleep(20);
+  layer.querySelectorAll('.menu-item')[1].click();
+  await p;
+  assert.equal(l.n, 0, 'it still runs: nothing starts, and the menu offers to force it');
+  assert.ok(isMenuOpen());
+  closeMenu();
+  let far = 0;
+  await play(one.id, 'here', null, async () => { far++; }, 'Desk');
+  assert.equal(far, 1);
+  stopWaiting(one.id);
+  (hear['game-state'] || []).forEach((f) => f({ payload: { id: two.id, state: 'running', outside: true } }));
+  await l.run();
+  assert.equal(l.n, 1);
+});

@@ -1,17 +1,19 @@
 // Settings > System > Backups: make a backup, the list of them, and one backup with what is in it and what restoring would change.
 // Nothing is changed before "Restore" is pressed and confirmed. Sync between PCs: syncrows.js.
-import { t, plural, locale } from '../i18n.js';
+import { t, plural, locale, cap } from '../i18n.js';
 import { state, set } from '../state.js';
 import { api } from '../ipc.js';
 import { clockOpts, fmtSize, fmtPlaytime, gamesCountText } from '../util.js';
 import { openMenu } from './menu.js';
 import { toast } from './toast.js';
 import { withBackupPin } from '../family.js';
+import { saveWhen } from './savetext.js';
 
 const PARTS = ['library', 'settings', 'wishlist', 'options'];
 const ERRORS = ['tooBig', 'damaged', 'notOurs', 'newer', 'unreadable', 'safety', 'failed'];
 const sizeText = (b) => (b < 1048576 ? t('bk.kb', { n: Math.max(1, Math.round(b / 1024)) }) : fmtSize(b));
 const n = (key, count) => t('bk.count', { n: count, w: plural(key, count) });
+/** A date inside a sentence; as a name of its own a backup is called by saveWhen(). */
 export const dateText = (at) => new Date(at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', ...clockOpts() });
 export const backupError = (e) => { const k = String((e && e.message) || e); return t('bk.e.' + (ERRORS.includes(k) ? k : 'failed')); };
 
@@ -82,10 +84,10 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
   function effectText(all) {
     const e = all ? info.replace : info.merge, lib = chosen.has('library') && info.library;
     const out = lib ? [e.games && t('bk.ef.games', { n: e.games }), e.collectionsAdded && t('bk.ef.colAdd', { n: e.collectionsAdded }), e.customAdded && t('bk.ef.cusAdd', { n: e.customAdded })] : [];
-    if (!all) return [...out.filter(Boolean), t('bk.ef.keeps')].join(' · ');
+    if (!all) return cap([...out.filter(Boolean), t('bk.ef.keeps')].join(' · '));
     if (lib) out.push(e.gamesLosing && t('bk.ef.lose', { n: e.gamesLosing }), e.collectionsRemoved && t('bk.ef.colDel', { n: e.collectionsRemoved }), e.customRemoved && t('bk.ef.cusDel', { n: e.customRemoved }));
     if (chosen.has('wishlist')) out.push(info.wishlistRemoved && t('bk.ef.wishDel', { n: info.wishlistRemoved }));
-    return out.filter(Boolean).join(' · ') || t('bk.ef.same');
+    return cap(out.filter(Boolean).join(' · ') || t('bk.ef.same'));
   }
 
   /** The own games the chosen way brings in, with what each would start: a backup from somebody else can name any program. */
@@ -99,6 +101,7 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
   }
 
   const dir = () => { const d = (state.env && state.env.dataDir) || ''; return d + (/^[/~]/.test(d) ? '/backups' : '\\backups'); };
+  const openFolder = () => api.backupOpenFolder().catch((e) => { console.error(e); toast(t('bk.folderFail', { dir: dir() })); });
   const toggle = (p) => { if (chosen.has(p)) chosen.delete(p); else chosen.add(p); rerender(); };
   const pick = (v) => { replace = v; rerender(); };
 
@@ -112,13 +115,13 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
       ...more,
       { key: 'h-list', kind: 'head', label: t('sys.copies') },
       ...(listFailed ? [{ key: 'again', kind: 'action', label: t('bk.listFail'), value: t(asking ? 'store.loading' : 'cat.retry'), run: load }] : list.length ? [] : [{ key: 'none', kind: 'info', label: t('bk.none') }]),
-      ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: dateText(b.at), desc: t(b.shared ? 'bk.shared' : b.auto ? 'bk.auto' : 'bk.byYou'), value: sizeText(b.size), run: () => openOne(b) })),
-      { key: 'folder', kind: 'action', desc: t('bk.folderHint'), run: () => api.backupOpenFolder().catch(() => {}) },
-      { key: 'note', kind: 'info', quiet: true, label: (list.length ? t('bk.intro') + ' ' : '') + t('bk.note', { dir: dir() }) },
+      ...list.map((b) => ({ key: 'b-' + b.name, kind: 'nav', label: saveWhen(b.at), desc: t(b.shared ? 'bk.shared' : b.auto ? 'bk.auto' : 'sv.k.manual'), value: sizeText(b.size), run: () => openOne(b) })),
+      { key: 'folder', kind: 'action', desc: list.length ? t('bk.folderHint') : '', run: openFolder },
+      { key: 'note', kind: 'info', quiet: true, label: t('bk.note') },
     ],
     pages: {
       restoreone: () => {
-        if (error) return [{ key: 'err', kind: 'info', label: error }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => preview(cur) }, { key: 'folder', kind: 'action', label: t('bk.folder'), run: () => api.backupOpenFolder().catch(() => {}) }];
+        if (error) return [{ key: 'err', kind: 'info', label: error }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => preview(cur) }, { key: 'folder', kind: 'action', label: t('bk.folder'), run: openFolder }];
         if (shut) return [{ key: 'shut', kind: 'info', label: t('bk.pinNeed') }, { key: 'pin', kind: 'action', locked: true, label: t('bk.pinGive'), run: () => preview(cur) }];
         if (!info) return [{ key: 'wait', kind: 'info', label: t('bk.reading') }];
         const parts = PARTS.filter((p) => info.parts.includes(p));
@@ -136,6 +139,6 @@ export function createBackupPages({ rl, show, isPage, rerender }) {
         return rows;
       },
     },
-    title: () => (cur ? dateText(cur.at) : t('set.cat.backups')),
+    title: () => (cur ? saveWhen(cur.at) : t('set.cat.backups')),
   };
 }

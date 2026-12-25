@@ -60,6 +60,7 @@ export function storeNow(s, k) {
 }
 export const storePatch = (s, k, on) => ({ sources: { ...(s.sources || {}), [k]: on }, [k + 'Catalog']: on });
 
+const KEEP = [3, 5, 10, 20];   // copies of saves (KEEP in src/saves.rs)
 const startMode = () => (state.settings.bigScreen ? 'big' : state.settings.startMinimized ? 'mini' : 'same');
 
 /** `s`: what views/settings.js gives to a module of pages (parts/storepages.js says what). */
@@ -100,6 +101,12 @@ export function createSystemPages(s) {
   async function setSaves(on) {
     saves.autoAll = on; rerender();
     try { await api.savesSet({ autoAll: on }); } catch (e) { console.error(e); saves.autoAll = !on; toast(t('toast.saveFail')); rerender(); }
+  }
+
+  async function setKeep(k) {
+    const was = saves.keep;
+    saves.keep = k; rerender();
+    try { await api.savesSet({ keep: k }); } catch (e) { console.error(e); saves.keep = was; toast(t('toast.saveFail')); rerender(); }
   }
 
   const pages = {
@@ -150,7 +157,8 @@ export function createSystemPages(s) {
     ],
 
     backups: () => bk.rows([
-      ...(saves ? [{ key: 'saves', kind: 'toggle', desc: t('set.d.savesHint'), on: saves.autoAll, run: () => setSaves(!saves.autoAll) }] : []),
+      ...(saves ? [{ key: 'saves', kind: 'toggle', desc: t('set.d.savesHint'), on: saves.autoAll, run: () => setSaves(!saves.autoAll) },
+        choice('keep', saves.keep, KEEP.map((k) => [k, String(k)]), setKeep, { title: t('sv.keep'), desc: t('sv.keepHint') })] : []),
       ...partRow('backups', 'saves', t('set.d.saves')),
     ]),
 

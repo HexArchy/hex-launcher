@@ -76,6 +76,36 @@ export async function withBackupPin(run) {
   return r ? r.ok : null;
 }
 
+// ---- one game for a child, from the game itself ("Manage game", "More...")
+
+/** Without a child profile there is nothing of it. What is allowed is known only after the PIN. */
+export const canAllowKid = (g) => { const f = state.family; return !!f && !isChild() && !f.broken && Object.keys(f.children).length > 0 && !!g.installed && !g.hidden && !g.addon; };
+
+/** The children by name, ticked where the game is allowed; a press allows it or takes it back. `anchor()`: the row it hangs on. */
+export async function allowForChild(g, anchor) {
+  const failed = (e) => { console.error(e); toast(t('toast.saveFail')); };
+  const ids = [...new Set([g.id, ...(g.copies || []).map((c) => c.id)])];
+  const has = (p) => ids.some((id) => state.family.children[p.id].rules.games.includes(id));
+  async function allow(p, on) {
+    try {
+      const f = await asParent(async () => {
+        const r = (state.family.children[p.id] || {}).rules;
+        if (!r) throw new Error('family:pin');   // the parent's time ran out while the menu stood open: the PIN brings the rules back
+        const rest = r.games.filter((id) => !ids.includes(id));   // the backend takes any one copy for all of them
+        return api.familyChildSet(p.id, { ...r, games: on ? [...rest, ...ids] : rest });
+      });
+      if (f) { set({ family: f }); toast(t(on ? 'fam.kidYes' : 'fam.kidNo', { name: profileName(p) })); }
+    } catch (e) { failed(e); }
+  }
+  try {
+    if (!await loadFamily()) { toast(t('toast.saveFail')); return; }
+    const byItself = !state.family.parent;   // after the PIN the last press was meant for its keys
+    if (!await becomeParent()) return;
+    const kids = state.family.children, list = (await api.profilesList()).filter((p) => kids[p.id] && kids[p.id].rules);
+    if (list.length) openMenu(anchor(), list.map((p) => { const on = has(p); return { label: profileName(p), check: on, run: () => allow(p, !on) }; }), { title: t('fam.allowWho'), align: 'right', index: 0, byItself });
+  } catch (e) { failed(e); }
+}
+
 // ---- hidden games
 
 export const hiddenLocked = () => !!state.family && state.family.hiddenLocked;

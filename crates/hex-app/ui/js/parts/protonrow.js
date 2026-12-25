@@ -49,7 +49,7 @@ export function createProtonRow({ el, rerender, shown }) {
     const game = id;
     await load(game);   // Steam may have been opened, closed or told otherwise since
     if (!info || !shown(game)) return;
-    if (!info.canSet) { api.protonOpen(game).catch((e) => { console.error(e); toast(t('pt.err.other')); }); return; }
+    if (!info.canSet) { toast(t('mg.opening', { app: 'Steam' })); api.protonOpen(game).catch((e) => { console.error(e); toast(t('pt.err.other')); }); return; }
     const names = [null, ...info.tools.map((x) => x.name), ...(info.current && !info.tools.some((x) => x.name === info.current) ? [info.current] : [])];
     const items = names.map((n) => ({ label: label(n), check: n === info.current, run: () => choose(game, n) }));
     openMenu(el(), items, { title: t('pt.row'), note: t('pt.note'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
@@ -58,7 +58,7 @@ export function createProtonRow({ el, rerender, shown }) {
     load,
     /** Something other than Steam's own choice is set. */
     get own() { return !!info && info.current != null; },
-    rows: () => (info ? [{ key: 'proton', kind: 'action', chev: true, label: t('pt.row'), desc: t(busy ? 'pt.working' : info.canSet ? 'pt.hint' : 'pt.inSteam'), value: label(info.current), run: pick }] : []),
+    rows: () => (info ? [{ key: 'proton', kind: 'action', ...(info.canSet ? { chev: true } : { mark: 'steam' }), label: t('pt.row'), desc: t(busy ? 'pt.working' : info.canSet ? 'pt.hint' : 'pt.inSteam'), value: label(info.current), run: pick }] : []),
     clear() { info = null; id = null; },
   };
 }

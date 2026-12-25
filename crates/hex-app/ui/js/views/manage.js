@@ -22,9 +22,10 @@ import { openMods, modsLine } from './mods.js';
 import { changeGameFile, removeGame } from '../custom.js';
 import { ownRows, pinRows, forgetNote } from '../usernote.js';
 import { undoLast } from '../undo.js';
+import { canAllowKid, allowForChild } from '../family.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
-const RARE = ['acc', 'verify', 'folder', 'app', 'copies', 'cut', 'pinmove'];   // behind "More..."
+const RARE = ['kid', 'acc', 'verify', 'folder', 'app', 'copies', 'cut', 'pinmove'];   // behind "More..."
 let at = null;   // the row to stand on when the screen opens
 /** `key`: a row of the screen; `inside`: the screen behind it (saves, look) at once, Back then leads to the row. */
 export const openManage = (id, key = null, inside = false) => {
@@ -181,6 +182,7 @@ export function mountManage(root) {
   /** Rare things, and what is done once: behind one row, or a row of its own when there is only one. */
   function rareRows(g) {
     const rows = [];
+    if (canAllowKid(g)) rows.push({ key: 'kid', kind: 'action', label: t('fam.allowGame'), run: () => allowForChild(g, () => rl.el(holder('kid'))) });
     if (twice(g)) rows.push(...accountRow(g));   // the versions stand in its place
     if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (g.installDir && !g.away) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
