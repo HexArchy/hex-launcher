@@ -397,6 +397,7 @@ fn rpcs3_discs_and_installed_games() {
     assert_eq!(exe(&g[0].1).1, ["--no-gui", "--fullscreen", &pc.s("ps3/Demon/PS3_GAME/USRDIR/EBOOT.BIN")]);
 }
 
+#[cfg(windows)] // its files hold Windows paths
 #[test]
 fn portable_pcsx2_with_its_data_in_another_folder() {
     let pc = Pc::new(Os::Windows);
@@ -422,6 +423,9 @@ fn cemu_counts_on_the_drive_of_the_console() {
         (Os::Windows, "drive/Cemu/Cemu.exe", "drive/Cemu/portable", "drive/Cemu/portable", None),
         (Os::Windows, "drive/Cemu/Cemu.exe", "home/AppData/Roaming/Cemu", "home/AppData/Roaming/Cemu", Some("wiiu/drive")),
     ] {
+        if os == Os::Windows && !cfg!(windows) {
+            continue; // its files hold Windows paths
+        }
         let pc = Pc::new(os);
         let set = mlc.map(|m| pc.s(m)).unwrap_or_default();
         pc.put(program, "")

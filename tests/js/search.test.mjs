@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { searchTitles } from '../../crates/hex-app/ui/js/searchindex.js';
+import { within } from '../../crates/hex-app/ui/js/fuzzy.js';
 
 const TITLES = ['Grand Theft Auto V', 'Grand Theft Auto: San Andreas', 'Grand Theft Auto: Vice City', 'The Witcher 3: Wild Hunt', 'The Witcher 2: Assassins of Kings', 'Counter-Strike 2', 'DOOM Eternal', 'Room 13',
   'S.T.A.L.K.E.R.: Shadow of Chernobyl', 'Left 4 Dead 2', "Sid Meier's Civilization VI", "Baldur's Gate 3", 'Red Dead Redemption 2', 'Half-Life 2', 'DARK SOULS™ III', 'Final Fantasy VII Remake', 'Final Fantasy X',
@@ -28,6 +29,20 @@ test('a renamed game is found by both names', () => {
   const list = [...games.filter((g) => g.title !== 'Hollow Knight: Silksong'), { title: 'Нитка', originalTitle: 'Hollow Knight: Silksong' }];
   const find = (q) => searchTitles(q, list, (a, b) => a.title.localeCompare(b.title)).map((g) => g.title);
   for (const q of ['нитка', 'nitka', 'silksong', 'hollow knigt', 'hks']) assert.equal(find(q)[0], 'Нитка', q);
+});
+
+test('the distance between two words is the one of the plain table, however early it stops', () => {
+  const plain = (a, b) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i ? j ? 0 : i : j)));
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[a.length][b.length];
+  };
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n, word = () => Array.from({ length: rnd(9) }, () => 'abcdв'[rnd(5)]).join('');
+  for (let i = 0; i < 20000; i++) { const a = word(), b = word(), max = rnd(3); assert.equal(within(a, b, max), plain(a, b) <= max, `${a} ${b} ${max}`); }
 });
 
 test('the first result', () => {
