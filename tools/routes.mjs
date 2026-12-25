@@ -1,7 +1,7 @@
 // Screens that tools/a11y.mjs and tools/walk.mjs visit besides their own lists: a third of the routes of legible.mjs (menus and sheets that are
 // open from the start, half-width windows, odd states) and one of every kind of screen. A new kind of screen belongs here.
 export const MORE = [
-  'arrange&colls', 'downloads', 'downloads&dlnone', 'downloads&nolauncher=epic&gl=failed-network', 'friends&fmock', 'friends&fmock&keys=Enter.ContextMenu', 'friends&fmock&keys=Enter.ContextMenu.Enter',
+  'arrange&colls', 'downloads', 'downloads&dlall', 'downloads&dlnone', 'downloads&nolauncher=epic&gl=failed-network', 'friends&fmock', 'friends&fmock&keys=Enter.ContextMenu', 'friends&fmock&keys=Enter.ContextMenu.Enter',
   'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter', 'home/0', 'home/0&childnone', 'home/0&dlnight', 'home/0&gamescreen',
   'home/0&gamescreen&gsothers&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.Enter', 'home/0&gamescreen&keys=ArrowDown.ArrowDown.Enter',
   'home/0&manage', 'home/0&manage=verify', 'home/0&mods=long&keys=Enter', 'home/0&mods=older', 'home/0&nolauncher=riot&kbd&keys=Enter', 'home/0&pinbroken',

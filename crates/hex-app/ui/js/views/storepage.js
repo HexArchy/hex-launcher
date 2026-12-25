@@ -74,6 +74,8 @@ export function mountStorePage(root) {
     // the region matters only when it is not known to fit
     if (o.provider === 'plati' && !(o.regions || []).includes(region)) bits.push((o.regions || []).length ? t('store.regionsOf', { r: o.regions.slice(0, 3).join(', ') }) : t('store.regionUnknown'));
     if (o.price.stale) bits.push(ageText(o.price.fetchedAt));
+    const { discountPercent, endsAt } = honest(o).price;
+    if (discountPercent > 0 && endsAt * 1000 > Date.now()) bits.push(t('store.freeUntil', { date: dateText(endsAt) }));
     const name = (o.seller && o.seller.name) || PROVIDER[o.provider] || o.provider;
     return rowBtn(offerKey(o), 'soffer', [
       h('span', { class: 'srow-l' }, h('b', { class: 'sotitle' }, name), bits.length ? h('span', { class: 'sdim' }, bits.join(' · ')) : null),

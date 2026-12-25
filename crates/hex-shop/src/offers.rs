@@ -356,7 +356,7 @@ pub fn make_price(money: Money, initial: Option<Money>, discount: u32, rates: Op
         None => (money.currency == "RUB").then_some(money.minor),
     };
     let approx = money.currency != "RUB";
-    Price { money, rub, approx, fetched_at, stale, initial: initial.filter(|_| discount > 0), discount_percent: discount }
+    Price { money, rub, approx, fetched_at, stale, initial: initial.filter(|_| discount > 0), discount_percent: discount, ends_at: None }
 }
 
 /// Cheapest offer among those purchasable with an account of the user's region.

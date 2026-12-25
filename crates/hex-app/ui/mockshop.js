@@ -46,6 +46,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   const rubM = (r) => ({ minor: Math.round(r * 100), currency: 'RUB' });
   const price = (now, was) => ({ money: rubM(now), rub: Math.round(now * 100), approx: false, fetchedAt: NOW - age, stale: flag('shopstale'),
     initial: was ? rubM(was) : null, discountPercent: was ? Math.round((1 - now / was) * 100) : 0 });
+  const sale = (now, was) => ({ ...price(now, was), ...(was ? { endsAt: NOW + (flag('endsoon') ? 0.8 : 5) * DAY } : {}) });   // only Steam says when it ends
 
   function ownership(key, title) {
     const g = games.find((x) => x.id === key) || (title && games.find((x) => norm(x.title) === norm(title)));
@@ -55,7 +56,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   function storeItem(p) {
     const soon = p.now == null;   // unreleased: no price, a release date instead
     return { key: p.key, title: p.title, image: art(920, 430, p.i + 2, p.title), hero: soon ? 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5660540/c57cdc54a94c4239aea62eff2f288e95ccb2adcd/capsule_231x87_alt_assets_0_russian.jpg' : art(1920, 1080, p.i + 2, p.title), steamAppId: p.appid,
-      price: soon ? null : price(p.now, p.was), free: false, ownership: ownership(p.key, p.title), inWishlist: wish.has(p.key),
+      price: soon ? null : sale(p.now, p.was), free: false, ownership: ownership(p.key, p.title), inWishlist: wish.has(p.key),
       comingSoon: soon, releaseAt: soon ? NOW + 400 * DAY : null };
   }
   function wishItem(p) {
@@ -130,7 +131,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const on = active();
     const stale = flag('shopstale');
     const mk = (r, extra = {}) => ({ ...price(r, null), ...extra });
-    const steam = p.generic || !on.steam ? null : { provider: 'steam', type: 'official', title: p.title, url: `https://store.steampowered.com/app/${p.appid}`, price: price(p.now, p.was), buyable: true, regions: [] };
+    const steam = p.generic || !on.steam ? null : { provider: 'steam', type: 'official', title: p.title, url: `https://store.steampowered.com/app/${p.appid}`, price: sale(p.now, p.was), buyable: true, regions: [] };
     const base = p.now;
     const seller = (name, share, sold) => ({ name, goodShare: share, sold });
     const offers = flag('plati-none') || !on.plati ? [] : [
@@ -263,7 +264,8 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       await sleep(250);
       const q = norm(term);
       if (q.length < 2) return [];
-      return POOL.filter((p) => norm(p.title).includes(q)).slice(0, 12).map(storeItem);
+      const hits = POOL.filter((p) => norm(p.title).includes(q)).slice(0, 12).map(storeItem);
+      return hits.length || q !== 'resdent' ? hits : [{ ...storeItem(POOL.find((p) => /^Resident/.test(p.title))), guess: true }];   // #search/resdent: a slip of the finger
     },
     // the first time a page is opened nothing of it is on disk; &slowshops: plati.ru answers after the page
     shop_page: async ({ key, title, lang, cached }) => {

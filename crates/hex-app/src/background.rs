@@ -69,6 +69,7 @@ pub fn window_event(w: &tauri::WebviewWindow, ev: &tauri::WindowEvent) {
     }
     if matches!(ev, tauri::WindowEvent::Focused(true)) {
         crate::stage::came_forward();
+        crate::downloads::came_forward();
     }
 }
 

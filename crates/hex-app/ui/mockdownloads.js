@@ -1,5 +1,6 @@
 // Mock of the download commands (see crates/hex-app/src/downloads.rs). Design-time: #downloads shows every kind of row,
 // &dlnone an empty screen, &dlbusy a download that cannot be paused now, &dlfull no drive with room, &dlquiet nothing at the start (installs still work), &dlclosed a move that needs the client closed,
+// &dlall three updates Steam has put off (one of them until a time of day), so "Update all" is there,
 // &itch itch.io with butler: Hex does everything itself (mock.js adds the account card and a game that is not installed).
 const H = typeof location === 'undefined' ? '' : location.hash;
 const GB = 1024 ** 3;
@@ -19,6 +20,10 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
     item('steam:1145360', 'Hades', { external: false, wait: 'gameRunning', bytesTotal: 15 * GB, actions: [act('cancel', 'quiet')] }),
     item('riot:valorant', 'VALORANT', { kind: 'update', wait: 'storeQueue', folder: null, drive: null, actions: [act('update', 'quiet'), OPEN] }),
   ];
+  if (full && H.includes('dlall')) active.push(
+    item('steam:1091500', 'Cyberpunk 2077', { kind: 'update', wait: 'storeQueue', bytesTotal: 3.4 * GB, dueAt: Math.ceil(Date.now() / 6e4) * 60 + 5 * 3600, actions: [act('update', 'clientRestart'), OPEN] }),
+    item('steam:413150', 'Stardew Valley', { kind: 'update', wait: 'storeQueue', bytesTotal: 0.2 * GB, actions: [act('update', 'clientRestart'), OPEN] }),
+    item('steam:730', 'Counter-Strike 2', { kind: 'update', wait: 'noConnection', bytesTotal: 1.1 * GB, actions: [act('update', 'clientRestart'), OPEN] }));
   // &updwait, &updnow, &updbare: Baldur's Gate 3 has to be updated first, is being updated, or needs an update of unknown size
   const upd = /upd(wait|now|bare)/.exec(H);
   if (upd) active.push(item('steam:1086940', "Baldur's Gate 3", { kind: 'update', ...{ wait: { wait: 'storeQueue', bytesTotal: 4.2 * GB }, bare: { wait: 'storeQueue' }, now: { state: 'downloading', bytesDone: 2.1 * GB, bytesTotal: 6 * GB, speedBps: 5.5 * 1024 ** 2, etaSecs: 740 } }[upd[1]] }));
@@ -105,6 +110,11 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
       push();
       if (!H.includes('static')) begin(id);
       return 'clientRestart';
+    },
+    downloads_update_all: async ({ ids }) => {
+      active = active.map((d) => (ids.includes(d.id) ? { ...d, external: false, wait: 'otherDownload', dueAt: undefined, actions: [act('cancel', 'quiet')] } : d));
+      push();
+      return { queued: ids.length, failed: 0 };
     },
     downloads_clear: async () => { recent = []; push(); },
   };
