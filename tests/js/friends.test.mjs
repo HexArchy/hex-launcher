@@ -103,6 +103,14 @@ test('the link to the running game goes into the invitation by itself', async ()
   answer(LINK);
   await later();
   assert.equal(i.text(), 'In five minutes?', 'what somebody wrote is not written over');
+  // the answer comes while somebody writes: the text they save has no link, so the row that adds it has to stay
+  i = await invitation(() => new Promise((r) => { answer = r; }), { running: { 'steam:1': 'running' } });
+  i.ui.rows.find((r) => r.key === 'edit').run();
+  answer(LINK);
+  await later();
+  askCommand('back');
+  await later();
+  assert.ok(!i.text().includes(LINK) && i.offers());
 });
 
 test('the page of a friend: the invitation is always there, an app only where nobody can chat', () => {

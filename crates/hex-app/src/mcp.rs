@@ -345,7 +345,7 @@ impl Backend for AppBackend {
         if !view.enabled {
             return Err("The Friends panel is switched off in Hex.".into());
         }
-        if !view.people.is_empty() && !self.state().friends.any_fresh() {
+        if self.state().friends.in_the_dark() {
             return Err("Hex has not read the friends' status recently. Open the Friends panel to refresh it.".into());
         }
         let list: Vec<Value> = view

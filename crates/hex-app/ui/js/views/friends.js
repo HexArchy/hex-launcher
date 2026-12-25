@@ -260,7 +260,7 @@ export function mountFriends(root) {
   function render() {
     const p = stack.length ? person() : null;
     if (stack.length && !p) { stack = []; who = null; pages.forget(); }   // the friend left the list
-    panel.classList.toggle('sub', !!p);
+    panel.classList.toggle('sub', !!p); panel.classList.toggle('found', !p && !!query);   // Back does not close the panel then: parts/hints.js
     backBtn.hidden = !p;
     if (p) { renderPage(p); return; }
     more.hidden = false; face.hidden = true;
@@ -364,7 +364,7 @@ export function mountFriends(root) {
     const there = !!data && place();
     load(false).then(() => {
       if (state.overlay !== 'friends') return;
-      if (!there) place();
+      if (!there && !stack.length) place();   // whoever opened a friend in the meantime stays there
       load(true);
     });
     clearInterval(timer);

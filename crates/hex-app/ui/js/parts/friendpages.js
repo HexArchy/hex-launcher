@@ -8,7 +8,7 @@ import { state, gameById, pageFromOverlay } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { normalize } from '../util.js';
 import { toast } from './toast.js';
-import { askText } from './ask.js';
+import { askText, isAskOpen } from './ask.js';
 import { ownedGameFor, platformName } from '../friends.js';
 import { setSocial, joinFriend, playFromPanel, inviteText, copyText, storeName } from '../social.js';
 
@@ -158,12 +158,12 @@ export function makeFriendPages(ui) {
     ui.redraw();
     if (check) linkIn(check, my);
   }
-  /** The game runs: the link to it goes into the text by itself, once per invitation, unless the text was changed meanwhile. */
+  /** The game runs: the link to it goes into the text by itself, once per invitation, unless the text was changed meanwhile or is being written: the row that adds the link stays then. */
   function linkIn(c, my) {
     const tile = c.mine === 'steam' && c.friend === 'steam' ? gameById(c.copy) : null, run = tile && state.running[tile.id], plain = text;
     if (!run || run === 'closing') return;
     api.socialSession(c.copy).then((l) => {
-      if (!l || my !== ticket || check !== c || text !== plain || session) return;
+      if (!l || my !== ticket || check !== c || text !== plain || session || isAskOpen()) return;
       session = true; text = inviteText(c, l); ui.redraw();
     }).catch((e) => console.error(e));
   }

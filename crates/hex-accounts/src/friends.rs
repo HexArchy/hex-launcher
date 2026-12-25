@@ -494,9 +494,9 @@ fn prio(platform: &str) -> usize {
     PLATFORMS.iter().position(|p| *p == platform).unwrap_or(PLATFORMS.len())
 }
 
-/// The names a friend can be recognised by on another platform.
+/// The names a friend can be recognised by on another platform; what the user calls them says more than the name of the account.
 fn names(f: &Friend) -> impl Iterator<Item = String> + '_ {
-    std::iter::once(&f.name).chain(&f.nick).map(|n| norm(n))
+    f.nick.iter().chain([&f.name]).map(|n| norm(n))
 }
 
 /// One list from all platforms. People are joined by a manual link (`links`: groups of account keys) or by the same name (the account's, or
@@ -866,6 +866,13 @@ mod tests {
             merge(&[f("epic", "e1", "Anna", Presence::Unknown, None), called(f("epic", "e2", "Zed", Presence::Unknown, None), "Anna")], &[], &[]).len(),
             2
         );
+        // two people fit: the name the user gave decides
+        let two = [
+            f("steam", "1", "Alex", Presence::Online, None),
+            f("steam", "2", "Maria", Presence::Online, None),
+            called(f("epic", "e1", "Alex", Presence::Unknown, None), "Maria"),
+        ];
+        assert_eq!(merge(&two, &[], &[]).iter().map(|p| (p.name.as_str(), p.accounts.len())).collect::<Vec<_>>(), [("Alex", 1), ("Maria", 2)]);
         // by hand first: the Epic account belongs to Boris, whatever it is called
         let hand = [steam, f("steam", "2", "Boris", Presence::Online, None), all[1].clone()];
         let p = merge(&hand, &[vec!["steam:2".into(), "epic:e1".into()]], &[]);

@@ -276,11 +276,17 @@ impl Friends {
         c.friends.iter().filter(|f| f.join_link().is_some() && !off.contains(&f.platform) && is_fresh(&c, &f.platform)).cloned().collect()
     }
 
-    /// Did any platform that is on say lately who is online?
-    pub fn any_fresh(&self) -> bool {
+    /// Is nothing known about who is online, though a platform with friends could say it? Epic never can: its answer does not make up for a
+    /// silent Steam, and with Epic alone there is nothing to wait for. Names from Steam's own file are no status.
+    pub fn in_the_dark(&self) -> bool {
         let off = self.cfg().off;
         let c = lock(&self.cache);
-        c.status.keys().any(|p| !off.contains(p) && is_fresh(&c, p))
+        let note = |p: &str| c.status.get(p).and_then(|s| s.note.as_deref());
+        let mut tells = PLATFORMS
+            .iter()
+            .filter(|p| !off.iter().any(|o| o == *p) && note(p) != Some("noPresence") && c.friends.iter().any(|f| f.platform == **p))
+            .peekable();
+        tells.peek().is_some() && !tells.any(|p| note(p) != Some("local") && is_fresh(&c, p))
     }
 
     /// For the diagnostics: does Steam say which friends can be joined? Two numbers, no names, no games; nothing when they are the same as before.
@@ -738,17 +744,31 @@ fn resolve_art(app: &AppHandle) {
     });
 }
 
+/// Test copies of Hex ask no account by themselves.
+fn never_by_itself() -> bool {
+    std::env::var("HEX_NO_ACCOUNTS").as_deref() == Ok("1")
+}
+
+/// May Hex ask the platforms now without being told to? Not before the setup is done, beside a game or in the background.
+fn may_ask(app: &AppHandle) -> bool {
+    let st = app.state::<AppState>();
+    set_up(&st) && st.friends.enabled() && !st.launch.any_active() && !crate::background::is_background()
+}
+
+fn set_up(st: &AppState) -> bool {
+    st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(Ordering::SeqCst)
+}
+
 pub fn start_background(app: &AppHandle) {
-    if std::env::var("HEX_NO_ACCOUNTS").as_deref() == Ok("1") {
+    if never_by_itself() {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(40));
         loop {
-            let st = app.state::<AppState>();
-            let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(Ordering::SeqCst);
-            if ready && st.friends.enabled() && !st.launch.any_active() && !crate::background::is_background() {
+            let ready = set_up(&app.state::<AppState>());
+            if may_ask(&app) {
                 ask(&app, false, true);
             }
             // who is online is old news after a sleep
@@ -765,10 +785,13 @@ pub fn nudge(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        let st = app.state::<AppState>();
-        let _ = app.emit(EVENT, st.friends.count());
+        let f = &app.state::<AppState>().friends;
+        let _ = app.emit(EVENT, f.count());
+        if never_by_itself() {
+            return;
+        }
         std::thread::sleep(Duration::from_secs(3));
-        if st.friends.old_news() && !st.launch.any_active() && !crate::background::is_background() {
+        if f.old_news() && may_ask(&app) {
             refresh(&app, false);
         }
     });
@@ -1187,7 +1210,7 @@ mod tests {
         f.set_social(|s| s.on = true);
         f.apply("steam", Ok(vec![playing(7)]), None);
         f.apply("epic", Ok(vec![fx("epic", "e1", "Ded", Presence::Unknown, None)]), Some("noPresence"));
-        assert!(f.view().people[0].join.is_some() && f.joinable().len() == 1 && f.any_fresh());
+        assert!(f.view().people[0].join.is_some() && f.joinable().len() == 1 && !f.in_the_dark());
         // five minutes after the last answer a failure changes nothing
         age(&f, "steam", 5);
         f.apply("steam", Err("network"), None);
@@ -1199,7 +1222,7 @@ mod tests {
         assert_eq!((v.in_game, v.online, v.people.len()), (0, 0, 2));
         let anna = v.people.iter().find(|p| p.name == "Anna").unwrap();
         assert_eq!((anna.state, anna.game.is_none(), anna.join.is_none(), anna.accounts.len()), (Presence::Unknown, true, true, 1));
-        assert!(f.joinable().is_empty() && f.any_fresh(), "Epic answered");
+        assert!(f.joinable().is_empty() && f.in_the_dark(), "that Epic answered says nothing about who is online");
         assert!(v.people.iter().any(|p| p.name == "Ded"), "no status to lose");
         // the same without a failure in between
         f.apply("steam", Ok(vec![playing(7)]), None);
@@ -1209,8 +1232,11 @@ mod tests {
         // the clock was set back
         age(&f, "steam", -60);
         assert_eq!(f.count().in_game, 0);
-        f.cfg.lock().unwrap().off.push("epic".into());
-        assert!(!f.any_fresh());
+        assert!(f.in_the_dark());
+        f.apply("steam", Ok(vec![fx("steam", "1", "Anna", Presence::Unknown, None)]), Some("local"));
+        assert!(f.in_the_dark(), "names from a file");
+        f.cfg.lock().unwrap().off.push("steam".into());
+        assert!(!f.in_the_dark(), "Epic alone never says it");
         let _ = std::fs::remove_dir_all(&d);
     }
 
