@@ -1018,7 +1018,8 @@ One row among the launch options of a game (`ui/js/parts/protonrow.js`), for ins
 | itch.io, Hydra | their local databases |
 | Heroic, Lutris | `store/timestamp.json`; `lutris --list-games --json`. Heroic's count of an Epic or GOG game is shown as that store's: Heroic reports it there |
 | Prism Launcher, MultiMC | `instance.cfg` of the instance |
-| Ubisoft, Battle.net, Riot, Rockstar, Amazon, the other launchers of `more/` | nothing Hex can read with what it has: Hex's own time |
+| Ubisoft | no time, only when it was last played: the date of the newest file in the launcher's `savegames\<account>\<id>` (`hex-sources/src/ubisoft.rs`) |
+| Battle.net, Riot, Rockstar, Amazon, the other launchers of `more/` | nothing Hex can read with what it has: Hex's own time |
 | Xbox | Hex's own time: the account has it, but Hex promises that the Xbox sign-in is used only for friends (`set.f.xboxNote`) |
 
 GOG and EA answer per game: a sync asks for at most 40, games installed or played lately first, an answer is kept for a day (an hour for those), and the first
