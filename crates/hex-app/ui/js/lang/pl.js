@@ -2715,7 +2715,7 @@ export const texts = {
   'set.cat.ingame': 'Hex nad grą',
   'ing.pageHint': 'Znajomi, trofea i głośność bez wychodzenia z gry',
   'ing.on': 'Otwieraj Hex nad grami',
-  'ing.onHint': 'Otwiera się tylko po naciśnięciu. Nie otwiera się tam, gdzie jest lub może być ochrona przed oszustwami, ani na wyłącznym pełnym ekranie: wybierz w grze okno bez ramki',
+  'ing.onHint': 'Otwiera się tylko po naciśnięciu. Nie otwiera się tam, gdzie jest lub może być ochrona przed oszustwami, ani w wyłącznym trybie pełnoekranowym: wybierz w grze okno bez ramki',
   'ing.call': 'Czym otwierać',
   'ing.callHint': 'Przytrzymaj pół sekundy. Albo Ctrl+Shift+H na klawiaturze',
   'ing.callMiddle': 'Na ten sam przycisk mogą czekać Steam i Game Bar. Albo Ctrl+Shift+H na klawiaturze',
