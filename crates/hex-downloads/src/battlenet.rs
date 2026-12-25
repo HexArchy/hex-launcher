@@ -26,7 +26,9 @@ impl BattleNetBackend {
         if let Some((_, v)) = c.as_ref().filter(|(t, _)| *t == at) {
             return v.clone();
         }
-        let v = std::fs::read(db).ok().and_then(|b| parse_product_db(&b)).unwrap_or_default();
+        // held right now: what was known stays, and the next look reads again
+        let Ok(bytes) = std::fs::read(db) else { return c.as_ref().map(|(_, v)| v.clone()).unwrap_or_default() };
+        let v = parse_product_db(&bytes).unwrap_or_default();
         *c = Some((at, v.clone()));
         v
     }
@@ -95,6 +97,21 @@ mod tests {
     fn db(operation: &[u8]) -> Vec<u8> {
         let state = [part(1, &[8, 1, 16, 1, 24, 0]), part(4, &[32, 100, 40, 40])].concat();
         part(1, &[part(1, b"moss"), part(3, &part(1, b"D:/Moss")), part(4, &state), operation.to_vec()].concat())
+    }
+
+    /// The Agent closes its file without another change: the look that found it held must not count as the answer.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_was_in_use_is_read_at_the_next_look() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = Dir::new("bnet-held");
+        let file = d.0.join("product.db");
+        std::fs::write(&file, db(&part(5, &[8, 0]))).unwrap();
+        let hold = std::fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+        let b = BattleNetBackend { db: Some(file), official: Official::none(Source::BattleNet), cache: Mutex::default() };
+        assert!(b.watch(true).unwrap().is_empty());
+        drop(hold);
+        assert_eq!(b.watch(true).unwrap().len(), 1);
     }
 
     #[test]

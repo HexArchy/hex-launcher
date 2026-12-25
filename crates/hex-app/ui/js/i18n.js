@@ -313,7 +313,7 @@ const ru = {
   'wz.w.short': 'Hex Launcher собирает игры из всех ваших лаунчеров на одном экране. Настройка займёт минуту.',
   'wz.r.later': 'Вход в магазины и друзья ждут в меню (шестерёнка наверху), когда захотите.',
   'wz.finish': 'Готово',
-  'wz.f.need': 'Сначала войдите хотя бы в один аккаунт на прошлом шаге', 'wz.f.short': 'Список остаётся на этом ПК. Чтобы позвать друга, Hex спросит у Steam, какие у него игры. Чьих друзей показывать, выбирают в настройках.',
+  'wz.f.need': 'Сначала войдите хотя бы в один аккаунт на прошлом шаге', 'wz.f.short': 'Список остаётся на этом ПК. Когда вы зовёте друга, Hex спрашивает у Steam, какие у него игры. Чьих друзей показывать, выбирают в настройках.',
   'wz.r.kids': 'Для детей есть отдельный профиль: раздел «Кто играет» в меню.',
   'nl.install': 'Установить лаунчер', 'nl.which': 'Какой лаунчер установить?', 'nl.others': 'Другие лаунчеры', 'nl.nothing': 'Для этой системы Hex не может ничего установить', 'nl.have': 'В библиотеке: {n}',
   'nl.signIn': 'Войти в магазин', 'nl.signInHint': 'Купленные игры появятся в библиотеке после входа',
@@ -741,7 +741,7 @@ const ru = {
   'sm.fromAny': 'Играть с другого ПК',
   'sm.stage': 'Подключаюсь к {pc}...',
   'sm.look': 'Ищу {pc}', 'sm.wake': 'Бужу {pc}', 'sm.wakeHint': 'Обычно это занимает меньше минуты. Как только ПК ответит, подключение начнётся само.', 'sm.stop': 'Не ждать',
-  'sm.silent': '{pc} не отвечает', 'sm.lateHint': 'Две минуты прошли, а ответа нет. Проверьте, что ПК включён, подключён к той же сети и что на нём разрешено пробуждение по сети.',
+  'sm.silent': '{pc} не отвечает', 'sm.lateHint': 'Прошло две минуты, а ответа нет. Проверьте, что ПК включён в розетку, подключён к той же сети и что на нём разрешено пробуждение по сети.',
   'sm.silentHint': 'Включите его сами. Чтобы Hex мог его будить, укажите адрес его сетевой карты в разделе «Игра с другого ПК».', 'sm.try': 'Всё равно подключиться',
   'sm.steamHint': 'Открываю игру в Steam. Нажмите там «Транслировать» и выберите {pc}', 'sm.opening': 'Открываю {pc}', 'sm.openingApp': 'Открываю Moonlight',
   'sm.e.noMoonlight': 'Moonlight на этом компьютере не найден', 'sm.e.notPaired': 'Moonlight ещё не связан с {pc}. Откройте Moonlight и выберите его там',
@@ -849,7 +849,7 @@ const en = {
   'ctl.none': 'Connect a controller and press any button',
   'ctl.driftL': 'The left stick does not return to the middle. Raise "Ignore small stick movements"', 'ctl.driftR': 'The right stick does not return to the middle. Raise "Ignore small stick movements"',
   'ctl.level.full': 'charged', 'ctl.level.medium': 'charge is fine', 'ctl.level.low': 'charge is low', 'ctl.level.empty': 'almost empty',
-  'pad.low': 'Controller almost out of charge: {name}', 'pad.gone': 'Controller disconnected',
+  'pad.low': 'Controller battery is low: {name}', 'pad.gone': 'Controller disconnected',
   'pr.padMouse': 'The right stick moves the pointer, the trigger clicks, {b} closes, {x} opens the keyboard.',
 };
 return { ru, en };
@@ -1172,7 +1172,7 @@ export const pcsaves = (() => {
 const ru = {
   'svt.row': 'Продолжать на другом ПК', 'svt.rowHint': 'Когда вы нажмёте «Играть» на другом ПК, прогресс уже будет там',
   'svt.all': 'Передавать сохранения на другие ПК', 'svt.allHint': 'Продолжайте с того же места на любом ПК. Кроме игр, которые переносит сам магазин', 'svo.all': 'Как для всех игр: {v}',
-  'svt.look': 'Проверяю сохранения...', 'svt.putting': 'Переношу сохранения...', 'svt.took': 'Продолжаю с того места, где вы были на «{pc}»',
+  'svt.look': 'Проверяю сохранения...', 'svt.putting': 'Переношу сохранения...', 'svt.took': 'Игра продолжится с того места, где вы были на «{pc}»',
   'svt.away': 'Общая папка не отвечает. Игра начнётся с сохранений этого ПК',
   'svt.askTitle': 'Откуда продолжить?', 'svt.askText': 'На двух ПК разные сохранения. Второй вариант останется в копиях сохранений этой игры.',
   'svt.here': 'Этот ПК', 'svt.newer': 'Новее', 'svt.other': 'Другой ПК', 'svt.played': 'Сыграно {d}', 'svt.none': 'Сохранений нет', 'svt.noTime': 'Время неизвестно',
@@ -1208,14 +1208,14 @@ return { ru, en };
 export const steamshelves = (() => {
 // "Shelves from Steam" on the page of Steam (parts/shelvesrow.js); i18n.js adds them to its two dictionaries.
 const ru = {
-  'sh.row': 'Полки из Steam', 'sh.ask': 'Добавить полки из Steam?', 'sh.fav': 'избранное {n}', 'sh.hid': 'скрытые {n}', 'sh.coll': 'коллекции {n}',
+  'sh.row': 'Коллекции и избранное из Steam', 'sh.ask': 'Добавить коллекции и избранное из Steam?', 'sh.fav': 'избранное {n}', 'sh.hid': 'скрытые {n}', 'sh.coll': 'коллекции {n}',
   'sh.only': 'Hex только добавит. В Steam ничего не меняется', 'sh.partly': 'только добавленные вручную', 'sh.left': 'Нет в библиотеке Hex: {n}',
-  'sh.done': 'Добавлено из Steam: {n}', 'sh.fail': 'Не удалось добавить полки из Steam',
+  'sh.done': 'Добавлено из Steam: {n}', 'sh.fail': 'Не удалось добавить коллекции и избранное из Steam',
 };
 const en = {
-  'sh.row': 'Shelves from Steam', 'sh.ask': 'Add the shelves from Steam?', 'sh.fav': 'favourites {n}', 'sh.hid': 'hidden {n}', 'sh.coll': 'collections {n}',
-  'sh.only': 'Hex only adds. Nothing changes in Steam', 'sh.partly': 'only games added by hand', 'sh.left': 'Not in the library of Hex: {n}',
-  'sh.done': 'Added from Steam: {n}', 'sh.fail': 'Could not add the shelves from Steam',
+  'sh.row': 'Collections and favourites from Steam', 'sh.ask': 'Add the collections and favourites from Steam?', 'sh.fav': 'favourites {n}', 'sh.hid': 'hidden {n}', 'sh.coll': 'collections {n}',
+  'sh.only': 'Hex only adds. Nothing changes in Steam', 'sh.partly': 'only games added by hand', 'sh.left': 'Not in your Hex library: {n}',
+  'sh.done': 'Added from Steam: {n}', 'sh.fail': 'Could not add the collections and favourites from Steam',
 };
 return { ru, en };
 })();
@@ -1223,11 +1223,11 @@ return { ru, en };
 // ==== storesaves
 export const storesaves = {
   ru: {
-    'sv.by.gog': 'указала GOG', 'sv.by.epic': 'указал Epic',
+    'sv.by.gog': 'по данным GOG', 'sv.by.epic': 'по данным Epic',
     'sv.xbox': 'Xbox хранит сохранения этой игры сам', 'sv.xboxHint': 'Они лежат в вашем аккаунте Xbox. Здесь ничего делать не нужно.',
   },
   en: {
-    'sv.by.gog': 'named by GOG', 'sv.by.epic': 'named by Epic',
+    'sv.by.gog': 'according to GOG', 'sv.by.epic': 'according to Epic',
     'sv.xbox': 'Xbox keeps the saves of this game itself', 'sv.xboxHint': 'They are in your Xbox account. There is nothing to do here.',
   },
 };
@@ -1340,7 +1340,7 @@ const ru = {
   'sys.gog': 'Игры и цены GOG', 'sys.epic': 'Игры и цены Epic Games', 'sys.epicHint': 'Неофициальный источник', 'sys.half.prices': 'Сейчас только цены, без ряда игр', 'sys.half.games': 'Сейчас только ряд игр, без цен',
   'sys.plati': 'Ключи с plati.ru', 'sys.plati.off': 'Выключены', 'sys.plati.safe': 'Надёжные продавцы', 'sys.plati.all': 'Все продавцы',
   'sys.copies': 'Восстановить из копии',
-  'sys.friendsHint': 'Список остаётся на этом ПК. Чтобы позвать друга, Hex спросит у Steam, какие у него игры',
+  'sys.friendsHint': 'Список остаётся на этом ПК. Когда вы зовёте друга, Hex спрашивает у Steam, какие у него игры',
   'sys.art': 'Обложки из интернета', 'sys.artHint': 'Без аккаунта. О скрытых играх не спрашивает никогда',
   'sys.art.title': 'По номеру и названию', 'sys.art.number': 'Только по номеру', 'sys.art.off': 'Не брать',
   'sys.art.titleHint': 'Названия уходят в поиск Steam, Microsoft Store и PlayStation Store', 'sys.art.numberHint': 'Steam узнаёт номер игры, itch.io адрес картинки',
@@ -1374,14 +1374,14 @@ const ru = {
   'fit.steamos.2': 'Работает на SteamOS', 'fit.steamos.1': 'На SteamOS не поддерживается',
   'fit.anti.machine': 'На Steam Machine не поддерживается: античит не пускает с Linux', 'fit.anti.steamos': 'На SteamOS не поддерживается: античит не пускает с Linux',
   'auto.blocked': 'macOS не даёт Hex запускаться самому. Разрешите это в Системных настройках, «Объекты входа».', 'auto.open': 'Открыть',
-  'fit.fw.secureBoot': 'Игра требует Secure Boot, а здесь он, похоже, выключен', 'fit.fw.tpm': 'Игра требует TPM 2.0, а здесь он, похоже, выключен',
+  'fit.fw.secureBoot': 'Игре нужна безопасная загрузка (Secure Boot), а здесь она, похоже, выключена', 'fit.fw.tpm': 'Игре нужен модуль защиты TPM 2.0, а здесь он, похоже, выключен',
 };
 const en = {
   'fit.machine.3': 'Verified for Steam Machine', 'fit.machine.2': 'Playable on Steam Machine, with some limits', 'fit.machine.1': 'Not supported on Steam Machine',
   'fit.steamos.2': 'Works on SteamOS', 'fit.steamos.1': 'Not supported on SteamOS',
   'fit.anti.machine': 'Not supported on Steam Machine: its anti-cheat blocks Linux', 'fit.anti.steamos': 'Not supported on SteamOS: its anti-cheat blocks Linux',
   'auto.blocked': 'macOS does not let Hex start by itself. Allow it under Login Items in System Settings.', 'auto.open': 'Open',
-  'fit.fw.secureBoot': 'The game asks for Secure Boot, and it seems to be off here', 'fit.fw.tpm': 'The game asks for TPM 2.0, and it seems to be off here',
+  'fit.fw.secureBoot': 'The game needs Secure Boot, and it seems to be off here', 'fit.fw.tpm': 'The game needs the security chip TPM 2.0, and it seems to be off here',
 };
 return { ru, en };
 })();
@@ -1432,25 +1432,25 @@ export const outside = (() => {
 const ru = {
   'ran.row': 'Смотреть, плавно ли идут игры', 'ran.rowHint': 'После игры скажет об этом одной строкой на её странице. Саму игру не трогает',
   'ran.rowSoon': 'Заработает после следующего входа в Windows',
-  'ran.noRight': 'Windows пока не разрешает этой учётной записи видеть кадры игр',
-  'ran.allowAsk': 'Разрешить Hex видеть кадры игр?',
+  'ran.noRight': 'Windows пока не разрешает это вашей учётной записи',
+  'ran.allowAsk': 'Разрешить Hex измерять, плавно ли идут игры?',
   'ran.allowNote': 'Для этого Hex и другие ваши программы получат разрешение Windows; чтобы оно заработало, может понадобиться выйти из Windows и войти снова.',
-  'ran.allow': 'Разрешить', 'ran.declined': 'Windows не получила согласия администратора. Всё осталось как было',
-  'ran.cannot': 'На этом компьютере Windows не даёт менять это разрешение. Всё осталось как было',
+  'ran.allow': 'Разрешить', 'ran.declined': 'Администратор не дал согласия. Всё осталось как было',
+  'ran.cannot': 'На этом ПК Windows не даёт менять это разрешение. Всё осталось как было',
   'ran.off': 'Выключить', 'ran.takeBack': 'Выключить и забрать разрешение',
-  'ran.takeBackNote': 'Чтобы видеть кадры игр, Hex получил разрешение Windows. Если его забрать, Windows спросит ещё раз.',
+  'ran.takeBackNote': 'Чтобы измерять плавность игр, Hex получил разрешение Windows. Если его забрать, Windows спросит ещё раз.',
   'ran.w.smooth': 'В прошлый раз шла плавно', 'ran.w.slow': 'В прошлый раз шла ровно, но медленно', 'ran.w.sometimes': 'В прошлый раз иногда дёргалась', 'ran.w.often': 'В прошлый раз заметно дёргалась',
   'ran.w.unknown': 'Плавно ли шла, неизвестно',
   'ran.none': 'Без рывков', 'ran.lost': 'Рывки заняли {p} % времени', 'ran.lostLess': 'Рывки заняли меньше {p} % времени', 'ran.less': 'Меньше {p} %', 'ran.p': '{p} %',
   'ran.y.short': 'Слишком мало игры', 'ran.y.away': 'Игра почти всё время была не на экране', 'ran.y.noFrames': 'Windows не показала кадры этой игры', 'ran.y.onDemand': 'Рисует, только когда что-то меняется', 'ran.y.generated': 'Часть кадров дорисована',
-  'ran.y.lost': 'Часть данных потерялась', 'ran.y.noRight': 'Windows не разрешает видеть кадры', 'ran.y.guarded': 'В игре есть защита от читов', 'ran.y.failed': 'Не получилось посмотреть',
+  'ran.y.lost': 'Часть данных потерялась', 'ran.y.noRight': 'Windows не разрешает это измерять', 'ran.y.guarded': 'В игре есть защита от читов', 'ran.y.failed': 'Не получилось посмотреть',
   'ran.why.short': 'Нужно хотя бы пять минут самой игры. Загрузки, паузы и первые полминуты не считаются.',
   'ran.why.away': 'Hex считает только время, когда игра на экране, а не другое окно.',
   'ran.why.noFrames': 'Так бывает с некоторыми играми. С ними всё в порядке, просто Hex не может сказать, как они шли.',
   'ran.why.generated': 'Видеокарта вставляла свои кадры между кадрами игры. Плавность самой игры по ним не видна.',
   'ran.why.onDemand': 'Такая игра рисует новый кадр, только когда на экране что-то меняется. Неподвижная картинка в ней не рывок.',
   'ran.why.lost': 'Компьютер был слишком занят, и часть кадров до Hex не дошла. Гадать он не станет.',
-  'ran.why.noRight': 'Windows показывает кадры игр не каждой учётной записи, и ваша пока не из таких. Разрешить можно в настройках, на странице «{page}».',
+  'ran.why.noRight': 'Windows разрешает измерять плавность игр не каждой учётной записи, и вашей пока не разрешила. Это можно изменить в настройках, на странице «{page}».',
   'ran.why.guarded': 'Рядом с защитой от читов Hex ничего не измеряет, чтобы не рисковать вашей учётной записью.',
   'ran.why.failed': 'Измерение прервалось. В следующий раз Hex попробует снова.',
   'ran.title': 'Как шла в прошлый раз', 'ran.avg': 'В среднем', 'ran.low': 'В самые медленные моменты', 'ran.fps': '{n} кадр/с', 'ran.stutters': 'Рывки за {d}', 'ran.stutter': 'рывок|рывка|рывков', 'ran.time': 'Время на рывки',
@@ -1467,25 +1467,25 @@ const ru = {
 const en = {
   'ran.row': 'Watch how smoothly games run', 'ran.rowHint': 'After playing, one line on the game\'s page says so. The game itself is not touched',
   'ran.rowSoon': 'Works after the next sign-in to Windows',
-  'ran.noRight': 'Windows does not let this account see the frames of games yet',
-  'ran.allowAsk': 'Let Hex see the frames of games?',
-  'ran.allowNote': 'For that, Hex and your other programs get a permission of Windows; you may have to sign out of Windows and in again before it works.',
-  'ran.allow': 'Allow', 'ran.declined': 'Windows got no yes from an administrator. Everything is as it was',
+  'ran.noRight': 'Windows does not allow this for your account yet',
+  'ran.allowAsk': 'Let Hex measure how smoothly games run?',
+  'ran.allowNote': 'For that, Hex and your other programs get a permission from Windows; you may have to sign out of Windows and in again before it works.',
+  'ran.allow': 'Allow', 'ran.declined': 'An administrator did not agree. Everything is as it was',
   'ran.cannot': 'Windows does not let this permission be changed on this PC. Everything is as it was',
   'ran.off': 'Switch off', 'ran.takeBack': 'Switch off and give the permission back',
-  'ran.takeBackNote': 'To see the frames of games, Hex got a permission of Windows. If you give it back, Windows asks once more.',
+  'ran.takeBackNote': 'Hex has a permission from Windows to measure how smoothly games run. If you give it back, Windows asks once more.',
   'ran.w.smooth': 'Ran smoothly last time', 'ran.w.slow': 'Ran evenly but slowly last time', 'ran.w.sometimes': 'Stuttered now and then last time', 'ran.w.often': 'Stuttered noticeably last time',
   'ran.w.unknown': 'Not known how smoothly it ran',
   'ran.none': 'No stutters', 'ran.lost': 'Stutters took {p}% of the time', 'ran.lostLess': 'Stutters took less than {p}% of the time', 'ran.less': 'Less than {p}%', 'ran.p': '{p}%',
   'ran.y.short': 'Too little play', 'ran.y.away': 'The game was hardly on the screen', 'ran.y.noFrames': 'Windows did not show the frames of this game', 'ran.y.onDemand': 'It draws only when something changes', 'ran.y.generated': 'Some frames were drawn in between',
-  'ran.y.lost': 'Some of the data was lost', 'ran.y.noRight': 'Windows does not allow seeing frames', 'ran.y.guarded': 'The game has a protection against cheating', 'ran.y.failed': 'Could not look',
+  'ran.y.lost': 'Some of the data was lost', 'ran.y.noRight': 'Windows does not allow measuring this', 'ran.y.guarded': 'The game has a protection against cheating', 'ran.y.failed': 'Could not look',
   'ran.why.short': 'It takes at least five minutes of play. Loading, pauses and the first half minute do not count.',
   'ran.why.away': 'Hex counts only the time when the game is on the screen and not another window.',
   'ran.why.noFrames': 'That happens with some games. Nothing is wrong with them, Hex just cannot tell how they ran.',
   'ran.why.generated': 'The graphics card put its own frames between those of the game. They do not tell how smoothly the game itself ran.',
   'ran.why.onDemand': 'Such a game draws a new frame only when something on the screen changes. A still picture is no stutter there.',
   'ran.why.lost': 'The computer was too busy and some frames never reached Hex. It does not guess.',
-  'ran.why.noRight': 'Windows does not show the frames of games to every account, and yours is not one of them yet. You can allow it in Settings, on the page "{page}".',
+  'ran.why.noRight': 'Windows does not let every account measure how smoothly games run, and yours may not do it yet. You can allow it in Settings, on the page "{page}".',
   'ran.why.guarded': 'Beside a protection against cheating Hex measures nothing, so that your account is not at risk.',
   'ran.why.failed': 'The measuring broke off. Hex tries again next time.',
   'ran.title': 'How it ran last time', 'ran.avg': 'On average', 'ran.low': 'In the slowest moments', 'ran.fps': '{n} FPS', 'ran.stutters': 'Stutters in {d}', 'ran.stutter': 'stutter|stutters', 'ran.time': 'Time spent in stutters',
@@ -1524,14 +1524,14 @@ const ru = {
   'dl.wait.noConnection': 'Нет связи. {app} продолжит сам', 'dl.wait.named': 'Начнётся, когда вы закроете «{t}»',
   'dl.all': 'Обновить все ({n})', 'dl.askAll': 'Обновить все ({n})?', 'dl.t.all': 'Обновлений в очереди: {n}', 'dl.t.allFailed': 'Не удалось начать: {n}',
   'dl.u.at.today': '{app} обновит сегодня в {t}', 'dl.u.at.tomorrow': '{app} обновит завтра в {t}', 'dl.u.at.day': '{app} обновит {d} в {t}',
-  'dl.issue.diskError': '{app} не может записать или прочитать файлы на диске', 'dl.issue.noAccess': 'Нет прав на папку игры',
-  'dl.issue.fileLocked': 'Файл игры занят другой программой', 'dl.issue.notAvailable': '{app} сейчас не отдаёт эту игру',
+  'dl.issue.diskError': '{app} не может записать или прочитать файлы на диске', 'dl.issue.noAccess': 'Нет доступа к папке игры',
+  'dl.issue.fileLocked': 'Файл игры занят другой программой', 'dl.issue.notAvailable': '{app} сейчас не даёт скачать эту игру',
 };
 const en = {
-  'dl.wait.noConnection': 'No connection. {app} goes on by itself', 'dl.wait.named': 'Starts when you close {t}',
+  'dl.wait.noConnection': 'No connection. {app} will continue by itself', 'dl.wait.named': 'Starts when you close {t}',
   'dl.all': 'Update all ({n})', 'dl.askAll': 'Update all ({n})?', 'dl.t.all': 'Updates queued: {n}', 'dl.t.allFailed': 'Could not be started: {n}',
   'dl.u.at.today': '{app} updates it today at {t}', 'dl.u.at.tomorrow': '{app} updates it tomorrow at {t}', 'dl.u.at.day': '{app} updates it on {d} at {t}',
-  'dl.issue.diskError': '{app} cannot read or write files on the drive', 'dl.issue.noAccess': 'No permission for the game folder',
+  'dl.issue.diskError': '{app} cannot read or write files on the drive', 'dl.issue.noAccess': 'No access to the game folder',
   'dl.issue.fileLocked': 'Another program is using a file of the game', 'dl.issue.notAvailable': '{app} does not offer this game right now',
 };
 return { ru, en };
@@ -1616,10 +1616,10 @@ return { ru, en };
 // ==== why an Xbox game did not start
 export const xboxhelp = (() => {
 const ru = {
-  'launch.why.services': 'Возможно, не хватает «Игровых служб» Windows', 'launch.getServices': 'Получить «Игровые службы»',
+  'launch.why.services': 'Возможно, не хватает компонента Windows «Службы игр»', 'launch.getServices': 'Получить «Службы игр»',
 };
 const en = {
-  'launch.why.services': 'Windows may be missing Gaming Services', 'launch.getServices': 'Get Gaming Services',
+  'launch.why.services': 'A part of Windows may be missing: Gaming Services', 'launch.getServices': 'Get Gaming Services',
 };
 return { ru, en };
 })();
@@ -1744,7 +1744,7 @@ const ru = {
   'toast.fav': '«{t}» в избранном', 'toast.unfav': '«{t}» убрана из избранного',
   'notice.undone': 'Восстановление из копии прервалось, прежние данные на месте', 'notice.undoLost': 'Восстановление из копии прервалось, и часть данных могла пропасть. Восстановите копию ещё раз',
   'notice.settings.restored': 'Настройки были повреждены. Возвращены прежние, без последних изменений', 'notice.settings.reset': 'Настройки были повреждены и сброшены. Если есть резервная копия, верните их из неё',
-  'notice.library.restored': 'Данные библиотеки были повреждены. Возвращены прежние, без последних изменений', 'notice.library.reset': 'Данные библиотеки были повреждены и начаты заново. Если есть резервная копия, верните их из неё',
+  'notice.library.restored': 'Данные библиотеки были повреждены. Возвращены прежние, без последних изменений', 'notice.library.reset': 'Данные библиотеки были повреждены и сброшены. Если есть резервная копия, верните их из неё',
   'notice.library.mended': 'Часть данных библиотеки была повреждена и пропущена, остальное на месте',
   'toast.refreshed': 'Библиотека обновлена', 'toast.upToDate': 'Обновлено', 'toast.refreshFail': 'Не удалось обновить библиотеку', 'toast.saveFail': 'Не получилось. Попробуйте ещё раз',
   'toast.libSaveFail': 'Изменения не записываются на диск: проверьте свободное место. Пока Hex Launcher открыт, они не потеряются', 'toast.libSaved': 'Изменения библиотеки сохранены',
@@ -2044,7 +2044,7 @@ const ru = {
   'top.friends': 'Друзья', 'top.friendsIn': 'Друзья, в игре: {n}',
   'fr.title': 'Друзья', 'fr.loading': 'Загружаю друзей...', 'fr.failed': 'Не удалось загрузить друзей',
   'fr.failedHint': 'Проверьте соединение и попробуйте ещё раз', 'fr.refresh': 'Обновить', 'fr.refreshing': 'Обновляю...', 'fr.refreshFail': 'Не удалось обновить', 'fr.opening': 'Открываю {p}...',
-  'fr.off': 'Друзья выключены', 'fr.offHint': 'Список остаётся на этом ПК. Чтобы позвать друга, Hex спросит у Steam, какие у него игры', 'fr.open.settings': 'Настройки друзей', 'fr.open.accounts': 'Лаунчеры и аккаунты',
+  'fr.off': 'Друзья выключены', 'fr.offHint': 'Список остаётся на этом ПК. Когда вы зовёте друга, Hex спрашивает у Steam, какие у него игры', 'fr.open.settings': 'Настройки друзей', 'fr.open.accounts': 'Лаунчеры и аккаунты',
   'fr.noAcc': 'Нет подключённых аккаунтов', 'fr.noAccHint': 'Войдите в Steam, Epic Games, EA или Xbox',
   'fr.none': 'Друзей пока не видно', 'fr.noneHint': 'Список пуст или аккаунты ещё не ответили',
   'fr.inGame': 'В игре', 'fr.online': 'В сети', 'fr.offline': 'Не в сети',
@@ -2056,7 +2056,7 @@ const ru = {
   'fr.openGame': 'Открыть игру', 'fr.same': 'Объединить с другим другом', 'fr.same.who': 'С кем объединить', 'fr.sameAsk': '{a} и {b}: это один человек?', 'fr.sameDo': 'Объединить',
   'fr.apart': 'Разделить аккаунты', 'fr.apartAsk': '{n}: разделить аккаунты?', 'fr.apartDo': 'Разделить', 'fr.parted': '{n}: аккаунты теперь отдельно', 'fr.linked': '{a} и {b} теперь один человек',
   'wz.f.title': 'Друзья', 'wz.f.text': 'Один список друзей со всех ваших аккаунтов: кто в сети и во что играет. Чата внутри Hex нет: переписка открывается в приложении платформы.',
-  'wz.f.local': 'Список остаётся на этом ПК. Чтобы позвать друга, Hex спросит у Steam, какие у него игры. Выключить можно в любой момент.',
+  'wz.f.local': 'Список остаётся на этом ПК. Когда вы зовёте друга, Hex спрашивает у Steam, какие у него игры. Выключить можно в любой момент.',
   'wz.f.master': 'Показывать друзей', 'wz.f.masterHint': 'Значок наверху и панель справа',
   'wz.f.xboxBusy': 'Жду вход в окне Microsoft...',
   // MCP: AI assistants
@@ -2099,7 +2099,7 @@ const ru = {
   'dl.pauseNote': 'На время паузы {app} закрыт', 'dl.noPause': 'Пауза сейчас только в окне {app}: идёт игра или он занят',
   'dl.move': 'Перенести на другой диск', 'dl.moveHint': 'Игра останется установленной, сохранения не изменятся', 'dl.moveWhere': 'Куда перенести?', 'dl.noTargets': 'У {app} нет папки на другом диске. Добавьте её в настройках {app}',
   'play.loading': 'Загрузка {p}%', 'dl.t.install': '{t}: установлено, можно играть', 'dl.t.update': '{t}: обновлено', 'dl.t.move': '{t}: перенесено',
-  'dl.t.window': 'Продолжите в окне {app}', 'dl.t.cancelled': 'Отменено', 'dl.t.paused': '{t}: на паузе, {app} закрыт', 'dl.t.queued': '{t}: добавлено в загрузки', 'dl.t.closed': '{t}: начну, когда вы закроете {app}',
+  'dl.t.window': 'Продолжите в окне {app}', 'dl.t.cancelled': 'Отменено', 'dl.t.paused': '{t}: на паузе, {app} закрыт', 'dl.t.queued': '{t}: добавлено в загрузки', 'dl.t.closed': '{t}: начнётся, когда вы закроете {app}',
   'dl.issue.clientMissing': '{app} не найден на этом ПК', 'dl.issue.clientDidNotClose': '{app} не закрылся вовремя. Ничего не изменено', 'dl.issue.unknownFormat': 'Hex не узнал файлы {app} и ничего не менял. Сделайте это в {app}',
   'dl.issue.noSpace': 'Не хватает места на диске', 'dl.issue.folderTaken': 'В этой папке уже есть файлы. Ничего не изменено', 'dl.issue.writeFailed': 'Не удалось записать файлы {app}. Прежние возвращены на место',
   'dl.issue.moveFailed': 'Перенос не удался. Игра осталась на прежнем месте', 'dl.issue.interrupted': 'Hex закрылся во время работы. Игра осталась на прежнем месте', 'dl.issue.storeError': '{app} сообщает об ошибке', 'dl.issue.startFailed': 'Не удалось запустить {app}', 'dl.issue.notNow': 'Сейчас {app} закрывать нельзя: идёт игра или другая загрузка. Ничего не изменено',
@@ -2251,7 +2251,7 @@ const en = {
   'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.volume': 'Volume', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.',
   'det.hint': 'Down: details',
   'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.closing': 'Closing...', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start',
-  'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.saves': 'Saves are being restored: wait a minute', 'launch.why.unknown': 'Hex does not know what starts it: open the game in its launcher', 'launch.why.file': 'The game file was not found: the drive is not connected or the game was removed', 'launch.why.denied': 'Windows did not allow the start',
+  'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.saves': 'Saves are being restored: wait a minute', 'launch.why.unknown': 'Hex does not know how to start it: open the game in its launcher', 'launch.why.file': 'The game file was not found: the drive is not connected or the game was removed', 'launch.why.denied': 'Windows did not allow the start',
   'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
   'stage.preGame': 'Press Play in the game\'s launcher', 'stage.preSteam': 'Confirm the launch in Steam\'s window', 'stage.prePlay': 'Press Play in {app}',
   'info.time': 'Time played', 'info.timeHex': 'Played via Hex', 'info.timeIn': 'Time in {s}', 'info.timePlaynite': 'Playnite and Hex', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
@@ -2326,7 +2326,7 @@ const en = {
   'toast.fav': '"{t}" added to favourites', 'toast.unfav': '"{t}" removed from favourites',
   'notice.undone': 'Restoring a backup was interrupted. The previous data is back', 'notice.undoLost': 'Restoring a backup was interrupted, and some data may be lost. Restore the backup again',
   'notice.settings.restored': 'The settings were damaged. The previous ones are back, without the latest changes', 'notice.settings.reset': 'The settings were damaged and reset. If you have a backup, restore them from it',
-  'notice.library.restored': 'The library data was damaged. The previous data is back, without the latest changes', 'notice.library.reset': 'The library data was damaged and started afresh. If you have a backup, restore it from there',
+  'notice.library.restored': 'The library data was damaged. The previous data is back, without the latest changes', 'notice.library.reset': 'The library data was damaged and reset. If you have a backup, restore it from there',
   'notice.library.mended': 'Some of the library data was damaged and left out. Everything else is there',
   'toast.refreshed': 'Library updated', 'toast.upToDate': 'Up to date', 'toast.refreshFail': 'Could not refresh the library', 'toast.saveFail': 'That did not work. Try again',
   'toast.libSaveFail': 'Changes cannot be written to the disk: check the free space. They are kept while Hex Launcher is open', 'toast.libSaved': 'Library changes saved',

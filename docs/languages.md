@@ -66,6 +66,9 @@ which English a text was made, so a later change of the English shows up as open
 | Japanese | です / ます, buttons as nouns | ライブラリー, ストア, ウィッシュリスト, トロフィー, コントローラー, アドオン, セーブデータ |
 | Korean | 합니다 / 하세요, buttons as nouns | 라이브러리, 스토어, 찜 목록, 트로피, 컨트롤러, 애드온, 저장 데이터 |
 
+French has a no-break space before : ; ? ! and inside « », and the apostrophe ’; Turkish and Ukrainian write the straight one. Japanese puts no space between Latin and Japanese letters.
+The macOS menu bar (`menu_*`) uses the words of macOS itself, even where Hex says it differently.
+
 Short, no exclamation marks, buttons of other programs named as those programs name them. German is the longest: look at it first with
 `node tools/legible.mjs --fit=en --langs=de --text=largest`. `--fit=en` compares every screen with the English one and names only what is new: cut texts,
 buttons in two lines, rows that break. A plain wording first; what is still too long is a matter for the layout ([ui-rules.md](ui-rules.md)): no word is cut to fit a box.

@@ -3,7 +3,7 @@
 // &dlall three updates Steam has put off (one of them until a time of day), so "Update all" is there,
 // &itch itch.io with butler: Hex does everything itself (mock.js adds the account card and a game that is not installed).
 const H = typeof location === 'undefined' ? '' : location.hash;
-const GB = 1024 ** 3;
+const GB = 1024 ** 3, round = (n) => (n == null ? n : Math.round(n));
 
 const ITCH = H.includes('itch');
 
@@ -12,6 +12,7 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
   const OPEN = act('openClient', 'clientWindow');
   const item = (id, title, over) => ({ id, source: id.split(':')[0], title, kind: 'install', state: 'queued', wait: null, issue: null, bytesDone: null, bytesTotal: null, estimated: false,
     speedBps: null, etaSecs: null, folder: 'D:\\SteamLibrary', drive: 'D:', external: true, actions: [OPEN], startedAt: NOW - 600, finishedAt: null, ...over });
+  const whole = (d) => ({ ...d, bytesDone: round(d.bytesDone), bytesTotal: round(d.bytesTotal), speedBps: round(d.speedBps) });   // bytes are whole numbers
   const full = !H.includes('dlnone') && !H.includes('dlquiet') && /^#downloads/.test(H);
   let active = !full ? [] : [
     item('steam:271590', 'Grand Theft Auto V', { state: 'downloading', bytesDone: 31.4 * GB, bytesTotal: 105 * GB, estimated: true, speedBps: 24.6 * 1024 ** 2, etaSecs: 3060, actions: [...(H.includes('dlbusy') ? [] : [act('pause', 'clientStops')]), act('cancel', 'clientWindow'), OPEN] }),
@@ -31,7 +32,7 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
     item('steam:1245620', 'ELDEN RING', { kind: 'move', state: 'failed', issue: 'noSpace', finishedAt: NOW - 300 }),
     item('epic:Sugar', 'Alan Wake 2', { state: 'done', bytesTotal: 90 * GB, drive: 'E:', actions: [], finishedAt: NOW - 4000 }),
   ];
-  const view = () => ({ active: [...active], recent: [...recent], speedBps: active.reduce((n, d) => n + (d.speedBps || 0), 0) });
+  const view = () => ({ active: active.map(whole), recent: recent.map(whole), speedBps: round(active.reduce((n, d) => n + (d.speedBps || 0), 0)) });
   const push = () => emit('downloads-changed', view());
   if (typeof setInterval !== 'undefined' && !H.includes('static')) setInterval(() => {
     const d = active.find((x) => x.state === 'downloading');
@@ -52,7 +53,7 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
     active = active.filter((x) => x !== d);
     recent = [{ ...d, state: issue ? 'failed' : 'done', issue, speedBps: null, etaSecs: null, actions: [], finishedAt: Math.floor(Date.now() / 1000) }, ...recent];
     const g = !issue && find(d.id);
-    if (g) { if (d.kind === 'install') { g.installed = true; g.installedAt = Math.floor(Date.now() / 1000); g.installDir = `${d.folder || 'D:\\Games'}\\${g.title}`; g.sizeBytes = d.bytesTotal; } emit('library-changed', library()); }
+    if (g) { if (d.kind === 'install') { g.installed = true; g.installedAt = Math.floor(Date.now() / 1000); g.installDir = `${d.folder || 'D:\\Games'}\\${g.title}`; g.sizeBytes = round(d.bytesTotal); } emit('library-changed', library()); }
     push();
     if (!issue) emit('download-done', { id: d.id, title: d.title, kind: d.kind, more: 0 });
   };
@@ -74,12 +75,12 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
         const targets = [['C:', 'C:\\Users\\Player\\Games\\itch.io', 41], ['D:', 'D:\\Games\\itch.io', 812]].map(([drive, path, gb], i) => ({ path, drive, freeBytes: gb * GB, isDefault: !i, fits: true }));
         return { id, action, route: 'quiet', targets, preferred: 1, sizeBytes: (variants.find((v) => v.id === variant) || variants[0]).sizeBytes, variants };
       }
-      if (action === 'install' && !steam(id)) return { id, action, route: 'clientWindow', targets: [], preferred: 0, sizeBytes: null };
+      if (action === 'install' && !steam(id)) return { id, action, route: 'clientWindow', targets: [], preferred: 0, sizeBytes: null, variants: [] };
       const targets = [{ path: 'C:\\Program Files (x86)\\Steam', drive: 'C:', freeBytes: 41 * GB, isDefault: true }, { path: 'E:\\SteamLibrary', drive: 'E:', freeBytes: (H.includes('dlfull') ? 20 : 812) * GB, isDefault: false }];
       const need = (g && g.sizeBytes) || size || null;
       for (const x of targets) x.fits = need ? x.freeBytes >= need : null;
       const preferred = targets.reduce((a, x, i) => (x.freeBytes > targets[a].freeBytes ? i : a), 0);
-      return { id, action, route: H.includes('dlclosed') || !steam(id) ? 'clientClosed' : 'clientRestart', targets, preferred, sizeBytes: need };
+      return { id, action, route: H.includes('dlclosed') || !steam(id) ? 'clientClosed' : 'clientRestart', targets, preferred, sizeBytes: need, variants: [] };
     },
     downloads_request: async ({ id, action, target }) => {
       const g = find(id) || { title: id };

@@ -5,13 +5,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function makeBackupCommands({ NOW, getSettings, setSettings }) {
   const D = 86400;
   let list = flag('nobackups') ? [] : [
-    { name: 'hex-backup-20261210-190500.json', at: NOW - 2 * D, size: 184000, auto: false },
-    { name: 'hex-backup-auto-20261204-101500.json', at: NOW - 8 * D, size: 171000, auto: true },
-    { name: 'hex-backup-20261101-120000.json', at: NOW - 41 * D, size: 9400, auto: false },
+    { name: 'hex-backup-20261210-190500.json', at: NOW - 2 * D, size: 184000, auto: false, shared: false },
+    { name: 'hex-backup-auto-20261204-101500.json', at: NOW - 8 * D, size: 171000, auto: true, shared: false },
+    { name: 'hex-backup-20261101-120000.json', at: NOW - 41 * D, size: 9400, auto: false, shared: false },
   ];
   const add = (auto) => {
     const name = `hex-backup-${auto ? 'auto-' : ''}20261212-${100000 + list.length}.json`;
-    list = [{ name, at: NOW, size: 186000, auto }, ...list];
+    list = [{ name, at: NOW, size: 186000, auto, shared: false }, ...list];
     return name;
   };
   let given = false;
@@ -36,9 +36,9 @@ export function makeBackupCommands({ NOW, getSettings, setSettings }) {
       if (!b) throw 'unreadable';
       if (flag('badbackup')) throw 'damaged';
       check(b, pin);
-      if (flag('oldbackup') || b.size < 20000) return { at: b.at, version: '0.4.9', profile: '', parts: ['settings', 'wishlist', 'options'], library: null, skipped: 0, looks: 0, looksMissing: 0, wishlist: 6, options: 2, unknown: 0, merge: none, replace: none, wishlistRemoved: 1, sync: false };
+      if (flag('oldbackup') || b.size < 20000) return { at: b.at, lock: null, version: '0.4.9', profile: '', parts: ['settings', 'wishlist', 'options'], library: null, skipped: 0, looks: 0, looksMissing: 0, wishlist: 6, options: 2, unknown: 0, merge: none, replace: none, wishlistRemoved: 1, sync: false };
       return {
-        at: b.at, version: '0.5.0', profile: '', parts: ['library', 'settings', 'wishlist', 'options'],
+        at: b.at, lock: null, version: '0.5.0', profile: '', parts: ['library', 'settings', 'wishlist', 'options'],
         library: { games: 48, favorites: 7, statuses: 21, collections: 4, playSecs: 1296000, custom: 3, customMissing: 1 },
         skipped: 0, looks: 2, looksMissing: 0, wishlist: 9, options: 3, unknown: 0,
         merge: { ...none, games: 12, collectionsAdded: 1, customAdded: 1, own: own.slice(0, 1) },
