@@ -93,8 +93,8 @@ export function currentHints() {
   if (state.overlay === 'gametro') return [...(document.querySelector('#gametro .on:not([data-kind=item])') ? [['accept', document.querySelector('#gametro .empty .on') ? 'hint.select' : 'hint.open']] : []), ...(document.querySelector('#gametro .gtro-tools [role=tab]') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
   if (state.overlay === 'friends' && document.querySelector('#friends .fr-panel.sub')) return [...(document.querySelector('#friends .on') ? [['accept', 'hint.select']] : []), ...(document.querySelector('#friends .fr-menu:not([hidden])') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
   if (state.overlay === 'friends') return [...(document.querySelector('#friends .on') ? [['accept', document.querySelector('#friends .empty .on') ? 'hint.select' : 'hint.open']] : []), ['menu', 'hint.actions'], ['back', 'hint.close']];
-  // the message about a finished game names the next one: for as long as it stands there, that is what the button does
-  if (canGoNext()) return [...(state.undo ? [['undo', 'hint.undo']] : []), ...(state.screen === 'home' ? homeYes() : state.screen === 'page' ? pageYes('page') : [['accept', 'hint.select']]), ['filters', 'nx.goHint'], ...(state.screen === 'home' ? [['settings', 'hint.menu']] : [['back', 'hint.back']])];
+  // the message names a game (the next one after a finished one, or one just installed): for as long as it stands there, that is what the button does
+  if (canGoNext()) return [...(state.undo ? [['undo', 'hint.undo']] : []), ...(state.screen === 'home' ? homeYes() : state.screen === 'page' ? pageYes('page') : [['accept', 'hint.select']]), ['filters', state.goNextHint || 'nx.goHint'], ...(state.screen === 'home' ? [['settings', 'hint.menu']] : [['back', 'hint.back']])];
   switch (state.screen) {
     case 'home':
       if (state.homeMove) return [['move', 'set.h.move'], ['accept', 'hint.done']];
