@@ -313,7 +313,7 @@ async function begin(id, via, copy, start, from, retry = false) {
     fam = isChild() ? await import('./family.js') : null;
     again = () => play(id, via, copy, start, from);
     if (fam && !on(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
-    if (!on(await steamPlayGate(g, still))) return;   // a game of another Steam account: offers to switch first
+    if (!on(await steamPlayGate(g, still, !!start))) return;   // a game of another Steam account: offers to switch first
     if (!on(await licenceGate(g, still))) return;   // the author's licence of an itch.io game, before anything starts
     // newer saves on another PC come first (off unless the user turned it on)
     if (['steam', 'epic', 'gog'].includes(g.source) && !from && !fam && !on(await import('./savesgate.js').then((m) => m.savesGate(g, still)))) return;
