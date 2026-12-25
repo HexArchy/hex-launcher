@@ -28,8 +28,8 @@ const MAX_AI_WIDTH: u32 = 5120;
 const MAX_LANCZOS_WIDTH: u32 = 3840;
 const SHARPEN_AMOUNT: f32 = 0.6;
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
-const AI_FILE: &str = "art-hero-ai.jpg";
-const LZ_FILE: &str = "art-hero-lz.jpg";
+pub(crate) const AI_FILE: &str = "art-hero-ai.jpg";
+pub(crate) const LZ_FILE: &str = "art-hero-lz.jpg";
 
 #[derive(Debug)]
 pub enum EngineError {
