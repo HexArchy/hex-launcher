@@ -355,6 +355,42 @@ impl DownloadService {
         }
     }
 
+    /// Several updates at once: all that need a store's client closed are done in one restart of it. Never opens a window: what would need
+    /// one is refused with `NotNow`.
+    pub fn request_all(&self, reqs: Vec<DownloadRequest>) -> Vec<(String, Result<ActionRoute, DownloadIssue>)> {
+        let (mut out, mut queue, mut started) = (Vec::new(), Vec::new(), HashMap::new());
+        for mut req in reqs {
+            let id = req.id.clone();
+            let b = self.backend(req.source).ok_or(DownloadIssue::ClientMissing);
+            let r = match b.and_then(|b| Ok((b.route(&req)?, b.drives()))) {
+                Ok((ActionRoute::ClientRestart, _)) => {
+                    let route = self.seen_route(ActionRoute::ClientRestart, req.source);
+                    req.at = self.host.now();
+                    queue.push(req);
+                    Ok(route)
+                }
+                Ok((ActionRoute::Quiet, true)) => self.request(req),
+                // the client that starts looks after all of its games by itself
+                Ok((ActionRoute::Quiet, false)) => started.entry(req.source).or_insert_with(|| self.request(req)).clone(),
+                Ok(_) => Err(DownloadIssue::NotNow),
+                Err(i) => Err(i),
+            };
+            out.push((id, r));
+        }
+        if !queue.is_empty() {
+            let mut s = self.lock();
+            queue.retain(|q| s.op.as_ref().is_none_or(|o| o.id != q.id));
+            let ids: HashSet<String> = queue.iter().map(|q| q.id.clone()).collect();
+            s.saved.queue.retain(|q| !ids.contains(&q.id));
+            s.saved.recent.retain(|r| !ids.contains(&r.id) || r.state != DownloadState::Failed);
+            s.saved.queue.extend(queue);
+            self.publish(&mut s, None);
+            drop(s);
+            self.wake();
+        }
+        out
+    }
+
     /// May the client be closed to pause this download? Only when it is the one thing the store works on, Hex has nothing waiting
     /// that would start the client again, and no game runs.
     fn pausable(&self, s: &State, id: &str, source: Source) -> bool {
@@ -1395,6 +1431,51 @@ mod tests {
         s.tick();
         assert!(s.view().active.is_empty() && s.view().recent.is_empty(), "{:?}", s.view());
         assert_eq!(f.calls(), "", "nobody finished that update");
+    }
+
+    #[test]
+    fn all_updates_need_one_restart() {
+        let d = Dir::new("svc-all");
+        let (f, s) = service(&d, Fake::new());
+        let updates = |ids: &[u32]| ids.iter().map(|id| req(*id, DownloadAction::Update, None)).collect::<Vec<_>>();
+        for id in [4, 5, 6] {
+            d.put(&format!("steam/steamapps/appmanifest_{id}.acf"), &manifest(id, 6, "G"));
+        }
+        s.tick();
+        // 9 is not installed: it is refused by itself and holds up nobody
+        let r = s.request_all(updates(&[4, 5, 9, 6]));
+        assert_eq!(r.iter().filter(|(_, r)| *r == Ok(ActionRoute::ClientRestart)).count(), 3);
+        assert_eq!(r[2], ("steam:9".into(), Err(DownloadIssue::UnknownFormat)));
+        assert_eq!((s.view().active.len(), f.calls().as_str()), (3, ""));
+        s.run_next();
+        s.run_next();
+        assert_eq!(f.calls(), "exit,start");
+        assert!(s.lock().saved.queue.is_empty());
+        for id in [4, 5, 6] {
+            assert!(std::fs::read_to_string(d.0.join(format!("steam/steamapps/appmanifest_{id}.acf"))).unwrap().contains("\"1030\""));
+        }
+    }
+
+    #[test]
+    fn all_updates_open_no_window_and_start_riot_once() {
+        let d = Dir::new("svc-all");
+        d.put("steam/steamapps/appmanifest_4.acf", &manifest(4, 6, "G"));
+        for p in ["one.live", "two.live"] {
+            d.put(&format!("riot/{p}/{p}.update-status.json"), r#"{"status":{"updateAvailable":true}}"#);
+        }
+        let riot = crate::riot::RiotBackend {
+            metadata: Some(d.0.join("riot")),
+            client: Some("riot.exe".into()),
+            official: crate::official::Official::none(Source::Riot),
+        };
+        let f = Arc::new(Fake::new());
+        let s = DownloadService::new(f.clone(), vec![Box::new(setup(&d).keep_running(true)), Box::new(riot)], d.0.join("hex"));
+        assert_eq!(s.request_all(vec![req(4, DownloadAction::Update, None)]), [("steam:4".into(), Err(DownloadIssue::NotNow))]);
+        assert!(s.view().active.is_empty() && f.calls().is_empty(), "Game Mode: nothing queued, nothing opened");
+        let of = |n: &str| DownloadRequest { id: format!("riot:{n}"), source: Source::Riot, native_id: n.into(), ..req(1, DownloadAction::Update, None) };
+        let r = s.request_all(vec![of("one.live"), of("two.live")]);
+        assert!(r.iter().all(|(_, r)| *r == Ok(ActionRoute::Quiet)));
+        assert_eq!(f.calls().matches("riot.exe").count(), 1);
     }
 
     /// Seen with the real Steam: 20 seconds of "paused" with a "resume" while it was starting.

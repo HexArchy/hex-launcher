@@ -1464,12 +1464,14 @@ return { ru, en };
 export const dltruth = (() => {
 const ru = {
   'dl.wait.noConnection': 'Нет связи. {app} продолжит сам', 'dl.wait.named': 'Начнётся, когда вы закроете «{t}»',
+  'dl.all': 'Обновить все ({n})', 'dl.t.all': 'Обновлений в очереди: {n}', 'dl.t.allFailed': 'Не удалось начать: {n}',
   'dl.u.at.today': '{app} обновит сегодня в {t}', 'dl.u.at.tomorrow': '{app} обновит завтра в {t}', 'dl.u.at.day': '{app} обновит {d} в {t}',
   'dl.issue.diskError': '{app} не может записать или прочитать файлы на диске', 'dl.issue.noAccess': 'Нет прав на папку игры',
   'dl.issue.fileLocked': 'Файл игры занят другой программой', 'dl.issue.notAvailable': '{app} сейчас не отдаёт эту игру',
 };
 const en = {
   'dl.wait.noConnection': 'No connection. {app} goes on by itself', 'dl.wait.named': 'Starts when you close {t}',
+  'dl.all': 'Update all ({n})', 'dl.t.all': 'Updates queued: {n}', 'dl.t.allFailed': 'Could not be started: {n}',
   'dl.u.at.today': '{app} updates it today at {t}', 'dl.u.at.tomorrow': '{app} updates it tomorrow at {t}', 'dl.u.at.day': '{app} updates it on {d} at {t}',
   'dl.issue.diskError': '{app} cannot read or write files on the drive', 'dl.issue.noAccess': 'No permission for the game folder',
   'dl.issue.fileLocked': 'Another program is using a file of the game', 'dl.issue.notAvailable': '{app} does not offer this game right now',

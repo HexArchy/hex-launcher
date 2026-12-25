@@ -552,6 +552,7 @@ fn main() {
             downloads::downloads_stores,
             downloads::downloads_plan,
             downloads::downloads_request,
+            downloads::downloads_update_all,
             downloads::downloads_clear,
             itch::itch_games,
             addons::addons_list,

@@ -623,6 +623,7 @@ while something moves, up to 60 s when idle or while a game runs.
 | `downloads_stores` | `BackendInfo[]`: level, actions with their route, drive choice |
 | `downloads_plan {id, action, size, variant}` | `DownloadPlan {route, targets, preferred, sizeBytes, variants}`; changes nothing. `preferred` is the drive to offer first, the one with the most room; a target has `fits` |
 | `downloads_request {id, action, target, size, variant}` | queues it, returns the route; errors are issue codes (`noSpace`, `unknownFormat`, ...) |
+| `downloads_update_all {ids}` | `{queued, failed}`: the waiting updates of the stores' own queues, at most 200. One restart per store, one start of a client that updates by itself (Riot), never a window |
 | `downloads_clear` | forgets the finished ones |
 | `couch_later {action: sleep\|shutdown\|null}` | plans it for when the downloads are done, or forgets it; refused while nothing downloads; `null` ends the sleep timer too |
 | `couch_timer {minutes}` | the sleep timer, 1 to 720 minutes; one plan at a time. `couch_status.later.at` is its end (Unix seconds) |

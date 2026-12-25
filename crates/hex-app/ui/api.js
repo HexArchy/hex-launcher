@@ -102,6 +102,7 @@ export const api = {
   downloadsStores: () => call('downloads_stores'),
   downloadsPlan: (id, action, size = null, variant = null) => call('downloads_plan', { id, action, size, variant }),
   downloadsRequest: (id, action, target, size = null, variant = null) => call('downloads_request', { id, action, target, size, variant }),
+  downloadsUpdateAll: (ids) => call('downloads_update_all', { ids }),
   itchGames: () => call('itch_games'),
   downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),

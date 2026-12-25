@@ -501,6 +501,37 @@ pub async fn downloads_request(
     .await
 }
 
+#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Updated {
+    /// Updates that wait for their turn now, or whose store was told.
+    queued: usize,
+    failed: usize,
+}
+
+/// More than any store has waiting; what a page sends is bounded anyway.
+const UPDATE_ALL: usize = 200;
+
+/// "Update all": one restart for all games of a store, and no window of any store.
+#[tauri::command]
+pub async fn downloads_update_all(app: AppHandle, ids: Vec<String>) -> CmdResult<Updated> {
+    blocking(move || {
+        let ids: std::collections::BTreeSet<String> = ids.into_iter().take(UPDATE_ALL).collect();
+        let reqs: Vec<DownloadRequest> = ids.iter().filter_map(|id| request_for(&app, id, DownloadAction::Update, None, None, None).ok()).collect();
+        let mut asked: Vec<Source> = Vec::new();
+        for r in &reqs {
+            if !asked.contains(&r.source) {
+                asked.push(r.source);
+                crate::prompts::expect(&app, r.source, Some(&r.id), Why::Verify);
+            }
+        }
+        let queued = service(&app).request_all(reqs).iter().filter(|(_, r)| r.is_ok()).count();
+        // no store was asked for a window
+        asked.into_iter().for_each(|s| crate::prompts::nothing_asked(&app, s));
+        Ok(Updated { queued, failed: ids.len() - queued })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn downloads_clear(app: AppHandle) -> CmdResult<()> {
     blocking(move || {

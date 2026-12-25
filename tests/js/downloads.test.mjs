@@ -10,7 +10,7 @@ const { state } = await import(ui + 'state.js');
 const { api } = await import(ui + 'ipc.js');
 const { setLang } = await import(ui + 'i18n.js');
 const { setClock } = await import(ui + 'util.js');
-const { describe, progressText, targetRows, downloadMenu, retryAction, failedInstall, moveOf, shortState, openDownloads, topDownloads } = await import(ui + 'downloads.js');
+const { describe, progressText, targetRows, downloadMenu, retryAction, failedInstall, moveOf, shortState, openDownloads, topDownloads, updatable, updateAll } = await import(ui + 'downloads.js');
 const { menuCommand } = await import(ui + 'parts/menu.js');
 Object.getPrototypeOf(app).animate = () => ({});
 const layer = Object.assign(document.createElement('div'), { after() {} });
@@ -120,6 +120,22 @@ test('stopping what is half there is asked, stopping what has not begun is not',
   downloadMenu(d, null); menuCommand('accept'); menuCommand('down'); menuCommand('accept');
   downloadMenu({ ...d, state: 'queued', bytesDone: null }, null); menuCommand('accept');
   assert.deepEqual(sent, ['cancel', 'cancel']);
+});
+
+test('update all takes only what a store keeps waiting and Hex can start, and says which program closes', async () => {
+  const act = (route, action = 'update') => [{ action, route }];
+  const d = row({ kind: 'update', state: 'queued', wait: 'storeQueue', external: true, actions: act('clientRestart') });
+  const no = [{ external: false }, { store: 'Shop' }, { own: {} }, { wait: 'noConnection' }, { wait: 'gameRunning' }, { kind: 'install' }, { state: 'paused' }, { actions: act('clientWindow') }, { actions: act('quiet', 'cancel') }];
+  assert.equal(updatable([d, ...no.map((x) => ({ ...d, ...x }))]).length, 1);
+  const riot = { ...d, id: 'riot:a', source: 'riot', actions: act('quiet') }, sent = [];
+  api.downloadsUpdateAll = async (ids) => { sent.push(ids); return { queued: ids.length, failed: 0 }; };
+  updateAll([d, { ...d, id: 'steam:2' }, riot], null);
+  assert.deepEqual(shown(), { title: 'Обновить все (3)', note: 'Steam закроется на несколько секунд', items: ['Отмена', 'Обновить все (3)'] });
+  menuCommand('accept');
+  assert.equal(sent.length, 0, 'the first answer is No');
+  updateAll([d, { ...d, id: 'steam:2' }, riot], null); menuCommand('down'); menuCommand('accept');
+  updateAll([riot, { ...riot, id: 'riot:b' }], null);
+  assert.deepEqual(sent, [['steam:1', 'steam:2', 'riot:a'], ['riot:a', 'riot:b']], 'nothing closes: no question');
 });
 
 test('the game knows its failed install and its running move', () => {

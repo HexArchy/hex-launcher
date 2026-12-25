@@ -225,6 +225,23 @@ export function retryAction(d) {
   return again;
 }
 
+/** The updates a store keeps in its queue and that Hex can have done now without a window of any store. */
+export const updatable = (active) => active.filter((d) => d.kind === 'update' && d.state === 'queued' && d.wait === 'storeQueue' && d.external && !d.store && !d.own
+  && d.actions.some((a) => a.action === 'update' && ['clientRestart', 'quiet'].includes(a.route)));
+
+/** "Update all": one restart for each store that has to be closed for it, said before. */
+export function updateAll(list, el) {
+  const go = async () => {
+    try {
+      const { queued, failed } = await api.downloadsUpdateAll(list.map((d) => d.id));
+      toast([queued ? t('dl.t.all', { n: queued }) : null, failed ? t('dl.t.allFailed', { n: failed }) : null].filter(Boolean).join('  ·  '), failed ? 4200 : undefined);
+    } catch (e) { console.error(e); toast(t('dl.t.allFailed', { n: list.length }), 4200); }
+  };
+  const closes = [...new Set(list.filter((d) => d.actions.some((a) => a.action === 'update' && a.route === 'clientRestart')).map(appOf))];
+  if (!closes.length) return void go();
+  openMenu(el, [{ label: t('ask.cancel'), run: () => {} }, { label: t('dl.all', { n: list.length }), run: go }], { title: t('dl.all', { n: list.length }), note: closes.map((app) => t('dl.restartNote', { app })).join('. '), align: 'right' });
+}
+
 /** Sleep or shut down when everything is downloaded: the actions of the screen. */
 export const whenDone = (el) => import('./parts/whendone.js').then((m) => m.whenDone(el)).catch((e) => { console.error(e); toast(t('couch.powerFail')); });
 

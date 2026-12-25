@@ -378,6 +378,7 @@ mod tests {
         "downloads_stores",
         "downloads_plan",
         "downloads_request",
+        "downloads_update_all",
         "downloads_clear",
         "get_store_size",
         "proton_info",
