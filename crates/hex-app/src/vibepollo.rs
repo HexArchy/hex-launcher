@@ -178,12 +178,7 @@ pub(crate) fn write_apps(file: &Path, v: &Value) -> Result<(), String> {
             std::fs::copy(file, &bak).map_err(|e| format!("cannot keep a backup: {e}"))?;
         }
     }
-    let tmp = file.with_file_name("apps.json.hex-tmp");
-    std::fs::write(&tmp, to_text(v)).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, file).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
-    })
+    hex_platform::files::replace(file, to_text(v).as_bytes()).map_err(|e| e.to_string())
 }
 
 /// True when we can create files next to apps.json and change it.

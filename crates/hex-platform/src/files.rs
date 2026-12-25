@@ -45,6 +45,37 @@ pub fn is_busy(e: &std::io::Error) -> bool {
     cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) || e.kind() == std::io::ErrorKind::ResourceBusy
 }
 
+/// Replaces the content of a small file, or makes it. Written beside its place, flushed and moved there, so a power cut or a full disk
+/// leaves the old content or the new, never half of it or an empty file. A scanner that holds the old file for a moment is waited for.
+/// The folder has to be there; the new file gets the permissions of the old one.
+pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".hex-tmp");
+    let tmp = PathBuf::from(tmp);
+    // never through a link that somebody left under this name
+    let _ = std::fs::remove_file(&tmp);
+    let write = || {
+        let mut f = std::fs::File::create_new(&tmp)?;
+        if let Some(p) = std::fs::metadata(path).ok().map(|m| m.permissions()).filter(|p| !p.readonly()) {
+            f.set_permissions(p)?;
+        }
+        f.write_all(bytes)?;
+        f.sync_all()
+    };
+    let mut tries = 0;
+    let done = write().and_then(|()| loop {
+        match std::fs::rename(&tmp, path) {
+            Err(_) if tries < 4 => tries += 1,
+            r => return r,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25 * tries));
+    });
+    done.inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
 /// `\\?\C:\x` as `C:\x`: what `canonicalize` gives on Windows, the way the shell and other programs want it. Shares stay as they are.
 pub fn plain(p: &Path) -> PathBuf {
     match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
@@ -96,6 +127,32 @@ mod tests {
         for os in [Os::Windows, Os::Linux, Os::Macos] {
             assert!(["", ".", "..", "a/b", "a\0"].iter().all(|n| !safe_name(os, n)));
         }
+    }
+
+    #[test]
+    fn a_file_is_replaced_whole_or_not_at_all() {
+        let d = std::env::temp_dir().join(format!("hexplat-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("folder")).unwrap();
+        let f = d.join("a.vdf");
+        replace(&f, b"one").unwrap();
+        replace(&f, b"2").unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"2");
+        assert!(replace(&d.join("folder"), b"x").is_err() && replace(&d.join("no/a"), b"x").is_err());
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2, "nothing half-written stays");
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let hold = std::fs::File::options().read(true).share_mode(1).open(&f).unwrap();
+            let free = std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                drop(hold);
+            });
+            replace(&f, b"three").unwrap();
+            free.join().unwrap();
+            assert_eq!(std::fs::read(&f).unwrap(), b"three");
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
