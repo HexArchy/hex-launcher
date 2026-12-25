@@ -9,6 +9,7 @@ const ui = '../../crates/hex-app/ui/js/';
 const { state } = await import(ui + 'state.js');
 const { api } = await import(ui + 'ipc.js');
 const { setLang } = await import(ui + 'i18n.js');
+const { setClock } = await import(ui + 'util.js');
 const { describe, progressText, targetRows, downloadMenu, retryAction, failedInstall, moveOf, shortState, openDownloads, topDownloads } = await import(ui + 'downloads.js');
 const { menuCommand } = await import(ui + 'parts/menu.js');
 Object.getPrototypeOf(app).animate = () => ({});
@@ -59,6 +60,24 @@ test('a lost connection is a wait and no work for the top bar; a real failure sa
   assert.equal(describe(bad('diskError')), 'Обновление не удалось. Steam не может записать или прочитать файлы на диске');
   for (const issue of ['fileLocked', 'noAccess', 'diskError']) assert.equal(retryAction(bad(issue)).label, 'Повторить');
   assert.match(retryAction(bad('notAvailable')).label, /Steam/);
+});
+
+test('an update Steam has put off says when, in the clock of the user', () => {
+  const real = Date.now, noon = new Date(2026, 11, 23, 12).getTime(), RealDate = Date;
+  globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [noon])); } static now() { return noon; } };
+  try {
+    const at = (day, h, m) => describe(row({ kind: 'update', state: 'queued', wait: 'storeQueue', dueAt: new RealDate(2026, 11, day, h, m).getTime() / 1000 }));
+    setClock('h23');
+    assert.equal(at(23, 21, 30), 'Steam обновит сегодня в 21:30');
+    assert.equal(at(24, 4, 5), 'Steam обновит завтра в 04:05');
+    assert.equal(at(27, 4, 5), 'Steam обновит 27 декабря в 04:05');
+    setClock('h12'); setLang('en');
+    assert.equal(plain(at(23, 21, 30)), 'Steam updates it today at 9:30 PM');
+    assert.equal(plain(at(27, 4, 5)), 'Steam updates it on December 27 at 4:05 AM');
+    setLang('ru');
+    assert.equal(at(23, 11, 0), 'Обновление начнёт Steam', 'the time has passed');
+    assert.equal(describe(row({ kind: 'install', state: 'queued', wait: 'storeQueue', dueAt: noon / 1000 + 9999 })), 'Steam начнёт сам');
+  } finally { setClock(''); globalThis.Date = RealDate; assert.equal(Date.now, real); }
 });
 
 test('no space: Enter makes room, the same again is in the menu', () => {

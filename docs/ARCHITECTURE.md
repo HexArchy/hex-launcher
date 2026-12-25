@@ -655,6 +655,7 @@ Rules for writing to a launcher:
 Steam gives no live byte count, so progress is its logged rate multiplied by time and marked `estimated`.
 What its scheduler gave up with (`content_log.txt`) is judged by `steam::verdict`: no connection is a wait (`noConnection`, Steam goes on by itself), a running game another one, and only what stays until somebody acts is
 `failed` with an issue of its own (`noSpace`, `diskError`, `noAccess`, `fileLocked`, `notAvailable`, else `storeError`). Results of a run that touched only workshop items are not the game's; a new start of Steam clears them all.
+`dueAt` (Unix seconds, only on a queued update in the store's queue while its client runs): when Steam will start it, from "Update delayed for N secs" in the same log. More than 15 minutes away it does not hold up "sleep when done".
 
 ### itch.io through butler (`hex-downloads/src/butler`, `hex-app/src/itch.rs`)
 

@@ -27,6 +27,8 @@ pub mod flag {
     pub const UPDATE_STARTED: u32 = 1024;
     pub const UNINSTALLING: u32 = 2048;
 }
+/// A start that is closer than this is "soon", not a time of day.
+const DUE_SOON: i64 = 120;
 /// "Steamworks Common Redistributables": Steam's own helper, not something the user asked for.
 const REDIST: u32 = 228_980;
 
@@ -69,6 +71,8 @@ pub struct SteamBackend {
     /// Reading a manifest again only when the file changed keeps a poll at a few `stat` calls.
     cache: Mutex<HashMap<PathBuf, Cached>>,
     log: Mutex<Log>,
+    /// When Steam starts the updates that wait in its queue, as of the last look.
+    due: Mutex<HashMap<u32, i64>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -87,7 +91,7 @@ struct Found {
 impl SteamBackend {
     pub fn new(root: Option<PathBuf>) -> SteamBackend {
         let log = Log::new(root.as_ref().map(|r| r.join("logs").join("content_log.txt")).unwrap_or_default());
-        SteamBackend { root, keep_running: false, cache: Mutex::default(), log: Mutex::new(log) }
+        SteamBackend { root, keep_running: false, cache: Mutex::default(), log: Mutex::new(log), due: Mutex::default() }
     }
 
     pub fn keep_running(mut self, on: bool) -> SteamBackend {
@@ -297,7 +301,8 @@ impl DownloadBackend for SteamBackend {
             log.stopped();
         }
         let now = SystemTime::now();
-        let mut out = Vec::new();
+        let from = now.duration_since(SystemTime::UNIX_EPOCH).map_or(i64::MAX, |d| d.as_secs() as i64).saturating_add(DUE_SOON);
+        let (mut out, mut due) = (Vec::new(), HashMap::new());
         for f in self.manifests() {
             let (id, flags) = (f.m.appid, f.m.state_flags);
             let l = log.apps.get(&id);
@@ -317,6 +322,9 @@ impl DownloadBackend for SteamBackend {
                 _ if !client_running && flags & flag::UPDATE_STARTED != 0 => (DownloadState::Paused, None, None),
                 _ => (DownloadState::Queued, None, None),
             };
+            if let Some(at) = l.and_then(|l| l.due_at).filter(|at| client_running && state == DownloadState::Queued && wait.is_none() && *at > from) {
+                due.insert(id, at);
+            }
             let (mut done, mut total, speed) = log.progress(id, now);
             let estimated = state == DownloadState::Downloading && done.is_some_and(|d| d > f.p.done);
             if !estimated && f.p.total > 0 {
@@ -336,7 +344,12 @@ impl DownloadBackend for SteamBackend {
                 folder: Some(f.library),
             });
         }
+        *self.due.lock().unwrap_or_else(PoisonError::into_inner) = due;
         Ok(out)
+    }
+
+    fn due_at(&self, native_id: &str) -> Option<i64> {
+        self.due.lock().unwrap_or_else(PoisonError::into_inner).get(&appid(native_id)?).copied()
     }
 
     fn busy_elsewhere(&self) -> bool {

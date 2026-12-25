@@ -431,6 +431,7 @@ impl DownloadService {
         item.speed_bps = None;
         item.eta_secs = None;
         item.wait = None;
+        item.due_at = None;
         item.actions = match item.state {
             DownloadState::Failed => self.support(item.source, DownloadAction::OpenClient).into_iter().collect(),
             _ => Vec::new(),
@@ -465,6 +466,7 @@ impl DownloadService {
             actions: vec![ActionSupport { action: DownloadAction::Cancel, route: ActionRoute::Quiet }],
             started_at: q.at,
             finished_at: None,
+            due_at: None,
         }
     }
 
@@ -569,6 +571,8 @@ impl DownloadService {
             _ => None,
         };
         let drives = self.backend(source).is_some_and(|b| b.drives());
+        let wait = if drives { o.wait } else { (o.state == DownloadState::Queued).then_some(o.wait.unwrap_or(DownloadWait::StoreQueue)) };
+        let due_at = (wait == Some(DownloadWait::StoreQueue)).then(|| self.backend(source)?.due_at(id.split_once(':')?.1)).flatten();
         let mut wanted = Vec::new();
         match o.state {
             _ if drives => {
@@ -599,7 +603,7 @@ impl DownloadService {
             title,
             kind: o.kind,
             state: o.state,
-            wait: if drives { o.wait } else { (o.state == DownloadState::Queued).then_some(o.wait.unwrap_or(DownloadWait::StoreQueue)) },
+            wait,
             issue: o.issue,
             bytes_done: o.bytes_done,
             bytes_total: o.bytes_total,
@@ -612,6 +616,7 @@ impl DownloadService {
             actions: wanted.into_iter().filter_map(|a| self.support(source, a)).collect(),
             started_at,
             finished_at: None,
+            due_at,
             id,
         }
     }
@@ -1159,6 +1164,32 @@ mod tests {
         let (_, s) = service(&d, Fake::new());
         assert!(hex_store::persist::write_json_atomic(&p, &s.lock().saved).is_err());
         assert_eq!(std::fs::read_to_string(&p).unwrap(), newer);
+    }
+
+    #[test]
+    fn a_waiting_update_says_when_and_does_not_wander() {
+        let d = Dir::new("svc-due");
+        let (f, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_4.acf", &manifest(4, 6, "Four"));
+        let waits = "[2026-12-23 04:00:00] AppID 4 state changed : Update Required,Update Started, (Update delayed for 7200 secs)\n";
+        let log = d.put("steam/logs/content_log.txt", waits);
+        let due = || {
+            s.tick();
+            s.view().active[0].due_at
+        };
+        let at = due().unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        assert!((7000..=7300).contains(&(at - now)) && at % 60 == 0);
+        let view = s.view();
+        s.tick();
+        assert_eq!(s.view(), view);
+        f.running.store(false, Ordering::SeqCst);
+        assert_eq!(due(), None, "nobody starts it while Steam is closed");
+        f.running.store(true, Ordering::SeqCst);
+        assert_eq!(due(), Some(at));
+        std::fs::write(&log, format!("{waits}[2026-12-23 04:00:01] AppID 4 scheduler update : Priority First, 0 seconds\n")).unwrap();
+        assert_eq!(due(), None);
+        assert!(!serde_json::to_string(&s.view()).unwrap().contains("dueAt"));
     }
 
     /// A word of a newer Hex in the list costs its own row, not the list.

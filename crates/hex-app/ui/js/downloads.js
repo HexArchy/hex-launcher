@@ -2,8 +2,8 @@
 // `route` says what will be seen of the store client: quiet | clientRestart | clientClosed | clientWindow.
 import { api, onDownloadsChanged } from './ipc.js';
 import { state, set, gameById, isChild, isReady } from './state.js';
-import { t, cap, steamLang } from './i18n.js';
-import { sourceApp, sourceName, fmtSize, fmtDur } from './util.js';
+import { t, cap, steamLang, locale } from './i18n.js';
+import { sourceApp, sourceName, fmtSize, fmtDur, clockText } from './util.js';
 import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
 import { unitPx } from './scale.js';
@@ -137,13 +137,21 @@ const speed = (bps) => t('dl.speed', { s: fmtSize(bps) });
 
 /** States that say what they are about, for the row of an update or a move does not look different from an install. */
 const OWN_WORDS = { update: ['downloading', 'paused', 'installing', 'next', 'gameRunning', 'otherDownload', 'storeQueue'], move: ['next', 'gameRunning', 'otherDownload'] };
+/** "Steam updates it today at 21:30", or null when the store has not said when, or the time has passed. */
+function dueText(d) {
+  if (d.kind !== 'update' || d.state !== 'queued' || d.wait !== 'storeQueue' || !(d.dueAt * 1000 > Date.now())) return null;
+  const at = new Date(d.dueAt * 1000), next = new Date();
+  next.setDate(next.getDate() + 1);
+  const day = [[new Date(), 'today'], [next, 'tomorrow']].find(([x]) => x.toDateString() === at.toDateString())?.[1] || 'day';
+  return t('dl.u.at.' + day, { app: appOf(d), t: clockText(at), d: at.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) });
+}
 function stateText(d) {
   const app = appOf(d);
   if (d.wait === 'noConnection') return t('dl.wait.noConnection', { app });
   if (d.wait === 'yourAnswer') return t('dl.wait.yourAnswer', { app });
   if (d.wait === 'closingClient') return t('dl.wait.closingClient', { app });
   if (d.kind === 'update' && OWN_WORDS.update.includes(d.state)) return t('dl.u.' + d.state);
-  if (d.state === 'queued') { const w = d.wait || 'next'; return t(OWN_WORDS[d.kind]?.includes(w) ? `dl.${d.kind[0]}.${w}` : 'dl.wait.' + w, { app }); }
+  if (d.state === 'queued') { const w = d.wait || 'next'; return dueText(d) || t(OWN_WORDS[d.kind]?.includes(w) ? `dl.${d.kind[0]}.${w}` : 'dl.wait.' + w, { app }); }
   if (d.kind === 'move' && d.state === 'downloading') return d.wait ? t('dl.wait.' + d.wait, { app }) : t('dl.s.moving');
   return t('dl.s.' + d.state);
 }

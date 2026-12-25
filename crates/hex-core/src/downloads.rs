@@ -195,6 +195,9 @@ pub struct DownloadItem {
     /// Unix seconds.
     pub started_at: i64,
     pub finished_at: Option<i64>,
+    /// When the store will start it by itself (Unix seconds). Only for one in the store's own queue, and only when the store says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<i64>,
 }
 
 /// A place a store can install to.
@@ -324,6 +327,10 @@ pub trait DownloadBackend: Send + Sync {
     fn info(&self) -> BackendInfo;
     /// Downloads in the store now. Called every few seconds, so it must be cheap. `client_running` tells a stopped download from a live one.
     fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError>;
+    /// When the store will start this queued download by itself (Unix seconds), as of the last `watch`. Called under the service's lock.
+    fn due_at(&self, _native_id: &str) -> Option<i64> {
+        None
+    }
     /// The store is busy with something that is not a download of its own (workshop items): it must not be closed now.
     fn busy_elsewhere(&self) -> bool {
         false
@@ -375,6 +382,9 @@ impl<T: DownloadBackend + ?Sized> DownloadBackend for std::sync::Arc<T> {
     }
     fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError> {
         (**self).watch(client_running)
+    }
+    fn due_at(&self, native_id: &str) -> Option<i64> {
+        (**self).due_at(native_id)
     }
     fn busy_elsewhere(&self) -> bool {
         (**self).busy_elsewhere()
