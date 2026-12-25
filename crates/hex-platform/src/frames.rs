@@ -50,6 +50,11 @@ pub trait FrameSource: Send + Sync {
     fn access(&self) -> FrameAccess;
     /// Starts reading; one reading at a time on a computer, an older one ends. Lowers the priority of the calling process.
     fn open(&self) -> Result<Box<dyn FrameReader>>;
+    /// The account this process runs as, in the words of the system; None: it needs no right, or there is none to give.
+    fn account(&self) -> Option<String>;
+    /// Lets an account read such events, or no longer. Every program of that account can then do it. Needs administrator rights, and
+    /// holds from the next sign-in on.
+    fn allow(&self, account: &str, on: bool) -> Result<()>;
     /// Ends a reading that a crashed process left behind. Nothing there is fine.
     fn clear(&self) -> Result<()>;
 }
@@ -76,6 +81,12 @@ impl FrameSource for crate::unsupported::Unsupported {
         FrameAccess::Missing
     }
     fn open(&self) -> Result<Box<dyn FrameReader>> {
+        Err(PlatformError::unsupported(Capability::Frames, self.0))
+    }
+    fn account(&self) -> Option<String> {
+        None
+    }
+    fn allow(&self, _account: &str, _on: bool) -> Result<()> {
         Err(PlatformError::unsupported(Capability::Frames, self.0))
     }
     fn clear(&self) -> Result<()> {
@@ -228,6 +239,13 @@ impl FrameSource for FakeFrames {
         }
         self.state().open += 1;
         Ok(Box::new(self.clone()))
+    }
+    fn account(&self) -> Option<String> {
+        Some("me".into())
+    }
+    fn allow(&self, _account: &str, on: bool) -> Result<()> {
+        self.state().refuse = !on;
+        Ok(())
     }
     fn clear(&self) -> Result<()> {
         self.state().open = 0;

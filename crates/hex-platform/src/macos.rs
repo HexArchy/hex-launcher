@@ -25,6 +25,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// (15, 1, 0); all zero when it cannot be read.
+pub fn version() -> (u32, u32, u32) {
+    static KNOWN: std::sync::OnceLock<(u32, u32, u32)> = std::sync::OnceLock::new();
+    *KNOWN.get_or_init(|| crate::hardware::version(&unix::run_capture("/usr/bin/sw_vers", &["-productVersion"], Duration::from_secs(3)).unwrap_or_default()))
+}
+
 pub fn parts() -> Parts {
     let env = PathEnv::from_process();
     let paths = resolve(Os::Macos, &env, Path::is_dir);
@@ -252,7 +258,7 @@ pub fn parse_ps(text: &str) -> Vec<ProcInfo> {
 impl ProcessLauncher for OpenLauncher {
     fn open_uri(&self, uri: &str) -> Result<()> {
         check_uri(uri)?;
-        unix::run_detached("/usr/bin/open", &[OsStr::new(uri)])
+        unix::open_link("/usr/bin/open", uri, &[1])
     }
     fn open_path(&self, path: &Path) -> Result<()> {
         if !is_plain_folder(path) {
@@ -391,10 +397,10 @@ impl SystemInfo for MacSystem {
         unix::free_bytes(path)
     }
     fn hardware(&self) -> Result<crate::hardware::Hardware> {
-        use crate::hardware::{mac_gpus, one_line, version, Hardware};
+        use crate::hardware::{mac_gpus, one_line, Hardware};
         let ask = |program: &str, args: &[&str]| unix::run_capture(program, args, Duration::from_secs(8)).unwrap_or_default();
         Ok(Hardware {
-            os_version: version(&ask("/usr/bin/sw_vers", &["-productVersion"])),
+            os_version: self::version(),
             cpu: one_line(&ask("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"])),
             ram_bytes: self.total_ram_bytes().ok(),
             gpus: mac_gpus(&ask("/usr/sbin/system_profiler", &["SPDisplaysDataType", "-json"])),
@@ -538,7 +544,7 @@ mod tests {
         assert!(s.total_ram_bytes().unwrap() > 1 << 30);
         assert!((-14 * 60..=14 * 60).contains(&s.utc_offset_min().unwrap()));
         assert!(s.os_line().starts_with("macOS "));
-        assert!(matches!(s.language(), "ru" | "en"));
+        assert!(hex_core::Lang::ALL.iter().any(|l| l.code() == s.language()));
         assert!(s.free_bytes(Path::new("/")).unwrap() > 0);
     }
 

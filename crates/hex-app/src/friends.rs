@@ -743,14 +743,13 @@ fn xbox_code(app: &AppHandle, visible: bool) -> Result<Option<String>, String> {
     let capture: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let closed = Arc::new(AtomicBool::new(false));
     let cap2 = capture.clone();
-    let win = WebviewWindowBuilder::new(app, XBOX_LABEL, WebviewUrl::External(url))
+    let win = crate::webprofile::keep_in(WebviewWindowBuilder::new(app, XBOX_LABEL, WebviewUrl::External(url)), &profile)
         .title("Hex Launcher - Xbox")
         .inner_size(520.0, 760.0)
         .min_inner_size(420.0, 560.0)
         .center()
         .visible(visible)
         .focused(visible)
-        .data_directory(profile)
         .on_navigation(move |u| match xb::nav_decide(u.as_str(), &nonce) {
             xb::Nav::Allow => true,
             xb::Nav::Code(c) => {
@@ -864,13 +863,13 @@ pub fn friends_count(app: AppHandle) -> Count {
     app.state::<AppState>().friends.count()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_get_config(app: AppHandle) -> ConfigView {
     config_view(&app)
 }
 
 /// `enabled`: the master switch, `invites`: with the consent to invitations. `platform` + `on`: one platform. Turning something off removes its friends from the disk.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, invites: Option<bool>, platform: Option<String>, on: Option<bool>) -> CmdResult<ConfigView> {
     let st = app.state::<AppState>();
     let f = &st.friends;
@@ -908,7 +907,7 @@ pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, invites: Option
     Ok(config_view(&app))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_link(app: AppHandle, key: String, other: String) -> CmdResult<()> {
     let f = &app.state::<AppState>().friends;
     if !f.link(&key, &other) {
@@ -918,7 +917,7 @@ pub fn friends_link(app: AppHandle, key: String, other: String) -> CmdResult<()>
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_unlink(app: AppHandle, key: String) -> CmdResult<()> {
     let f = &app.state::<AppState>().friends;
     if !f.unlink(&key) {
@@ -987,7 +986,9 @@ pub async fn friends_xbox_sign_out(app: AppHandle) -> CmdResult<ConfigView> {
         *lock(&st.friends.xsts) = None;
         st.friends.forget("xbox");
         // the Microsoft session of the sign-in window goes too
-        let _ = std::fs::remove_dir_all(xbox_profile(&a2));
+        let profile = xbox_profile(&a2);
+        crate::webprofile::forget(&a2, &profile, &|host| hex_accounts::hosts::Provider::Xbox.owns(host));
+        let _ = std::fs::remove_dir_all(profile);
         let _ = a2.emit(EVENT, st.friends.count());
     })
     .await

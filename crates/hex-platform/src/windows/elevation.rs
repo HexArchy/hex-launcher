@@ -47,7 +47,7 @@ impl Elevation for WinElevation {
     }
 
     /// Runs `exe` elevated (`runas`, hidden window) with `args` joined by spaces (callers pass pre-quoted pieces), waits, returns its exit code.
-    /// `Err` when the prompt is declined or fails.
+    /// `Err` when the prompt is declined ([`crate::setups::was_refused`]) or not allowed at all.
     fn run_elevated(&self, exe: &Path, args: &[String]) -> Result<i32> {
         use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
@@ -64,8 +64,11 @@ impl Elevation for WinElevation {
         info.nShow = 0; // SW_HIDE
                         // SAFETY: `info` points at NUL-terminated strings that outlive the call; the process handle is waited on and closed.
         unsafe {
-            if ShellExecuteExW(&mut info) == 0 || info.hProcess.is_null() {
-                return Err(PlatformError::Other("declined".into())); // UAC refused
+            if ShellExecuteExW(&mut info) == 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            if info.hProcess.is_null() {
+                return Err(PlatformError::Other("nothing was started".into()));
             }
             WaitForSingleObject(info.hProcess, INFINITE);
             let mut code = 1u32;

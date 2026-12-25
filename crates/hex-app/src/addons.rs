@@ -150,28 +150,28 @@ pub async fn addons_pick(app: tauri::AppHandle, folder: bool, title: String, fil
     Ok(picked.await.map_err(to_str)?.map(|p| p.to_string_lossy().into_owned()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.addons.remove(&id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_set_enabled(state: State<'_, AppState>, id: String, enabled: bool) -> Result<(), String> {
     state.addons.set_enabled(&id, enabled)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_set_permission(state: State<'_, AppState>, id: String, perm: String, on: bool) -> Result<(), String> {
     state.addons.set_permission(&id, &perm, on)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_grant_all(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.addons.grant_all(&id)
 }
 
 /// The script of an enabled addon, for the sandbox frame.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_entry(state: State<'_, AppState>, id: String) -> Result<String, ApiError> {
     state.addons.entry_source(&id)
 }
@@ -227,7 +227,7 @@ pub async fn addons_call(app: tauri::AppHandle, id: String, method: String, para
 }
 
 /// Tiles / games an addon returned, reduced to plain data (see `hex_addons::content`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_sanitize(state: State<'_, AppState>, id: String, kind: String, value: Value) -> Result<Value, ApiError> {
     let items = state.addons.sanitize(&id, &kind, &value)?;
     Ok(serde_json::to_value(items).unwrap_or(Value::Null))
@@ -235,7 +235,7 @@ pub fn addons_sanitize(state: State<'_, AppState>, id: String, kind: String, val
 
 /// Opens what a tile / library game of an addon points at after the user pressed it: a page, or a program (only with `launch.exe`). A game of
 /// the library is not started here: the UI starts it like the user's own press on that game.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_launch(state: State<'_, AppState>, id: String, launch: Value, confirm: Option<bool>) -> Result<(), String> {
     let l = state.addons.check_launch(&id, &launch).map_err(to_str)?;
     match l {
@@ -258,7 +258,7 @@ pub fn addons_launch(state: State<'_, AppState>, id: String, launch: Value, conf
 }
 
 /// The user picks a folder for an addon's programs (`launch.exe` works only inside such folders).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_add_exe_root(state: State<'_, AppState>, id: String, path: String) -> Result<(), String> {
     let p = std::path::Path::new(path.trim().trim_matches('"'));
     let canon = std::fs::canonicalize(p).map_err(|_| "folder not found".to_string())?;
@@ -268,7 +268,7 @@ pub fn addons_add_exe_root(state: State<'_, AppState>, id: String, path: String)
     state.addons.add_exe_root(&id, &plain_path(&canon))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_remove_exe_root(state: State<'_, AppState>, id: String, path: String) -> Result<(), String> {
     state.addons.remove_exe_root(&id, &path)
 }
@@ -298,22 +298,22 @@ fn real_program(exe: &str, roots: &[String]) -> Result<String, String> {
     Ok(real)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_set_setting(state: State<'_, AppState>, id: String, key: String, value: Value) -> Result<Value, String> {
     state.addons.set_setting(&id, &key, &value).map(Value::Object)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_themes(state: State<'_, AppState>) -> Vec<hex_addons::host::ThemeInfo> {
     state.addons.themes()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_active_theme(state: State<'_, AppState>) -> Option<hex_addons::host::ThemeInfo> {
     state.addons.active_theme()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_set_theme(state: State<'_, AppState>, addon: Option<String>, theme: Option<String>) -> Result<Option<hex_addons::host::ThemeInfo>, String> {
     match (addon, theme) {
         (Some(a), Some(t)) => state.addons.set_active_theme(Some((&a, &t))),
@@ -322,38 +322,38 @@ pub fn addons_set_theme(state: State<'_, AppState>, addon: Option<String>, theme
 }
 
 /// A timeout / crash / broken answer seen by the UI. True when this switched the addon off.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_strike(state: State<'_, AppState>, id: String, reason: String) -> bool {
     state.addons.strike(&id, &reason, clock_ms())
 }
 
 // ---- integration providers (docs/addons.md, "Replacing an integration")
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_providers(state: State<'_, AppState>) -> Vec<hex_addons::host::ProviderInfo> {
     state.addons.providers()
 }
 
 /// Switch an integration to an addon. `acknowledged` is the user's answer to the warning the UI shows first.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_set_override(state: State<'_, AppState>, builtin: String, addon: String, acknowledged: bool) -> Result<(), String> {
     state.addons.set_override(&builtin, &addon, acknowledged)
 }
 
 /// Back to the built-in integration.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_clear_override(state: State<'_, AppState>, builtin: String) -> Result<(), String> {
     state.addons.clear_override(&builtin)
 }
 
 /// Who answers `cap` of `builtin` right now (`{ source: "builtin" | "addon", addon }`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_route(state: State<'_, AppState>, builtin: String, cap: String) -> hex_addons::host::Route {
     state.addons.route(&builtin, &cap)
 }
 
 /// The overriding addon failed or timed out. The UI has already used the built-in code for that call; true = switched back for good.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_provider_failed(state: State<'_, AppState>, builtin: String, reason: String) -> bool {
     state.addons.provider_failed(&builtin, &reason, clock_ms())
 }
@@ -364,25 +364,25 @@ pub fn addons_provider_ok(state: State<'_, AppState>, builtin: String) {
 }
 
 /// What the overriding addon answered, reduced to plain data (games, a launch target, art, store items).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_provider_sanitize(state: State<'_, AppState>, addon: String, builtin: String, cap: String, value: Value) -> Result<Value, ApiError> {
     state.addons.sanitize_provider(&addon, &builtin, &cap, &value)
 }
 
 /// Answers of panels, store sources, metadata providers, hooks and commands, reduced to plain data.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_sanitize_rich(state: State<'_, AppState>, id: String, kind: String, value: Value) -> Result<Value, ApiError> {
     state.addons.sanitize_rich(&id, &kind, &value)
 }
 
 /// Scheduled tasks that are due now (rate-limited by the host). The UI runs each one in its sandbox.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_tasks_due(state: State<'_, AppState>) -> Vec<Value> {
     state.addons.due_tasks(clock_ms()).into_iter().map(|(addon, task)| json!({ "addon": addon, "task": task })).collect()
 }
 
 /// Copies an addon wallpaper into this profile's wallpapers folder (where the normal wallpaper rules apply) and returns the file path.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_wallpaper_apply(state: State<'_, AppState>, addon: String, id: String) -> Result<String, String> {
     let (bytes, ext) = state.addons.wallpaper_file(&addon, &id).map_err(to_str)?;
     let dir = state.store.lock().map_err(to_str)?.paths().wallpapers();
@@ -393,12 +393,12 @@ pub fn addons_wallpaper_apply(state: State<'_, AppState>, addon: String, id: Str
 }
 
 /// What happened to the addon state file: restored, lost, or not saved.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_warnings(state: State<'_, AppState>) -> Vec<hex_addons::host::Warning> {
     state.addons.warnings()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_open_folder(state: State<'_, AppState>) -> Result<(), String> {
     let dir = state.addons.root().to_path_buf();
     let _ = std::fs::create_dir_all(&dir);

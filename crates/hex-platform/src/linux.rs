@@ -224,6 +224,16 @@ pub fn file_uri(p: &Path) -> String {
     s
 }
 
+/// The tag of the interface's language as speech-dispatcher takes it (`de`, `pt-BR`); English for anything that is none.
+fn spoken(lang: &str) -> &str {
+    let tag = (2..=8).contains(&lang.len()) && lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !lang.starts_with('-');
+    if tag {
+        lang
+    } else {
+        "en"
+    }
+}
+
 impl ProcessLauncher for XdgLauncher {
     fn open_uri(&self, uri: &str) -> Result<()> {
         check_uri(uri)?;
@@ -238,7 +248,8 @@ impl ProcessLauncher for XdgLauncher {
                 }
             }
         }
-        unix::run_detached("xdg-open", &[OsStr::new(uri)])
+        // 3: a tool is missing, 4: the action failed
+        unix::open_link("xdg-open", uri, &[3, 4])
     }
     fn open_path(&self, path: &Path) -> Result<()> {
         unix::run_detached("xdg-open", &[path.as_os_str()])
@@ -552,7 +563,7 @@ impl SystemInfo for LinuxSystem {
         }
         unix::run_capture("spd-say", &["--cancel"], quick);
         if !text.is_empty() {
-            unix::run_capture("spd-say", &["--language", if lang == "ru" { "ru" } else { "en" }, "--", text], quick);
+            unix::run_capture("spd-say", &["--language", spoken(lang), "--", text], quick);
         }
         Ok(())
     }
@@ -604,6 +615,12 @@ impl SystemInfo for LinuxSystem {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_voice_speaks_the_language_of_the_interface() {
+        assert_eq!(["ru", "de", "pt-BR", "zh-CN"].map(spoken), ["ru", "de", "pt-BR", "zh-CN"]);
+        assert_eq!(["", "x", "--cancel", "a b", "en_US.UTF-8"].map(spoken), ["en"; 5]);
+    }
 
     #[test]
     fn wine_and_proton_images() {

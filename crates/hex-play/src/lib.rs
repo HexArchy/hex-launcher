@@ -48,7 +48,7 @@ fn next_line(input: &mut impl BufRead) -> Option<Vec<u32>> {
 }
 
 /// Reads frames until `pids` closes.
-fn measure(source: &dyn FrameSource, pids: &Receiver<Vec<u32>>, look: Duration) -> Summary {
+pub fn measure(source: &dyn FrameSource, pids: &Receiver<Vec<u32>>, look: Duration) -> Summary {
     if source.access() != FrameAccess::Given {
         return Summary::unknown(Why::NoRight, 0);
     }
