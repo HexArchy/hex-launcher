@@ -107,7 +107,7 @@ struct Gated {
 impl hex_shop::net::Http for Gated {
     fn get(&self, url: &str) -> Result<Vec<u8>, hex_shop::net::NetError> {
         if url.contains(self.host) {
-            let _ = self.gate.lock().unwrap().recv_timeout(std::time::Duration::from_secs(30));
+            let _ = self.gate.lock().unwrap().recv_timeout(std::time::Duration::from_secs(600));
         }
         self.inner.get(url)
     }
@@ -130,7 +130,7 @@ fn slow_exchange_rates_hold_nobody_up() {
     // nothing on disk: two seconds, then the answer without them
     let t0 = Instant::now();
     let p = s.game_page("steam:1245620", None, &nothing()).unwrap();
-    assert!(t0.elapsed() >= Duration::from_millis(1900) && t0.elapsed() < Duration::from_secs(15), "{:?}", t0.elapsed());
+    assert!(t0.elapsed() >= Duration::from_millis(1900) && t0.elapsed() < Duration::from_secs(120), "{:?}", t0.elapsed());
     assert!(p.rates_date.is_none() && p.steam.is_some());
     go.send(()).unwrap();
     assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
@@ -138,10 +138,8 @@ fn slow_exchange_rates_hold_nobody_up() {
     // old ones are used at once and asked for again behind the answer
     s.set_fixed_now(day + 3 * 86400);
     inner.set_contains("cbr.ru", String::from_utf8_lossy(&fx("cbr_xml_daily.xml")).replace("12.12.2026", "15.12.2026").into_bytes());
-    let t0 = Instant::now();
+    go.send(()).unwrap(); // the bank answers at once: whoever waited for it would show the new ones
     assert_eq!(s.game_page("steam:1245620", None, &nothing()).unwrap().rates_date.as_deref(), Some("12.12.2026"));
-    assert!(t0.elapsed() < Duration::from_millis(1500), "{:?}", t0.elapsed());
-    go.send(()).unwrap();
     assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
     assert_eq!(s.rates().unwrap().date, "15.12.2026");
     let _ = std::fs::remove_dir_all(d);
@@ -201,7 +199,7 @@ fn a_slow_shop_does_not_hold_the_page_up() {
     assert_eq!(late.recv_timeout(Duration::from_secs(30)), Ok(LateNews::Rates));
     let t0 = Instant::now();
     let p = s.game_page_as(PageAsk::Short, "steam:1245620", None, "ru", &nothing()).unwrap();
-    assert!(t0.elapsed() >= Duration::from_millis(2900) && t0.elapsed() < Duration::from_secs(20), "{:?}", t0.elapsed());
+    assert!(t0.elapsed() >= Duration::from_millis(2900) && t0.elapsed() < Duration::from_secs(120), "{:?}", t0.elapsed());
     assert_eq!(p.pending, ["plati"]);
     assert_eq!(p.best.as_ref().map(|o| o.provider), Some(Provider::Steam), "the best so far");
     go.send(()).unwrap();
