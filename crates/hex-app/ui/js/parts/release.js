@@ -5,7 +5,7 @@ import { t, plural, locale } from '../i18n.js';
 const DAY = 86400000;
 const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
-/** The words after "out": null when there is no date, or it has passed and the game is still not out. */
+/** The words after "Out": null when there is no date, or it has passed and the game is still not out. */
 export function releaseWords(item, now = Date.now()) {
   if (!item || !item.releaseAt) return null;
   const d = new Date(item.releaseAt * 1000);
@@ -26,8 +26,8 @@ export function releaseWords(item, now = Date.now()) {
   }
 }
 
-/** The line of a tile for a game that is not out: "out in 12 days", or just "Coming soon". */
-export const soonText = (item) => { const date = releaseWords(item); return date ? t('cat.soonDate', { date }) : t('sp.soon'); };
+/** The line of a tile for a game that is not out: "Out in 12 days", or just "Coming soon". */
+export const soonText = (item) => { const date = releaseWords(item); return date ? t('sp.soonOn', { date }) : t('sp.soon'); };
 
 /** For sorting: the nearest release first, then the games without a date, then what is out already. */
 export function releaseRank(item, now = Date.now()) {

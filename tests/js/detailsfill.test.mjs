@@ -68,6 +68,17 @@ test('one\'s own rows do not wait for a store that is slow or does not answer', 
   assert.ok(none.det.el.querySelector('.sess').firstChild);
   assert.equal(none.ring(), 'fix', '"Try again" stands on top');
   none.end();
+  // the store gives up later than one's own rows came: the button has the mark, unless somebody went on
+  for (const [went, at] of [[false, 'fix'], [true, 'sess']]) {
+    wait = { get_game_details: 700 };
+    const late = open(true, () => { throw new Error('net'); }, { game_sessions: () => played });
+    await sleep(550);
+    assert.equal(late.ring(), 'sess');
+    if (went) late.det.command('right');
+    await sleep(300);
+    assert.equal(late.ring(), at);
+    late.end();
+  }
 });
 
 test('a newer answer changes the words in place: the open text stays open, the ring where it is', async () => {

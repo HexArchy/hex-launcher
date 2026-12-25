@@ -26,7 +26,8 @@ html.osk-open .s-qrow { display: none; }
 .s-scroll .s-head { margin-top: calc(36 * var(--u)); margin-bottom: calc(28 * var(--u)); }
 .s-scroll .s-sgrid { margin-top: calc(-8 * var(--u)); }
 .s-scroll .lib-grid + .s-head, .s-scroll .s-note + .s-head { margin-top: calc(70 * var(--u)); }
-/* the settings that match: at most three rows of the settings list */
+/* the settings that match: at most three rows of the settings list, under a note in capitals like every group of rows */
+.s-head.rows { font-size: var(--fs-note); letter-spacing: .08em; text-transform: uppercase; color: var(--text-quiet); }
 .s-sets { display: flex; flex-direction: column; width: calc(1560 * var(--u)); margin: 0 calc(190 * var(--u)); }
 .s-scroll .s-sets + .s-head { margin-top: calc(56 * var(--u)); }
 .s-scroll > .s-head:nth-child(1 of :not([hidden])) { margin-top: calc(24 * var(--u)); }

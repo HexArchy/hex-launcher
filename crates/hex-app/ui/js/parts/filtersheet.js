@@ -16,6 +16,7 @@ let el = null, open = false, openedAt = 0;
 // A sheet sliding in under a resting mouse pointer must not move the focus.
 const hoverOk = () => state.input === 'mouse' && performance.now() - openedAt > 600;
 let draft = null, meta = null, onApply = null, start = null;
+let wide = false;            // the rare filters of the store are shown too
 let always = false;          // the main button applies an unchanged query too
 let view = 'main';           // main | tags | all (every tag, filtered by typing)
 let rows = [], f = 0;        // main view rows, focused row
@@ -45,21 +46,28 @@ function buildRows() {
   if (custom) return [...custom.rows(draft, { choice, toggle }), { id: 'buttons', kind: 'buttons', sel: 0 }];
   const cur = (meta && meta.currency) || 'RUB';
   const prices = [null, ...((meta && meta.priceSteps) || [300, 500, 1000, 2000, 3500]).map((n) => n * 100)];
+  const usual = defaultQuery(), used = (...keys) => keys.some((k) => [draft, start].some((q) => !same(q[k], usual[k])));
   const tagName = (id) => { const x = meta && (meta.tags.find((y) => y.id === id) || meta.genres.find((y) => y.id === id)); return x ? x.name : '#' + id; };
+  // rare ones wait behind one row; one in use shows at once
+  const rare = [
+    [choice('release', t('sheet.release'), RELEASES.map((r) => r[0]), () => releaseOf(draft),
+      (v) => { draft.comingSoon = v === 'soon'; draft.releasedOnly = v === 'released'; }, (v) => t(RELEASES.find((r) => r[0] === v)[1])), 'comingSoon', 'releasedOnly'],
+    [choice('ru', t('sheet.ru'), RU.map((r) => r[0]), () => draft.ru, (v) => { draft.ru = v; }, (v) => t(RU.find((r) => r[0] === v)[1])), 'ru'],
+    [choice('deck', t('sheet.deck'), DECK.map((r) => r[0]), () => draft.deck, (v) => { draft.deck = v; }, (v) => t(DECK.find((r) => r[0] === v)[1])), 'deck'],
+    [toggle('free', t('sheet.free'), 'freeToPlay'), 'freeToPlay'],
+    [toggle('pad', t('sheet.pad'), 'controller'), 'controller'],
+    [toggle('ign', t('sheet.hideIgnored'), 'hideIgnored'), 'hideIgnored'],
+  ];
+  const shown = rare.filter(([, ...keys]) => wide || used(...keys)).map(([r]) => r);
   return [
     { id: 'tags', label: t('sheet.tags'), kind: 'tags', value: () => (!draft.tags.length ? t('sheet.tagsAny') : draft.tags.length <= 2 ? draft.tags.map(tagName).join(', ') : t('sheet.tagsN', { n: draft.tags.length })) },
-    choice('release', t('sheet.release'), RELEASES.map((r) => r[0]), () => releaseOf(draft),
-      (v) => { draft.comingSoon = v === 'soon'; draft.releasedOnly = v === 'released'; }, (v) => t(RELEASES.find((r) => r[0] === v)[1])),
     choice('price', t('sheet.price'), prices, () => draft.maxPrice, (v) => { draft.maxPrice = v; },
       (v) => (v == null ? t('sheet.priceAny') : t('sheet.priceTo', { price: moneyText({ minor: v, currency: cur }) }))),
     choice('disc', t('sheet.discount'), DISCOUNTS, () => draft.minDiscount, (v) => { draft.minDiscount = v; }, (v) => (v ? t('sheet.discFrom', { n: v }) : t('sheet.discAny'))),
     choice('rating', t('sheet.rating'), RATINGS, () => draft.minRating, (v) => { draft.minRating = v; }, (v) => (v ? t('sheet.ratingFrom', { n: v }) : t('sheet.ratingAny'))),
-    choice('ru', t('sheet.ru'), RU.map((r) => r[0]), () => draft.ru, (v) => { draft.ru = v; }, (v) => t(RU.find((r) => r[0] === v)[1])),
-    choice('deck', t('sheet.deck'), DECK.map((r) => r[0]), () => draft.deck, (v) => { draft.deck = v; }, (v) => t(DECK.find((r) => r[0] === v)[1])),
-    toggle('free', t('sheet.free'), 'freeToPlay'),
-    toggle('pad', t('sheet.pad'), 'controller'),
     toggle('owned', t('sheet.hideOwned'), 'hideOwned'),
-    toggle('ign', t('sheet.hideIgnored'), 'hideIgnored'),
+    ...shown,
+    ...(shown.length < rare.length ? [{ id: 'more', label: t('lf.more'), kind: 'text', value: () => '', edit: () => { wide = true; const had = rows.map((r) => r.id); drawMain(); f = rows.findIndex((r) => !had.includes(r.id)); paintMain(); } }] : []),
     { id: 'buttons', kind: 'buttons', sel: 0 },
   ];
 }
@@ -167,14 +175,16 @@ function pickList() {
   return [...sortTags(genreList()), ...sortTags(pop)];
 }
 
+/** The mouse moves the mark: only what is marked is white. */
+const hovered = (cell) => { cell.b.addEventListener('pointerenter', () => { if (!hoverOk()) return; const n = tagCells.indexOf(cell); if (n !== tf) { tf = n; paintTags(); } }); return cell; };
+
 function chip(tg) {
   const b = h('button', { class: 'fs-tag', type: 'button', tabindex: '-1', dataset: { id: tg.id } }, tg.name);
   b.classList.toggle('is-on', draft.tags.includes(tg.id));
   b.setAttribute('aria-pressed', String(draft.tags.includes(tg.id)));
   const cell = { b, id: tg.id, kind: 'tag' };
   b.addEventListener('click', () => { tf = tagCells.indexOf(cell); toggleTag(); });
-  b.addEventListener('pointerenter', () => { if (!hoverOk()) return; const n = tagCells.indexOf(cell); if (n !== tf) { tf = n; paintTags(); } });
-  return cell;
+  return hovered(cell);
 }
 
 /** Row and column of every cell: chips fill a grid of COLS columns, other cells sit alone. */
@@ -195,7 +205,7 @@ function drawTags(from = false) {
   const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => { drawMain(); } }, t('sheet.back'));
   const empty = !chips.length ? h('p', { class: 'fs-hint' }, t('sheet.metaFail')) : null;
   el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.tags')), h('p', { class: 'fs-hint top' }, t('sheet.tagsHint')), empty, grid, tagList().length ? more : null, done));
-  tagCells = [...chips, ...(tagList().length ? [{ b: more, id: null, kind: 'all' }] : []), { b: done, id: null, kind: 'done' }];
+  tagCells = [...chips, ...(tagList().length ? [hovered({ b: more, id: null, kind: 'all' })] : []), hovered({ b: done, id: null, kind: 'done' })];
   place();
   tf = Math.max(0, tagCells.findIndex((c) => (from ? c.kind === 'all' : c.kind === 'tag' && draft.tags.includes(c.id))));
   tcol = tagCells[tf].col;
@@ -209,7 +219,7 @@ function drawAllTags(press = false) {
   const grid = h('div', { class: 'fs-tags' });
   const none = h('p', { class: 'fs-hint', hidden: true }, t('sheet.tagNone'));
   const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => drawTags(true) }, t('sheet.back'));
-  const inputCell = { b: find, id: null, kind: 'input' }, doneCell = { b: done, id: null, kind: 'done' };
+  const inputCell = { b: find, id: null, kind: 'input' }, doneCell = hovered({ b: done, id: null, kind: 'done' });
   const all = sortTags(tagList());
   const fill = () => {
     const q = normalize(find.value.trim());
@@ -285,7 +295,7 @@ export function openFilters(query, metaData, apply, spec = null) {
   custom = spec && spec.rows ? spec : null; always = !!(spec && spec.always);
   draft = JSON.parse(JSON.stringify(query));
   start = JSON.parse(JSON.stringify(query));
-  meta = metaData; onApply = apply; f = 0;
+  meta = metaData; onApply = apply; f = 0; wide = false;
   openedAt = performance.now();
   const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur();   // no ring left behind the sheet
   ensureEl();

@@ -544,6 +544,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     missing = true;
     const say = () => setNote(t('det.fail'), t(state.offline ? 'ap.offline' : 'store.offlineHint'), { label: t('cat.retry'), run: () => load(game) });
     if (auto) say(); else steady(say);   // whoever has not gone anywhere sees it
+    if (auto) pos = null;   // and has the mark on its button
     refocus();
   }
   onNetworkBack(() => { if (!cur) return; if (!active) old = true; else if (missing) load(cur, true); else loadOptional(cur, token); });

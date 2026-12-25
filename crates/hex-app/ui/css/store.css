@@ -56,18 +56,18 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .pline.stale, .stale { opacity: .68; }
 
 /* ---- free games */
-.sbody.free { padding: 0 calc(210 * var(--u)); }
+.sbody.free { padding: 0 0 0 calc(210 * var(--u)); }   /* no margin at the right: the next tile peeks in */
 .scard.soon .sface > img:not(.fit-bg) { filter: saturate(.6) brightness(.8); }
 .ringable.focus::after { opacity: 1; }
 .play.focus { transform: scale(1.03); }
 
 /* ---- empty states: in the middle of the window, however many tiles stand in a row */
 .sbody > .empty { grid-column: 1 / -1; margin-top: calc(60 * var(--u)); width: calc(100vw - 2 * var(--ex) - 420 * var(--u)); }
-.sbody > .empty + .crow { margin-top: calc(70 * var(--u)); }
+.sbody > .empty + :is(.crow, .sfh) { margin-top: calc(70 * var(--u)); }
 .spright .empty { padding-top: calc(286 * var(--u)); }
 
 /* ---- search sections */
-.s-head { font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); margin: calc(10 * var(--u)) calc(230 * var(--u)) calc(6 * var(--u)); }
+.s-head { font-size: var(--fs-row); font-weight: 600; margin: calc(10 * var(--u)) calc(230 * var(--u)) calc(6 * var(--u)); }
 .s-note { font-size: var(--fs-ctl); color: var(--text-dim); margin: calc(10 * var(--u)) calc(230 * var(--u)); }
 .s-sgrid { margin-bottom: calc(30 * var(--u)); }
 .s-scroll .scard { margin: 0; }
@@ -91,7 +91,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(28 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 calc(28 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); }
 .spright::-webkit-scrollbar { display: none; }
 .sblock { margin-bottom: calc(44 * var(--u)); }
-.sblock h2 { font-size: var(--fs-ctl); font-weight: 400; color: var(--text-dim); margin-bottom: calc(18 * var(--u)); text-shadow: var(--shadow-text); }
+.sblock h2 { font-size: var(--fs-row); font-weight: 600; margin-bottom: calc(18 * var(--u)); text-shadow: var(--shadow-text); }
 .srow { display: flex; align-items: center; justify-content: space-between; gap: calc(30 * var(--u)); width: 100%; min-height: calc(116 * var(--u)); padding: calc(20 * var(--u)) calc(36 * var(--u));
   margin-bottom: calc(14 * var(--u)); border-radius: var(--r-plate); background: rgba(255, 255, 255, .08); font-size: var(--fs-ctl); text-align: left; transition: background-color 140ms ease; }
 .srow.is-focus { background: rgba(255, 255, 255, .17); }
@@ -114,7 +114,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 /* ---- catalogue tab: rows on the front, filtered grid, filters button + sort, sheet */
 .sbody.catalog.front { padding: 0 0 0 calc(210 * var(--u)); }
 .crow { margin-bottom: calc(18 * var(--u)); }
-.crow h3 { margin: 0 0 calc(2 * var(--u)) calc(20 * var(--u)); font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
+.crow h3, .sfh { margin: 0 0 calc(2 * var(--u)) calc(20 * var(--u)); font-size: var(--fs-row); font-weight: 600; text-shadow: var(--shadow-text); }
 .crow-items { display: flex; overflow: hidden; padding: calc(10 * var(--u)) 0 calc(6 * var(--u)); }   /* reaches the screen edge: the next tile peeks in */
 .crow-items .scard { flex: none; }
 .scard.call { content-visibility: visible; }   /* as tall as its row: a guessed height would stretch the row instead */
@@ -137,8 +137,6 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .cbtn.ghost { background: rgba(255, 255, 255, .08); font-weight: 400; }
 .cbtn.focus, .cbtn:hover { background: #fff; color: #0a0a0a; }
 .cbtn.focus { transform: scale(1.03); }
-.cbtn-n { font-style: normal; font-size: var(--fs-note); min-width: calc(44 * var(--ut)); height: calc(44 * var(--ut)); line-height: calc(44 * var(--ut)); text-align: center; border-radius: calc(22 * var(--ut)); background: #fff; color: #0a0a0a; }
-.cbtn.focus .cbtn-n, .cbtn:hover .cbtn-n { background: #0a0a0a; color: #fff; }
 .csum { min-width: 0; font-size: var(--fs-ctl); font-weight: 500; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmore-row { grid-column: 1 / -1; display: flex; justify-content: center; padding: calc(16 * var(--u)) 0 calc(30 * var(--u)); }
 .scard.skel { pointer-events: none; }
@@ -157,7 +155,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fs-title { margin: 0 calc(24 * var(--u)) calc(22 * var(--u)); font-size: var(--fs-title); font-weight: 400; line-height: calc(80 * var(--u)); }
 .fs-rows { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)) 0 calc(10 * var(--u)); }   /* rows span the panel width exactly like the buttons below */
 .fs-rows::-webkit-scrollbar, .fs-tags::-webkit-scrollbar { display: none; }
-.fs-row { display: flex; align-items: center; justify-content: space-between; flex: none; width: 100%; height: var(--h-btn); padding: 0 calc(24 * var(--u)); border-radius: var(--r-plate); font-size: var(--fs-ctl); transition: background-color 120ms ease; }
+.fs-row { display: flex; align-items: center; justify-content: space-between; flex: none; width: 100%; min-height: var(--h-btn); padding: 0 calc(24 * var(--u)); border-radius: var(--r-plate); font-size: var(--fs-ctl); transition: background-color 120ms ease; }
 .fs-row.focus { background: #f2f2f2; color: #000; }
 .fs-label { font-weight: 400; }
 .fs-right { display: flex; align-items: center; gap: calc(10 * var(--u)); }
@@ -175,7 +173,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fs-row.buttons.focus { background: none; color: inherit; }
 .fs-btn { flex: 1; height: var(--h-btn); border-radius: calc(42 * var(--u)); background: rgba(255, 255, 255, .14); font-size: var(--fs-ctl); font-weight: 600; text-align: center; transition: background-color 120ms ease, color 120ms ease; }
 .fs-btn.primary { background: rgba(255, 255, 255, .24); }
-.fs-btn.sel, html:not(.kbd) .fs-btn:hover, .fs-done.focus { background: #fff; color: #0a0a0a; }
+.fs-btn.sel, .fs-done.focus { background: #fff; color: #0a0a0a; }
 .fs-hint { margin: calc(16 * var(--u)) calc(24 * var(--u)) 0; font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); line-height: 1.35; }
 .fs-hint.top { margin: 0 calc(24 * var(--u)) calc(18 * var(--u)); }
 .fs-tags { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: calc(14 * var(--u)); align-content: start; padding: calc(6 * var(--u)) 0; }
@@ -221,11 +219,10 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ask-btns { display: flex; gap: calc(32 * var(--u)); justify-content: flex-end; margin-top: calc(26 * var(--u)); }
 .ask-btns .cbtn { background: rgba(255, 255, 255, .12); }
 
-.sfh { margin: calc(10 * var(--u)) 0 calc(14 * var(--u)) calc(20 * var(--u)); font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
-.sfnote { margin: 0 0 calc(24 * var(--u)) calc(20 * var(--u)); font-size: var(--fs-text); color: var(--text-dim); text-shadow: var(--shadow-text); }
+.sfnote { margin: calc(12 * var(--u)) var(--side) calc(24 * var(--u)) calc(20 * var(--u)); font-size: var(--fs-text); color: var(--text-dim); text-shadow: var(--shadow-text); }
 .sbody.free .crow-items { margin-bottom: calc(20 * var(--u)); }
 .ssales { grid-column: 1 / -1; margin: calc(40 * var(--u)) calc(20 * var(--u)) calc(60 * var(--u)); max-width: calc(1500 * var(--u)); }
-.ssales h3 { margin-bottom: calc(14 * var(--u)); font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); }
+.ssales h3 { margin-bottom: calc(14 * var(--u)); font-size: var(--fs-row); font-weight: 600; }
 .ssale { display: flex; align-items: baseline; gap: calc(32 * var(--u)); padding: calc(14 * var(--u)) 0; border-bottom: calc(2 * var(--u)) solid rgba(255, 255, 255, .1); font-size: var(--fs-text); }
 .ssale b { font-weight: 600; flex: 1; min-width: 0; }
 .ssale span { color: var(--text-dim); }
@@ -308,7 +305,6 @@ html.kbd .pcard.pstore:is(:focus-visible, .is-focus) .pstitle { font-weight: 600
 
 /* the same pill controls driven by the real focus (the Library toolbar keeps the DOM focus) */
 html.kbd .cbtn:focus-visible { background: #fff; color: #0a0a0a; transform: scale(1.03); }
-html.kbd .cbtn:focus-visible .cbtn-n { background: #0a0a0a; color: #fff; }
 
 /* ---- generated placeholder for a tile whose picture is missing or still loading */
 span.ph.gen { background: linear-gradient(var(--ph-a, 135deg), #232a35, #151a22 70%); overflow: hidden; }

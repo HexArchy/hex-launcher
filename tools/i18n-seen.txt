@@ -528,8 +528,8 @@ ui:store.moreOffers fc6f99
 ui:store.typeKey 2c70e1
 ui:store.typeGift a1954b
 ui:store.goodPrice 669ffe
-ui:store.atLow 1c2f84
-ui:store.seenLow a68c1b
+ui:store.atLow be46a6
+ui:store.seenLow 730c38
 ui:store.priceLater c9d491
 ui:store.notReleased 4f7d64
 ui:store.hiddenOffers c05a5c
@@ -592,7 +592,6 @@ ui:cat.emptyHint e90959
 ui:cat.offline cdf2dd
 ui:cat.offlineHint 7392d7
 ui:cat.retry d8b839
-ui:cat.soonDate c5b8d0
 ui:cat.score a2f13a
 ui:cat.ignoredNote 6c21f7
 ui:cat.sum.price 5b54f2
@@ -1992,8 +1991,8 @@ ui:rd.year bad639
 ui:rd.quarter 0c9139
 ui:rd.month a7d13e
 ui:rd.months 363af5
-ui:store.wsort.best 167e09
-ui:store.wsort.release 4bf8ca
+ui:store.wsort.best 664c24
+ui:store.wsort.release 3e7ebd
 ui:news.since eae0b4
 ui:news.sinceMany 1b7ece
 ui:news.sinceU 2959ae
