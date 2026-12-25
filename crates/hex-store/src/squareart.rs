@@ -5,7 +5,7 @@
 //!    transparent game logo centred in the lower third over a soft shadow and a dark gradient. Needs a hero and a logo.
 //! 2. **Xbox / Microsoft Store box art** (`art-sq-xbox.jpg`, real key art with the title in it) from the public
 //!    `displaycatalog.mp.microsoft.com` endpoints (no key, no account). Only a product of type `Game` with exactly our normalised
-//!    title counts; editions, sequels, DLC and bundles never match. A definite miss is remembered for 30 days (`sqx:<title>`);
+//!    title counts; editions, sequels, DLC and bundles never match. An installed Xbox game is found by its package first. A definite miss is remembered for 30 days (`sqx:<title>`);
 //!    a dead network ends the pass without remembering anything.
 //! 3. **PlayStation Store** square art, the second choice after Xbox.
 //! 4. **Fitted cover**: the whole cover inside the square over a blurred copy of itself.
@@ -181,24 +181,33 @@ pub fn pick_match<'a>(title: &str, list: &'a [Suggest], family: bool) -> Option<
         .map(|(_, s)| s)
 }
 
-/// The `Images` of a product answer, provided its product is a game with this title.
-fn game_images(body: &[u8], title: &str, family: bool) -> Option<Vec<serde_json::Value>> {
+/// The `Images` of a product answer, provided its product is a game and `ours` agrees with it.
+fn images_of(body: &[u8], ours: impl Fn(&serde_json::Value) -> bool) -> Option<Vec<serde_json::Value>> {
     let v: serde_json::Value = serde_json::from_slice(body).ok()?;
     let p = &v["Products"][0];
-    if p["ProductType"].as_str() != Some("Game") {
+    if p["ProductType"].as_str() != Some("Game") || !ours(p) {
         return None;
     }
-    let l = &p["LocalizedProperties"][0];
-    if !title_match(l["ProductTitle"].as_str()?, title, family) {
-        return None;
-    }
-    l["Images"].as_array().cloned()
+    p["LocalizedProperties"][0]["Images"].as_array().cloned()
+}
+
+fn game_images(body: &[u8], title: &str, family: bool) -> Option<Vec<serde_json::Value>> {
+    images_of(body, |p| p["LocalizedProperties"][0]["ProductTitle"].as_str().is_some_and(|t| title_match(t, title, family)))
+}
+
+/// The same for an installed package: its family name is the proof, whatever the title says.
+fn images_for_family(body: &[u8], family_name: &str) -> Option<Vec<serde_json::Value>> {
+    images_of(body, |p| p["Properties"]["PackageFamilyName"].as_str().is_some_and(|f| f.eq_ignore_ascii_case(family_name)))
 }
 
 /// URL of the biggest square `BoxArt` of a product answer for this game.
 pub fn parse_box_art_for(body: &[u8], title: &str, family: bool) -> Option<String> {
+    box_art(&game_images(body, title, family)?)
+}
+
+fn box_art(images: &[serde_json::Value]) -> Option<String> {
     let mut best: Option<(u64, String)> = None;
-    for i in &game_images(body, title, family)? {
+    for i in images {
         let (Some(w), Some(h), Some(u)) = (i["Width"].as_u64(), i["Height"].as_u64(), i["Uri"].as_str()) else { continue };
         if i["ImagePurpose"].as_str() != Some("BoxArt") || w != h || w < 500 {
             continue;
@@ -221,6 +230,18 @@ pub fn suggest_url(title: &str) -> String {
 
 pub fn product_url(id: &str) -> String {
     format!("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={}&market=US&languages=en-US&MS-CV=DGU1mcuYo0WMMp%2BF.1", pct(id))
+}
+
+/// Which product an installed package is. The answer lacks what the product answer is checked by, so it gives only the id.
+pub fn family_url(family_name: &str) -> String {
+    format!("https://displaycatalog.mp.microsoft.com/v7.0/products/lookup?alternateId=PackageFamilyName&value={}&market=US&languages=en-US", pct(family_name))
+}
+
+/// The product id of a [`family_url`] answer; an unknown package has no products.
+pub fn parse_product_id(body: &[u8]) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let id = v["Products"][0]["ProductId"].as_str()?;
+    (id.len() == 12 && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| id.to_ascii_uppercase())
 }
 
 fn image_url(u: &str) -> String {
@@ -254,11 +275,32 @@ fn near_square(bytes: Vec<u8>) -> Result<Vec<u8>, Stop> {
     }
 }
 
-/// Suggest -> product -> square image.
-fn lookup_xbox(net: &dyn Net, title: &str, family: bool, delay: Duration) -> Result<Vec<u8>, Stop> {
-    let sug = parse_suggest(&step(net, &suggest_url(title), delay)?);
-    let hit = pick_match(title, &sug, family).ok_or(Stop::Miss)?;
-    let art = parse_box_art_for(&step(net, &product_url(&hit.id), delay)?, title, family).ok_or(Stop::Miss)?;
+/// How a game is found in Microsoft's catalogue.
+#[derive(Clone, Copy)]
+enum By<'a> {
+    /// The family name of its package.
+    Package(&'a str),
+    Title(&'a str, bool),
+}
+
+/// The pictures of a game's product.
+fn xbox_images(net: &dyn Net, by: By, delay: Duration) -> Result<Vec<serde_json::Value>, Stop> {
+    let images = match by {
+        By::Package(name) => {
+            let id = parse_product_id(&step(net, &family_url(name), delay)?).ok_or(Stop::Miss)?;
+            images_for_family(&step(net, &product_url(&id), delay)?, name)
+        }
+        By::Title(title, family) => {
+            let sug = parse_suggest(&step(net, &suggest_url(title), delay)?);
+            let hit = pick_match(title, &sug, family).ok_or(Stop::Miss)?;
+            game_images(&step(net, &product_url(&hit.id), delay)?, title, family)
+        }
+    };
+    images.ok_or(Stop::Miss)
+}
+
+fn lookup_xbox(net: &dyn Net, by: By, delay: Duration) -> Result<Vec<u8>, Stop> {
+    let art = box_art(&xbox_images(net, by, delay)?).ok_or(Stop::Miss)?;
     near_square(step(net, &image_url(&art), delay)?)
 }
 
@@ -338,7 +380,10 @@ fn abs_url(u: &str) -> String {
 /// URL of the best wide picture of an Xbox product answer: `SuperHeroArt` (no lettering), then `TitledHeroArt`, then the widest
 /// screenshot; 16:9-ish and at least 1600 px wide. The product must be this game (same rules as the square).
 pub fn parse_hero_art(body: &[u8], title: &str, family: bool) -> Option<String> {
-    let images = game_images(body, title, family)?;
+    hero_art(&game_images(body, title, family)?)
+}
+
+fn hero_art(images: &[serde_json::Value]) -> Option<String> {
     for purpose in ["SuperHeroArt", "TitledHeroArt", "Screenshot"] {
         let best = images
             .iter()
@@ -381,11 +426,8 @@ pub fn usable_hero(bytes: &[u8]) -> Option<RgbImage> {
     Some(img.to_rgb8())
 }
 
-/// Xbox: suggest -> product -> the wide picture.
-fn lookup_xbox_hero(net: &dyn Net, title: &str, family: bool, delay: Duration) -> Result<RgbImage, Stop> {
-    let sug = parse_suggest(&step(net, &suggest_url(title), delay)?);
-    let hit = pick_match(title, &sug, family).ok_or(Stop::Miss)?;
-    let url = parse_hero_art(&step(net, &product_url(&hit.id), delay)?, title, family).ok_or(Stop::Miss)?;
+fn lookup_xbox_hero(net: &dyn Net, by: By, delay: Duration) -> Result<RgbImage, Stop> {
+    let url = hero_art(&xbox_images(net, by, delay)?).ok_or(Stop::Miss)?;
     usable_hero(&step(net, &url, delay)?).ok_or(Stop::Miss)
 }
 
@@ -698,6 +740,8 @@ struct Job {
     cover: Option<PathBuf>,
     /// A launcher-group game (Minecraft): the store flagship "Name: subtitle" counts.
     family: bool,
+    /// Family name of the package, for a game of the Xbox app.
+    package: Option<String>,
     /// Latest play or arrival among the copies; recent games come first in the network phase.
     recent: i64,
     /// Only copies the user added by hand: their name goes out once, not again every month.
@@ -784,6 +828,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             base_bg: false,
             cover: None,
             family: false,
+            package: None,
             recent: 0,
             own: true,
             needs_hero: true,
@@ -795,6 +840,9 @@ fn plan(store: &SharedStore) -> Vec<Job> {
             }
         }
         j.family |= id.starts_with("thirdparty:");
+        if j.package.is_none() {
+            j.package = id.strip_prefix("xbox:").filter(|f| hex_platform::packages::valid_family(f)).map(String::from);
+        }
         j.installed |= installed;
         j.own &= g.source == hex_core::Source::Custom;
         j.recent = j.recent.max(g.last_played.unwrap_or(0)).max(g.added_at.unwrap_or(0));
@@ -890,6 +938,20 @@ fn apply_heroes(store: &SharedStore, job: &Job) -> bool {
 
 fn has_store_hero(dir: &Path) -> bool {
     crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| dir.join(format!("{s}.{e}")).is_file()))
+}
+
+/// One question to a store about a game.
+#[derive(Clone, Copy)]
+enum Way<'a> {
+    Xbox(By<'a>),
+    Psn(&'a str),
+}
+
+/// The questions in their order, each with the key its miss is remembered under: the package, which cannot be mistaken, then the title.
+fn ways<'a>(j: &'a Job, title: &'a str, [package, xbox, psn]: [&str; 3]) -> Vec<(String, Way<'a>)> {
+    let by_package = j.package.as_deref().map(|p| (format!("{package}:{p}"), Way::Xbox(By::Package(p))));
+    let by_title = [(format!("{xbox}:{}", j.key), Way::Xbox(By::Title(title, j.family))), (format!("{psn}:{}", j.key), Way::Psn(title))];
+    by_package.into_iter().chain(by_title).collect()
 }
 
 /// The game's name may go to a store now (see [`crate::Store::may_send_title`]).
@@ -1045,17 +1107,21 @@ fn square_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options
         if !may_ask(store, j) {
             continue;
         }
-        for (file, prefix) in [(XBOX, "sqx"), (PSN, "sqp")] {
+        let q = store_query(&j.title);
+        let mut xbox_down = false;
+        for (fkey, way) in ways(j, &q, ["sqxp", "sqx", "sqp"]) {
+            let file = if matches!(way, Way::Xbox(_)) { XBOX } else { PSN };
             // a better source already has a picture (Xbox beats PSN)
             if j.dir.join(XBOX).is_file() || j.dir.join(file).is_file() {
                 continue 'jobs;
             }
-            let fkey = format!("{prefix}:{}", j.key);
-            if asked(store, j, &fkey, opts) {
+            if (xbox_down && file == XBOX) || asked(store, j, &fkey, opts) {
                 continue;
             }
-            let q = store_query(&j.title);
-            let found = if file == XBOX { lookup_xbox(net, &q, j.family, opts.delay) } else { lookup_psn(net, &q, opts.delay) };
+            let found = match way {
+                Way::Xbox(by) => lookup_xbox(net, by, opts.delay),
+                Way::Psn(title) => lookup_psn(net, title, opts.delay),
+            };
             match found {
                 Ok(bytes) => {
                     consecutive_net = 0;
@@ -1079,7 +1145,7 @@ fn square_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options
                 }
                 Err(Stop::Miss) => {
                     consecutive_net = 0;
-                    if file == XBOX {
+                    if matches!(way, Way::Xbox(By::Title(..))) {
                         rep.xbox_misses += 1;
                     }
                     news.note();
@@ -1088,6 +1154,7 @@ fn square_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options
                     }
                 }
                 Err(Stop::Net) => {
+                    xbox_down |= file == XBOX;
                     consecutive_net += 1;
                     if consecutive_net >= 3 {
                         rep.aborted_offline = true;
@@ -1159,13 +1226,17 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
             continue;
         }
         let q = store_query(&j.title);
-        for (stem, prefix) in [(crate::heroes::STORE_HERO_FILES[0], "hx"), (crate::heroes::STORE_HERO_FILES[1], "hp")] {
-            let fkey = format!("{prefix}:{}", j.key);
-            if asked(store, j, &fkey, opts) {
+        let mut xbox_down = false;
+        for (fkey, way) in ways(j, &q, ["hxp", "hx", "hp"]) {
+            let xbox = matches!(way, Way::Xbox(_));
+            let stem = crate::heroes::STORE_HERO_FILES[usize::from(!xbox)];
+            if (xbox_down && xbox) || asked(store, j, &fkey, opts) {
                 continue;
             }
-            let found =
-                opts.manners.calm(|| if prefix == "hx" { lookup_xbox_hero(net, &q, j.family, opts.delay) } else { lookup_psn_hero(net, &q, opts.delay) });
+            let found = opts.manners.calm(|| match way {
+                Way::Xbox(by) => lookup_xbox_hero(net, by, opts.delay),
+                Way::Psn(title) => lookup_psn_hero(net, title, opts.delay),
+            });
             match found {
                 Ok(img) => {
                     consecutive_net = 0;
@@ -1185,6 +1256,7 @@ fn hero_phase(store: &SharedStore, net: &dyn Net, jobs: &[Job], opts: &Options, 
                     }
                 }
                 Err(Stop::Net) => {
+                    xbox_down |= xbox;
                     consecutive_net += 1;
                     if consecutive_net >= 3 {
                         rep.aborted_offline = true;
@@ -1670,6 +1742,71 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    const FAMILY: &str = "Contoso.Racer_8wekyb3d8bbwe";
+
+    /// A game of the Xbox app and what Microsoft's catalogue says about it; the title there is another one.
+    fn xbox_game(name: &str, id: &str, family_there: &str) -> (PathBuf, SharedStore, BTreeMap<String, Vec<u8>>) {
+        let d = tmp(name);
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported(vec![ScannedGame::new(Source::Xbox, FAMILY, "Racer", true)]);
+        let product = format!(
+            r#"{{"Products":[{{"ProductType":"Game","Properties":{{"PackageFamilyName":"{family_there}"}},"LocalizedProperties":[{{"ProductTitle":"Racer (Game Preview)","Images":[
+                {{"ImagePurpose":"BoxArt","Width":1080,"Height":1080,"Uri":"//store-images.s-microsoft.com/image/sq"}},
+                {{"ImagePurpose":"SuperHeroArt","Width":1920,"Height":1080,"Uri":"//store-images.s-microsoft.com/image/wide"}}]}}]}}]}}"#
+        );
+        let wide = DynamicImage::ImageRgb8(RgbImage::from_fn(1920, 1080, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])));
+        let mut bytes = Vec::new();
+        wide.write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Jpeg).unwrap();
+        let answers = BTreeMap::from([
+            ("products/lookup".to_string(), format!(r#"{{"Products":[{{"ProductId":"{id}"}}]}}"#).into_bytes()),
+            ("bigIds=9NABCDEF1234".to_string(), product.into_bytes()),
+            ("/image/sq".to_string(), jpeg(800, 800)),
+            ("/image/wide".to_string(), bytes),
+        ]);
+        (d, Arc::new(Mutex::new(st)), answers)
+    }
+
+    #[test]
+    fn an_xbox_game_is_found_by_its_package() {
+        let (d, store, answers) = xbox_game("package", "9nabcdef1234", &FAMILY.to_uppercase());
+        let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers, down: false });
+        let rep = run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, ..Options::default() }, &|| {});
+        assert_eq!((rep.xbox, rep.heroes), (1, 1));
+        let calls = net.calls.lock().unwrap().clone();
+        assert!(calls[0].contains(FAMILY) && !calls.iter().any(|c| c.contains("autosuggest")), "{calls:?}");
+        assert!(calls.iter().all(|c| url_ok(c)));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_package_the_catalogue_does_not_know_is_looked_up_by_title() {
+        for (n, id, family_there) in [(1, "9NABCDEF/234", FAMILY), (2, "9NABCDEF123", FAMILY), (3, "9NABCDEF1234", "Contoso.Other_8wekyb3d8bbwe")] {
+            let (d, store, answers) = xbox_game(&format!("package-{n}"), id, family_there);
+            let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers, down: false });
+            let opts = Options { delay: Duration::ZERO, ..Options::default() };
+            let rep = run_pass(&store, Some(net.clone()), &opts, &|| {});
+            assert_eq!((rep.xbox, rep.heroes), (0, 0), "{id}");
+            assert!(std::mem::take(&mut *net.calls.lock().unwrap()).iter().any(|c| c.contains("autosuggest")));
+            for key in [format!("sqxp:{FAMILY}"), format!("hxp:{FAMILY}"), "sqx:racer".into(), "hx:racer".into()] {
+                assert!(store.lock().unwrap().art_failed_at(&key).is_some(), "{key}");
+            }
+            run_pass(&store, Some(net.clone()), &opts, &|| {});
+            assert!(net.calls.lock().unwrap().is_empty(), "remembered");
+            let _ = std::fs::remove_dir_all(&d);
+        }
+        assert_eq!(parse_product_id(br#"{"BigIds":[],"Products":[]}"#), None);
+    }
+
+    #[test]
+    fn no_network_is_no_miss_of_a_package() {
+        let (d, store, answers) = xbox_game("package-down", "9NABCDEF1234", FAMILY);
+        let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers, down: true });
+        run_pass(&store, Some(net.clone()), &Options { delay: Duration::ZERO, heroes: false, ..Options::default() }, &|| {});
+        assert!(!net.calls.lock().unwrap().iter().any(|c| c.contains("autosuggest")), "the title is for games without a package there");
+        assert!(store.lock().unwrap().art_failed_at(&format!("sqxp:{FAMILY}")).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_fitted_square_is_made_again_from_a_sharp_cover() {
         let d = tmp("fit");
@@ -1686,7 +1823,10 @@ mod tests {
             change(&mut a);
             st.set_art("steam:10", a);
             drop(st);
-            let rep = run_pass(&store, None, &opts, &|| drop(told.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+            let count = || {
+                let _ = told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            };
+            let rep = run_pass(&store, None, &opts, &count);
             (rep, store.lock().unwrap().art("steam:10").unwrap().square.clone().unwrap())
         };
         let cover = dir.join("art-cover.jpg");

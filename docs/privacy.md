@@ -18,7 +18,7 @@ is "By number and title"; and when you open the game's page.
 | Update check, 10 s after the start and every 6 hours | `github.com`, and where it redirects | nothing about you |
 | Covers and backgrounds in the background, while "Covers from the internet" is on (default) | `store.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com` | Steam app number; to `api.steampowered.com` up to 100 of them in one request |
 | The Steam app of a game from another store, while "Covers from the internet" is "By number and title" (default) | `store.steampowered.com` | title |
-| Square and wide pictures of all games, Steam games too, same choice | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
+| Square and wide pictures of all games, Steam games too, same choice | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title, for installed Xbox games the name of their package too (to Microsoft) |
 | Covers of itch.io games, while "Covers from the internet" is on | `img.itch.zone` | address of the picture |
 | Genres and facts of the library, in the background | `store.steampowered.com` | app number |
 | Age ratings on a child's page "Games for ...", for a parent and only while that page is open; pages Hex does not have yet, one after another, not for hidden games; kept with the other game pages | `store.steampowered.com` | app number |

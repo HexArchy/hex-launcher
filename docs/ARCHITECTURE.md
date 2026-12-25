@@ -492,7 +492,7 @@ Additive store API (hex-store, implemented):
 Nothing here depends on this PC: the Steam folder comes from the detected launcher, a missing launcher just means fewer sources. The Steam pass contacts only
 `store.steampowered.com`, `*.steamstatic.com`, `www.protondb.com` and one address of `api.steampowered.com` (`steamart::url_allowed`) with a Steam app id; titles without one are searched there (`artlink.rs`).
 Newer games have their pictures only under `<hash>/name`: Steam's app list on this PC says where, else `GetItems` of `api.steampowered.com`, 100 apps in one request (`steamassets.rs`). Square tiles and games
-without a hero use the public Microsoft and PlayStation store catalogues by title, itch.io games `img.itch.zone` (`squareart::url_ok`, `docs/square-art.md`). No sign-in, no key. IGDB, Epic key art
+without a hero use the public Microsoft and PlayStation store catalogues by title (Xbox games by package first), itch.io games `img.itch.zone` (`squareart::url_ok`, `docs/square-art.md`). No sign-in, no key. IGDB, Epic key art
 and Playnite's metadata backend are NOT used; `Fetcher` is the extension point.
 
 Per game, `covers/<game>/` (Steam copies, and Apex under any launcher, share `steam_<appid>`):
