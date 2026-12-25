@@ -278,7 +278,7 @@ pub fn info(dir: &Path, id: &str) -> Option<Info> {
 
 /// A relative path from a file, kept inside `dir`.
 pub fn inside(dir: &Path, rel: &str) -> Option<PathBuf> {
-    let rel = if cfg!(windows) { rel.to_string() } else { rel.replace('\\', "/") };
+    let rel = rel.replace('\\', std::path::MAIN_SEPARATOR_STR);
     let r = Path::new(&rel);
     (!rel.is_empty() && r.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))).then(|| dir.join(r))
 }

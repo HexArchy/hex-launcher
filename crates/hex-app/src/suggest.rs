@@ -95,7 +95,7 @@ fn gather(app: &AppHandle, lang: &str, memory: &Memory) -> Result<Vec<(Candidate
     let state = app.state::<AppState>();
     let (tiles, sessions, named) = {
         let st = state.store.lock().map_err(|e| e.to_string())?;
-        let tiles: Vec<_> = st.games_with_copies().into_iter().filter(|(g, _)| !g.hidden && g.owned).collect();
+        let tiles: Vec<_> = st.games_with_copies().into_iter().filter(|(g, _)| !g.hidden && (g.owned || g.family)).collect();
         let mut by: HashMap<String, Vec<u64>> = HashMap::new();
         for (id, _, s) in st.all_sessions() {
             by.entry(id).or_default().push(s.secs);
@@ -123,6 +123,7 @@ fn gather(app: &AppHandle, lang: &str, memory: &Memory) -> Result<Vec<(Candidate
                 rating: g.rating,
                 skips,
                 seen,
+                lent: g.family && !g.installed,
                 genres: genres.get(&g.id).map(|v| v.iter().map(|x| (x.id, x.name.clone())).collect()).unwrap_or_default(),
                 title: named.get(&g.id).cloned().unwrap_or(g.title),
                 id: g.id,

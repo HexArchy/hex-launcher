@@ -74,6 +74,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     profiles_list: async () => profiles.map((p) => ({ ...p })),
     ...family.commands,
     profile_create: async ({ name }) => { create(name); return profiles.map((p) => ({ ...p })); },
+    profile_rename: async ({ id, name, pin }) => { profiles = family.rename(profiles, id, name, pin); return profiles.map((p) => ({ ...p })); },
     profile_delete: async ({ id, pin }) => {
       const p = profiles.find((x) => x.id === id);
       if (!p || p.id === 'default' || p.active) throw 'cannot delete';

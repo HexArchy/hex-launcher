@@ -611,10 +611,10 @@ const ru = {
   'fam.rules': 'Игры и время', 'fam.rulesHint': 'Нужен PIN родителя',
   'fam.intro': 'Здесь видны только разрешённые игры. Магазина, друзей, дополнений и помощников нет.',
   'fam.games': 'Разрешённые игры', 'fam.gamesNone': 'Не выбраны',
-  'fam.day': 'Время в день', 'fam.dayEnd': 'Когда время выйдет, новая игра не запустится. Начатую Hex не закроет', 'fam.until': 'Не запускать игры после',
+  'fam.day': 'Время в день', 'fam.dayEnd': 'Когда время выйдет, новая игра не запустится. Начатую Hex не закроет', 'fam.until': 'Не запускать игры после', 'fam.morning': 'Играть снова можно с {h}',
   'fam.noLimit': 'Без ограничения',
   'fam.dayFree': 'Время в выходные', 'fam.untilFree': 'В выходные не запускать после', 'fam.freeOther': 'В выходные иначе', 'fam.freeIs': 'В выходные: {v}', 'fam.freeSame': 'Как в будни', 'fam.freeDays': 'Какие дни выходные', 'fam.freeWhich': 'Выходные: {d}', 'fam.freeBoth': '{a}, в выходные {b}',
-  'fam.today': 'Добавить время сегодня', 'fam.played': 'Сыграно {u}', 'fam.playedLeft': 'Сыграно {u}, осталось {l}', 'fam.over': 'Сыграно {u}, время вышло',
+  'fam.today': 'Добавить время сегодня', 'fam.played': 'Сегодня сыграно {u}', 'fam.playedLeft': 'Сыграно {u}, осталось {l}', 'fam.over': 'Сыграно {u}, время вышло',
   'fam.calm': 'Когда время выходит, Hex не закрывает игру. Он только не запускает новую.',
   'fam.childPin': 'Свой PIN ребёнка', 'fam.childPinHint': 'Чтобы сюда не заходили братья и сёстры. PIN родителя тоже подходит',
   'fam.endHint': 'Правила пропадут, всё остальное останется', 'fam.endAsk': 'Снять все ограничения с профиля «{name}»?', 'fam.endDo': 'Снять', 'fam.ended': 'Ограничения сняты',
@@ -660,10 +660,10 @@ const en = {
   'fam.rules': 'Games and time', 'fam.rulesHint': 'Needs a parent\'s PIN',
   'fam.intro': 'Only the allowed games are here. No store, friends, add-ons or assistants.',
   'fam.games': 'Allowed games', 'fam.gamesNone': 'None yet',
-  'fam.day': 'Time per day', 'fam.dayEnd': 'When the time is over, no new game starts. Hex does not close a running one', 'fam.until': 'No new games after',
+  'fam.day': 'Time per day', 'fam.dayEnd': 'When the time is over, no new game starts. Hex does not close a running one', 'fam.until': 'No new games after', 'fam.morning': 'Games start again at {h}',
   'fam.noLimit': 'No limit',
   'fam.dayFree': 'Time on free days', 'fam.untilFree': 'On free days, no new games after', 'fam.freeOther': 'Different on free days', 'fam.freeIs': 'Free days: {v}', 'fam.freeSame': 'As on school days', 'fam.freeDays': 'Which days are free', 'fam.freeWhich': 'Free days: {d}', 'fam.freeBoth': '{a}, free days {b}',
-  'fam.today': 'Give more time today', 'fam.played': 'Played {u}', 'fam.playedLeft': 'Played {u}, {l} left', 'fam.over': 'Played {u}, the time is over',
+  'fam.today': 'Give more time today', 'fam.played': 'Played today: {u}', 'fam.playedLeft': 'Played {u}, {l} left', 'fam.over': 'Played {u}, the time is over',
   'fam.calm': 'When the time is over, Hex does not close the game. It only starts no new one.',
   'fam.childPin': 'The child\'s own PIN', 'fam.childPinHint': 'Keeps brothers and sisters out. A parent\'s PIN works too',
   'fam.endHint': 'The rules go, everything else stays', 'fam.endAsk': 'Remove all limits from "{name}"?', 'fam.endDo': 'Remove', 'fam.ended': 'The limits are gone',
@@ -1202,6 +1202,22 @@ const en = {
 return { ru, en };
 })();
 
+// ==== steamshelves
+export const steamshelves = (() => {
+// "Shelves from Steam" on the page of Steam (parts/shelvesrow.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'sh.row': 'Полки из Steam', 'sh.ask': 'Добавить полки из Steam?', 'sh.fav': 'избранное {n}', 'sh.hid': 'скрытые {n}', 'sh.coll': 'коллекции {n}',
+  'sh.only': 'Hex только добавит. В Steam ничего не меняется', 'sh.partly': 'только добавленные вручную', 'sh.left': 'Нет в библиотеке Hex: {n}',
+  'sh.done': 'Добавлено из Steam: {n}', 'sh.fail': 'Не удалось добавить полки из Steam',
+};
+const en = {
+  'sh.row': 'Shelves from Steam', 'sh.ask': 'Add the shelves from Steam?', 'sh.fav': 'favourites {n}', 'sh.hid': 'hidden {n}', 'sh.coll': 'collections {n}',
+  'sh.only': 'Hex only adds. Nothing changes in Steam', 'sh.partly': 'only games added by hand', 'sh.left': 'Not in the library of Hex: {n}',
+  'sh.done': 'Added from Steam: {n}', 'sh.fail': 'Could not add the shelves from Steam',
+};
+return { ru, en };
+})();
+
 // ==== storesaves
 export const storesaves = {
   ru: {
@@ -1344,6 +1360,26 @@ const en = {
   'sys.hltbHint': 'The titles of your games go to HowLongToBeat, an unofficial site',
   'sys.netNote': 'Hex does not track you and shows no ads.',
   'sys.reportHint': 'Game titles and folders, no account names', 'dsk.temp': 'Temporary files', 'soc.mutedMenu': 'Tell me about everybody I can join again ({n})',
+};
+return { ru, en };
+})();
+
+// ==== systems
+export const systems = (() => {
+// Valve's ratings beside the Steam Deck's and what a game asks of the firmware ("will it run here"), and a Mac that keeps Hex from starting by itself.
+const ru = {
+  'fit.machine.3': 'Проверена для Steam Machine', 'fit.machine.2': 'На Steam Machine играть можно, но с оговорками', 'fit.machine.1': 'На Steam Machine не поддерживается',
+  'fit.steamos.2': 'Работает на SteamOS', 'fit.steamos.1': 'На SteamOS не поддерживается',
+  'fit.anti.machine': 'На Steam Machine не поддерживается: античит не пускает с Linux', 'fit.anti.steamos': 'На SteamOS не поддерживается: античит не пускает с Linux',
+  'auto.blocked': 'macOS не даёт Hex запускаться самому. Разрешите это в Системных настройках, «Объекты входа».', 'auto.open': 'Открыть',
+  'fit.fw.secureBoot': 'Игра требует Secure Boot, а здесь он, похоже, выключен', 'fit.fw.tpm': 'Игра требует TPM 2.0, а здесь он, похоже, выключен',
+};
+const en = {
+  'fit.machine.3': 'Verified for Steam Machine', 'fit.machine.2': 'Playable on Steam Machine, with some limits', 'fit.machine.1': 'Not supported on Steam Machine',
+  'fit.steamos.2': 'Works on SteamOS', 'fit.steamos.1': 'Not supported on SteamOS',
+  'fit.anti.machine': 'Not supported on Steam Machine: its anti-cheat blocks Linux', 'fit.anti.steamos': 'Not supported on SteamOS: its anti-cheat blocks Linux',
+  'auto.blocked': 'macOS does not let Hex start by itself. Allow it under Login Items in System Settings.', 'auto.open': 'Open',
+  'fit.fw.secureBoot': 'The game asks for Secure Boot, and it seems to be off here', 'fit.fw.tpm': 'The game asks for TPM 2.0, and it seems to be off here',
 };
 return { ru, en };
 })();
@@ -2822,9 +2858,11 @@ Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
 Object.assign(ru, pcsaves.ru); Object.assign(en, pcsaves.en);
+Object.assign(ru, steamshelves.ru); Object.assign(en, steamshelves.en);
 Object.assign(ru, storesaves.ru); Object.assign(en, storesaves.en);
 Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
+Object.assign(ru, systems.ru); Object.assign(en, systems.en);
 Object.assign(ru, offline.ru); Object.assign(en, offline.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
 Object.assign(ru, dltruth.ru); Object.assign(en, dltruth.en);
