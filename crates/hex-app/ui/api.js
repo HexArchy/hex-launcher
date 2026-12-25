@@ -343,6 +343,8 @@ export const api = {
   /** How games run (src/frames.rs): `{ available, on, access }`; the last time of one game, or null. */
   framesView: () => call('frames_view'),
   framesSet: (on) => call('frames_set', { on }),
+  /** The right of this Windows account to see frames: gives it and switches on, or takes back what Hex gave and switches off. Windows asks too. */
+  framesAllow: (on) => call('frames_allow', { on }),
   framesLast: (id) => call('frames_last', { id }),
   // game saves (src/saves.rs)
   savesInfo: (id) => call('saves_info', { id }),

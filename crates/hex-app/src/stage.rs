@@ -68,11 +68,18 @@ const BEHIND_STORE: Duration = Duration::from_secs(3);
 const BEHIND_OURS: Duration = Duration::from_secs(1);
 /// So long another program has the foreground before the page behind the game stops drawing.
 const PAGE_REST: Duration = Duration::from_secs(1);
-/// A pause of the watcher beside the game, and the bell that ends it.
+/// A pause of the watcher beside the game while something may still move, and the bell that ends it.
 const PLAY_LOOK: Duration = Duration::from_millis(150);
+/// The same for the hours after that: the game's window is there, and our own tells when it comes to the front. Only the end of a game over
+/// another program's window waits for this.
+const PLAY_REST: Duration = Duration::from_millis(500);
 /// After the bell: Windows also gives us the focus for a moment between two windows of a game that starts.
 const SETTLE: Duration = Duration::from_millis(60);
-static CAME: (Mutex<bool>, std::sync::Condvar) = (Mutex::new(false), std::sync::Condvar::new());
+/// And after the window itself has told: it does so while the game plays too, where one that makes its window anew (another resolution) must not
+/// count as the user's return.
+const SETTLE_WINDOW: Duration = PLAY_LOOK;
+/// How long to settle, if it rang.
+static CAME: (Mutex<Option<Duration>>, std::sync::Condvar) = (Mutex::new(None), std::sync::Condvar::new());
 /// What the display may take of the black before the return: so long for the last process of the game, so long in all.
 const LAST_PROCESS: Duration = Duration::from_millis(700);
 const DISPLAY_BACK: Duration = Duration::from_millis(1500);
@@ -88,22 +95,41 @@ pub fn begun() -> u64 {
 
 /// Our window got the focus: the watcher beside a game looks at once.
 pub fn came_forward() {
-    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    came(SETTLE);
+}
+
+/// The same as the window tells it, perhaps in passing.
+pub fn window_came_forward() {
+    came(SETTLE_WINDOW);
+}
+
+fn came(settle: Duration) {
+    CAME.0.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(settle);
     CAME.1.notify_all();
 }
 
 /// What rang before the hand-off (the launch screen itself coming to the front) says nothing about the game.
 fn forget_bell() {
-    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-fn play_pause() {
+/// `settled`: the last look saw the game's window and another program than Hex in front, `since` the hand-off. In the first minute a
+/// store's window may have to make way (`Front`), a minimised game be restored, a splash be followed by the game.
+fn play_look(settled: bool, since: Duration, told: bool) -> Duration {
+    if settled && told && since > FRONT_PERIOD {
+        PLAY_REST
+    } else {
+        PLAY_LOOK
+    }
+}
+
+fn play_pause(d: Duration) {
     let g = CAME.0.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut g, _) = CAME.1.wait_timeout_while(g, PLAY_LOOK, |came| !*came).unwrap_or_else(|e| e.into_inner());
-    let came = std::mem::take(&mut *g);
+    let (mut g, _) = CAME.1.wait_timeout_while(g, d, |came| came.is_none()).unwrap_or_else(|e| e.into_inner());
+    let came = g.take();
     drop(g);
-    if came {
-        std::thread::sleep(SETTLE);
+    if let Some(settle) = came {
+        std::thread::sleep(settle);
     }
 }
 
@@ -216,6 +242,8 @@ pub enum PreKind {
     Store(Kind),
     /// A store client that stays in front so long and no game comes (its update, a sign-in, something Hex does not know).
     StoreStays(Duration),
+    /// The client shows the page of a game it cannot be told to start: the user presses Play there.
+    StorePlay,
 }
 
 /// How long a client stays in front of a launch without a game, and of one whose program is up already: a small starter that waits for the
@@ -234,12 +262,26 @@ pub fn client_stays(client: Source, steam_game: bool, game: bool) -> Option<Dura
     (!own).then_some(if game || steam_game { CLIENT_STAYS_LOADING } else { CLIENT_STAYS })
 }
 
+/// The client of this launch opens the game's page and waits there for the user.
+fn page_only(id: &str) -> bool {
+    id.strip_prefix("battlenet:").is_some_and(hex_sources::battlenet::page_only)
+}
+
+/// What a client's window means that stays for `hold`. `page`: `page_only`, and no program of the game runs yet.
+fn client_kind(client: Source, page: bool, hold: Duration) -> PreKind {
+    if page && client == Source::BattleNet {
+        PreKind::StorePlay
+    } else {
+        PreKind::StoreStays(hold)
+    }
+}
+
 impl PreKind {
     /// How long it stays in front before the launch screen makes way (boxes that close by themselves go sooner).
     fn hold(self) -> Duration {
         match self {
             PreKind::Known => Duration::from_millis(400),
-            PreKind::Generic | PreKind::SteamAsk => Duration::from_secs(2),
+            PreKind::Generic | PreKind::SteamAsk | PreKind::StorePlay => Duration::from_secs(2),
             PreKind::Store(_) => Duration::ZERO,
             PreKind::StoreStays(hold) => hold,
         }
@@ -250,6 +292,7 @@ impl PreKind {
             PreKind::SteamAsk => "steam",
             PreKind::Store(k) => k.name(),
             PreKind::StoreStays(_) => "store",
+            PreKind::StorePlay => "play",
             PreKind::Known | PreKind::Generic => "game",
         }
     }
@@ -938,6 +981,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
     let ours = app.get_webview_window("main").map(|w| win::hwnd(&w)).unwrap_or(0);
     let me = std::process::id();
     let steam = steam_appid(&id).filter(|_| !away);
+    let page_only = page_only(&id);
     let snapshot = || hex_platform::Platform::shared().launcher().processes().unwrap_or_default();
 
     // exe names by pid; a fresh snapshot is taken only for a pid not seen yet
@@ -1121,7 +1165,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                 if cand.is_none() && !pids.contains(&owner) {
                     let client = eyes.client(owner).or_else(|| crate::prompts::source_of(&id).filter(|_| name.as_deref().is_some_and(is_store_client)));
                     if let Some((s, hold)) = client.and_then(|s| Some((s, client_stays(s, steam.is_some(), !pids.is_empty())?))) {
-                        cand = Some((fg, PreKind::StoreStays(hold)));
+                        cand = Some((fg, client_kind(s, page_only && pids.is_empty(), hold)));
                         cand_client = Some(s);
                     }
                 }
@@ -1131,7 +1175,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             if cand.is_none() && kind == Fg::Ours {
                 let hold = if pids.is_empty() { CLIENT_UNDER } else { CLIENT_UNDER_LOADING };
                 if let Some((w, s)) = eyes.stays(Instant::now(), hold) {
-                    cand = Some((w as isize, PreKind::StoreStays(Duration::ZERO)));
+                    cand = Some((w as isize, client_kind(s, page_only && pids.is_empty(), Duration::ZERO)));
                     cand_client = Some(s);
                 }
             }
@@ -1147,7 +1191,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     cover.rest(Instant::now());
                     up_store = matches!(k, PreKind::Store(_));
                     up_label = k.label();
-                    up_client = cand_client.filter(|_| matches!(k, PreKind::StoreStays(_)));
+                    up_client = cand_client.filter(|_| matches!(k, PreKind::StoreStays(_) | PreKind::StorePlay));
                     ABOVE.store(w, Ordering::SeqCst);
                     emit_of(&app, &id, "launcher", k.label(), up_client);
                     // screen right below it, then the window to the top of the normal windows (over a store window that may
@@ -1272,8 +1316,9 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
         let (mut pre_at, mut pre_runs) = (Instant::now(), unnamed && !launch.prelauncher_pids(&id).is_empty());
         let mut rest = PageRest { app: &app, away: None };
         forget_bell();
+        let mut settled = false;
         let recover = loop {
-            play_pause();
+            play_pause(play_look(settled, handed_at.elapsed(), crate::background::activation_is_told()));
             if !live() {
                 return;
             }
@@ -1309,6 +1354,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             let (fg, owner) = win::foreground(&app);
             let kind = if fg == ours || fg == 0 || owner == me { Fg::Ours } else { Fg::Foreign };
             rest.look(kind == Fg::Ours, live);
+            settled = there && alive && kind == Fg::Foreign;
             // right after the hand-off a store client's window (the Riot Client) may sit over the game's window: the game's
             // window is brought to the front, once or twice in the first minute (`Front`), and nothing else is done
             if kind == Fg::Foreign && owner != front_owner.0 {
@@ -1916,12 +1962,31 @@ mod tests {
         came_forward();
         forget_bell();
         let from = Instant::now();
-        play_pause();
+        play_pause(PLAY_LOOK);
         assert!(from.elapsed() >= PLAY_LOOK, "the focus of the launch screen itself: {:?}", from.elapsed());
         came_forward();
         let from = Instant::now();
-        play_pause();
+        play_pause(Duration::from_secs(60));
         assert!(from.elapsed() >= SETTLE, "one window of the game made way for the next: {:?}", from.elapsed());
+        assert!(from.elapsed() < Duration::from_secs(20), "however long the pause: {:?}", from.elapsed());
+        window_came_forward();
+        let from = Instant::now();
+        play_pause(Duration::from_secs(60));
+        assert!(from.elapsed() >= SETTLE_WINDOW, "a game that makes its window anew: {:?}", from.elapsed());
+    }
+
+    #[test]
+    fn beside_a_game_that_plays_there_is_little_to_look_at() {
+        let hour = Duration::from_secs(3600);
+        assert_eq!(play_look(true, hour, true), PLAY_REST);
+        for (settled, since, told, why) in [
+            (false, hour, true, "its window is gone or minimised, or Hex is in front: the end may be near"),
+            (true, FRONT_PERIOD, true, "a store's window may still sit over it"),
+            (true, hour, false, "nobody tells when Hex comes to the front"),
+        ] {
+            assert_eq!(play_look(settled, since, told), PLAY_LOOK, "{why}");
+        }
+        assert!(FRONT_PERIOD >= RECOVER_PERIOD && FRONT_PERIOD >= UNMIN_PERIOD, "all of the first minute's work is over then");
     }
 
     #[test]
@@ -2186,6 +2251,23 @@ mod tests {
         // before the launch screen gives up on it
         assert!([10, 20].iter().all(|s| Duration::from_secs(*s) < LIMITS.foreign));
         assert_eq!(p.step(at(t0, 25_000), None, true, true), PreStep::Drop, "the game is there");
+    }
+
+    /// WoW Classic: the client opens the page and nothing more, so the screen makes way soon and says what to press.
+    #[test]
+    fn a_page_with_a_play_button_gets_the_screen_soon() {
+        assert!(page_only("battlenet:wow_classic") && page_only("battlenet:prometheus_ptr"));
+        assert!(!page_only("battlenet:wow") && !page_only("battlenet:fen") && !page_only("steam:10"));
+        let hold = Duration::from_secs(10);
+        let k = client_kind(Source::BattleNet, true, hold);
+        assert_eq!((k, k.hold(), k.label()), (PreKind::StorePlay, Duration::from_secs(2), "play"));
+        assert_eq!(client_kind(Source::BattleNet, false, hold), PreKind::StoreStays(hold));
+        assert_eq!(client_kind(Source::Steam, true, hold), PreKind::StoreStays(hold), "another client in front of it");
+        let (t0, mut p) = (Instant::now(), Pre::new());
+        assert_eq!(p.step(at(t0, 0), Some((5, k)), false, false), PreStep::Wait);
+        assert_eq!(p.step(at(t0, 2000), Some((5, k)), false, false), PreStep::Lift(5, k));
+        assert_eq!(p.step(at(t0, 200_000), Some((5, k)), true, false), PreStep::Keep(5), "the user may take the time to read");
+        assert_eq!(p.step(at(t0, 201_000), None, true, true), PreStep::Drop);
     }
 
     #[test]

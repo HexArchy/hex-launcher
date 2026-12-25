@@ -61,7 +61,7 @@ pub fn uid_from_uninstall(cmd: &str) -> Option<String> {
 }
 
 /// `(uid, code of `--exec="launch <code>"`, title for a game known only from product.db)`.
-const PRODUCTS: [(&str, &str, &str); 37] = [
+const PRODUCTS: [(&str, &str, &str); 39] = [
     ("wow", "WoW", "World of Warcraft"),
     ("diablo3", "D3", "Diablo III"),
     ("d3", "D3", "Diablo III"),
@@ -82,7 +82,7 @@ const PRODUCTS: [(&str, &str, &str); 37] = [
     ("hearthstone", "WTCG", "Hearthstone"),
     ("heroes", "Hero", "Heroes of the Storm"),
     ("hero", "Hero", "Heroes of the Storm"),
-    ("prometheus", "Pro", "Overwatch 2"),
+    ("prometheus", "Pro", "Overwatch"),
     ("rtro", "RTRO", "Blizzard Arcade Collection"),
     ("viper", "VIPR", "Call of Duty: Black Ops 4"),
     ("odin", "ODIN", "Call of Duty: Modern Warfare"),
@@ -100,6 +100,8 @@ const PRODUCTS: [(&str, &str, &str); 37] = [
     // started by their page: no code
     ("wow_classic", "", "World of Warcraft Classic"),
     ("wow_classic_era", "", "World of Warcraft Classic Era"),
+    ("wow_classic_anniversary", "", "World of Warcraft Classic Anniversary"),
+    ("wow_classic_titan", "", "World of Warcraft Classic Titan Reforged"),
 ];
 
 /// Products of the client itself.
@@ -123,6 +125,11 @@ fn product(uid: &str) -> Option<&'static (&'static str, &'static str, &'static s
 /// The code the client starts this product by; `None`: only its page can be opened.
 pub fn launch_code(uid: &str) -> Option<&'static str> {
     product(uid).map(|p| p.1).filter(|c| !c.is_empty())
+}
+
+/// The client only opens this product's page: the user presses Play there.
+pub fn page_only(uid: &str) -> bool {
+    launch_code(uid).is_none()
 }
 
 /// The folder of one World of Warcraft version: they share one install folder, with `_retail_`, `_classic_`, `_ptr_`... inside.
@@ -202,7 +209,12 @@ pub fn games_from_uninstall(entries: &[Uninstall], dir_exists: impl Fn(&PathBuf)
 /// Installed games of `product.db` that the uninstall list lacks. Only products with a known name: the file has no titles.
 pub fn add_from_product_db(games: &mut Vec<ScannedGame>, db: &[Product], dir_exists: impl Fn(&PathBuf) -> bool) {
     for p in db.iter().filter(|p| p.installed && p.playable && safe_uid(&p.uid)) {
-        let Some((base, _, title)) = product(&p.uid) else { continue };
+        let Some((base, _, title)) = product(&p.uid) else {
+            if !CLIENT_PARTS.contains(&p.uid.as_str()) && !games.iter().any(|g| g.native_id == p.uid) {
+                report::game_note(format!("unknown Battle.net product, not added: {}", p.uid));
+            }
+            continue;
+        };
         if games.iter().any(|g| g.native_id == p.uid || product_of(&g.native_id).eq_ignore_ascii_case(base)) {
             continue;
         }
@@ -268,6 +280,16 @@ impl LibrarySource for BattleNetSource {
 
 // ---- product.db (protobuf) ----
 
+/// What the client does with a product.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operation {
+    Update,
+    Backfill,
+    Repair,
+    /// Nothing: whatever is left to load stands still.
+    Idle,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Product {
     pub uid: String,
@@ -277,6 +299,8 @@ pub struct Product {
     pub complete: bool,
     pub total: u64,
     pub remaining: u64,
+    /// `None`: the file does not say, or says something new.
+    pub operation: Option<Operation>,
 }
 
 enum Field<'a> {
@@ -323,12 +347,14 @@ fn sub<'a>(f: &[(u64, Field<'a>)], n: u64) -> Option<&'a [u8]> {
         _ => None,
     })
 }
-fn num(f: &[(u64, Field<'_>)], n: u64) -> u64 {
-    let hit = f.iter().find_map(|(k, v)| match v {
+fn maybe_num(f: &[(u64, Field<'_>)], n: u64) -> Option<u64> {
+    f.iter().find_map(|(k, v)| match v {
         Field::Num(x) if *k == n => Some(*x),
         _ => None,
-    });
-    hit.unwrap_or(0)
+    })
+}
+fn num(f: &[(u64, Field<'_>)], n: u64) -> u64 {
+    maybe_num(f, n).unwrap_or(0)
 }
 
 pub fn parse_product_db(data: &[u8]) -> Option<Vec<Product>> {
@@ -342,6 +368,14 @@ pub fn parse_product_db(data: &[u8]) -> Option<Vec<Product>> {
         let Some(cached) = sub(&p, 4).and_then(fields) else { continue };
         let base = sub(&cached, 1).and_then(fields).unwrap_or_default();
         let up = sub(&cached, 4).and_then(fields).unwrap_or_default();
+        let operation = sub(&p, 5).and_then(fields).and_then(|o| maybe_num(&o, 1)).and_then(|n| match n {
+            0 => Some(Operation::Update),
+            1 => Some(Operation::Backfill),
+            2 => Some(Operation::Repair),
+            // -1
+            u64::MAX => Some(Operation::Idle),
+            _ => None,
+        });
         out.push(Product {
             uid,
             dir,
@@ -350,6 +384,7 @@ pub fn parse_product_db(data: &[u8]) -> Option<Vec<Product>> {
             complete: num(&base, 3) != 0,
             total: num(&up, 4),
             remaining: num(&up, 5),
+            operation,
         });
     }
     Some(out)
@@ -381,15 +416,17 @@ mod tests {
         }
         for uid in ["wow_classic", "wow_classic_era", "wowt", "prometheus_ptr", "newgame"] {
             assert_eq!(launch_code(uid), None, "{uid}: another version must not start the main game");
+            assert!(page_only(uid), "{uid}");
         }
+        assert!(!page_only("wow") && !page_only("fen"));
     }
 
     #[test]
     fn games() {
         let v = vec![
             u("Battle.net", "Battle.net", "x --uid=battle.net", r"C:\bn"),
-            u("Overwatch", "Overwatch 2", "x --uid=prometheus --lang=enUS", r"D:\Games\Overwatch"),
-            u("Dup", "Overwatch 2 dup", "x --uid=prometheus", r"D:\Games\Overwatch"),
+            u("Overwatch", "Overwatch", "x --uid=prometheus --lang=enUS", r"D:\Games\Overwatch"),
+            u("Dup", "Overwatch dup", "x --uid=prometheus", r"D:\Games\Overwatch"),
             u("Gone", "Gone", "x --uid=d3", r"D:\nope"),
             Uninstall { key: "k".into(), name: "Other".into(), publisher: Some("Valve".into()), ..Default::default() },
         ];
@@ -455,6 +492,22 @@ mod tests {
         assert_eq!(got, [("battlenet:diablo3_engb".to_string(), "Diablo III"), ("battlenet:s2_ruru".to_string(), "StarCraft II")]);
     }
 
+    #[test]
+    fn new_versions_of_wow_and_a_product_nobody_knows() {
+        let p = |uid: &str, dir: &str| Product { uid: uid.into(), dir: Some(dir.into()), installed: true, playable: true, ..Default::default() };
+        let wow = "D:/World of Warcraft";
+        let db = [p("agent", "C:/a"), p("wow_classic_anniversary", wow), p("wow_classic_titan", wow), p("moss", "D:/Moss"), p("listed", "D:/Listed")];
+        let mut games = vec![ScannedGame::new(Source::BattleNet, "listed", "By the list of Windows", true)];
+        let notes = report::lines_of(|| add_from_product_db(&mut games, &db, |_| true));
+        let dir = |uid: &str| games.iter().find(|g| g.native_id == uid).and_then(|g| g.install_dir.clone());
+        assert_eq!(dir("wow_classic_anniversary"), Some(win_path(wow).join("_anniversary_")));
+        assert_eq!(dir("wow_classic_titan"), Some(win_path(wow).join("_classic_titan_")));
+        assert!(page_only("wow_classic_anniversary") && page_only("wow_classic_titan"));
+        assert_eq!(games.len(), 3);
+        let unknown: Vec<&String> = notes.iter().filter(|l| l.contains("unknown")).collect();
+        assert_eq!(unknown, ["  unknown Battle.net product, not added: moss"]);
+    }
+
     fn b(n: u8, v: &[u8]) -> Vec<u8> {
         [&[n << 3 | 2, v.len() as u8], v].concat()
     }
@@ -477,6 +530,13 @@ mod tests {
         let v = parse_product_db(&b(1, &p)).unwrap();
         let want = Product { uid: "prometheus".into(), dir: Some("D:/OW".into()), total: 5_000_000_000, remaining: 1_000_000_000, ..Default::default() };
         assert_eq!(v, vec![want]);
+        let with = |field5: &[u8]| parse_product_db(&b(1, &[&p[..], field5].concat())).unwrap()[0].operation;
+        for (n1, want) in
+            [(0, Some(Operation::Update)), (1, Some(Operation::Backfill)), (2, Some(Operation::Repair)), (u64::MAX, Some(Operation::Idle)), (9, None)]
+        {
+            assert_eq!(with(&b(5, &n(1, n1))), want, "{n1}");
+        }
+        assert_eq!((with(&b(5, &n(2, 1))), with(&b(5, b"\xff"))), (None, None));
         assert!(parse_product_db(b"\x0a\xff\xff").is_none());
         assert!(parse_product_db(b"").unwrap().is_empty());
     }

@@ -5,3 +5,4 @@
 "NSRemovableVolumesUsageDescription" = "Your games on this drive are shown in Hex Launcher.";
 "NSNetworkVolumesUsageDescription" = "Hex Launcher reads only the folder you choose on this network drive.";
 "NSFileProviderDomainUsageDescription" = "Hex Launcher syncs your library through the cloud folder you choose.";
+"NSLocalNetworkUsageDescription" = "Hex Launcher looks for the PC you play from in your home network, and wakes it.";
