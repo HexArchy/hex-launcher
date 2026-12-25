@@ -309,6 +309,7 @@ export const api = {
   streamStart: (pc, how, id) => call('stream_start', { pc, how, id: id || null }),
   cloudStart: (id) => call('cloud_start', { id }),
   bluetoothOpen: () => call('bluetooth_open'),
+  autostartOpen: () => call('autostart_open'),
   streamOpen: () => call('stream_open'),
   streamSite: () => call('stream_site'),
   streamSetMac: (pc, mac) => call('stream_set_mac', { pc, mac }),

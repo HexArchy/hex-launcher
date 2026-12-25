@@ -28,6 +28,19 @@ fetches it. The rules are in `anticheat.rs`:
   the whole list 18 months after its date.
 * "Does not work" needs players' reports of the same (ProtonDB `borked`). Otherwise only online play is called blocked.
 
+## Valve's own ratings
+
+On a Steam Deck, a Steam Machine and under SteamOS on any other computer Valve's rating is said instead of ProtonDB's. Deck and Machine were
+tried on that very hardware: the comparison of parts is left out. SteamOS on another computer knows only "not supported" and "works", so a part
+that is too weak still speaks first. The machine is recognised by its DMI names (`hex-platform/src/hardware.rs`: Jupiter, Galileo; Fremont for the
+Steam Machine is not confirmed by a real one) and by `ID=steamos`. A system that is only like SteamOS (Bazzite) counts as an ordinary Linux.
+
+## Secure Boot and TPM 2.0 on Windows
+
+Some games refuse to start without them. Steam has no field for it; the words stand in the requirements or in the legal text of the page. Hex
+says so only when the page names them **and** Windows answers that they are off (`UEFISecureBootEnabled`, `Tbsi_GetDeviceInfo`; no rights
+needed). What cannot be read is not mentioned. It is a hint, not an obstacle: both can be switched on in the firmware of most computers.
+
 ## Before a release: the lists of others
 
 `node tools/data.mjs` says how old they are, `node tools/data.mjs --renew` fetches them (it also changes the day in `THIRD-PARTY-NOTICES.txt` and

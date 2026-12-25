@@ -86,6 +86,7 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
 .fr-do .fr-s { white-space: normal; }
 .fr-pic { flex: none; width: calc(80 * var(--u)); height: calc(80 * var(--u)); border-radius: var(--r-pic); overflow: hidden; background: rgba(255, 255, 255, .08); }
 .fr-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.fr-pic .lmark { width: 100%; height: 100%; border-radius: 0; background: none; box-shadow: none; color: var(--text-dim); }
 .fr-pic.sign { display: grid; place-items: center; }
 .fr-pic.sign .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); }
 .fr-do.main { background: rgba(255, 255, 255, .1); }
