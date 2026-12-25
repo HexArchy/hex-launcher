@@ -373,6 +373,12 @@ export function gameIcon(g, id = '') {
   return el;
 }
 
+/** The same picture for a row of a list (parts/rows.js); the mark of the store stands there when there is none or it does not load. */
+export function gameThumb(g) {
+  const p = g.square || g.icon || g.cover;
+  return { lead: g.addon ? 'addon' : g.source, ...(p ? { thumb: imgUrl(p, 160), shape: 'game' } : {}) };
+}
+
 /** The first picture a tile of `game` would load, so it can be warmed up ahead of time. */
 export function tileSrc(game, square = false, k = 1) {
   const c = candidates(game, square, false, k)[0];

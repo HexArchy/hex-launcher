@@ -1,7 +1,8 @@
 // Downloads (overlay): what is being downloaded, updated or moved now, what waits, what ended. Rows are patched in place, so the
 // focus stays while the numbers move. Enter opens the actions the store really supports, and so does the menu key; on a failed row Enter does the one that helps.
 import { h, ico } from '../dom.js';
-import { api, imgUrl } from '../ipc.js';
+import { api } from '../ipc.js';
+import { gameThumb } from '../parts/art.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
 import { t } from '../i18n.js';
 import { sourceApp } from '../util.js';
@@ -24,13 +25,7 @@ export function mountDownloads(root) {
     const to = state.downloadsFrom;
     set({ overlay: to && to.overlay, overlayAt: to && to.at, settingsPage: to && to.overlay === 'settings' ? 'downloads' : null });
   };
-  // the game's own picture; one that does not load gives its place to the launcher's mark
-  const noPic = new Set();
-  const picture = (d) => {
-    const g = !d.own && !d.store && gameById(d.id), p = g && (g.square || g.icon || g.cover), src = p ? imgUrl(p, 160) : null;
-    return src && !noPic.has(src) ? { thumb: src, shape: 'game' } : {};
-  };
-  list.addEventListener('error', (e) => { if (e.target.matches?.('.st-thumb')) { noPic.add(e.target.getAttribute('src')); render(); } }, true);
+  const picture = (d) => { const g = !d.own && !d.store && gameById(d.id); return g ? gameThumb(g) : {}; };
 
   function row(d, sec) {
     const key = sec + d.id;

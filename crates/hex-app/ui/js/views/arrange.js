@@ -6,7 +6,7 @@ import { saveRows, savePinOrder, toggleRow, togglePin, moved } from '../homepref
 import { patchSettings } from '../actions.js';
 import { createRows } from '../parts/rows.js';
 import { openMenu } from '../parts/menu.js';
-import { fillFace } from '../parts/art.js';
+import { fillFace, gameThumb } from '../parts/art.js';
 import { rowLabel } from './homerows.js';
 import { unitPx } from '../scale.js';
 import { originName } from '../util.js';
@@ -82,7 +82,7 @@ export function mountArrange(root) {
     const pins = pinnedGames();
     return [
       { key: 'h-pins', kind: 'head', label: t('set.h.pins') },
-      ...(pins.length ? pins.map((g) => mark({ key: 'pin-' + g.id, kind: 'action', chev: true, lead: g.source, label: g.title, desc: originName(g), run: done(() => pinMenu(g)) }))
+      ...(pins.length ? pins.map((g) => mark({ key: 'pin-' + g.id, kind: 'action', chev: true, ...gameThumb(g), label: g.title, desc: originName(g), run: done(() => pinMenu(g)) }))
         : [{ key: 'nopins', kind: 'info', quiet: true, label: t('set.h.noPins') }]),
       { key: 'h-rows', kind: 'head', label: t('set.h.rows') },
       ...rowRows(mark, done),
