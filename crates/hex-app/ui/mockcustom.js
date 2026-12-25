@@ -47,7 +47,7 @@ export function makeCustomCommands({ games, find, emit, art, library, NOW }) {
       const q = query || g.title;
       if (H.includes('apoffline')) return { linked: null, current: links[id] ?? null, query: q, candidates: [], offline: true };
       const list = candidates(q);
-      if (auto && !H.includes('apmulti') && /^hades ii$/i.test(q)) { links[id] = list[1].appid; return { linked: list[1].appid, current: list[1].appid, query: q, candidates: list, offline: false }; }
+      if (auto && !H.includes('apmulti') && /^hades ii$/i.test(q) && list[1]) { links[id] = list[1].appid; return { linked: list[1].appid, current: list[1].appid, query: q, candidates: list, offline: false }; }
       return { linked: null, current: links[id] ?? null, query: q, candidates: list, offline: false };
     },
     set_art_link: async ({ id, appid }) => { if (!find(id)) throw 'unknown game'; if (appid) links[id] = appid; else delete links[id]; },

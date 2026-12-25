@@ -92,7 +92,7 @@ export function makeTrophyCommands({ games, find, NOW }) {
     },
     trophies_overview: async ({ lang, mode }) => {
       await sleep(400);
-      if (flag('notroacct')) return { available: false, scanning: false, scanDone: 0, scanTotal: 0, totals: { ultraRare: 0, veryRare: 0, rare: 0, common: 0 }, earned: 0, platinums: 0, recent: [], games: [] };
+      if (flag('notroacct')) return { available: false, publicGone: false, scanning: false, scanDone: 0, scanTotal: 0, totals: { ultraRare: 0, veryRare: 0, rare: 0, common: 0 }, earned: 0, platinums: 0, recent: [], games: [] };
       const list = flag('troempty') ? [] : played();
       const sets = list.map((g) => [g, trophiesFor(g, lang, NOW, modeOf(g))]);
       const o = { available: true, publicGone: flag('trogone'), scanning: flag('tscan') && mode !== 'view-done', scanDone: flag('tscan') ? Math.min(6, sets.length) : 0, scanTotal: flag('tscan') ? sets.length + 4 : 0,

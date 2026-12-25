@@ -95,7 +95,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   function comingWishes() {
     const at = (y, m, d) => Date.UTC(y, m, d, 8) / 1000, y = new Date().getFullYear();
     return [[at(y + 1, 11, 31), 'year'], [NOW + 12 * DAY, 'day'], [null, null], [at(y + 1, 5, 30), 'quarter'], [NOW + 1 * DAY, 'day'], [at(y + 1, 4, 31), 'month']].map(([releaseAt, releaseBy], n) => (
-      { ...comingItem(COMING[n], n), releaseAt, releaseBy, inWishlist: true, addedAt: NOW - n * DAY, priceNow: null, low: null, verdict: 'unknown', dropped: false, droppedFrom: null, target: null, targetHit: false }));
+      { ...plain(comingItem(COMING[n], n)), releaseAt, releaseBy, inflated: false, inWishlist: true, addedAt: NOW - n * DAY, priceNow: null, low: null, verdict: 'unknown', dropped: false, droppedFrom: null, target: null, targetHit: false }));
   }
   /** The entry without what only the wishlist knows, as the hero has it. */
   const plain = ({ key, title, image, hero, steamAppId, price, free, ownership, inWishlist, comingSoon, releaseAt }) => ({ key, title, image, hero, steamAppId, price, free, ownership, inWishlist, comingSoon, releaseAt });

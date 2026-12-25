@@ -77,7 +77,9 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     profile_create: async ({ name }) => { create(name); return views(); },
     profile_delete: async ({ id, pin }) => {
       const p = profiles.find((x) => x.id === id);
-      if (!p || p.id === 'default' || p.active) throw 'cannot delete';
+      if (!p) throw 'unknown profile';
+      if (p.id === 'default') throw 'the main profile cannot be deleted';
+      if (p.active) throw 'the active profile cannot be deleted';
       family.remove(id, pin);
       profiles = profiles.filter((x) => x.id !== id);
       return views();
@@ -107,7 +109,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     // design-time: #bigscreen = started with --big-screen, &playasked=<id> = by the shortcut of a game
     get_launch_mode: async () => ({ bigScreen: flag('bigscreen'), noSound: false, play: (/&playasked=([^&]+)/.exec(location.hash) || [])[1] || null }),
     shortcut_make: async ({ id }) => { if (flag('cutfail')) throw 'no desktop folder'; const g = library().games.find((x) => x.id === id && x.installed); if (!g) throw 'unknown game'; return g.title; },
-    enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },
+    enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false, play: null }); },
     // design-time: #nopad = no pad Hex can drive itself, #xpad = an Xbox pad; the page falls back to the Gamepad API on false
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },
     mac_pads: async () => (flag('macos') && !flag('nopad') ? [{ name: 'Xbox Wireless Controller', battery: 80, charging: false }, { name: 'DualSense Wireless Controller', battery: 35, charging: true }] : []),
