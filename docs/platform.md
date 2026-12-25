@@ -107,8 +107,9 @@ What `support()` answers (Windows: `Full` for all of them):
 
 | Feature | Windows | Linux | Steam Deck | macOS |
 |---|---|---|---|---|
+| Web session of a store after signing out | ✓ the store's own WebView2 folder is deleted | ✓ the store's own WebKitGTK folder is deleted | ✓ same | ✓ macOS 14+: a data store per shop, removed by its id; macOS 11 to 13 has one for all, there the cookies of the store's own sites go (`webprofile.rs`, compiled only) |
 | Store sign-ins (secrets) | DPAPI ✓ | ◐ needs a Secret Service (GNOME Keyring, KWallet 6, KeePassXC) | ◐ KWallet in Desktop Mode; Game Mode may have no unlocked wallet, then sign-in asks again | Keychain ✓ |
-| Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open` | ✓ | ✓ `open` |
+| Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open`; a link no program takes is an error at once, not a start that never comes | ✓ | ✓ `open`, same |
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
 | Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
 | "Will it run here": processor, memory, cards, own video memory (`SystemInfo::hardware`) | ✓ connected display devices (SetupAPI) and their driver keys | ◐ `/proc`, `/sys`, `pci.ids`, checked against the documentation and the full `pci.ids`, not on a real machine; an integrated AMD chip has no name of its own there | ◐ Valve's rating counts instead | ◐ `sysctl`, `system_profiler` |
@@ -146,7 +147,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Admin prompt | ✓ UAC (Vibepollo in Program Files, WebView2 IFEO fix) | not needed | — | not needed |
 | WebView runtime repair | ✓ WebView2 ladder | — (WebKitGTK from the distro / AppImage) | — | — (WKWebView is part of macOS) |
 | AI upscaler (Real-ESRGAN, Vulkan) | ✓ | ✓ | ✓ | ✓ (MoltenVK) |
-| Updater | ✓ NSIS passive, behind the picture of `hex-setup` | ✓ AppImage (deb/rpm: package manager) | ✓ AppImage | ✓ `.app.tar.gz` |
+| Updater | ✓ NSIS passive, behind the picture of `hex-setup` | ✓ AppImage; ◐ deb and rpm: only their own kind of package, installed after the system's password question, never tried | ✓ AppImage | ✓ `.app.tar.gz`; not from the disk image or a translocated copy |
 | Trailers (HLS/mp4 in the WebView) | ✓ WebView2 | ◐ GStreamer plugins (bundled in the AppImage) | ◐ same | ✓ WKWebView |
 
 **Steam Deck:** Game Mode runs Hex under gamescope; add it with "Add a Non-Steam Game" and open it in big-screen mode. Hex sees the Deck's controls as
@@ -176,13 +177,21 @@ scan of Steam and CrossOver, Home, a clean exit. Nothing in the third column has
 | System menu, sound of a game | `pmset`, `networksetup` parsing | volume, sleep, restart and shut down (Automation question on first use); listing and switching the sound output |
 | Text size, contrast | `FontSizeCategory` parser | the value of a changed setting; `prefers-contrast` in WKWebView |
 | Read the screen aloud | compiles (`defaults read com.apple.universalaccess` for VoiceOver) | whether that key may be read; the voices of WKWebView |
-| Keys, trackpad, full screen | step counter for wheel and trackpad (Node) | ⌘ shortcuts against the menu bar, green button |
+| Keys, trackpad, full screen | step counter for wheel and trackpad (Node) | ⌘ shortcuts against the menu bar, the menu bar itself (`menubar.rs`), green button |
 | Stay awake for downloads | compiles (IOKit assertion `PreventUserIdleSystemSleep`, `CGEventSource` for the idle time) | all of it; `pmset -g assertions` shows the hold |
 | Shortcut on the desktop | the bundle: `Info.plist`, script, `icns` | Gatekeeper with a bundle made on the same Mac, the desktop permission |
 | Permission texts, `ru.lproj` | `plutil -lint`, present in the bundle | how the questions look |
 
 Keys on a Mac: ⌘F or ⌘K search, ⌘, settings, ⌘← ⌘→ Games and Store, ⌘⏎ menu of the selected game, ⌥⌘F filters, ⇧⌘M system menu, ⌃⌘F full screen,
-⌘Z undo. The Windows keys work too. Strings for macOS are in the block `mac` of `ui/js/i18n.js`, which also renames "PC" and the key names in every other string.
+⌘Z undo. The Windows keys work too. A shortcut goes by the letter on the key, in a layout without Latin letters by its place (`js/keyname.js`).
+The menu bar is Hex's own, in the language of the interface (`menubar.rs`); without its Edit menu ⌘C and ⌘V would do nothing in a text field, and its Quit is that of the page.
+
+Hex started from the disk image, or run by macOS from a hidden copy because it was never moved (App Translocation), says once per start that it belongs into Applications; it makes no
+autostart entry and takes no update there (`host.rs::in_passing`). Autostart is a LaunchAgent: whether the person switched it off in System Settings > Login Items cannot be read from it, so Hex may
+show it as on. The first window fills the screen where the usual size does not fit (`winstate.rs`): a MacBook Air has 1440x900 points. Strings for macOS are in the block `mac` of `ui/js/i18n.js`, which also renames "PC" and the key names in every other string.
+
+**Without a Mac**, `tools/mac-check.sh <out>` runs clippy for `aarch64-apple-darwin` over every crate and test from Windows or Linux, with zig in the place of Apple's compiler. It links and
+runs nothing: tests, bundles, signing and everything on a screen still need a Mac.
 
 ### Linux: what is confirmed and what is only read in code
 
@@ -306,7 +315,8 @@ Nothing of this was seen on a real device. Please write down what happens at eac
 - `release.yml` runs on a `v*` tag: Windows always, as two files (the setup program with the NSIS installer inside, and the NSIS installer alone for the updater and winget); macOS dmg signed and notarized when the `APPLE_*` secrets exist (otherwise an unsigned
   arm64 dmg that `latest.json` never lists); Linux AppImage / deb / rpm only when the repository variable `BUILD_LINUX` is `true`.
 - One `latest.json` lists every platform that was built (`windows-x86_64`, `darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`, and
-  `linux-x86_64-deb` / `-rpm` when the bundler signed them). The same updater key (`TAURI_SIGNING_PRIVATE_KEY`) signs every platform.
+  `linux-x86_64-deb` / `-rpm` when the bundler signed them). `linux-x86_64` is the AppImage: an installed deb or rpm looks for its own name in the
+  list only (`updater.rs::fits`) and stays without an update when it is not there. The same updater key (`TAURI_SIGNING_PRIVATE_KEY`) signs every platform.
 - Secrets live in the `release` environment (required reviewer). `tools/macos-secrets.sh` sets the Apple ones: `APPLE_CERTIFICATE`,
   `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`, and for notarization either `APPLE_API_KEY` / `APPLE_API_ISSUER` /
   `APPLE_API_KEY_P8` or `APPLE_ID` + `APPLE_PASSWORD`. It exports only the chosen Developer ID identity, reads every value at a prompt, passes them
