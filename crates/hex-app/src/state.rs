@@ -287,6 +287,10 @@ static STORE: OnceLock<Weak<Mutex<Store>>> = OnceLock::new();
 
 /// A thread has just panicked (the hook of `diag.rs`). Should it hold the store, the lock is made usable again as soon as it is let go.
 pub fn mend_after_panic() {
+    // the mending itself fell: not again and again
+    if std::thread::current().name() == Some("mend") {
+        return;
+    }
     if let Some(store) = STORE.get().cloned() {
         let _ = std::thread::Builder::new().name("mend".into()).spawn(move || store.upgrade().map(|s| drop(mended(&s))));
     }

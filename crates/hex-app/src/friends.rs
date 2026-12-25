@@ -91,9 +91,8 @@ struct Cache {
     at: i64,
 }
 
-/// May the status of this platform's friends still be shown? A failure does not renew it, and a time in the future (the clock was set back) is old.
 /// The turn, when nobody has it now. One that ended in a panic is over too: it must not stop every later one.
-fn free(turn: &Mutex<()>) -> Option<std::sync::MutexGuard<'_, ()>> {
+pub(crate) fn free(turn: &Mutex<()>) -> Option<std::sync::MutexGuard<'_, ()>> {
     match turn.try_lock() {
         Ok(g) => Some(g),
         Err(std::sync::TryLockError::Poisoned(g)) => Some(g.into_inner()),
@@ -101,6 +100,7 @@ fn free(turn: &Mutex<()>) -> Option<std::sync::MutexGuard<'_, ()>> {
     }
 }
 
+/// May the status of this platform's friends still be shown? A failure does not renew it, and a time in the future (the clock was set back) is old.
 fn is_fresh(c: &Cache, p: &str) -> bool {
     let Some(s) = c.status.get(p) else { return false };
     let good = if s.good == 0 && s.state == "ok" { s.at } else { s.good };

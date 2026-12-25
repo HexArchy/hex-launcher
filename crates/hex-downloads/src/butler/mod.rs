@@ -407,8 +407,8 @@ impl Itch {
     }
 
     fn read_queue(&self, l: &Live) -> Result<(), DownloadIssue> {
-        let r = self.call(l, "Downloads.List", json!({}), SHORT).map_err(issue)?;
         let old = lock(&self.state).queue.rows.clone();
+        let r = self.call(l, "Downloads.List", json!({}), SHORT).map_err(issue)?;
         let mut rows = Vec::new();
         for d in items(&r, "downloads") {
             let (Some(id), Some(game_id)) = (text(&d["id"]), d["game"]["id"].as_i64()) else { continue };
