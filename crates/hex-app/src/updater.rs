@@ -574,6 +574,7 @@ mod tests {
     #[test]
     fn the_outcome_is_told_once_and_only_when_it_is_about_this_program() {
         let dir = std::env::temp_dir().join(format!("hex-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join(RECORD);
         assert_eq!(take_record(&p, "0.5.1"), None);
@@ -608,6 +609,7 @@ mod tests {
     #[test]
     fn the_place_is_the_one_at_the_end() {
         let dir = std::env::temp_dir().join(format!("hex-place-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join(PLACE);
         note_place(&f, Some("0,0,1600,900".into()));

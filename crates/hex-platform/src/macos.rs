@@ -522,6 +522,7 @@ mod tests {
     #[test]
     fn only_plain_folders_are_opened() {
         let d = std::env::temp_dir().join(format!("hex-open-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         for sub in ["Portal 2.0", "Game.app/Contents", "GAME.APP", "Renamed/Contents", "Game.app/Contents/Data"] {
             std::fs::create_dir_all(d.join(sub)).unwrap();
         }

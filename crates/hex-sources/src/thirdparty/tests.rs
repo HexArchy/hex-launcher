@@ -284,6 +284,7 @@ fn launch_follows_the_choice_and_refuses_unknown_launchers() {
     let pc = linux().file("/usr/bin/minecraft-launcher").file("/usr/bin/prismlauncher");
     let found = detect_in(&pc, GROUPS);
     let dir = std::env::temp_dir().join(format!("hex-tp-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let ch = Choices::new(Some(dir.join("c.json")));
     assert_eq!(exe(&launch_cmd_for(&found, "minecraft", None, &ch).unwrap()).0, "/usr/bin/minecraft-launcher");

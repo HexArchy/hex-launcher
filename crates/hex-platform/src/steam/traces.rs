@@ -55,6 +55,7 @@ mod tests {
     #[test]
     fn a_running_program_leads_to_its_app() {
         let d = std::env::temp_dir().join(format!("hex-steamclient-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         let apps = d.join("SteamLibrary").join("steamapps");
         std::fs::create_dir_all(apps.join("common").join("Hades")).unwrap();
         std::fs::write(

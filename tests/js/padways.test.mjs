@@ -54,9 +54,14 @@ test('Up held down stops at the first row, a press of its own leads into the bar
   document.getElementById('topbar').append(b);
   const all = document.getElementById('topbar').querySelectorAll;
   document.getElementById('topbar').querySelectorAll = function (s) { return all.call(this, s.split(':')[0]); };   // the helper knows no :not()
-  views.home.command = (cmd) => cmd === 'up' && row > 0 && row--;
-  await press('up', 1200);
-  assert.deepEqual([row, bar], [0, 0]);
+  let past = 0;
+  views.home.command = (cmd) => { if (cmd !== 'up') return false; if (!row) past++; return row > 0 && row--; };
+  // held until the first row has been told a few times more, however slowly the repeats come
+  buttons[BTN.up].pressed = true;
+  for (let i = 0; i < 6000 && past < 3; i++) await wait(5);
+  buttons[BTN.up].pressed = false;
+  await wait(60);
+  assert.deepEqual([row, past >= 3, bar], [0, true, 0]);
   await press('up');
   assert.equal(bar, 1);
   views.home.command = () => false;

@@ -194,6 +194,11 @@ pub fn in_use(root: &Path, files: &[Listed]) -> bool {
 
 /// Gives the copy its real name.
 pub fn settle(to: &Path) -> io::Result<()> {
+    settle_with(to, &mut std::thread::sleep)
+}
+
+/// `pause`: waits between two tries.
+fn settle_with(to: &Path, pause: &mut dyn FnMut(Duration)) -> io::Result<()> {
     if to.is_dir() {
         fs::remove_dir(to)?; // only an empty one goes
     }
@@ -203,7 +208,7 @@ pub fn settle(to: &Path) -> io::Result<()> {
         match fs::rename(temp_name(to), to) {
             Err(e) if tries < 6 && e.kind() == io::ErrorKind::PermissionDenied => {
                 tries += 1;
-                std::thread::sleep(Duration::from_millis(100 << tries));
+                pause(Duration::from_millis(100 << tries));
             }
             r => return r,
         }
@@ -462,13 +467,17 @@ mod tests {
         let d = Dir::new("rel");
         let (from, to) = game(&d);
         copy(&from, &to, &list(&from).unwrap(), &mut |_| true).unwrap();
-        let hold = std::fs::File::open(temp_name(&to).join("game.exe")).unwrap();
-        let scan = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(400));
-            drop(hold);
-        });
-        settle(&to).unwrap();
-        scan.join().unwrap();
+        let mut hold = Some(std::fs::File::open(temp_name(&to).join("game.exe")).unwrap());
+        // the scanner is done during the second pause
+        let mut pauses = 0;
+        let mut pause = |_| {
+            pauses += 1;
+            if pauses == 2 {
+                hold.take();
+            }
+        };
+        settle_with(&to, &mut pause).unwrap();
+        assert_eq!(pauses, 2);
         assert!(to.join("game.exe").exists());
     }
 

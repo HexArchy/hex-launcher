@@ -167,12 +167,18 @@ mod tests {
         let _ = fs::remove_dir_all(&c.root);
     }
 
+    /// An entry written in the minute `i` of an hour ago.
+    fn put_at(c: &Cache, key: &str, i: u32) {
+        c.put(key, &i, 1);
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(3600 - u64::from(i) * 60);
+        fs::File::options().write(true).open(c.path(key)).unwrap().set_modified(at).unwrap();
+    }
+
     #[test]
     fn prune_keeps_newest() {
         let c = temp_cache("cache3");
         for i in 0..5 {
-            c.put(&format!("search/{i}"), &i, 1);
-            std::thread::sleep(std::time::Duration::from_millis(15));
+            put_at(&c, &format!("search/{i}"), i);
         }
         c.prune("search", 2);
         assert_eq!(fs::read_dir(c.root.join("search")).unwrap().count(), 2);
@@ -183,8 +189,7 @@ mod tests {
     fn prune_counts_the_folders_below_together() {
         let c = temp_cache("cache4");
         for i in 0..6 {
-            c.put(&format!("rel/{}/english/{i}", if i % 2 == 0 { "ru" } else { "kz" }), &i, 1);
-            std::thread::sleep(std::time::Duration::from_millis(15));
+            put_at(&c, &format!("rel/{}/english/{i}", if i % 2 == 0 { "ru" } else { "kz" }), i);
         }
         c.put("related/1", &1, 1);
         c.prune("rel", 3);

@@ -135,6 +135,7 @@ mod tests {
     #[test]
     fn devices_survive_a_restart_sealed_and_are_forgotten_in_time() {
         let dir = std::env::temp_dir().join(format!("hex-phone-dev-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (path, sealer) = (dir.join("phone.bin"), Arc::new(KeySealer::new(MemoryStore::default())));
         let mut d = Devices::open(&path, sealer.clone(), 1000);

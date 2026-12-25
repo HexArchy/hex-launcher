@@ -111,6 +111,7 @@ mod tests {
 
     fn runtime(name: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("hex-rights-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join(ENGINE), "x").unwrap();
         d

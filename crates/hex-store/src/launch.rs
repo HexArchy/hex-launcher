@@ -174,7 +174,7 @@ impl Bell {
 }
 
 /// So long somebody who pressed Play waits for the look at the processes.
-const ASK_WAIT: Duration = Duration::from_secs(3);
+const ASK_WAIT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 3 }); // a test asks what the answer is, not how busy the PC is
 
 pub struct LaunchService {
     sink: Arc<dyn LaunchSink>,
@@ -1830,11 +1830,14 @@ mod tests {
         }
     }
 
+    /// Only what never happens takes this long: on a PC that is out of breath all trackers together stood still for more than five seconds.
+    const HANGS: Duration = Duration::from_secs(60);
+
     fn fast() -> LaunchOptions {
         LaunchOptions {
             dry_run: true,
             poll: Duration::from_millis(10),
-            start_timeout: Duration::from_secs(5),
+            start_timeout: HANGS,
             after_prelauncher: Duration::from_millis(80),
             exit_grace: Duration::from_millis(60),
             min_session_secs: 0,
@@ -1844,7 +1847,7 @@ mod tests {
     }
 
     fn wait_for(f: impl Fn() -> bool) {
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = Instant::now() + HANGS;
         while !f() {
             assert!(Instant::now() < end, "timed out");
             std::thread::sleep(Duration::from_millis(5));
@@ -1914,7 +1917,7 @@ mod tests {
 
     /// A tracker as slow as the real one: only a question makes it look sooner.
     fn slow() -> LaunchOptions {
-        LaunchOptions { poll: Duration::from_millis(400), exit_grace: Duration::from_secs(30), ..fast() }
+        LaunchOptions { poll: Duration::from_millis(400), exit_grace: Duration::from_secs(900), ..fast() }
     }
 
     fn running(opts: LaunchOptions) -> (Arc<Rec>, Arc<Fake>, LaunchService, Game, LaunchCmd) {
@@ -1934,7 +1937,7 @@ mod tests {
         procs.0.lock().unwrap().clear();
         let t0 = Instant::now();
         assert!(svc.end_now("steam:1"));
-        assert!(t0.elapsed() < Duration::from_millis(1500), "one look, not the grace: {:?}", t0.elapsed());
+        assert!(t0.elapsed() < HANGS, "one look, not the grace: {:?}", t0.elapsed());
         // everything is told, once, before the next start
         assert_eq!(*rec.events.lock().unwrap(), ["steam:1:Launching", "steam:1:Running", "session", "steam:1:Stopped"]);
         assert!(svc.end_now("steam:1"), "over already");
@@ -1949,7 +1952,7 @@ mod tests {
     #[test]
     fn a_sleeping_tracker_hears_a_question_the_end_of_hex_and_that_it_is_not_wanted() {
         let sleepy = || LaunchOptions { poll: Duration::from_secs(600), exit_grace: Duration::from_secs(900), ..fast() };
-        let quick = |t: Instant| assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+        let quick = |t: Instant| assert!(t.elapsed() < HANGS * 2, "it slept on: {:?}", t.elapsed());
         let (rec, procs, svc, ..) = running(sleepy());
         let t = Instant::now();
         assert!(!svc.end_now("steam:1"), "it runs");
@@ -1959,7 +1962,7 @@ mod tests {
         assert_eq!(rec.sessions.lock().unwrap().len(), 1);
         let (rec, _, svc, ..) = running(sleepy());
         let t = Instant::now();
-        assert!(svc.shutdown_and_wait(Duration::from_secs(3)));
+        assert!(svc.shutdown_and_wait(HANGS));
         quick(t);
         assert_eq!(rec.sessions.lock().unwrap().len(), 1);
         let (_, _, svc, ..) = running(sleepy());
@@ -1995,7 +1998,7 @@ mod tests {
         let rec = Arc::new(Rec::default());
         let pre = proc(12, p("C:\\Games\\Foo\\REDprelauncher.exe"));
         let procs = Arc::new(Fake(Mutex::new(vec![])));
-        let svc = LaunchService::with_options(rec.clone(), slow(), procs.clone());
+        let svc = LaunchService::with_options(rec.clone(), LaunchOptions { start_timeout: Duration::from_secs(900), ..slow() }, procs.clone());
         let g = game("1", Some(p("C:\\Games\\Foo")), Some("foo.exe"));
         let cmd = LaunchCmd::exe(p("C:\\x.exe"), vec![]);
         svc.play(&g, &cmd).unwrap();
@@ -2014,7 +2017,7 @@ mod tests {
         svc.give_up("steam:1");
         let t0 = Instant::now();
         assert!(svc.end_now("steam:1"));
-        assert!(t0.elapsed() < Duration::from_millis(1500), "{:?}", t0.elapsed());
+        assert!(t0.elapsed() < HANGS, "{:?}", t0.elapsed());
         svc.play(&g, &cmd).unwrap();
         assert!(svc.waited_for("steam:1") > first, "whoever repeated the first start can tell");
         assert_eq!(*rec.events.lock().unwrap(), ["steam:1:Launching", "steam:1:Stopped", "steam:1:Launching"]);
@@ -2043,14 +2046,14 @@ mod tests {
     /// The launch screen asks from a list of its own, which may be a moment old: the play time does not follow it.
     #[test]
     fn a_game_that_ends_between_two_looks_is_counted_once_whatever_an_older_list_says() {
-        let (rec, procs, svc, ..) = running(LaunchOptions { min_session_secs: 0, ..fast() });
+        let (rec, procs, svc, ..) = running(slow());
         let old = vec![proc(11, p("C:\\Games\\Foo\\foo.exe")), proc(12, p("C:\\Games\\Foo\\REDprelauncher.exe")), proc(13, p("C:\\Other\\bar.exe"))];
         *procs.0.lock().unwrap() = old.clone();
         assert_eq!(svc.pids_in("steam:1", &old), (svc.game_pids("steam:1"), svc.prelauncher_pids("steam:1")));
         assert_eq!(svc.pids_in("steam:1", &old).1, [12]);
         procs.0.lock().unwrap().clear();
-        assert!(svc.pids_in("steam:1", &old).0.contains(&11), "nobody has looked again");
-        wait_for(|| !svc.is_active("steam:1"));
+        assert!(svc.pids_in("steam:1", &old).0.contains(&11), "the run is not over yet");
+        assert!(svc.end_now("steam:1"));
         assert!(svc.pids_in("steam:1", &old).0.is_empty(), "over is over");
         assert_eq!(rec.sessions.lock().unwrap().len(), 1);
         assert_eq!(svc.pids_in("steam:9", &old), Default::default());
@@ -2058,12 +2061,23 @@ mod tests {
 
     #[test]
     fn a_game_that_swaps_its_process_plays_on_when_nobody_asks() {
-        let (rec, procs, svc, ..) = running(LaunchOptions { exit_grace: Duration::from_millis(600), untracked_stop_after: Duration::from_secs(5), ..fast() });
-        procs.0.lock().unwrap().clear();
-        std::thread::sleep(Duration::from_millis(100));
-        *procs.0.lock().unwrap() = vec![proc(12, p("C:\\Games\\Foo\\foo.exe"))];
-        std::thread::sleep(Duration::from_millis(800));
+        let rec = Arc::new(Rec::default());
+        let procs = Arc::new(Seen(Mutex::new((vec![proc(11, p("C:\\Games\\Foo\\foo.exe"))], 0))));
+        let long = Duration::from_secs(900);
+        let svc = LaunchService::with_options(rec.clone(), LaunchOptions { exit_grace: long, untracked_stop_after: long, ..fast() }, procs.clone());
+        svc.play(&game("1", Some(p("C:\\Games\\Foo")), Some("foo.exe")), &LaunchCmd::exe(p("C:\\x.exe"), vec![])).unwrap();
+        wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
+        // the tracker has looked at both lists and drawn its conclusions
+        for list in [vec![], vec![proc(12, p("C:\\Games\\Foo\\foo.exe"))]] {
+            let from = {
+                let mut s = procs.0.lock().unwrap();
+                s.0 = list;
+                s.1
+            };
+            wait_for(|| procs.0.lock().unwrap().1 >= from + 2);
+        }
         assert!(svc.is_active("steam:1"));
+        assert_eq!(svc.game_pids("steam:1"), [12]);
         assert_eq!(rec.events.lock().unwrap().len(), 2);
         // a link without a folder: nobody can tell, so nothing ends
         let g = game("2", None, None);
@@ -2259,7 +2273,7 @@ mod tests {
         let svc = LaunchService::with_options(rec.clone(), fast(), procs);
         svc.play(&game("1", Some(p("C:\\Games\\Foo")), None), &LaunchCmd::uri("steam://rungameid/1")).unwrap();
         wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
-        assert!(svc.shutdown_and_wait(Duration::from_secs(2)));
+        assert!(svc.shutdown_and_wait(HANGS));
         // no waiting here: everything is already recorded
         assert_eq!(rec.sessions.lock().unwrap().len(), 1);
         assert!(rec.events.lock().unwrap().last().unwrap().ends_with("Stopped"));

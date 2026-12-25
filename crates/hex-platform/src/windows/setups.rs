@@ -95,6 +95,7 @@ mod tests {
     #[test]
     fn nothing_lies_beside_a_setup_that_is_opened() {
         let dir = std::env::temp_dir().join(format!("hex-alone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("Setup.exe.local")).unwrap();
         let f = dir.join("Setup.exe");
         for n in ["Setup.exe", "version.dll", "Setup.exe.local/comctl32.dll"] {
@@ -118,6 +119,7 @@ mod tests {
     #[test]
     fn a_signed_file_passes_and_cannot_be_swapped() {
         let dir = std::env::temp_dir().join(format!("hex-sig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // any file with a signature of its own; Windows' programs are signed by a catalogue, which counts as well
         let f = dir.join("it's a [setup].exe");

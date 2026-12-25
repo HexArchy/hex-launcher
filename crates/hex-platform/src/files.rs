@@ -49,6 +49,11 @@ pub fn is_busy(e: &std::io::Error) -> bool {
 /// leaves the old content or the new, never half of it or an empty file. A scanner that holds the old file for a moment is waited for.
 /// The folder has to be there; the new file gets the permissions of the old one.
 pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    replace_with(path, bytes, &std::thread::sleep)
+}
+
+/// `pause`: waits between two tries.
+fn replace_with(path: &Path, bytes: &[u8], pause: &dyn Fn(std::time::Duration)) -> std::io::Result<()> {
     use std::io::Write;
     // the name beside is always the same: two at once would write into each other's file
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -72,7 +77,7 @@ pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             Err(_) if tries < 4 => tries += 1,
             r => return r,
         }
-        std::thread::sleep(std::time::Duration::from_millis(25 * tries));
+        pause(std::time::Duration::from_millis(25 * tries));
     });
     done.inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
@@ -154,14 +159,17 @@ mod tests {
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
-            let hold = std::fs::File::options().read(true).share_mode(1).open(&f).unwrap();
-            let free = std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(60));
-                drop(hold);
-            });
-            replace(&f, b"three").unwrap();
-            free.join().unwrap();
-            assert_eq!(std::fs::read(&f).unwrap(), b"three");
+            let hold = std::cell::RefCell::new(Some(std::fs::File::options().read(true).share_mode(1).open(&f).unwrap()));
+            // the scanner is done during the second pause
+            let pauses = std::cell::Cell::new(0);
+            let pause = |_| {
+                pauses.set(pauses.get() + 1);
+                if pauses.get() == 2 {
+                    hold.borrow_mut().take();
+                }
+            };
+            replace_with(&f, b"three", &pause).unwrap();
+            assert_eq!((std::fs::read(&f).unwrap().as_slice(), pauses.get()), (b"three".as_slice(), 2));
         }
         let _ = std::fs::remove_dir_all(&d);
     }

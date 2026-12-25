@@ -25,41 +25,43 @@ pub fn start() {
 mod tests {
     use super::*;
     use std::path::Path;
-    use std::time::{Duration, Instant};
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
 
-    /// How long a question waits while `busy` others block their threads.
-    fn wait_for_an_answer(r: &tokio::runtime::Runtime, busy: usize) -> Duration {
-        const BLOCK: Duration = Duration::from_millis(1500);
-        let up = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        for _ in 0..busy {
-            let up = up.clone();
-            r.spawn(async move {
-                up.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                std::thread::sleep(BLOCK);
-            });
+    /// Whether a question is answered within `patience` while `busy` others block their threads. They block until it is known.
+    fn answers(r: &tokio::runtime::Runtime, busy: usize, patience: Duration) -> bool {
+        let (up, blocked) = channel();
+        let gates: Vec<_> = (0..busy)
+            .map(|_| {
+                let ((open, gate), up) = (channel::<()>(), up.clone());
+                r.spawn(async move {
+                    let _ = up.send(());
+                    let _ = gate.recv();
+                });
+                open
+            })
+            .collect();
+        for _ in 0..busy.min(r.metrics().num_workers()) {
+            blocked.recv().unwrap();
         }
-        let from = Instant::now();
-        while up.load(std::sync::atomic::Ordering::SeqCst) < busy.min(r.metrics().num_workers()) && from.elapsed() < BLOCK {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let (tx, rx) = std::sync::mpsc::channel();
-        let asked = Instant::now();
+        let (tx, rx) = channel();
         r.spawn(async move { tx.send(()) });
-        rx.recv().unwrap();
-        asked.elapsed()
+        let yes = rx.recv_timeout(patience).is_ok();
+        drop(gates);
+        // and once they are through everybody is
+        assert!(yes || rx.recv_timeout(Duration::from_secs(60)).is_ok());
+        yes
     }
 
     #[test]
     fn a_small_computer_answers_while_a_few_commands_wait() {
         let r = build(2).unwrap();
         assert_eq!(r.metrics().num_workers(), LEAST);
-        let ours = wait_for_an_answer(&r, LEAST - 2);
-        assert!(ours < Duration::from_millis(700), "{ours:?}");
+        assert!(answers(&r, LEAST - 2, Duration::from_secs(60)));
         r.shutdown_background();
         // what Tauri makes by itself there
         let r = tokio::runtime::Builder::new_multi_thread().worker_threads(2).build().unwrap();
-        let plain = wait_for_an_answer(&r, LEAST - 2);
-        assert!(plain > Duration::from_millis(700), "the reason for this file is gone: {plain:?}");
+        assert!(!answers(&r, LEAST - 2, Duration::from_millis(200)), "the reason for this file is gone");
         r.shutdown_background();
         assert_eq!(build(24).unwrap().metrics().num_workers(), 24);
     }

@@ -46,13 +46,25 @@ impl Drop for Tmp {
     }
 }
 
+/// A folder that is there already is somebody else's, or was left by a run that was killed: what is in it would run, so the next name is
+/// taken.
+fn own_folder(temp: &Path, id: u32) -> Result<Tmp, String> {
+    let mut n = 0;
+    loop {
+        let d = temp.join(format!("hex-addon-test-{id}-{n}"));
+        match std::fs::create_dir(&d) {
+            Ok(()) => return Ok(Tmp(d)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n < 100 => n += 1,
+            Err(e) => return Err(format!("{}: {e}", d.display())),
+        }
+    }
+}
+
 pub fn run(dir: &Path, lang: &str, up: &MadeUp) -> Result<Ran, String> {
     if let Err(e) = node_version() {
         return Ok(Ran::NoNode(e));
     }
-    let tmp = Tmp(std::env::temp_dir().join(format!("hex-addon-test-{}", std::process::id())));
-    // a folder that is there already is somebody else's: what is in it would run
-    std::fs::create_dir(&tmp.0).map_err(|e| format!("{}: {e}", tmp.0.display()))?;
+    let tmp = own_folder(&std::env::temp_dir(), std::process::id())?;
     for (name, text) in FILES {
         std::fs::write(tmp.0.join(name), text).map_err(|e| e.to_string())?;
     }
@@ -909,6 +921,8 @@ pub fn game_of(o: &Object) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn the_node_that_is_taken_is_the_one_the_help_asks_for() {
         for (said, good) in [("v22.0.0", true), ("v24.24.0", true), ("v21.7.3", false), ("v18.20.4", false), ("", false)] {
@@ -917,5 +931,15 @@ mod tests {
         let main = include_str!("main.rs");
         let named: Vec<&str> = main.split("Node.js ").skip(1).map(|x| x.split(' ').next().unwrap()).filter(|x| x.parse::<u32>().is_ok()).collect();
         assert!(named.len() == 2 && named.iter().all(|n| *n == super::NODE.to_string()), "{named:?}");
+    }
+
+    #[test]
+    fn a_folder_that_was_left_is_neither_used_nor_emptied() {
+        let id = std::process::id();
+        let first = own_folder(&std::env::temp_dir(), id).unwrap();
+        std::fs::write(first.0.join("left.mjs"), "x").unwrap();
+        let second = own_folder(&std::env::temp_dir(), id).unwrap();
+        assert!(first.0 != second.0 && first.0.join("left.mjs").exists());
+        assert_eq!(std::fs::read_dir(&second.0).unwrap().count(), 0);
     }
 }

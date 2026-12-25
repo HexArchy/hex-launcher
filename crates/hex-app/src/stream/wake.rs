@@ -164,10 +164,15 @@ mod tests {
         let addr = vec![("127.0.0.1".to_string(), l.local_addr().unwrap().port())];
         assert!(answers(&addr));
         assert_eq!(wake(&addr, [2, 0, 0, 0, 0, 1], true), "up");
-        drop(l);
         assert!(!answers(&[]));
-        let t = std::thread::spawn(move || wake(&addr, [2, 0, 0, 0, 0, 1], true));
-        std::thread::sleep(Duration::from_millis(300));
+        // nobody can listen on port 0; the port of `l`, once free, could be another test's
+        let nobody = vec![("127.0.0.1".to_string(), 0)];
+        assert!(!answers(&nobody));
+        let before = GEN.load(Ordering::SeqCst);
+        let t = std::thread::spawn(move || wake(&nobody, [2, 0, 0, 0, 0, 1], true));
+        while GEN.load(Ordering::SeqCst) == before {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         stop();
         assert_eq!(t.join().unwrap(), "stopped");
     }

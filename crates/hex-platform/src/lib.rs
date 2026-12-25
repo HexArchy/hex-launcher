@@ -33,6 +33,7 @@ pub mod couch;
 pub mod couch_linux;
 #[cfg(target_os = "macos")]
 pub mod couch_macos;
+pub mod cputime;
 pub mod desk;
 #[cfg(target_os = "linux")]
 pub mod desktop;

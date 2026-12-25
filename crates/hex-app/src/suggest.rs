@@ -221,6 +221,7 @@ mod tests {
     fn the_file_of_an_older_hex_is_read_and_stays_readable_for_it() {
         let now = 1_797_076_800;
         let dir = std::env::temp_dir().join(format!("hex-wtp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("what-to-play.json");
         std::fs::write(&p, format!(r#"{{"minutes":120,"mode":"new","refused":{{"steam:1":{}}}}}"#, now - 100)).unwrap();

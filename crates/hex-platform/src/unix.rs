@@ -25,10 +25,13 @@ pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<(
 /// within moments. `no_program`: the exit codes that mean it; others are ignored, for some desktops pass on whatever the program returned.
 /// A web page does not wait: there is no launcher to miss, and `xdg-open` stays for as long as a browser it had to start.
 pub(crate) fn open_link(opener: &str, uri: &str, no_program: &[i32]) -> Result<()> {
-    const LISTEN: Duration = Duration::from_millis(700);
+    open_link_in(opener, uri, no_program, Duration::from_millis(700))
+}
+
+fn open_link_in(opener: &str, uri: &str, no_program: &[i32], listen: Duration) -> Result<()> {
     let mut child = host_command(opener).arg(uri).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     let web = uri.split_once(':').is_some_and(|s| s.0.eq_ignore_ascii_case("https") || s.0.eq_ignore_ascii_case("http"));
-    let end = Instant::now() + if web { Duration::ZERO } else { LISTEN };
+    let end = Instant::now() + if web { Duration::ZERO } else { listen };
     while Instant::now() < end {
         if let Some(st) = child.try_wait()? {
             return match st.code() {
@@ -229,6 +232,7 @@ mod tests {
     #[test]
     fn a_link_nobody_takes_is_an_error_and_a_slow_or_odd_opener_is_not() {
         let dir = std::env::temp_dir().join(format!("hex-openers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let opener = |name: &str, body: &str| {
             use std::os::unix::fs::PermissionsExt;
@@ -237,13 +241,13 @@ mod tests {
             std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
             p.to_string_lossy().into_owned()
         };
-        let e = open_link(&opener("none", "exit 3"), "heroic://x", &[3, 4]).unwrap_err().to_string();
+        // time enough for a busy PC to start a program
+        let long = Duration::from_secs(60);
+        let e = open_link_in(&opener("none", "exit 3"), "heroic://x", &[3, 4], long).unwrap_err().to_string();
         assert!(e.contains("launcher") && e.contains("not installed") && e.contains("heroic"), "the page knows these words (actions.js): {e}");
-        assert!(open_link(&opener("odd", "exit 77"), "heroic://x", &[3, 4]).is_ok());
+        assert!(open_link_in(&opener("odd", "exit 77"), "heroic://x", &[3, 4], long).is_ok());
         assert!(open_link(&opener("slow", "sleep 2; exit 3"), "heroic://x", &[3, 4]).is_ok());
-        let started = Instant::now();
-        assert!(open_link(&opener("browser", "sleep 2; exit 3"), "https://example.org", &[3, 4]).is_ok());
-        assert!(started.elapsed() < Duration::from_millis(600), "pages are opened from the main thread too");
+        assert!(open_link_in(&opener("browser", "sleep 2; exit 3"), "https://example.org", &[3, 4], long).is_ok(), "pages are opened from the main thread too");
         assert!(open_link("/nowhere/opener", "heroic://x", &[1]).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

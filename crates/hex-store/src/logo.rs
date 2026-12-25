@@ -176,6 +176,7 @@ mod tests {
     #[test]
     fn files_are_judged_and_remembered() {
         let d = std::env::temp_dir().join(format!("hex-logo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let (a, b) = (d.join("logo.png"), d.join("art.jpg"));
         wordmark(Rgba([0, 0, 0, 0])).save(&a).unwrap();

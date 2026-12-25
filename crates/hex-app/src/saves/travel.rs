@@ -633,6 +633,7 @@ mod tests {
     #[test]
     fn only_games_whose_saves_are_known_as_a_whole() {
         let home = std::env::temp_dir().join(format!("hex-test-travelfits-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(home.join("Documents")).unwrap();
         let ctx = |source: Source| {
             let mut folders = hex_store::saves::paths::Folders::default();

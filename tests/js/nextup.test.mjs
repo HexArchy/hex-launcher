@@ -24,7 +24,8 @@ test('first the one ahead, then the one behind; the way back turns it round', ()
 test('at rest the neighbours are loaded, one that is shown is taken over; a held arrow loads nothing', async () => {
   set({ games: list, screen: 'home', overlay: null, focusId: 'steam:b' });
   startNextup();
-  await sleep(600);
+  for (let i = 0; i < 2000 && asked.length < 2; i++) await sleep(5);
+  await sleep(100);   // and no third
   assert.deepEqual(asked.sort(), ['a', 'c']);
   asked.length = 0;
   await takeHero('http://heximg.localhost/' + encodeURIComponent('C:/c.jpg') + '?w=1920&h=1080');

@@ -148,7 +148,7 @@ test('the end that nobody tells any more does not hold the start back', async ()
   const l = launch(), from = performance.now();
   await l.run();
   assert.equal(l.n, 1);
-  assert.ok(performance.now() - from < 1500);
+  assert.ok(performance.now() - from < 2900);   // half a second; one that is not over is waited for three at least
 });
 
 test('a game that came back by itself is not started a second time', async () => {

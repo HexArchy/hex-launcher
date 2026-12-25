@@ -357,6 +357,7 @@ mod tests {
     #[test]
     fn what_was_read_about_a_person_goes_and_the_lists_stay() {
         let d = std::env::temp_dir().join(format!("hex-ra-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         for f in ["ra-game-ann-nes.a.json", "ra-list-7.json", "trophy-1.json"] {
             std::fs::write(d.join(f), "{}").unwrap();
@@ -371,6 +372,7 @@ mod tests {
     #[test]
     fn a_game_on_a_drive_that_is_not_there_is_not_a_game_without_trophies() {
         let d = std::env::temp_dir().join(format!("hex-ra-away-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let f = d.join("game.nes");
         let g = EmuGame { id: "emulators:nes.a".into(), title: String::new(), hidden: false, files: vec![f.clone()] };

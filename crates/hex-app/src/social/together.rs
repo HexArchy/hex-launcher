@@ -268,9 +268,10 @@ mod tests {
     #[test]
     fn a_huge_note_is_read_only_as_far_as_it_is_shown() {
         let huge = format!("Requires a SHiFT account. {}", "x".repeat(150_000));
-        let at = std::time::Instant::now();
+        let from = hex_platform::cputime::this_thread();
         let n = page(&format!("|crossplay = true\n|crossplay notes = {huge}"), &[("Steam", "Account", &huge)]);
-        assert!(at.elapsed() < std::time::Duration::from_secs(2), "{:?}", at.elapsed());
+        let took = hex_platform::cputime::this_thread() - from;
+        assert!(took.as_secs() < 2, "{took:?}");
         assert_eq!(n.accounts.get("steam").map(String::as_str), Some("SHiFT"));
         assert_eq!(n.note.map(|t| t.chars().count()), Some(220));
     }

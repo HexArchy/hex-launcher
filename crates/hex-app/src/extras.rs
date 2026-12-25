@@ -900,11 +900,12 @@ mod tests {
     fn a_page_of_nested_templates_is_read_in_one_pass() {
         let row = "{{Game data/saves|Windows|";
         let wt = format!("{}x{} {{{{Infobox|{{{{Game data/saves|Linux|/y}}}}}}}}", row.repeat(20_000), "}}".repeat(20_000));
-        let at = std::time::Instant::now();
+        let from = hex_platform::cputime::this_thread();
         let t = templates(&wt, "Game data/saves");
         assert_eq!((t.len(), t[1]), (2, "Game data/saves|Linux|/y"), "the outer row, and the one inside another template");
         parse_pcgw("X", &wt);
-        assert!(at.elapsed() < std::time::Duration::from_secs(2), "{:?}", at.elapsed());
+        let took = hex_platform::cputime::this_thread() - from;
+        assert!(took.as_secs() < 2, "{took:?}");
         // an end that is missing or too many hides nothing
         assert_eq!(templates("}} {{Infobox| {{Row|1}} {{row|{{P|2}}}}", "row"), ["Row|1", "row|{{P|2}}"]);
     }

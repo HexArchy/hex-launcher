@@ -113,6 +113,7 @@ mod tests {
     #[test]
     fn reads_only_what_is_new() {
         let dir = std::env::temp_dir().join(format!("hex-console-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("logs")).unwrap();
         let f = dir.join("logs").join("console_log.txt");
         let line = "[x] GameAction [AppID 5, ActionID 1] : LaunchApp waiting for user response to ShowEula \"\"\n";

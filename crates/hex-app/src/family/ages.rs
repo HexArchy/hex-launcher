@@ -280,6 +280,7 @@ mod tests {
     #[test]
     fn kept_pages_answer_without_the_network() {
         let d = std::env::temp_dir().join(format!("hex-ages-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         let page = |id: u32, data: Value| details::write_cache(&d.join(format!("{id}-german.json")), &json!({ id.to_string(): data }));
         page(1, json!({ "success": true, "data": { "ratings": { "pegi": { "rating": "7" } } } }));
         page(2, json!({ "success": false }));
