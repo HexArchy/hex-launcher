@@ -402,7 +402,7 @@ const NAMES_TTL: i64 = 14 * 86_400;
 /// Items in one question.
 const ASK: usize = 50;
 
-fn ask_names(http: &dyn Http, items: &[&str]) -> Result<BTreeMap<String, Option<String>>, String> {
+pub(crate) fn ask_names(http: &dyn Http, items: &[&str]) -> Result<BTreeMap<String, Option<String>>, String> {
     let mut out = BTreeMap::new();
     for part in items.chunks(ASK) {
         let body = mods::ask_body(part);

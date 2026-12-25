@@ -354,7 +354,7 @@ pub fn social_join(app: AppHandle, key: String) -> CmdResult<()> {
     out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn social_mute(app: AppHandle, key: String, on: bool) -> CmdResult<()> {
     let st = app.state::<AppState>();
     let accounts = st.friends.accounts_of(&key).ok_or("unknown person")?;
@@ -364,7 +364,7 @@ pub fn social_mute(app: AppHandle, key: String, on: bool) -> CmdResult<()> {
 }
 
 /// Switches: `on` for writing, invitations and joining as a whole, `announce` for the card about a friend who can be joined.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn social_set(app: AppHandle, on: Option<bool>, announce: Option<bool>, unmute: Option<bool>) -> CmdResult<crate::friends::ConfigView> {
     let st = app.state::<AppState>();
     st.friends.set_social(|s| {
@@ -395,6 +395,7 @@ mod tests {
             state: Presence::Online,
             game: Some(FriendGame { title: "Deep Rock Galactic".into(), appid: Some(appid) }),
             lobby,
+            ..Friend::default()
         }
     }
     fn game(id: &str, title: &str, source: Source, played: Option<i64>) -> Game {

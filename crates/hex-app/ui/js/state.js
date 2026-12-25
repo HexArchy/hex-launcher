@@ -2,8 +2,9 @@
 import { api } from './ipc.js';
 import { debounce } from './util.js';
 import { lang as uiLang, locale } from './i18n.js';
-import { matcher, rulesOf, needsData } from './rules.js';
+import { copyIn, matcher, rulesOf, needsData } from './rules.js';
 import { tileOfCopy, followTiles } from './copies.js';
+import { sortTitle } from './titlekey.js';
 
 export const SPECIAL_LIB = '#lib';
 
@@ -49,6 +50,7 @@ export const state = {
   libFilter: { genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null },
   sel: null,           // library multi-select (js/select.js): null = off, else the Set of chosen game ids
   goNext: null,        // the next game of "Play next", while the message about a finished one names it (js/undo.js)
+  goNextHint: null,    // what the hint bar calls that way: the next game, or the one just installed
   undo: null,          // the last change, while it can be undone (js/undo.js)
   collections: [],
   smart: [],           // smart collections (saved filters): [{ id, name, rules }], see rules.js
@@ -80,6 +82,7 @@ export const state = {
   prompts: [],         // questions the stores ask in their own windows: [{ source, id, title, kind }] (js/prompts.js)
   updCheck: { phase: 'none', version: '' },   // the last look for a newer Hex (src/updater.rs, Check)
   card: null,          // the card of parts/prompt.js on screen
+  searchFrom: null,    // { overlay, at }: the screen of the menu the search was opened over; Back out of the search returns there
   downloadsFrom: null, // { overlay, at }: what Downloads goes back to
   dlAfter: null,       // 'sleep' | 'shutdown': what the PC does when everything is downloaded (parts/whendone.js)
   artPickId: null,     // the game of the "Картинки игры" screen
@@ -148,6 +151,11 @@ export function leavePage(to = state.pageFrom || 'home') {
 }
 /** A page of Settings opened from outside the menu (the bell, a panel, an empty screen): Back returns to where the user was, not to the menu. */
 export const settingsFrom = (page, key = null, at = null) => set({ overlayAt: { page, key, out: { overlay: state.overlay, at } }, overlay: 'settings' });
+/** Back out of an overlay to the one before it. A screen that takes nothing of `at` leaves it for nobody else. */
+export function returnTo({ overlay, at }, more = {}) {
+  set({ ...more, overlay, overlayAt: at });
+  if (at && at.keep) setTimeout(() => { if (state.overlayAt === at) state.overlayAt = null; }, 0);
+}
 /** For an overlay that opens: where its focus goes, once. */
 export function takeOverlayAt() { const at = state.overlayAt; state.overlayAt = null; return at; }
 /** The overlay comes back from the menu that Start opened over it: what it was left with (`here` of its view and the row in focus), or null. */
@@ -227,7 +235,7 @@ export const cmpTitles = (a, b) => {
   return byTitle.compare(a, b);
 };
 export const titlesLang = () => (uiLang() === 'en' ? 'ru' : locale());   // English: Cyrillic titles stay in front, as they always were
-const cmpName = (a, b) => cmpTitles(a.title, b.title);
+const cmpName = (a, b) => cmpTitles(sortTitle(a.title), sortTitle(b.title)) || cmpTitles(a.title, b.title);
 export const cmpRecent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || cmpName(a, b);
 export const SORTS = {
   recent: cmpRecent,
@@ -387,15 +395,16 @@ export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsDat
 /** Library list for the current segment / launcher / filters / sort. */
 export function libraryGames(f = state.libFilter, launcher = state.launcher) {
   const { segment, sort } = state;
-  const own = matcher(rulesOf(segment === 'installed' ? { ...f, installed: null } : f), ruleCtx());   // "not installed" stays set for the other tabs
+  const fits = matcher(rulesOf(segment === 'installed' ? { ...f, installed: null } : f), ruleCtx());   // "not installed" stays set for the other tabs
   const saved = f.smart ? matcher((smartById(f.smart) || {}).rules, ruleCtx()) : null;
   return state.games
     .filter((g) => {
-      if (!launcherOn(g.source) || (launcher && g.source !== launcher)) return false;
+      const own = launcher ? copyIn(g, launcher) : g;
+      if (!launcherOn(g.source) || !own) return false;
       if (!!g.hidden !== (segment === 'hidden')) return false;
-      if ((segment === 'installed' && !g.installed) || (segment === 'favorites' && !g.favorite)) return false;
+      if ((segment === 'installed' && !own.installed) || (segment === 'favorites' && !g.favorite)) return false;
       if (saved && (g.hidden || !saved(g))) return false;
-      return own(g);
+      return fits(g);
     })
     .sort(SORTS[sort] || cmpRecent);
 }

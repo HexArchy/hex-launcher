@@ -5,15 +5,17 @@
 //! * The settings page can add one "Hex Launcher" entry to `<Vibepollo>\config\apps.json` (version 2 format) and remove it
 //!   again. Only this entry is ever touched, a `.bak` copy is kept, and the entry is updated in place, never duplicated.
 //!   If the file is not writable, only that step is re-run elevated (UAC) through `hex-launcher.exe --vibepollo add|remove`.
-//! * With the option on, a pad that is plugged in (XInput) brings the window up fullscreen even from the tray.
+//! * With the option on, a pad that is switched on or plugged in (`GamepadIo::present`) brings the window up fullscreen even from the tray.
 //!
 //! The file logic takes a config folder, so the tests use a temp copy and never the real file.
 
 use crate::state::AppState;
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 type CmdResult<T> = Result<T, String>;
@@ -178,12 +180,7 @@ pub(crate) fn write_apps(file: &Path, v: &Value) -> Result<(), String> {
             std::fs::copy(file, &bak).map_err(|e| format!("cannot keep a backup: {e}"))?;
         }
     }
-    let tmp = file.with_file_name("apps.json.hex-tmp");
-    std::fs::write(&tmp, to_text(v)).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, file).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
-    })
+    hex_platform::files::replace(file, to_text(v).as_bytes()).map_err(|e| e.to_string())
 }
 
 /// True when we can create files next to apps.json and change it.
@@ -440,17 +437,24 @@ pub(crate) fn helper_location_ok(exe: &Path, env: &dyn Fn(&str) -> Option<String
         || under(env("LOCALAPPDATA"), Some("Hex Launcher"))
 }
 
+/// First step of every elevated run of this program: nothing may be loaded from the exe's own folder (a planted DLL), and the exe must
+/// sit where only the installer puts it (audit H2).
+pub(crate) fn helper_may_run() -> bool {
+    lock_dll_search();
+    if cfg!(debug_assertions) || crate::devenv::on() {
+        return true;
+    }
+    let ok = std::env::current_exe().is_ok_and(|e| helper_location_ok(&e, &|k| std::env::var(k).ok()));
+    if !ok {
+        crate::diag::step("elevated helper refused: the program is not in an install folder");
+    }
+    ok
+}
+
 /// `hex-launcher.exe --vibepollo add|remove|games <list>` (the elevated re-run). Works on the real host, no window.
 pub fn run_helper(action: &str, list: &str) -> i32 {
-    // Elevated: nothing may be loaded from the exe's own folder (a planted DLL), and the exe must sit where only the
-    // installer puts it (audit H2).
-    lock_dll_search();
-    if !cfg!(debug_assertions) && !crate::devenv::on() {
-        let ok = std::env::current_exe().is_ok_and(|e| helper_location_ok(&e, &|k| std::env::var(k).ok()));
-        if !ok {
-            crate::diag::step("vibepollo helper refused: the program is not in an install folder");
-            return EXIT_FAILED;
-        }
+    if !helper_may_run() {
+        return EXIT_FAILED;
     }
     let Some(host) = find_host_with(true) else { return EXIT_NO_HOST };
     clear_readonly(&host.config_dir().join("apps.json"));
@@ -470,10 +474,17 @@ pub fn run_helper(action: &str, list: &str) -> i32 {
     }
 }
 
-/// The UAC helper run: this exe again, elevated, with `args` (the platform's `Elevation`; declined = `Err`).
+/// The UAC helper run: this exe again, elevated, with `args` (the platform's `Elevation`).
+pub(crate) fn elevate(args: &str) -> hex_platform::Result<i32> {
+    crate::platform::get().elevation().run_elevated(&hex_platform::app_exe()?, &[args.to_string()])
+}
+
+/// `Err("declined")`: Windows got no yes, whatever the reason.
 fn run_elevated(args: &str) -> Result<i32, String> {
-    let exe = hex_platform::app_exe().map_err(|e| e.to_string())?;
-    crate::platform::get().elevation().run_elevated(&exe, &[args.to_string()]).map_err(|e| e.to_string())
+    elevate(args).map_err(|e| {
+        crate::diag::step(&format!("no elevated run: {e}"));
+        "declined".into()
+    })
 }
 
 // ---- commands -----------------------------------------------------------------------------------------------------------------
@@ -604,8 +615,37 @@ pub fn enter_big_screen_cmd(app: AppHandle, state: State<'_, AppState>) -> CmdRe
 
 // ---- pad watcher ----------------------------------------------------------------------------------------------------------------
 
-fn connected_pads() -> Option<u32> {
-    crate::platform::get().gamepad().plugged()
+fn connected_pads() -> Option<HashSet<String>> {
+    crate::platform::get().gamepad().present().map(HashSet::from_iter)
+}
+
+/// What the watcher knows of the pads from look to look.
+#[derive(Default)]
+struct PadsSeen {
+    /// `None`: not watched, so the pads of the next look are no news
+    known: Option<HashSet<String>>,
+    settling: Option<Instant>,
+}
+
+impl PadsSeen {
+    /// Is there a pad that was not there before? For [`PAD_SETTLES`] after one, others only join what is known.
+    fn news(&mut self, now: HashSet<String>, at: Instant) -> bool {
+        let Some(known) = &mut self.known else {
+            self.known = Some(now);
+            return false;
+        };
+        if self.settling.is_some_and(|t| at < t) {
+            known.extend(now);
+            return false;
+        }
+        self.settling = None;
+        let news = !now.is_subset(known);
+        *known = now;
+        if news {
+            self.settling = Some(at + PAD_SETTLES);
+        }
+        news
+    }
 }
 
 /// Whether another app (a game, a stream) is fullscreen in the foreground, so a new pad must not pull Hex Launcher over it.
@@ -653,6 +693,8 @@ pub(crate) fn foreign_fullscreen() -> bool {
 const PAD_POLL: std::time::Duration = std::time::Duration::from_millis(1500);
 /// While the option is off, which it is from the start.
 const OFF_POLL: std::time::Duration = std::time::Duration::from_secs(600);
+/// Steam and DS4Windows show a Sony pad a second time, as an Xbox one: the same pad must not count twice.
+const PAD_SETTLES: std::time::Duration = std::time::Duration::from_secs(5);
 /// After a resume from sleep new pads are ignored for this long.
 const PAD_QUIET_AFTER_RESUME: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -667,7 +709,7 @@ fn pad_opens_big_screen(option_on: bool, game_active: bool, just_resumed: bool) 
     option_on && !game_active && !just_resumed
 }
 
-/// A pad that appears after start (XInput, so it works while the window is in the tray) opens big-screen mode if the
+/// A pad that appears after start (asked of the system, so it works while the window is in the tray) opens big-screen mode if the
 /// option is on, but not over a fullscreen app.
 pub fn start_pad_watch(app: &AppHandle) {
     let app = app.clone();
@@ -675,13 +717,13 @@ pub fn start_pad_watch(app: &AppHandle) {
         if connected_pads().is_none() {
             return;
         }
-        let mut known: Option<u32> = None; // None: not watched, so the pads of the next look are no news
+        let mut seen = PadsSeen::default();
         let mut last = std::time::SystemTime::now();
         let mut quiet_until = last;
         loop {
             let on = app.state::<AppState>().store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);
             if !on {
-                known = None;
+                seen = PadsSeen::default();
                 crate::pulse::rest(OFF_POLL); // the switch rings
                 last = std::time::SystemTime::now();
                 continue;
@@ -694,9 +736,7 @@ pub fn start_pad_watch(app: &AppHandle) {
             }
             last = now_t;
             let Some(now) = connected_pads() else { continue };
-            let added = known.map_or(0, |k| now & !k);
-            known = Some(now);
-            if added == 0 {
+            if !seen.news(now, Instant::now()) {
                 continue;
             }
             let game_active = app.state::<AppState>().launch.any_active();
@@ -767,6 +807,21 @@ mod tests {
         assert!(!pad_opens_big_screen(true, false, true), "just resumed");
         assert!(!slept_through_suspend(Duration::from_millis(1600)));
         assert!(slept_through_suspend(Duration::from_secs(90)));
+    }
+
+    #[test]
+    fn a_pad_is_news_once_also_when_it_shows_up_twice() {
+        let ids = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
+        let (mut p, t) = (PadsSeen::default(), Instant::now());
+        let s = |n: u64| t + std::time::Duration::from_secs(n);
+        assert!(!p.news(ids(&["xinput0"]), s(0)), "there before the first look");
+        assert!(!p.news(ids(&["xinput0"]), s(2)));
+        assert!(p.news(ids(&["xinput0", "sony"]), s(4)));
+        assert!(!p.news(ids(&["xinput0", "sony", "xinput1"]), s(6)), "Steam shows the same pad again");
+        assert!(!p.news(ids(&["xinput1"]), s(8)), "and hides the other");
+        assert!(!p.news(ids(&["xinput0", "sony", "xinput1"]), s(9)));
+        assert!(!p.news(ids(&["xinput0"]), s(20)), "switched off");
+        assert!(p.news(ids(&["xinput0", "sony"]), s(22)), "and on again");
     }
 
     #[test]

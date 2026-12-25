@@ -228,6 +228,8 @@ pub enum Said {
     /// It is about to open: a fresh page is welcome, and right away.
     Soon,
     Opened,
+    /// Called over a game that has the screen for itself: nothing could be seen there, so nothing was opened.
+    Covered,
     Home,
     Chat,
     Pictures,

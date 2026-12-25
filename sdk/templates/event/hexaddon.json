@@ -1,0 +1,14 @@
+{
+  "$schema": "./hexaddon.schema.json",
+  "id": "dev.example.my-addon",
+  "name": "My add-on",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "author": "Your name",
+  "description": "Says how long you played",
+  "entry": "main.js",
+  "permissions": ["events.games", "games.read", "notifications", "storage"],
+  "contributes": {
+    "events": ["game.stopped"]
+  }
+}

@@ -45,6 +45,35 @@ test('the title says why nothing started, as far as a player can use it', () => 
   assert.equal(why('something else'), '');
 });
 
+test('an Xbox game names a likely cause, with one way out on top and none for a child', async () => {
+  const g = state.games.find((x) => x.source === 'xbox' && x.installed), was = api.xboxTrouble, title = () => layer.querySelector('.menu-title').textContent;
+  const open = async (answer, ...a) => { api.xboxTrouble = answer; launchHelp(g.id, ...a); assert.equal(isMenuOpen(), false); await until(isMenuOpen); const r = [title(), items()]; closeMenu(); return r; };
+  try {
+    const [plain, usual] = await open(async () => null, true, 'timed out');
+    assert.equal(usual[0], 'Повторить');
+    const [why, rows] = await open(async () => 'services', true, 'timed out');
+    assert.equal(why, plain + '. Возможно, не хватает компонента Windows «Службы игр»');
+    assert.deepEqual(rows, ['Получить «Службы игр»', ...usual]);
+    assert.deepEqual(await open(async () => 'gone', true, 'timed out'), [plain + '. ' + t('launch.why.file'), usual]);
+    assert.deepEqual(await open(async () => { throw new Error('x'); }, true, 'timed out'), [plain, usual]);
+    assert.deepEqual(await open(() => new Promise(() => {}), true, 'timed out'), [plain, usual], 'no answer');
+    state.family = { ...state.family, child: true };
+    const [forChild, kid] = await open(async () => 'services', true, 'timed out');
+    assert.ok(forChild === why && !kid.includes('Получить «Службы игр»'));
+  } finally { api.xboxTrouble = was; state.family = { ...state.family, child: false }; closeMenu(); }
+  // the reason is known: nobody is asked, and a game that came meanwhile needs no help
+  api.xboxTrouble = async () => { throw new Error('not asked'); };
+  launchHelp(g.id, true, 'game not found: Contoso.Game_x');
+  assert.ok(isMenuOpen() && title().endsWith(t('launch.why.file')));
+  closeMenu();
+  api.xboxTrouble = async () => { state.running = { [g.id]: 'running' }; return 'services'; };
+  launchHelp(g.id, true, 'timed out');
+  await rest(30);
+  assert.equal(isMenuOpen(), false);
+  state.running = {};
+  api.xboxTrouble = was;
+});
+
 test('waiting is stopped only while the game is starting', () => {
   state.running = { a: 'launching', b: 'running' };
   stopWaiting('a');

@@ -25,6 +25,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// (15, 1, 0); all zero when it cannot be read.
+pub fn version() -> (u32, u32, u32) {
+    static KNOWN: std::sync::OnceLock<(u32, u32, u32)> = std::sync::OnceLock::new();
+    *KNOWN.get_or_init(|| crate::hardware::version(&unix::run_capture("/usr/bin/sw_vers", &["-productVersion"], Duration::from_secs(3)).unwrap_or_default()))
+}
+
 pub fn parts() -> Parts {
     let env = PathEnv::from_process();
     let paths = resolve(Os::Macos, &env, Path::is_dir);
@@ -39,7 +45,7 @@ pub fn parts() -> Parts {
         display: Arc::new(Unsupported(Reason::NotOnThisOs)),
         gamepad: Arc::new(hid::HidPads::default()),
         notifier: Arc::new(OsaNotifier),
-        autostart: Arc::new(FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &home, None) }),
+        autostart: Arc::new(crate::macos_login::LoginItem(FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &home, None) })),
         elevation: Arc::new(Unsupported(Reason::NotImplemented)),
         system: Arc::new(MacSystem),
         audio: Arc::new(crate::couch_macos::OsaAudio),
@@ -243,17 +249,31 @@ pub fn parse_ps(text: &str) -> Vec<ProcInfo> {
             if cmd.is_empty() {
                 return None;
             }
-            let image = cmd.starts_with('/').then(|| PathBuf::from(cmd));
-            let name = cmd.rsplit('/').next().unwrap_or(cmd).to_string();
+            let (name, image) = crate::winepath::ps_command(cmd);
             Some(ProcInfo { pid, name, image })
         })
         .collect()
 }
 
+/// The file behind `C:\Games\x\x.exe` when one bottle alone has it. The bottles are looked up again after a minute, and only while a
+/// Windows program runs.
+fn in_a_bottle(win: &str) -> Option<PathBuf> {
+    use std::time::Instant;
+    static BOTTLES: std::sync::Mutex<Option<(Instant, Vec<PathBuf>)>> = std::sync::Mutex::new(None);
+    let mut known = BOTTLES.lock().unwrap_or_else(|p| p.into_inner());
+    if known.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(60)) {
+        let home = std::env::var_os("HOME").map(PathBuf::from)?;
+        *known = Some((Instant::now(), crate::stores::bottles::find_bottles(&home, &mut Vec::new()).into_iter().map(|b| b.path).collect()));
+    }
+    let mut found = known.as_ref()?.1.iter().filter_map(|b| crate::winepath::in_bottle(b, win)).filter(|p| crate::drives::there(p));
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
+}
+
 impl ProcessLauncher for OpenLauncher {
     fn open_uri(&self, uri: &str) -> Result<()> {
         check_uri(uri)?;
-        unix::run_detached("/usr/bin/open", &[OsStr::new(uri)])
+        unix::open_link("/usr/bin/open", uri, &[1])
     }
     fn open_path(&self, path: &Path) -> Result<()> {
         if !is_plain_folder(path) {
@@ -281,7 +301,13 @@ impl ProcessLauncher for OpenLauncher {
     fn processes(&self) -> Result<Vec<ProcInfo>> {
         let text =
             unix::run_capture("/bin/ps", &["-axww", "-o", "pid=,comm="], Duration::from_secs(5)).ok_or_else(|| PlatformError::Other("ps failed".into()))?;
-        Ok(parse_ps(&text))
+        let mut list = parse_ps(&text);
+        for p in &mut list {
+            if let Some(real) = p.image.as_deref().and_then(Path::to_str).filter(|i| !i.starts_with('/')).and_then(in_a_bottle) {
+                p.image = Some(real);
+            }
+        }
+        Ok(list)
     }
     /// Apps get the same request as Cmd+Q sends (they may save and ask); programs without one get SIGTERM.
     fn close_gracefully(&self, pids: &[u32]) -> Result<usize> {
@@ -392,10 +418,10 @@ impl SystemInfo for MacSystem {
         unix::free_bytes(path)
     }
     fn hardware(&self) -> Result<crate::hardware::Hardware> {
-        use crate::hardware::{mac_gpus, one_line, version, Hardware};
+        use crate::hardware::{mac_gpus, one_line, Hardware};
         let ask = |program: &str, args: &[&str]| unix::run_capture(program, args, Duration::from_secs(8)).unwrap_or_default();
         Ok(Hardware {
-            os_version: version(&ask("/usr/bin/sw_vers", &["-productVersion"])),
+            os_version: self::version(),
             cpu: one_line(&ask("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"])),
             ram_bytes: self.total_ram_bytes().ok(),
             gpus: mac_gpus(&ask("/usr/sbin/system_profiler", &["SPDisplaysDataType", "-json"])),
@@ -518,6 +544,8 @@ mod tests {
         assert_eq!(p[1].name, "steam_osx");
         assert_eq!(p[1].image.as_deref(), Some(Path::new("/Applications/Steam.app/Contents/MacOS/steam_osx")));
         assert!(p[2].image.is_none());
+        let w = parse_ps("  77 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Hades\\x64\\Hades.exe\n");
+        assert_eq!((w[0].pid, w[0].name.as_str(), w[0].image.is_some()), (77, "Hades.exe", true));
     }
 
     #[test]
@@ -539,7 +567,7 @@ mod tests {
         assert!(s.total_ram_bytes().unwrap() > 1 << 30);
         assert!((-14 * 60..=14 * 60).contains(&s.utc_offset_min().unwrap()));
         assert!(s.os_line().starts_with("macOS "));
-        assert!(matches!(s.language(), "ru" | "en"));
+        assert!(hex_core::Lang::ALL.iter().any(|l| l.code() == s.language()));
         assert!(s.free_bytes(Path::new("/")).unwrap() > 0);
     }
 

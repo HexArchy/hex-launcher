@@ -14,7 +14,7 @@ export function makeScreenCommands(games = () => []) {
   const desk = { id: 'desk', name: 'DELL U2723QE', main: true, mode: DESK[flag('gshz') ? 3 : 0], hdr: linux ? null : false, modes: DESK };
   const tv = { id: 'tv', name: 'LG TV', main: false, mode: TV[2], hdr: linux ? null : false, modes: TV };
   const away = flag('gsaway');
-  const screens = mac ? [] : one || away ? [desk] : [desk, tv];
+  const screens = mac || flag('deck') ? [] : one || away ? [desk] : [desk, tv];
   const outputs = [{ id: 'phones', name: 'Headphones (USB Audio)', current: true }, ...(one || away ? [] : [{ id: 'tv', name: 'LG TV (NVIDIA High Definition Audio)', current: false }])];
   const plans = mac ? [] : linux ? ['performance', 'balanced', 'power-saver'].map((id) => ({ id, name: '', current: id === 'balanced' }))
     : [{ id: 'b', name: 'Balanced', current: true }, { id: 'p', name: 'High performance', current: false }, { id: 's', name: 'Power saver', current: false }];
@@ -26,7 +26,7 @@ export function makeScreenCommands(games = () => []) {
     const list = Object.entries(prefs).filter(([g, p]) => g !== id && p);
     if (flag('gsothers')) {
       const free = games().filter((g) => g.id !== id && !(g.id in prefs)).slice(1, 3);
-      [chosen, { sound: { id: 'phones', name: 'Headphones (USB Audio)' }, plan: plans[1] && { id: plans[1].id, name: plans[1].name } }].forEach((p, i) => free[i] && list.push([free[i].id, p]));
+      [chosen, { hdr: false, mode: null, sound: { id: 'phones', name: 'Headphones (USB Audio)' }, plan: plans[1] && { id: plans[1].id, name: plans[1].name } }].forEach((p, i) => free[i] && list.push([free[i].id, p]));
     }
     return Object.fromEntries(list);
   };

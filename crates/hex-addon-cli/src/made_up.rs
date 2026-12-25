@@ -33,7 +33,7 @@ pub struct MadeUp {
 
 fn read(file: &Path) -> Result<Map<String, Value>, String> {
     let name = file.display();
-    let text = std::fs::read_to_string(file).map_err(|e| format!("{name}: {e}"))?;
+    let text = String::from_utf8(crate::read(file)?).map_err(|_| format!("{name}: save it as UTF-8 text"))?;
     match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
         Ok(Value::Object(o)) => Ok(o),
         Ok(_) => Err(format!("{name}: the file must be one JSON object: {{ ... }}")),
@@ -80,6 +80,11 @@ impl MadeUp {
             Some(_) => return Err(format!("{TEST_FILE}: \"games\" must be a list: [{{ \"id\": \"steam:10\", \"title\": \"Ten\", \"installed\": true }}]")),
         };
         Ok(MadeUp { settings, games: if own.contains_key("games") { games } else { library() }, web: pages, online, turns: RefCell::default() })
+    }
+
+    /// Does every page answer `{}`, because nobody wrote one?
+    pub fn blank(&self) -> bool {
+        !self.online && self.web.is_empty()
     }
 
     pub fn about(&self) -> String {

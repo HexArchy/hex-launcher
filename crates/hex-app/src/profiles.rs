@@ -90,7 +90,20 @@ pub fn load(base: &Path) -> ProfilesFile {
 /// is an error, never an empty list that would then replace every profile.
 fn load_to_change(base: &Path) -> Result<ProfilesFile, String> {
     let (f, _) = persist::read_json_or_backup::<ProfilesFile>(&file(base)).map_err(|e| e.to_string())?;
-    Ok(f.map(ProfilesFile::healed).unwrap_or_default())
+    Ok(f.map(ProfilesFile::healed).unwrap_or_else(|| found(base)))
+}
+
+/// The list is gone (or was damaged and had no copy) but the libraries of the profiles are still there: they come back under new names.
+fn found(base: &Path) -> ProfilesFile {
+    let mut f = ProfilesFile::default();
+    let dirs = std::fs::read_dir(base.join("profiles")).into_iter().flatten().flatten();
+    let mut ids: Vec<String> = dirs.filter(|e| e.path().join("library.json").is_file()).filter_map(|e| e.file_name().into_string().ok()).collect();
+    ids.retain(|id| valid_id(id) && id != DEFAULT_ID);
+    ids.sort();
+    for (id, n) in ids.iter().zip(2..=MAX_PROFILES) {
+        f.list.push(Profile::new(id, crate::texts::say_early(crate::texts::T::profile_found, &[("n", &n.to_string())])));
+    }
+    f
 }
 
 /// Held from reading the list to writing it: a backup gives its profile a tag in the background, and must not write back a list without
@@ -113,10 +126,11 @@ pub fn root_of(base: &Path, id: &str) -> PathBuf {
     }
 }
 
-/// Data root of the active profile (what the store opens).
-pub fn active_root(base: &Path) -> PathBuf {
-    let f = load(base);
-    root_of(base, &f.active)
+/// Data root of the active profile (what the store opens). A list that cannot be read now is an error: the main profile in its place
+/// would show one person's library to another, and write into it.
+pub fn active_root(base: &Path) -> Result<PathBuf, String> {
+    let f = load_to_change(base).map_err(|e| crate::texts::say_early(crate::texts::T::profiles_failed, &[("why", &e)]))?;
+    Ok(root_of(base, &f.active))
 }
 
 pub fn view(base: &Path) -> Vec<ProfileView> {
@@ -177,13 +191,29 @@ pub fn create(base: &Path, name: &str, now: i64) -> Result<String, String> {
     }
     let mut id = format!("p{now:x}");
     let mut n = 0;
-    while f.list.iter().any(|p| p.id == id) {
+    // a folder of that name is what is left of a deleted one
+    while f.list.iter().any(|p| p.id == id) || root_of(base, &id).exists() {
         n += 1;
         id = format!("p{now:x}{n}");
     }
     f.list.push(Profile::new(&id, name));
     save(base, &f)?;
     Ok(id)
+}
+
+/// Gives a profile another name. The main one may have none: then it is called "Main" in the language of the page.
+pub fn rename(base: &Path, id: &str, name: &str) -> Result<(), String> {
+    let name = clean_name(name);
+    if name.is_empty() && id != DEFAULT_ID {
+        return Err("empty profile name".into());
+    }
+    let _one = changing();
+    let mut f = load_to_change(base)?;
+    if !name.is_empty() && f.list.iter().any(|p| p.id != id && p.name.to_lowercase() == name.to_lowercase()) {
+        return Err("a profile with this name exists".into());
+    }
+    f.list.iter_mut().find(|p| p.id == id).ok_or("unknown profile")?.name = name;
+    save(base, &f)
 }
 
 /// Deletes a profile and its folder. The default and the active profile cannot be deleted.
@@ -235,7 +265,7 @@ mod tests {
     #[test]
     fn default_profile_uses_the_root_itself() {
         let d = tmp("default");
-        assert_eq!(active_root(&d), d, "existing data needs no migration");
+        assert_eq!(active_root(&d).unwrap(), d, "existing data needs no migration");
         let v = view(&d);
         assert_eq!(v.len(), 1);
         assert!(v[0].active && v[0].id == DEFAULT_ID);
@@ -250,7 +280,7 @@ mod tests {
         assert!(create(&d, "аня иванова", 5).is_err(), "names are unique, case-insensitive");
         assert!(create(&d, "   ", 5).is_err());
         set_active(&d, &id).unwrap();
-        assert_eq!(active_root(&d), d.join("profiles").join(&id));
+        assert_eq!(active_root(&d).unwrap(), d.join("profiles").join(&id));
         assert!(delete(&d, &id).is_err(), "not the active one");
         assert!(delete(&d, DEFAULT_ID).is_err());
         std::fs::create_dir_all(root_of(&d, &id)).unwrap();
@@ -260,6 +290,24 @@ mod tests {
         assert!(!root_of(&d, &id).exists());
         assert_eq!(view(&d).len(), 1);
         assert!(set_active(&d, "nope").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn another_name_and_nothing_else() {
+        let d = tmp("rename");
+        let id = create(&d, "Маша", 1000).unwrap();
+        set_child(&d, &id, true).unwrap();
+        let tag = tag(&d, &id).unwrap();
+        rename(&d, &id, "маша").unwrap();
+        rename(&d, &id, "  Даша ").unwrap();
+        let v = view(&d);
+        assert!(v[1].name == "Даша" && v[1].id == id && v[1].child);
+        assert_eq!(by_tag(&d, &tag), Some(id.clone()), "its backups still belong to it");
+        rename(&d, DEFAULT_ID, "Мама").unwrap();
+        assert!(rename(&d, &id, "мама").is_err() && rename(&d, &id, " ").is_err() && rename(&d, "nope", "x").is_err());
+        rename(&d, DEFAULT_ID, "").unwrap();
+        assert_eq!(view(&d).iter().map(|p| p.name.clone()).collect::<Vec<_>>(), ["", "Даша"]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -298,6 +346,26 @@ mod tests {
         assert!(create(&d, "Петя", 2000).is_err());
         assert!(set_active(&d, DEFAULT_ID).is_err());
         assert_eq!(std::fs::read_to_string(file(&d)).unwrap(), newer);
+        assert!(active_root(&d).is_err(), "never somebody else's library instead");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn profiles_whose_list_is_lost_are_found_again() {
+        let d = tmp("lost");
+        let id = create(&d, "Аня", 1000).unwrap();
+        std::fs::create_dir_all(root_of(&d, &id)).unwrap();
+        std::fs::write(root_of(&d, &id).join("library.json"), "{}").unwrap();
+        std::fs::create_dir_all(d.join("profiles/empty")).unwrap();
+        let _ = std::fs::remove_file(hex_store::persist::backup_path(&file(&d)));
+        std::fs::write(file(&d), "{ cut").unwrap();
+        for _ in 0..2 {
+            let ids: Vec<String> = view(&d).into_iter().map(|p| p.id).collect();
+            assert_eq!(ids, [DEFAULT_ID.to_string(), id.clone()]);
+        }
+        set_active(&d, &id).unwrap();
+        assert_eq!(active_root(&d).unwrap(), root_of(&d, &id));
+        assert!(!load(&d).list[1].name.is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -313,7 +381,7 @@ mod tests {
         let f = load(&d);
         assert_eq!(f.active, DEFAULT_ID);
         assert_eq!(f.list.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec![DEFAULT_ID, "a1"]);
-        assert_eq!(active_root(&d), d);
+        assert_eq!(active_root(&d).unwrap(), d);
         let _ = std::fs::remove_file(hex_store::persist::backup_path(&file(&d)));
         std::fs::write(file(&d), "not json").unwrap();
         assert_eq!(load(&d), ProfilesFile::default());

@@ -52,6 +52,45 @@ test('a menu that shows a choice starts on it: a second press changes nothing', 
   closeMenu();
 });
 
+test('a GOG game with several starts: chosen by name, the user\'s own arguments stay', async () => {
+  const id = state.games.find((g) => g.source === 'gog' && g.installed && !g.away && g.installDir).id;
+  const values = () => [manage.text('exe', '.st-v'), manage.text('args', '.st-v')], none = t('lo.none');
+  const choose = async (label) => {
+    manage.row('exe').click();
+    const items = menu.querySelectorAll('.menu-item'), named = items.map((r) => { const desc = r.querySelector('small'), all = r.querySelector('.menu-lbl').textContent; return desc ? all.slice(0, -desc.textContent.length) : all; });
+    items[named.indexOf(label)].click();
+    await wait(30);
+    return named;
+  };
+  await manage.open(id, 100);
+  manage.row('opts').click();
+  const o = await api.getLaunchOptions(id);
+  assert.deepEqual(values(), [t('lo.auto'), none]);
+  await api.setLaunchOptions(id, '-mine', null, false);
+  await manage.open(id, 100);
+  if (manage.row('opts')) manage.row('opts').click();
+  const list = await choose('DirectX 12');
+  assert.deepEqual(list.slice(0, 3), [t('lo.auto'), 'DirectX 12', 'Settings']);
+  assert.ok(!list.includes(o.exes[0]) && list.includes(o.exes[1]) && new Set(list).size === list.length, String(list));
+  assert.deepEqual(values(), ['DirectX 12', '-dx12 -mine']);
+  await choose('DirectX 12');
+  assert.deepEqual(values(), ['DirectX 12', '-dx12 -mine'], 'not twice');
+  await choose('Settings');
+  assert.deepEqual(values(), ['Settings', '-mine']);
+  await choose('DirectX 12');
+  manage.row('exe').click();
+  assert.equal(item().getAttribute('aria-checked'), 'true');
+  assert.ok(item().textContent.includes('DirectX 12') && item().textContent.includes('-dx12'));
+  closeMenu();
+  await choose(o.exes[1]);
+  assert.deepEqual(values(), [o.exes[1], '-mine']);
+  await choose('DirectX 12');
+  await choose(t('lo.auto'));
+  assert.deepEqual(values(), [t('lo.auto'), '-mine']);
+  assert.deepEqual([(await api.getLaunchOptions(id)).exe, (await api.getLaunchOptions(id)).args], [null, '-mine']);
+  await api.setLaunchOptions(id, '', null, false);
+});
+
 test('the warning about mods does not open on the row that removes it for good', async () => {
   const mods = await page('mods', 'mountMods');
   await mods.open(steam.id, 700);
@@ -74,6 +113,22 @@ test('saves: the copies stand before the folders, and a restore shows on its cop
     if (!all) assert.equal(saves.text('now', '.st-v'), '');
     await wait(1500);
     assert.equal(saves.text('b-3-auto', '.st-v'), '', 'over');
+  }
+});
+
+test('saves: a folder the store names says so, and a game whose saves Xbox keeps has nothing to do', async () => {
+  await saves.open('gog:1207658924');
+  assert.ok(saves.text(saves.keys().find((k) => k.startsWith('p-')), '.st-d').includes(t('sv.by.gog')));
+  const xbox = state.games.find((g) => g.source === 'xbox').id, shown = () => saves.root.querySelector('.st-list').hidden !== true;
+  await saves.open(xbox);
+  assert.ok(saves.root.textContent.includes(t('sv.xbox')) && saves.root.textContent.includes(t('sv.xboxHint')) && !shown(), saves.root.textContent);
+  // a copy from before: the page lists it, and says the same where the folders stand
+  const ask = api.savesInfo;
+  for (const [change, title, lines] of [[{ backups: [{ id: '1-auto', at: 1, kind: 'auto', bytes: 1, files: 1 }] }, '', 'sv.xbox'], [{ cloud: { name: 'Xbox', sure: false } }, 'sv.none', '']]) {
+    api.savesInfo = async (id) => ({ ...await ask(id), ...change });
+    try { await saves.open(xbox); } finally { api.savesInfo = ask; }
+    if (title) { const said = saves.root.querySelector('.empty-page').textContent; assert.ok(said.includes(t(title)) && !said.includes(t('sv.xbox')), said); }
+    if (lines) assert.ok(shown() && saves.lines().some((l) => l.includes(t(lines))), String(saves.lines()));
   }
 });
 
@@ -109,12 +164,12 @@ test('launch arguments are cleared where they are typed', async () => {
   assert.equal(manage.text('args', '.st-v'), t('lo.none'));
 });
 
-test('a game with two versions says so in "More...", and the menu starts there', async () => {
+test('a game with two versions has a row that names their stores, the others keep joining behind "More..."', async () => {
   await manage.open(state.games.find((g) => g.copies && g.installed).id, 300);
-  assert.ok(manage.text('more', '.st-d').startsWith(t('cp.row')));
-  manage.row('more').click();
-  assert.equal(item().textContent, t('cp.row'));
+  assert.equal(manage.text('copies', '.st-l'), t('cp.row'));
+  assert.equal(manage.text('copies', '.st-v'), 'Steam, GOG');
   await manage.open(steam.id, 300);
+  assert.ok(!manage.row('copies'));
   assert.ok(!manage.text('more', '.st-d').startsWith(t('cp.join').slice(0, 5)));
 });
 

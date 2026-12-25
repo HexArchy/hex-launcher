@@ -15,6 +15,7 @@ pub mod clientwin;
 pub mod desk;
 pub mod display;
 pub mod elevation;
+pub mod folderrights;
 pub mod folders;
 mod frames;
 pub mod gamepad;
@@ -224,10 +225,7 @@ impl SecretStore for DpapiFiles {
     fn set(&self, key: &str, value: &[u8]) -> Result<()> {
         let f = self.file(key)?;
         std::fs::create_dir_all(&self.dir)?;
-        let tmp = f.with_extension("tmp");
-        std::fs::write(&tmp, Dpapi::secrets().seal(value)?)?;
-        std::fs::rename(&tmp, &f)?;
-        Ok(())
+        Ok(crate::files::replace(&f, &Dpapi::secrets().seal(value)?)?)
     }
     fn delete(&self, key: &str) -> Result<()> {
         match std::fs::remove_file(self.file(key)?) {

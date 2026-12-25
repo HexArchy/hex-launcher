@@ -1,7 +1,7 @@
 {"response":{"game_count":5,"games":[
  {"appid":570,"name":"Dota 2","playtime_forever":120,"img_icon_url":"0bbb630d63262dd66d2fdde8f3f0b7f8c0b0bd18","has_community_visible_stats":true,"playtime_windows_forever":100,"rtime_last_played":1733000000},
- {"appid":1172470,"name":"Apex Legends","playtime_forever":0,"img_icon_url":"abc","playtime_windows_forever":0},
+ {"appid":1172470,"name":"Apex Legends","playtime_forever":0,"img_icon_url":"abc","playtime_windows_forever":0,"rtime_last_played":0},
  {"appid":480,"name":"Spacewar","playtime_forever":0,"img_icon_url":"def"},
- {"appid":271590,"name":"Grand Theft Auto V","playtime_forever":4800,"img_icon_url":"ghi"},
+ {"appid":271590,"name":"Grand Theft Auto V","playtime_forever":4800,"img_icon_url":"ghi","rtime_last_played":86400},
  {"appid":1245620,"name":"ELDEN RING","playtime_forever":60,"img_icon_url":"jkl"}
 ]}}

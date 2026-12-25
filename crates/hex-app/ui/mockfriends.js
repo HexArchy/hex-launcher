@@ -1,6 +1,6 @@
 // Mock of the friends commands (see crates/hex-app/src/friends.rs; the merge mirrors hex-accounts/src/friends.rs).
 // Design-time: #...&nofriends (switched off), #...&nofacc (nothing connected), #...&fempty (no friends),
-// #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmock (use this mock inside the real app),
+// #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmany (200 more people), #...&fmock (use this mock inside the real app),
 // #...&social (invitations are on), &joincard (a friend can be joined), &privgames (Steam hides the friend's games), &joingone (the session is over), &nowait (answers at once), &noclient (the apps of Epic Games and EA are not on this PC).
 
 const H = location.hash;
@@ -36,7 +36,8 @@ function avatarFor(name) {
 const ART = { 'Halo Infinite': 1240440, 'Forza Horizon 5': 1551360, 'Apex Legends': 1172470 };
 
 const G = (title, appid) => ({ title, appid: appid || null });
-// [platform, id, name, state, game]
+const ago = (h) => Math.floor(Date.now() / 1000 - h * 3600);
+// [platform, id, name, state, game, { lastSeen, nick }]
 const RAW = [
   ['steam', '76561198000000011', 'Артём', 'online', G('Dota 2', 570)],
   ['steam', '76561198000000012', 'Maria', 'online', G('Counter-Strike 2', 730)],
@@ -44,20 +45,23 @@ const RAW = [
   ['steam', '76561198000000014', 'Kate', 'away', G('ELDEN RING', 1245620)],
   ['steam', '76561198000000015', 'Дима', 'online', null],
   ['steam', '76561198000000016', 'Sasha', 'away', null],
-  ['steam', '76561198000000017', 'Ivan', 'offline', null],
-  ['steam', '76561198000000018', 'Olga', 'offline', null],
+  ['steam', '76561198000000017', 'Ivan', 'offline', null, { lastSeen: ago(3) }],
+  ['steam', '76561198000000018', 'Olga', 'offline', null, { lastSeen: ago(30) }],
   ['steam', '76561198000000019', 'Pavel', 'offline', null],
   ['xbox', '2535400000000021', 'Артём', 'online', G('Forza Horizon 5', null)],
   ['xbox', '2535400000000022', 'HaloFan', 'online', G('Halo Infinite', null)],
   ['xbox', '2535400000000023', 'Sasha', 'offline', null],
   ['xbox', '2535400000000024', 'Lena K', 'offline', null],
   ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e01', 'Maria', 'unknown', null],
-  ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e02', 'Ded Moroz', 'unknown', null],
+  ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e02', 'Ded Moroz', 'unknown', null, { nick: 'Frosty' }],
   ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e03', 'Kate', 'unknown', null],
   ['ea', '1000412907', 'Maria', 'online', null],
   ['ea', '1000412911', 'Vik_Storm', 'online', G('Apex Legends', null)],
   ['ea', '1000412915', 'Dmitry R', 'offline', null],
 ];
+
+// &fmany: a list too long to walk through
+if (flag('fmany')) for (let i = 0; i < 200; i++) RAW.push(['steam', String(76561198000001000n + BigInt(i)), `Player ${i + 1}`, i % 20 ? 'offline' : 'online', null, i % 20 ? { lastSeen: ago(i * 7) } : {}]);
 
 const JOINABLE = { key: 'steam:76561198000000013', name: 'neon_fox', title: "Baldur's Gate 3", platform: 'steam', gameId: 'steam:1086940' };
 
@@ -68,7 +72,7 @@ const CHAT = { steam: true };
 const PROFILE = { steam: true, xbox: true, epic: true };
 
 export function makeFriendsCommands({ emit, games = () => [] }) {
-  const social = { on: flag('social'), announce: true, muted: [] };
+  const social = { on: flag('social'), announce: false, muted: [] };
   if (flag('joincard')) setTimeout(() => emit('social-joinable', JOINABLE), 1500);
   const cfg = { enabled: !flag('nofriends') && (flag('fmock') || flag('friends') || flag('fempty') || flag('ferr') || flag('floading') || flag('nofacc') || flag('fon')), off: [], links: [], apart: [] };
   const connected = { steam: !flag('nofacc') && !flag('nosteam') && !flag('viakey'), epic: !flag('nofacc') && !flag('noepic'), ea: !flag('nofacc') && !flag('noea'), xbox: !flag('nofacc') && !flag('noxbox') };
@@ -94,9 +98,8 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     }
     const rest = friends.filter((f) => !placed.has(key(f))).sort((a, b) => prio(a.platform) - prio(b.platform) || (a.id < b.id ? -1 : 1));
     for (const f of rest) {
-      const n = norm(f.name);
-      const free = [...n].length >= 2 && !cfg.apart.includes(key(f));
-      let gi = free ? groups.findIndex((g) => g.some((m) => norm(m.name) === n) && g.every((m) => m.platform !== f.platform) && g.every((m) => !cfg.apart.includes(key(m)))) : -1;
+      const called = (m) => [m.name, m.nick || ''].map(norm).filter((n) => [...n].length >= 2), mine = called(f);
+      let gi = !cfg.apart.includes(key(f)) ? groups.findIndex((g) => g.some((m) => called(m).some((n) => mine.includes(n))) && g.every((m) => m.platform !== f.platform) && g.every((m) => !cfg.apart.includes(key(m)))) : -1;
       if (gi < 0) { groups.push([]); gi = groups.length - 1; }
       groups[gi].push(f); placed.set(key(f), gi);
     }
@@ -104,22 +107,23 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
       g.sort((a, b) => prio(a.platform) - prio(b.platform) || (a.id < b.id ? -1 : 1));
       const shown = g.find((f) => f.game && f.state !== 'offline');
       return {
-        key: key(g[0]), name: g[0].name, avatar: g.find((f) => f.avatar)?.avatar || null,
+        key: key(g[0]), name: g[0].nick || g[0].name, avatar: g.find((f) => f.avatar)?.avatar || null,
         state: g.map((f) => f.state).sort((a, b) => rank[b] - rank[a])[0],
         game: shown ? shown.game : null, gamePlatform: shown ? shown.platform : null,
+        lastSeen: shown || g.some((f) => ['online', 'away'].includes(f.state)) ? null : Math.max(0, ...g.map((f) => f.lastSeen || 0)) || null,
         accounts: g.map((f) => ({ platform: f.platform, id: f.id, name: f.name, canChat: !!CHAT[f.platform], canProfile: !!PROFILE[f.platform], canClient: !flag('noclient') && (f.platform === 'epic' || f.platform === 'ea') })),
         join: social.on && g.some((f) => `${f.platform}:${f.id}` === JOINABLE.key) ? JOINABLE.key : null,
       };
     });
     const tier = (p) => (p.game ? 0 : ['online', 'away'].includes(p.state) ? 1 : 2);
-    return people.sort((a, b) => tier(a) - tier(b) || (a.game && b.game ? norm(a.game.title).localeCompare(norm(b.game.title)) : 0) || norm(a.name).localeCompare(norm(b.name)));
+    return people.sort((a, b) => tier(a) - tier(b) || (a.game && b.game ? norm(a.game.title).localeCompare(norm(b.game.title)) : 0) || (b.lastSeen || 0) - (a.lastSeen || 0) || norm(a.name).localeCompare(norm(b.name)));
   }
 
-  const friends = () => (flag('fempty') ? [] : RAW.filter(([p]) => live(p) && !cfg.off.includes(p)).map(([platform, id, name, state, game]) => {
+  const friends = () => (flag('fempty') ? [] : RAW.filter(([p]) => live(p) && !cfg.off.includes(p)).map(([platform, id, name, state, game, more]) => {
     // a failing platform keeps its (stale) list
     let st = state, g = game;
     if (platform === 'steam' && flag('fempty')) { st = 'offline'; g = null; }
-    return { platform, id, name, state: st, game: g && { ...g, appid: g.appid || ART[g.title] || null }, avatar: avatarFor(name) };
+    return { platform, id, name, state: st, game: g && { ...g, appid: g.appid || ART[g.title] || null }, avatar: avatarFor(name), ...more };
   }));
 
   const view = () => {
@@ -148,8 +152,8 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     friends_get: async () => { if (flag('floading')) await sleep(4000); else await sleep(250); return view(); },
     friends_count: () => count(),
     friends_get_config: () => cfgView(),
-    friends_set_config: async ({ enabled, platform, on }) => {
-      if (enabled != null) cfg.enabled = !!enabled;
+    friends_set_config: async ({ enabled, invites, platform, on }) => {
+      if (enabled != null) { cfg.enabled = !!enabled; social.on = cfg.enabled && (!!invites || social.on); social.announce &&= social.on; }
       if (platform != null && on != null) { if (!PLATFORMS.includes(platform)) throw 'unknown platform'; cfg.off = cfg.off.filter((x) => x !== platform); if (!on) cfg.off.push(platform); }
       changed(); return cfgView();
     },
@@ -174,6 +178,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     social_set: async ({ on, announce, unmute }) => {
       if (on != null) social.on = !!on;
       if (announce != null) social.announce = !!announce;
+      social.announce &&= social.on;
       if (unmute) social.muted = [];
       changed(); return cfgView();
     },

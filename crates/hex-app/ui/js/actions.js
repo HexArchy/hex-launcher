@@ -11,7 +11,7 @@ import { openMenu, isMenuOpen, closeMenu } from './parts/menu.js';
 import { sourceApp, sourceName, sourceShort } from './util.js';
 import { t } from './i18n.js';
 import { shortageOf, shortageText } from './room.js';
-import { askText, askReview, isAskOpen } from './parts/ask.js';
+import { askText, askReview, askChoice, isAskOpen } from './parts/ask.js';
 import { isSheetOpen } from './parts/filtersheet.js';
 import { isOskOpen } from './parts/osk.js';
 import { steamPlayGate } from './steam.js';
@@ -131,14 +131,29 @@ function launchReason(e) {
   return '';
 }
 
+/** Windows starts an Xbox game and says nothing about how that went: a likely cause, or '' when there is none or it takes long to find. */
+const xboxTrouble = (id) => Promise.race([api.xboxTrouble(id).catch(() => null), new Promise((r) => setTimeout(r, 400))]).then((c) => c || '');
+let asking = null;   // the help for this one opens as soon as that is known
+
 /** Help when a game did not start: again, check its files, open its launcher, report it, stop waiting. `failed`: the start itself failed. */
-export function launchHelp(id, failed = false, error = null, copy = null, pressedAt = null) {
+export function launchHelp(id, failed = false, error = null, copy = null, pressedAt = null, cause = null) {
   const g = copy || gameById(id);
   if (!g) return;
   const waits = !failed && ['start', 'wait'].includes(launchPhase(id));   // too early to say that the game never came
   if (helpBusy()) { toast(failed ? t('launch.failTitle', { t: g.title }) : waits ? waitText(g) : t('launch.never', { t: g.title })); return; }
+  if (g.source === 'xbox' && !waits && cause == null && !(failed && launchReason(error))) {
+    if (asking === id) return;
+    asking = id;
+    xboxTrouble(g.id).then((c) => {
+      asking = null;
+      // the game may have come, or somebody has pressed Play again meanwhile
+      if (failed ? !state.running[id] : state.running[id] === 'launching') launchHelp(id, failed, error, copy, pressedAt, c);
+    });
+    return;
+  }
   const anchor = playButton();
   const list = !failed && late.has(id) ? [withoutGalaxy(id)] : [];
+  if (cause === 'services' && !isChild()) list.push({ label: t('launch.getServices'), run: () => api.openGamingServices().catch((e) => { console.error(e); toast(t('toast.launcherFail', { app: 'Microsoft Store' })); }) });
   if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods' }) });
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
   const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
@@ -154,8 +169,8 @@ export function launchHelp(id, failed = false, error = null, copy = null, presse
   else if (!isChild()) list.push({ label: t('bug.report'), run: () => reportBug() });
   list.push(failed ? { label: t('launch.close'), run: () => {} } : { label: t('launch.stopWaiting'), run: () => stopWaiting(id) });
   const name = g.title.length > 40 ? g.title.slice(0, 38).trimEnd() + '…' : g.title;   // the closing quote stays inside the two title lines
-  const why = failed ? launchReason(error) : '';
-  const title = failed ? t('launch.failTitle', { t: name }) + (why ? '. ' + why : '') : waits ? waitText(g) : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle');
+  const why = (failed && launchReason(error)) || (cause === 'services' ? t('launch.why.services') : cause === 'gone' ? t('launch.why.file') : '');
+  const title = waits ? waitText(g) : (failed ? t('launch.failTitle', { t: name }) : t(late.has(id) ? 'gog.late' : 'launch.stuckTitle')) + (why ? '. ' + why : '');
   openMenu(anchor || null, list, { pressedAt, title, ...(failed ? {} : { onclose: () => { helpFor = null; } }), ...(anchor ? {} : { at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 } }) });
   if (!failed) helpFor = id;
 }
@@ -298,7 +313,7 @@ async function begin(id, via, copy, start, from, retry = false) {
     fam = isChild() ? await import('./family.js') : null;
     again = () => play(id, via, copy, start, from);
     if (fam && !on(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
-    if (!on(await steamPlayGate(g, still))) return;   // a game of another Steam account: offers to switch first
+    if (!on(await steamPlayGate(g, still, !!start))) return;   // a game of another Steam account: offers to switch first
     if (!on(await licenceGate(g, still))) return;   // the author's licence of an itch.io game, before anything starts
     // newer saves on another PC come first (off unless the user turned it on)
     if (['steam', 'epic', 'gog'].includes(g.source) && !from && !fam && !on(await import('./savesgate.js').then((m) => m.savesGate(g, still)))) return;
@@ -438,6 +453,11 @@ export async function removeComponent(id) {
 }
 
 export function bindBackendEvents() {
+  // it can be switched in the settings of the system too: back in Hex, the page with the switch shows how it is
+  window.addEventListener('focus', async () => {
+    if (!document.querySelector('#settings [data-key="auto"]')) return;
+    try { const { autostart } = await api.getSettings(); if (autostart !== state.settings.autostart) set({ settings: { ...state.settings, autostart } }); } catch (e) { console.error(e); }
+  });
   onLibraryChanged((p) => { libEvents++; setLibrary(p); loadHexItch(); });
   onSettingsChanged((s) => set({ settings: s, sort: s.sort }));
   onBackendEvent('sync-password', () => toast(t('sync.askToast'), 9000));
@@ -485,8 +505,11 @@ export async function setLauncherEnabled(source, on) {
 }
 
 export async function setAutostart(on) {
+  const pressedAt = performance.now();
   await patchSettings({ autostart: !!on });
-  if (on && !state.settings.autostart) toast(t('toast.autostartFail'));   // the backend reports the real state
+  if (!on || state.settings.autostart) return;   // the backend reports the real state
+  if (!state.settings.autostartBlocked) { toast(t('toast.autostartFail')); return; }
+  if (await askChoice({ title: t('auto.blocked'), buttons: [[t('auto.open'), true]], pressedAt })) api.autostartOpen().catch((e) => { console.error(e); toast(t('toast.autostartFail')); });
 }
 
 // ---- store accounts (sign-in happens in a backend window on the store's site; the UI only shows state)

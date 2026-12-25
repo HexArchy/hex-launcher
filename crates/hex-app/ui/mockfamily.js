@@ -4,9 +4,9 @@
 
 /** What a child profile may ask for, the same list as CHILD and LOCKED in src/family/gate.rs (a test there compares them). */
 export const CHILD_MAY = ['platform_capabilities', 'get_settings', 'get_environment', 'window_minimize', 'window_toggle_maximize', 'window_close', 'window_is_maximized', 'window_set_fullscreen',
-  'get_launch_mode', 'profiles_list', 'profile_switch', 'family_state', 'family_unlock', 'quit_app', 'couch_status', 'couch_volume', 'couch_output', 'couch_power', 'couch_later', 'couch_timer', 'haptic', 'haptic_status', 'mac_pads', 'pad_is_ours',
+  'get_launch_mode', 'profiles_list', 'profile_switch', 'family_state', 'family_unlock', 'quit_app', 'couch_status', 'couch_volume', 'couch_output', 'couch_power', 'couch_later', 'couch_timer', 'haptic', 'haptic_status', 'mac_pads', 'pad_is_ours', 'pad_touched',
   'stage_end', 'ui_log', 'screen_reader', 'speak_aloud', 'family_more', 'family_ask', 'family_ask_end', 'family_allow', 'family_lock', 'get_library', 'refresh', 'library_heard', 'play', 'game_end_now', 'launch_give_up', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count', 'game_window', 'game_return',
-  'play_direct', 'stage_begin', 'stage_handoff', 'stage_show', 'prompts_view', 'prompt_show', 'prompt_dismiss', 'update_view', 'update_answer', 'set_favorite', 'set_hidden', 'set_status', 'set_play_next', 'set_rating', 'game_note',
+  'play_direct', 'xbox_trouble', 'stage_begin', 'stage_handoff', 'stage_show', 'prompts_view', 'prompt_show', 'prompt_dismiss', 'update_view', 'update_answer', 'set_favorite', 'set_hidden', 'set_status', 'set_play_next', 'set_rating', 'game_note',
   'set_game_note', 'game_copies', 'create_collection', 'delete_collection', 'set_in_collection', 'save_smart_collection', 'delete_smart_collection', 'update_games', 'undo_update_games', 'library_genres',
   'library_platforms', 'warm_genres', 'library_good_for', 'network_gone', 'get_game_details', 'get_trophies', 'get_trophy_pins', 'set_trophy_pins', 'get_stats', 'play_history', 'game_sessions', 'session_fix', 'games_running', 'game_updated_since', 'year_review', 'suggest_games', 'suggest_refuse', 'suggest_reset', 'set_settings', 'notes_list',
   'notes_read', 'notes_clear', 'get_data_notices', 'enter_big_screen_cmd', 'pad_mouse_view',
@@ -55,7 +55,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
   };
   const parent = () => { if (!f.parent) throw 'family:pin'; };
   const BLANK = { games: [], minutes: null, until: null, freeMinutes: null, freeUntil: null, freeDays: 96 };
-  const allow = (id) => { const r = f.kids.get(me()); r.games = [...r.games, id]; emit('library-changed', library()); };
+  const allow = (id) => { const r = f.kids.get(me()); if (!r) throw 'family:child'; r.games = [...r.games, id]; emit('library-changed', library()); };
   let asking = 0;
   return {
     f,   // the public demo keeps it between two restarts (site/demo/demo/family.js)
@@ -91,7 +91,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
       family_child_new: async ({ name }) => { parent(); f.kids.set(profiles.create(name), { ...BLANK }); return state(); },
       family_child_set: async ({ profile, rules }) => { parent(); f.kids.set(profile, { ...BLANK, ...rules }); return state(); },
       family_child_end: async ({ profile }) => { parent(); f.kids.delete(profile); f.pins.delete(profile); return state(); },
-      family_week: async () => { parent(); return flag('weeknone') ? 0 : 310; },
+      family_week: async () => { parent(); return flag('weeknone') ? { minutes: 0, games: [], more: false } : { minutes: 310, games: library().games.slice(0, 4).map((g) => g.title), more: true }; },
       family_ages: async ({ ids, fetch }) => {
         parent();
         const us = flag('agesus'), said = us ? [13, 17, 0, 10, 17, 13, 10] : [12, 18, 3, 7, 16, 12, 7], all = library().games.map((g) => g.id);
@@ -119,6 +119,13 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
     },
     /** Before a switch or a removal. */
     allow(id, pin) { if (asks(id)) pass(pin, f.pins.has(id) ? [id] : adults()); },
+    rename(list, id, name, pin) {
+      const n = String(name).split(/\s+/).filter(Boolean).join(' ').slice(0, 30);
+      if (f.kids.has(id)) parent(); else if (id !== me() && f.pins.has(id)) pass(pin, [id]);
+      if (!n && id !== 'default') throw 'empty profile name';
+      if (n && list.some((p) => p.id !== id && p.name.toLowerCase() === n.toLowerCase())) throw 'a profile with this name exists';
+      return list.map((p) => ({ ...p, name: p.id === id ? n : p.name }));
+    },
     remove(id, pin) { if (f.kids.has(id)) { parent(); f.kids.delete(id); } else if (f.pins.has(id)) pass(pin, [id]); f.pins.delete(id); },
   };
 }

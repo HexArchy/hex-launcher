@@ -1,5 +1,6 @@
 //! Thin Tauri commands. Contract: docs/ARCHITECTURE.md. All errors are returned as strings.
 
+use crate::scanturn::SCANS;
 use crate::state::AppState;
 use hex_core::{
     ComponentInfo, Environment, LauncherDetection, PlayniteImportReport, PlayniteInfo, PrepareState, Settings, Source, EVENT_COMPONENT_PROGRESS,
@@ -188,8 +189,11 @@ fn keep_scan(st: &mut hex_store::Store, reports: Vec<hex_sources::ScanReport>) -
     if !st.settings().setup_done {
         return Ok(Found::default()); // the first setup: everything is new, and it fetches the pictures itself
     }
-    let games: Vec<_> = st.library().games.into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect();
-    Ok(Found { news: crate::notify::new_games(&before, &games), fresh: st.copy_ids().iter().any(|id| !before.contains(id)) })
+    if st.copy_ids().iter().all(|id| before.contains(id)) {
+        return Ok(Found::default()); // nearly every scan; the tiles of a big library are not put together to say so
+    }
+    let games: Vec<_> = st.shown_games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect();
+    Ok(Found { news: crate::notify::new_games(&before, &games), fresh: true })
 }
 
 /// The one way on after every look at the launchers, whoever asked for it. True: the page was sent another library.
@@ -213,15 +217,23 @@ fn after_scan(app: &AppHandle, found: &Found) -> bool {
 /// that listens. The library itself only for a page that does not listen yet: a big one is megabytes to write, parse and draw.
 #[tauri::command]
 pub async fn refresh(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
+    let asked = SCANS.ask();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
-        let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
-        let reports = hex_sources::scan_each(&enabled, |_| {});
-        crate::diag::log_detection();
-        let (found, save) = state.store.lock().map_err(err)?.save_later(|st| keep_scan(st, reports));
-        save.map_or(Ok(()), |s| s.write()).map_err(err)?;
-        let found = found?;
+        let found = match SCANS.wait(asked) {
+            None => Found::default(), // somebody else has just looked, and told what was new
+            Some(turn) => {
+                let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
+                let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
+                let reports = hex_sources::scan_each(&enabled, |_| {});
+                crate::diag::log_detection();
+                let (found, save) = state.store.lock().map_err(err)?.save_later(|st| keep_scan(st, reports));
+                save.map_or(Ok(()), |s| s.write()).map_err(err)?;
+                let found = found?;
+                turn.stored();
+                found
+            }
+        };
         let answer = match (after_scan(&app, &found), page().heard) {
             (false, _) => "null".to_string(),
             (true, true) => "true".to_string(),
@@ -331,7 +343,9 @@ pub(crate) fn play_impl(app: &AppHandle, id: &str) -> CmdResult<()> {
     if let (true, Some(native), false) = (out.is_ok(), riot_native, crate::devenv::is_set("HEX_DRY_RUN")) {
         riot_nudge(state.launch.clone(), game.id, native, cmd, riot_was_running);
     } else if out.is_ok() && bnet_cold && !crate::devenv::is_set("HEX_DRY_RUN") {
-        bnet_nudge(state.launch.clone(), game.id, cmd);
+        // "asking again" is only opening the page again: once for a client that dropped the first, more would disturb the user who reads there
+        let tries = if hex_sources::battlenet::page_only(game.native_id()) { 1 } else { 4 };
+        bnet_nudge(state.launch.clone(), game.id, cmd, tries);
     } else if let (true, Some(direct), Some((before, cold)), false) = (out.is_ok(), gog_direct, gog_before, crate::devenv::is_set("HEX_DRY_RUN")) {
         crate::gogstart::watch(app.clone(), state.launch.clone(), game.id, direct, before, cold);
     }
@@ -353,10 +367,10 @@ fn asked_enough(launch: &hex_store::launch::LaunchService, id: &str, mine: Optio
 
 /// A Battle.net client that is still starting (or waits for its update or the sign-in) drops the start it was given, so it is asked
 /// again a few times. Stops once a process of the game runs or the user stopped waiting. A client that was already up needs none.
-fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd) {
+fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd, tries: usize) {
     let mine = launch.waited_for(&id);
     let _ = std::thread::Builder::new().name("hex-bnet-nudge".into()).spawn(move || {
-        for (n, wait) in [15u64, 15, 20, 30].into_iter().enumerate() {
+        for (n, wait) in [15u64, 15, 20, 30].into_iter().take(tries).enumerate() {
             std::thread::sleep(std::time::Duration::from_secs(wait));
             if asked_enough(&launch, &id, mine) {
                 return;
@@ -509,11 +523,12 @@ pub fn game_note(state: State<'_, AppState>, id: String) -> CmdResult<Option<Str
 
 #[tauri::command(async)]
 pub fn set_game_note(state: State<'_, AppState>, id: String, note: String) -> CmdResult<()> {
-    {
+    let save = {
         let mut st = state.store.lock().map_err(err)?;
         st.set_note(&id, &note).map_err(err)?;
-        st.flush().map_err(err)?;
-    }
+        st.flush_later()
+    };
+    save.map_or(Ok(()), |s| s.write()).map_err(err)?;
     crate::phone::poke();
     Ok(())
 }
@@ -604,9 +619,21 @@ pub fn merge_settings(cur: &Settings, patch: serde_json::Value) -> Result<Settin
     serde_json::from_value::<Settings>(merged).map_err(|e| format!("bad settings: {e}"))
 }
 
+/// The settings after a change, and what the system had to say.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsAnswer {
+    #[serde(flatten)]
+    pub settings: Settings,
+    /// Starting with the system was asked for, and the person has refused it in the settings of the system (macOS).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub autostart_blocked: bool,
+}
+
 /// Settings are saved as a patch: the UI sends only what it changed (see `patchSettings` / `persistView`).
 #[tauri::command(async)]
-pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_json::Value) -> CmdResult<Settings> {
+pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_json::Value) -> CmdResult<SettingsAnswer> {
+    let mut autostart_blocked = false;
     let (before, mut after) = {
         let mut st = state.store.lock().map_err(err)?;
         let before = st.settings();
@@ -621,6 +648,7 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
         // The registry is the truth for autostart: apply the request, report what really happened.
         let real = if touches_autostart { crate::setup::set_autostart(after.autostart) } else { after.autostart };
         if real != after.autostart {
+            autostart_blocked = !real && crate::setup::autostart_blocked();
             after.autostart = real;
             after = st.set_settings(after).map_err(err)?;
         }
@@ -628,7 +656,7 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
     };
     after.autostart = crate::setup::autostart_enabled();
     settings_changed(&app, &before, &after);
-    Ok(after)
+    Ok(SettingsAnswer { settings: after, autostart_blocked })
 }
 
 /// What follows from new settings, whether the user or sync changed them.
@@ -638,6 +666,7 @@ pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Setti
     state.shop.set_ui_lang(crate::texts::lang(app));
     if before.tray != after.tray || before.language != after.language {
         crate::sysmod::sync_tray(app, after.tray);
+        crate::menubar::sync(app);
     }
     if before.full_screen_on != after.full_screen_on {
         crate::fullscreen::chosen(app, after.full_screen_on.as_ref());
@@ -760,6 +789,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     let handle = app;
     tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
+        let turn = SCANS.next();
         let reports = hex_sources::scan_all(&state.sources);
         crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
@@ -778,7 +808,9 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
         let disabled = st.settings().disabled_sources;
         drop(st);
         save.map_or(Ok(()), |s| s.write()).map_err(err)?;
-        after_scan(&handle, &found?);
+        let found = found?;
+        turn.stored();
+        after_scan(&handle, &found);
         Ok::<_, String>(
             facts
                 .into_iter()
@@ -870,7 +902,7 @@ pub fn start_preparation(app: AppHandle) -> PrepareState {
 }
 
 /// Problems found while the data files were opened (a damaged file that was restored from its backup, or reset).
-/// `kind` is `restored` or `reset`; `file` is the file name only, so the UI can show a plain sentence. After a cut-off restore of a
+/// `kind` is `restored`, `mended` (what could not be read was left out) or `reset`; `file` is the file name only, so the UI can show a plain sentence. After a cut-off restore of a
 /// backup: `undone` or `undoLost`, and `file` is the folder with the files that were taken out of use, below the data folder.
 #[derive(serde::Serialize)]
 pub struct DataNotice {
@@ -880,13 +912,15 @@ pub struct DataNotice {
 
 #[tauri::command(async)]
 pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>> {
-    let st = state.store.lock().map_err(err)?;
-    let recovered = crate::backup::recovery_notice().map(|(kind, file)| DataNotice { kind: kind.into(), file });
-    Ok(st
-        .open_warnings()
+    Ok(data_notices(&*state.store.lock().map_err(err)?))
+}
+
+pub(crate) fn data_notices(st: &hex_store::Store) -> Vec<DataNotice> {
+    let recovered = crate::backup::recovery_notice(&st.paths().root).map(|(kind, file)| DataNotice { kind: kind.into(), file });
+    st.open_warnings()
         .iter()
         .map(|w| {
-            let kind = if w.starts_with("restored-from-backup") { "restored" } else { "reset" };
+            let kind = ["restored-from-backup", "mended"].iter().position(|k| w.starts_with(k)).map_or("reset", |i| ["restored", "mended"][i]);
             // "<kind>: <path> was unreadable ..."
             let file = w
                 .split_once(": ")
@@ -897,7 +931,7 @@ pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>
             DataNotice { kind: kind.into(), file }
         })
         .chain(recovered)
-        .collect())
+        .collect()
 }
 
 /// "Quit game": `force == false` asks the game's windows to close (WM_CLOSE); `force == true` ends the game's own

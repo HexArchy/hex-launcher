@@ -135,8 +135,6 @@ pub(crate) struct Inner {
     storages: HashMap<String, Storage>,
     limits: HashMap<String, Limits>,
     pub(crate) strikes: HashMap<String, Vec<u64>>,
-    /// failures of an overriding addon per built-in integration (timestamps, ms)
-    provider_strikes: HashMap<String, Vec<u64>>,
     /// problems with the state file or saving it (shown by the app, never fatal)
     pub(crate) warnings: Vec<Warning>,
     /// what the package checks said about each folder, until its files change
@@ -154,6 +152,8 @@ pub struct AddonHost {
     inner: Mutex<Inner>,
     /// Held while folders are exchanged, so that no look at the folders sees one half of an install. Taken before `inner`, never inside it.
     disk: Mutex<()>,
+    /// Failures of an overriding addon per built-in integration (timestamps, ms). Taken after `inner`, never before it.
+    provider_strikes: Mutex<HashMap<String, Vec<u64>>>,
 }
 
 /// What the user agreed to before an install (see [`AddonHost::install_path`]).
@@ -317,41 +317,23 @@ fn keep_damaged(root: &Path, file: &Path) -> String {
     }
 }
 
-/// `state.json` -> `state.json.tmp` (written and flushed) -> old file copied to `state.json.bak` -> tmp renamed over `state.json`.
+/// The old file is copied to `state.json.bak`, the new one written beside it and moved over it ([`crate::storage::write_whole`]).
 /// A crash or a full disk leaves either the old or the new file, never half of one.
 fn write_state(root: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
     let file = root.join(STATE_FILE);
-    let tmp = root.join(format!("{STATE_FILE}.tmp"));
     let bak = root.join(format!("{STATE_FILE}.bak"));
-    {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-    }
     // only a file that parses is worth keeping as the backup: a damaged current file must not overwrite a good .bak
     if std::fs::read_to_string(&file).is_ok_and(|s| serde_json::from_str::<StateFile>(&s).is_ok()) {
         let _ = std::fs::copy(&file, &bak);
     }
-    std::fs::rename(&tmp, &file).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
+    crate::storage::write_whole(&file, text.as_bytes())
 }
 
 fn load_state(root: &Path, warnings: &mut Vec<Warning>) -> StateFile {
     let file = root.join(STATE_FILE);
     let bak = root.join(format!("{STATE_FILE}.bak"));
     let parse = |p: &Path| -> Result<StateFile, String> {
-        // a virus scanner or a backup may hold the file for a moment: that is not damage
-        let mut read = std::fs::read(p);
-        for _ in 0..5 {
-            if read.as_ref().is_ok() || read.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            read = std::fs::read(p);
-        }
-        let s = String::from_utf8(read.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let s = String::from_utf8(crate::storage::read_patient(p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         serde_json::from_str::<StateFile>(s.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())
     };
     match std::fs::metadata(&file) {
@@ -416,13 +398,13 @@ impl AddonHost {
                 storages: HashMap::new(),
                 limits: HashMap::new(),
                 strikes: HashMap::new(),
-                provider_strikes: HashMap::new(),
                 warnings,
                 checked: HashMap::new(),
                 locales: HashMap::new(),
                 task_runs: HashMap::new(),
             }),
             disk: Mutex::new(()),
+            provider_strikes: Mutex::default(),
         };
         host.tidy_trials();
         host.rescan();
@@ -711,7 +693,7 @@ impl AddonHost {
         Self::forget_running(g, id);
         Self::prune_overrides(g, None);
         Self::drop_theme_of(g, id);
-        for end in ["json", "json.corrupt", "json.prev"] {
+        for end in ["json", "json.bak", "json.corrupt", "json.prev"] {
             let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.{end}")));
         }
     }
@@ -1284,7 +1266,6 @@ impl AddonHost {
         let stale: Vec<String> = g.state.overrides.iter().filter(|(b, a)| Self::override_caps(g, b, a).is_none()).map(|(b, _)| b.clone()).collect();
         for b in stale {
             g.state.overrides.remove(&b);
-            g.provider_strikes.remove(&b);
             if let Some(r) = reason {
                 g.state.fallbacks.insert(b, r.chars().filter(|c| !c.is_control()).take(160).collect());
             }
@@ -1348,7 +1329,7 @@ impl AddonHost {
         }
         g.state.overrides.insert(builtin.to_string(), addon.to_string());
         g.state.fallbacks.remove(builtin);
-        g.provider_strikes.remove(builtin);
+        self.provider_ok(builtin);
         self.save(&mut g);
         Ok(())
     }
@@ -1361,7 +1342,7 @@ impl AddonHost {
         let mut g = self.lock();
         g.state.overrides.remove(builtin);
         g.state.fallbacks.remove(builtin);
-        g.provider_strikes.remove(builtin);
+        self.provider_ok(builtin);
         self.save(&mut g);
         Ok(())
     }
@@ -1383,23 +1364,26 @@ impl AddonHost {
         if !g.state.overrides.contains_key(builtin) {
             return false;
         }
-        let list = g.provider_strikes.entry(builtin.to_string()).or_default();
+        let mut all = self.provider_strikes.lock().unwrap_or_else(|e| e.into_inner());
+        let list = all.entry(builtin.to_string()).or_default();
         list.retain(|t| now_ms.saturating_sub(*t) < STRIKE_WINDOW_MS);
         list.push(now_ms);
         if list.len() < PROVIDER_STRIKES {
             return false;
         }
+        all.remove(builtin);
+        drop(all);
         g.state.overrides.remove(builtin);
-        g.provider_strikes.remove(builtin);
         let why: String = reason.chars().filter(|c| !c.is_control()).take(120).collect();
         g.state.fallbacks.insert(builtin.to_string(), format!("the addon failed repeatedly ({why}): back to the built-in integration"));
         self.save(&mut g);
         true
     }
 
-    /// A good answer: earlier failures no longer count.
+    /// A good answer: earlier failures no longer count. Runs on the thread of the window, so it never waits for the state, which is held while its
+    /// file is written.
     pub fn provider_ok(&self, builtin: &str) {
-        self.lock().provider_strikes.remove(builtin);
+        self.provider_strikes.lock().unwrap_or_else(|e| e.into_inner()).remove(builtin);
     }
 
     /// What an overriding addon returned for `cap`, reduced to safe data. Refused unless `addon` is the one the route names right now.
@@ -2051,7 +2035,7 @@ mod tests {
         let id = full(&e);
         enable(&e, id);
         assert!(state_path(&e).is_file());
-        assert!(!e.host.root().join("state.json.tmp").exists(), "no temp file is left behind");
+        assert!(!e.host.root().join("state.tmp").exists(), "no temp file is left behind");
         // a second write keeps the previous good file as .bak
         e.host.set_permission(id, "storage", false).unwrap();
         let bak = e.host.root().join("state.json.bak");
@@ -2214,6 +2198,23 @@ mod tests {
         assert!(!e.host.provider_failed("ea", "x", 2 * STRIKE_WINDOW_MS + 20));
         // reports for an integration nobody overrides change nothing
         assert!(!e.host.provider_failed("gog", "x", 1));
+    }
+
+    #[test]
+    fn a_good_answer_does_not_wait_while_the_state_is_written() {
+        let e = env("okwait");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::scope(|s| {
+            // what `save` does for as long as a virus scanner has the file
+            let held = e.host.lock();
+            s.spawn(|| {
+                e.host.provider_ok("ea");
+                let _ = tx.send(());
+            });
+            let told = rx.recv_timeout(std::time::Duration::from_secs(10));
+            drop(held);
+            told.expect("the thread of the window stood still");
+        });
     }
 
     #[test]

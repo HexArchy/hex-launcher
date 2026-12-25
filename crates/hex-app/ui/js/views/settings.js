@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, feature, takeOverlayAt, isChild } from '../state.js';
+import { state, set, subscribe, feature, takeOverlayAt, returnTo, isChild } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadAccounts, loadComponents } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
@@ -139,11 +139,7 @@ export function mountSettings(root) {
     if (topKey[top]) rl.focusKey(topKey[top]);
   }
   const keepTop = () => { const r = rl.current(); if (r) topKey[top] = r.key; };
-  const outAgain = () => {
-    const { overlay, at } = cameFrom;
-    set({ overlay, overlayAt: at });
-    if (at && at.keep) setTimeout(() => { if (state.overlayAt === at) state.overlayAt = null; }, 0);   // a screen that needs none of it
-  };
+  const outAgain = () => returnTo(cameFrom);
   const goBack = () => {
     if (cameFrom && page === cameFrom.page && cameFrom.below) {
       const { below, before } = cameFrom;
@@ -163,22 +159,23 @@ export function mountSettings(root) {
   const jump = (p, key) => {
     const r = rl.current(), below = { page, key: r && r.key };
     cameFrom = { page: p, below, before: cameFrom };
-    open(p);
-    if (rl.el(key)) rl.focusKey(key); else wantKey = key;
+    open(p, key);
   };
-  const open = (p) => {
+  /** `key`: the row the focus goes to, when it is not the first one. */
+  const open = (p, key = null) => {
     if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; }
     const up = parentOf(p), r = rl.current();
     if (!page && up === top) keepTop();
     else if (page === up && r) cameBy[p] = r.key;
     page = p; rl.fi = 0; lost.delete(p); read(p); render(true);
+    if (key) { if (rl.el(key)) rl.focusKey(key); else wantKey = key; }
     if (p === 'sync') sync.load(); if (p === 'signins') signins.load();
   };
 
   /** What the pages in files of their own work with: parts/storepages.js says what it is. */
-  const shared = { rl, nav, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
+  const shared = { rl, nav, show: (p, key) => open(p, key), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
   // the counter over a game comes and goes with this switch
-  const frames = framesRow(() => { shared.rerender(); askIngame().then(shared.rerender, (e) => console.error(e)); });
+  const frames = framesRow(rl, () => { shared.rerender(); askIngame().then(shared.rerender, (e) => console.error(e)); });
   const ingame = ingamePage((k) => rl.el(k), shared.rerender, () => [...frames.rows(), ...partRow('ingame', 'frames', t('ran.row'))]);
   const modules = [createStorePages(shared), createSystemPages(shared)];
   for (const m of modules) { Object.assign(load, m.load); Object.assign(blank, m.blank); }
@@ -191,7 +188,7 @@ export function mountSettings(root) {
       nav('stores', 'set.cat.stores', 'set.cat.storesHint', { icon: 'bag' }),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', { icon: 'friends', value: fp.name() }),
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint', { icon: 'picture' }),
-      nav('screen', 'set.cat.screen', 'set.cat.screenHint', { icon: 'fullscreen' }),
+      nav('screen', 'set.cat.screen', feature('windowed') ? 'set.cat.screenHint' : 'set.w.sizeHint', { icon: 'fullscreen' }),
       nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', { icon: 'pad' }),
       nav('devices', 'set.cat.devices', 'set.cat.devicesHint', { icon: 'phone' }),
       nav('addons', 'set.cat.addons', 'set.cat.addonsHint', { icon: 'puzzle', value: state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : '' }),
@@ -225,8 +222,8 @@ export function mountSettings(root) {
             ...(state.settings.idleScreen && data.hasShots ? [{ label: t('set.w.idleShots'), sep: true, check: !!state.settings.idleShots, run: () => patchSettings({ idleShots: !state.settings.idleShots, idleFavs: false }) }] : []),
             ...(state.settings.idleScreen && (data.hasFavs || state.settings.idleFavs) ? [{ label: t('set.w.idleFavs'), sep: !data.hasShots, check: !!state.settings.idleFavs, run: () => patchSettings({ idleFavs: !state.settings.idleFavs, idleShots: false }) }] : [])], { title: t('set.w.idle') }) },
         ...partRow('pictures', 'walls', t('set.p.wallList')),
-        // one switch: it downloads the network by itself and stops the download when it is turned off again
-        { key: 'ai', kind: 'toggle', on: aiOn && !noVulkan, bar: busy ? c.progress : null,
+        // one switch: it downloads the network by itself and stops the download when it is turned off again. Its state unknown: only the row that asks again
+        ...(parts.has('comp') ? partRow('pictures', 'comp', t('set.p.ai')) : [{ key: 'ai', kind: 'toggle', on: aiOn && !noVulkan, bar: busy ? c.progress : null,
           desc: noVulkan ? t('set.p.noVulkan') : busy ? t('set.p.busy', { p: Math.round(c.progress * 100) }) : failed ? plainError(c.error) : t(ready ? 'set.p.aiHint' : 'set.p.aiGet', { mb }),
           run: () => {
             if (noVulkan) return;
@@ -234,8 +231,7 @@ export function mountSettings(root) {
             else if (aiOn) patchSettings({ aiUpscale: false });
             else if (ready) patchSettings({ aiUpscale: true });
             else installComponent(AI);
-          } },
-        ...partRow('pictures', 'comp', t('set.p.ai')),
+          } }]),
         { key: 'sounds', kind: 'toggle', on: !!s.uiSounds, run: async () => { const on = !s.uiSounds; await patchSettings({ uiSounds: on }); if (on && await syncSounds()) sound('select'); } },
       ];
       return rows;
@@ -284,7 +280,7 @@ export function mountSettings(root) {
       if (!n.items.length) return [...tell, ...(lost.has('notifications') ? pageLost('notifications', t('set.n.fail')) : [{ key: 'none', kind: 'info', label: t('set.n.none') }]), { key: 'about', kind: 'info', quiet: true, label: t('set.n.about') }];
       seen(n.items);
       return [
-        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x) })),
+        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x, jump) })),
         ...(tell.length ? [{ key: 'h-tell', kind: 'head', label: t('set.title') }, ...tell] : []),
         ...awayRows([{ key: 'clear', label: t('set.n.clearIt'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) }]),
       ];
@@ -434,7 +430,7 @@ export function mountSettings(root) {
     const up = page && (page === 'addon' ? 'addons' : DEV_UP[page] || parentOf(page));
     over.hidden = !up || TOPS.includes(up);   // a page below a page says whose it is
     over.textContent = over.hidden ? '' : titleOf(up);
-    if (!page) offerSeen();
+    if (!page && top === 'menu') offerSeen();   // the row stands there
     const rows = blank[id] && blank[id](one) ? blankRows(page) : pages[id](one);
     rl.render(id === 'menu' ? rows : shownRows(rows, id), { scope: page || top, animate });
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
@@ -465,6 +461,8 @@ export function mountSettings(root) {
   });
 
   return {
+    /** For the search over this page (false: a page of one add-on, or a page behind it, has no address). */
+    here: () => page !== 'addon' && !DEV_UP[page] && { page: page || top, key: (rl.current() || {}).key },
     command(cmd) {
       wantKey = null;
       if (rl.command(cmd)) return true;

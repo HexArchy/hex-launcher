@@ -1,13 +1,14 @@
 //! Game saves: where they are, backup, restore, automatic backup after playing. The careful file work is in
 //! `hex_store::saves`; this module finds the folders, keeps the choices and answers the UI.
 //!
-//! Folders come from PCGamingWiki (the same cached page the details screen uses), from Steam's own cloud folder, or from
-//! the user. The UI never sends a path: it names a place from the last answer, and the place is looked up again here.
+//! Folders come from PCGamingWiki (the same cached page the details screen uses), from the store (`named`), from Steam's own cloud
+//! folder, or from the user. The UI never sends a path: it names a place from the last answer, and the place is looked up again here.
 //! Backups live in `<data root>/save-backups`, shared by all profiles, because the saves themselves are.
 
 use crate::extras::Pcgw;
 use crate::state::AppState;
 use hex_core::{Game, Source};
+use hex_platform::drives::{key_within, path_key};
 use hex_platform::{prefixes, Os};
 use hex_store::launch::Matcher;
 use hex_store::persist;
@@ -21,6 +22,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+mod named;
 mod sealed;
 pub mod travel;
 
@@ -270,13 +272,14 @@ fn row_fits(os: &str, c: &Ctx) -> bool {
         "ubisoft connect" | "uplay" => c.game.source == Source::Ubisoft,
         "ea app" | "ea desktop" | "origin" => c.game.source == Source::Ea,
         "battle.net" => c.game.source == Source::BattleNet,
+        "microsoft store" => c.game.source == Source::Xbox,
         _ => false,
     }
 }
 
 struct Place {
     loc: Loc,
-    /// "wiki", "steam" or "user".
+    /// "wiki", "gog", "epic", "steam" or "user".
     by: &'static str,
     excluded: bool,
 }
@@ -289,17 +292,25 @@ struct Finds {
     /// Where the wiki expects them, for "nothing there yet".
     expected: Option<String>,
     wiki: Option<Pcgw>,
+    /// The store's own word about its cloud.
+    cloud: Option<bool>,
+    /// The wiki names Xbox's own save store, which is left alone.
+    managed: bool,
 }
 
-/// `ask` false: the wiki is not asked, only what is known already counts.
+/// `ask` false: neither the wiki nor the store is asked, only what is known already counts.
 fn find(app: &AppHandle, c: &Ctx, g: &GameCfg, ask: bool) -> Finds {
     let wiki = c.appid.and_then(|a| if ask { crate::extras::pcgw_for(app, a) } else { crate::extras::pcgw_cached(app, a) });
-    let mut out = Finds { wiki, ..Default::default() };
-    let mut add = |loc: Loc, by: &'static str| {
-        let Ok(loc) = c.guard.check(&loc) else { return };
-        if !out.places.iter().any(|p| p.loc.same(&loc)) {
+    gather(c, g, wiki, &named::said(app, c, ask))
+}
+
+fn gather(c: &Ctx, g: &GameCfg, wiki: Option<Pcgw>, said: &named::Said) -> Finds {
+    let mut out = Finds { wiki, cloud: said.cloud, ..Default::default() };
+    let add = |places: &mut Vec<Place>, loc: Loc, by: &'static str| {
+        let Some(loc) = usable(c, &loc) else { return };
+        if !places.iter().any(|p| p.loc.same(&loc)) {
             let excluded = by != "user" && g.excluded.iter().any(|e| e.same(&loc));
-            out.places.push(Place { loc, by, excluded });
+            places.push(Place { loc, by, excluded });
         }
     };
     if let Some(w) = &out.wiki {
@@ -309,14 +320,33 @@ fn find(app: &AppHandle, c: &Ctx, g: &GameCfg, ask: bool) -> Finds {
         } else {
             w.save_rows.iter().map(|r| (r.os.as_str(), r.path.as_str())).collect()
         };
-        for (_, path) in rows.into_iter().filter(|(os, _)| row_fits(os, c)) {
+        // "Windows" is then the copy of the other stores
+        let packaged = c.game.source == Source::Xbox && rows.iter().any(|(os, _)| *os == "microsoft store");
+        for (_, path) in rows.into_iter().filter(|(os, _)| row_fits(os, c) && !(packaged && os.ends_with("windows"))) {
             if is_registry(path) {
                 out.registry = true;
                 continue;
             }
+            if named::is_xbox_store(path) {
+                out.managed = true;
+                continue;
+            }
             out.expected.get_or_insert_with(|| path.to_string());
             for l in resolve(path, &c.folders) {
-                add(l, "wiki");
+                add(&mut out.places, l, "wiki");
+            }
+        }
+    }
+    for n in &said.places {
+        if n.expected {
+            out.expected.get_or_insert_with(|| n.path.clone());
+        }
+        for l in resolve(&n.path, &c.folders).into_iter().filter_map(|l| usable(c, &l)) {
+            // what the wiki or the user named stays as exact as it is: "Game\Saves" does not become all of "Game" with its settings, nor
+            // does a folder that was switched off come back as a part of another
+            let known = out.places.iter().filter(|p| p.by == "wiki").map(|p| &p.loc.dir).chain(&g.folders);
+            if !known.into_iter().any(|d| nested(d, &l.dir)) {
+                add(&mut out.places, l, n.by);
             }
         }
     }
@@ -332,13 +362,24 @@ fn find(app: &AppHandle, c: &Ctx, g: &GameCfg, ask: bool) -> Finds {
         }
     }
     for d in &g.folders {
-        if let Ok(loc) = c.guard.check(&Loc::folder(d)) {
+        if let Some(loc) = usable(c, &Loc::folder(d)) {
             if !out.places.iter().any(|p| p.loc.same(&loc)) {
                 out.places.push(Place { loc, by: "user", excluded: false });
             }
         }
     }
     out
+}
+
+/// Past the guard, and neither in Xbox's own save store nor around it.
+fn usable(c: &Ctx, l: &Loc) -> Option<Loc> {
+    c.guard.check(l).ok().filter(|l| !named::is_xbox_store(&l.dir.to_string_lossy()) && !(l.files.is_none() && named::holds_xbox_store(&l.dir)))
+}
+
+/// One is the other, or lies inside it.
+fn nested(a: &Path, b: &Path) -> bool {
+    let (a, b) = (path_key(Os::current(), a), path_key(Os::current(), b));
+    key_within(&a, &b) || key_within(&b, &a)
 }
 
 fn key_of(l: &Loc) -> String {
@@ -410,6 +451,8 @@ pub struct SavesInfo {
     places: Vec<PlaceView>,
     expected: Option<String>,
     registry: bool,
+    /// Xbox keeps them in the game's package: nothing to copy.
+    by_store: bool,
     backups: Vec<BackupView>,
     /// This game's own answer; nothing: as for all games.
     auto_own: Option<bool>,
@@ -426,8 +469,9 @@ pub struct SavesInfo {
     travel: Option<travel::TravelView>,
 }
 
-/// A store's cloud that may put its own copy back over a restored one.
-fn cloud(c: &Ctx, w: Option<&Pcgw>, galaxy: bool) -> Option<CloudView> {
+/// A store's cloud that may put its own copy back over a restored one. `said`: the store's own word. A "no" does not outweigh a wiki that
+/// names the cloud: GOG says "no" for every number it does not know, and of the two mistakes a warning too many loses nothing.
+fn cloud(c: &Ctx, w: Option<&Pcgw>, galaxy: bool, said: Option<bool>) -> Option<CloudView> {
     let name = match c.game.source {
         Source::Steam => "Steam",
         Source::Epic => "Epic",
@@ -435,6 +479,7 @@ fn cloud(c: &Ctx, w: Option<&Pcgw>, galaxy: bool) -> Option<CloudView> {
         Source::Gog if galaxy => "GOG Galaxy",
         Source::Ubisoft => "Ubisoft Connect",
         Source::Ea => "EA app",
+        Source::Xbox => "Xbox",
         _ => return None,
     };
     // Steam keeps this file for every game whose saves it syncs
@@ -443,8 +488,9 @@ fn cloud(c: &Ctx, w: Option<&Pcgw>, galaxy: bool) -> Option<CloudView> {
             std::fs::read_dir(s.join("userdata")).into_iter().flatten().flatten().any(|u| u.path().join(a.to_string()).join("remotecache.vdf").is_file())
         });
     match w.and_then(|w| w.cloud.as_ref()) {
-        _ if synced => Some(CloudView { name, sure: true }),
+        _ if synced || said == Some(true) => Some(CloudView { name, sure: true }),
         Some(list) => list.iter().any(|n| n == name).then_some(CloudView { name, sure: true }),
+        None if said == Some(false) => None,
         None => Some(CloudView { name, sure: false }),
     }
 }
@@ -479,15 +525,16 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
         .map(|m| BackupView { id: m.id, at: m.created_at, kind: m.kind, bytes: m.bytes, files: m.files.len() })
         .collect();
     Ok(SavesInfo {
-        travel: travel::view(app, &ctx, &g, f.wiki.as_ref()),
+        travel: travel::view(app, &ctx, &g, f.wiki.as_ref(), f.cloud),
         places,
         expected: f.expected.clone(),
         registry: f.registry,
+        by_store: ctx.game.source == Source::Xbox && (f.managed || f.cloud == Some(true)),
         backups,
         auto_own: g.auto,
         auto_all: c.auto_all,
         keep: c.keep,
-        cloud: cloud(&ctx, f.wiki.as_ref(), galaxy),
+        cloud: cloud(&ctx, f.wiki.as_ref(), galaxy, f.cloud),
         running: run,
         last_error: g.last_error,
         busy,
@@ -496,7 +543,7 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
 }
 
 fn recover(app: &AppHandle, s: &SaveStore, id: &str, c: &Ctx) {
-    let r = s.recover(id, &c.guard, &Env { free: &free, may_write: &|| !running(app, c), fault: &no_fault });
+    let r = s.recover(id, &c.guard, &Env { free: &free, may_write: &|| !running(app, c), away: &hex_platform::drives::is_away, fault: &no_fault });
     crate::diag::step(&format!("saves {id}: interrupted restore {}", r.map_or_else(|e| format!("not undone: {}", e.code()), |()| "undone".into())));
 }
 
@@ -530,7 +577,7 @@ fn backup_now(app: &AppHandle, id: &str, kind: Kind, allow_large: bool) -> Resul
     let g = c.games.get(id).cloned().unwrap_or_default();
     let locs = wanted(&find(app, &ctx, &g, !ctx.quiet));
     let req = Request { game_id: id, title: &ctx.game.title, kind, locs: &locs, keep: c.keep as usize, allow_large: allow_large || g.large_ok };
-    match store().backup(&req, &ctx.guard, &Env { free: &free, may_write: &|| !running(app, &ctx), fault: &no_fault }) {
+    match store().backup(&req, &ctx.guard, &Env { free: &free, may_write: &|| !running(app, &ctx), away: &hex_platform::drives::is_away, fault: &no_fault }) {
         Ok(Outcome::Done(m)) => {
             crate::diag::note(&format!("saves {id}: {} files backed up", m.files.len()));
             Ok(BackupResult { status: "done", bytes: m.bytes, files: m.files.len() })
@@ -578,7 +625,7 @@ pub async fn saves_restore(app: AppHandle, id: String, backup: String) -> CmdRes
     blocking(move || {
         let _op = Op::begin(&app, &id, "restore").ok_or("busy")?;
         let ctx = context(&app, &id)?;
-        let env = Env { free: &free, may_write: &|| !running(&app, &ctx), fault: &no_fault };
+        let env = Env { free: &free, may_write: &|| !running(&app, &ctx), away: &hex_platform::drives::is_away, fault: &no_fault };
         let r = store().restore(&id, &backup, &ctx.guard, &env).map_err(|e| code(&id, "restore", &e))?;
         crate::diag::note(&format!("saves {id}: restored {backup}"));
         travel::restored(&app, &id);
@@ -700,6 +747,7 @@ pub async fn saves_pick_folder(app: AppHandle, id: String, title: String, own: b
         let Some(dir) = crate::dialogs::pick_folder(&app, &title, own) else { return Ok(false) };
         let ctx = context(&app, &id)?;
         let loc = ctx.guard.check(&Loc::folder(dir)).map_err(|e| e.code().to_string())?;
+        let loc = usable(&ctx, &loc).ok_or_else(|| SaveError::Broad(loc.dir).code().to_string())?;
         measure(&loc).map_err(|e| e.code().to_string())?;
         edit_game(&id, |g| {
             g.excluded.retain(|e| !e.same(&loc));
@@ -878,7 +926,11 @@ mod tests {
             let locs = [Loc::folder(self.dir.join("game"))];
             let req = Request { game_id: id, title: &game.title, kind: Kind::Auto, locs: &locs, keep: 5, allow_large: false };
             let guard = Guard { shared: vec![], programs: vec![], forbidden: vec![] };
-            Some(self.saves().backup(&req, &guard, &Env { free: &|_| None, may_write: &|| true, fault: &no_fault }).map(drop))
+            Some(
+                self.saves()
+                    .backup(&req, &guard, &Env { free: &|_| None, may_write: &|| true, away: &hex_platform::drives::is_away, fault: &no_fault })
+                    .map(drop),
+            )
         }
     }
 
@@ -918,6 +970,144 @@ mod tests {
         lock(&pc.store).set_hidden("epic:doom", false).unwrap();
         assert!(!game_of(&lock(&pc.store), "epic:doom", true).unwrap().1);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A PC of invented folders with one installed game of `source`.
+    fn ctx(home: &Path, source: Source, id: &str) -> Ctx {
+        let folder = home.join("Games").join("Racer");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut folders = Folders::default();
+        folders.add_profile(home, vec![], vec![], vec![], vec![]);
+        folders.add("<game folder>", [folder.clone()]);
+        let guard = Guard { shared: folders.all().cloned().collect(), programs: vec![folder.clone()], forbidden: vec![] };
+        let game = Game::merge(ScannedGame::new(source, id, "Racer", true), &hex_core::UserState::default());
+        Ctx { game, folder: Some(folder), exe: None, steam: None, appid: None, folders, guard, windows: true, quiet: false }
+    }
+
+    fn wiki(rows: &[(&str, &str)], cloud: serde_json::Value) -> Pcgw {
+        let rows: Vec<_> = rows.iter().map(|(os, path)| json!({ "os": os, "path": path })).collect();
+        serde_json::from_value(
+            json!({ "title": "Racer", "url": "", "saves": [], "saveRows": rows, "cloud": cloud, "hdr": null, "ultrawide": null, "controller": null }),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_folder_a_store_names_is_found_once_and_under_the_users_choices() {
+        let home = base("named").0;
+        let c = ctx(&home, Source::Gog, "11");
+        let saves = home.join("Saved Games").join("Studio").join("Racer");
+        std::fs::create_dir_all(saves.join("slot")).unwrap();
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        let one = |path: &str, expected| named::Named { path: path.into(), by: "gog", expected };
+        let named = r"%USERPROFILE%\Saved Games\Studio\Racer\";
+        let said = |places| named::Said { cloud: Some(true), places };
+        let by = |f: &Finds| f.places.iter().map(|p| (p.by, p.excluded)).collect::<Vec<_>>();
+        let g = GameCfg::default();
+
+        let f = gather(&c, &g, None, &said(vec![one(named, true)]));
+        assert_eq!((by(&f), f.expected.as_deref()), (vec![("gog", false)], Some(named)));
+        assert_eq!(f.places[0].loc.dir.file_name(), saves.file_name());
+        // the wiki knows it too: one place, and its word for "nothing there yet"
+        let w = wiki(&[("windows", r"%USERPROFILE%\Saved Games\Studio\Racer")], json!(null));
+        let f = gather(&c, &g, Some(w), &said(vec![one(named, true)]));
+        assert_eq!((by(&f), f.expected.as_deref()), (vec![("wiki", false)], Some(r"%USERPROFILE%\Saved Games\Studio\Racer")));
+        // not wanted by the user
+        let loc = f.places[0].loc.clone();
+        let g2 = GameCfg { excluded: vec![loc], ..Default::default() };
+        assert_eq!(by(&gather(&c, &g2, None, &said(vec![one(named, true)]))), [("gog", true)]);
+        // the wiki or the user names a part of it, or more than it: theirs stays as it is, also when it is switched off
+        for (path, dir) in
+            [(r"%USERPROFILE%\Saved Games\Studio\Racer\slot\", saves.join("slot")), (r"%USERPROFILE%\Saved Games\Studio\", home.join("Saved Games/Studio"))]
+        {
+            let f = gather(&c, &g, Some(wiki(&[("windows", path)], json!(null))), &said(vec![one(named, true)]));
+            assert_eq!(by(&f), [("wiki", false)], "{path}");
+            let off = GameCfg { excluded: vec![f.places[0].loc.clone()], ..Default::default() };
+            let f = gather(&c, &off, Some(wiki(&[("windows", path)], json!(null))), &said(vec![one(named, true)]));
+            assert!(by(&f) == [("wiki", true)] && wanted(&f).is_empty(), "{path}");
+            let own = GameCfg { folders: vec![dir], ..Default::default() };
+            assert_eq!(by(&gather(&c, &own, None, &said(vec![one(named, true)]))), [("user", false)], "{path}");
+        }
+        // the store's usual folder counts only when it is there; a whole program folder or Documents never does
+        let usual = r"%LOCALAPPDATA%\GOG.com\Galaxy\Applications\5011\Storage\Shared\Files\";
+        let f = gather(&c, &g, None, &said(vec![one(usual, false)]));
+        assert!(f.places.is_empty() && f.expected.is_none());
+        std::fs::create_dir_all(home.join("AppData/Local/GOG.com/Galaxy/Applications/5011/Storage/Shared/Files")).unwrap();
+        assert_eq!(by(&gather(&c, &g, None, &said(vec![one(usual, false)]))), [("gog", false)]);
+        for wide in ["<game folder>\\", r"%USERPROFILE%\Documents\", r"%USERPROFILE%\Saved Games\", r"%USERPROFILE%\Documents\..\"] {
+            assert!(gather(&c, &g, None, &said(vec![one(wide, true)])).places.is_empty(), "{wide}");
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    const FAMILY: &str = "Contoso.Racer_8wekyb3d8bbwe";
+
+    #[test]
+    fn an_xbox_copy_reads_its_own_rows_and_leaves_xboxs_save_store_alone() {
+        let home = base("xboxrows").0;
+        let (x, steam) = (ctx(&home, Source::Xbox, FAMILY), ctx(&home, Source::Steam, "7"));
+        assert!(row_fits("microsoft store", &x) && row_fits("windows", &x) && !row_fits("steam", &x));
+        assert!(!row_fits("microsoft store", &steam) && row_fits("steam", &steam) && row_fits("windows", &steam));
+
+        // the way the page of Forza Horizon 5 is written: one row for each store
+        let store = format!(r"%LOCALAPPDATA%\Packages\{FAMILY}\SystemAppData\wgs\");
+        let w = || wiki(&[("microsoft store", &store), ("windows", r"%USERPROFILE%\Documents\Racer")], json!(["Xbox"]));
+        for d in [format!("AppData/Local/Packages/{FAMILY}/SystemAppData/wgs/0123_4567"), "Documents/Racer".into()] {
+            std::fs::create_dir_all(home.join(d)).unwrap();
+        }
+        let (g, none) = (GameCfg::default(), named::Said::default());
+        let f = gather(&x, &g, Some(w()), &none);
+        assert!(f.places.is_empty() && f.expected.is_none() && f.managed);
+        let f = gather(&steam, &g, Some(w()), &none);
+        assert!(f.places.len() == 1 && f.places[0].loc.dir.ends_with("Racer") && !f.managed);
+        // only a "Windows" row: that is all there is to go by
+        let f = gather(&x, &g, Some(wiki(&[("windows", r"%USERPROFILE%\Documents\Racer")], json!(null))), &none);
+        assert!(f.places.len() == 1 && !f.managed);
+        // another folder of the package is an ordinary one
+        let state = format!(r"%LOCALAPPDATA%\Packages\{FAMILY}\LocalState\Saves");
+        std::fs::create_dir_all(home.join(format!("AppData/Local/Packages/{FAMILY}/LocalState/Saves"))).unwrap();
+        let f = gather(&x, &g, Some(wiki(&[("microsoft store", &state)], json!(null))), &none);
+        assert!(f.places.len() == 1 && f.expected.is_some() && !f.managed);
+        // however it is written, and added by hand
+        for p in [r"%LocalAppData%/Packages/<user id>/systemappdata/XGS/a", r"%LOCALAPPDATA%\Packages\X_1\SystemAppData\WGS"] {
+            assert!(gather(&x, &g, Some(wiki(&[("microsoft store", p)], json!(null))), &none).managed, "{p}");
+        }
+        let g = GameCfg { folders: vec![home.join(format!("AppData/Local/Packages/{FAMILY}/SystemAppData/wgs/0123_4567"))], ..Default::default() };
+        assert!(gather(&x, &g, None, &none).places.is_empty());
+        // nor a folder that holds it
+        for d in ["", "/SystemAppData"] {
+            let g = GameCfg { folders: vec![home.join(format!("AppData/Local/Packages/{FAMILY}{d}"))], ..Default::default() };
+            assert!(gather(&x, &g, None, &none).places.is_empty(), "{d}");
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn xbox_is_sure_when_the_wiki_says_so_or_the_store_is_there() {
+        let home = base("xboxcloud").0;
+        let c = ctx(&home, Source::Xbox, FAMILY);
+        let sure = |w: Option<serde_json::Value>| {
+            let v = cloud(&c, w.map(|v| wiki(&[], v)).as_ref(), true, named::xbox_keeps(&c).then_some(true));
+            v.map(|v| (v.name, v.sure))
+        };
+        assert_eq!((sure(Some(json!(["Xbox"]))), sure(Some(json!(["Steam"]))), sure(None)), (Some(("Xbox", true)), None, Some(("Xbox", false))));
+        std::fs::create_dir_all(home.join(format!("AppData/Local/Packages/{FAMILY}/SystemAppData/xgs"))).unwrap();
+        assert_eq!((sure(Some(json!(["Steam"]))), sure(None)), (Some(("Xbox", true)), Some(("Xbox", true))));
+        assert!(!named::xbox_keeps(&ctx(&home, Source::Xbox, "..")) && !named::xbox_keeps(&ctx(&home, Source::Steam, FAMILY)));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn the_stores_word_about_its_cloud_counts() {
+        let home = base("cloud").0;
+        let c = ctx(&home, Source::Gog, "11");
+        let sure = |w: Option<&Pcgw>, galaxy, said| cloud(&c, w, galaxy, said).map(|v| v.sure);
+        let (yes, no) = (wiki(&[], json!(["GOG Galaxy"])), wiki(&[], json!([])));
+        assert_eq!((sure(Some(&no), true, Some(true)), sure(None, true, Some(false))), (Some(true), None));
+        assert_eq!(sure(Some(&yes), true, Some(false)), Some(true), "they disagree: rather a warning too many");
+        assert_eq!((sure(Some(&yes), true, None), sure(Some(&no), true, None), sure(None, true, None)), (Some(true), None, Some(false)));
+        assert_eq!(sure(Some(&yes), false, Some(true)), None, "Galaxy syncs only what it starts");
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

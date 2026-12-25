@@ -8,6 +8,14 @@ cargo test --workspace
 
 Pure Rust tests of every crate (including the helpers of the UI test harness). No window is opened.
 
+## The mocks and the real commands
+
+The interface is tested on `ui/mock*.js`. `node tools/contract.mjs` (part of `npm test`, about ten seconds) reads the `#[tauri::command]` functions,
+their serde types and the events out of the Rust sources and compares them with the calls in `api.js` and with what every command of the mock
+answers and sends: names, casing, required arguments, missing fields, `null`, enum spellings, whole numbers, error texts. `--cmd=get_stats` shows
+the answers of one command, `--sweep` tries every design switch of the mocks (some minutes). A new command or event may need sample arguments
+or its form in `tools/contract/known.mjs`; the exceptions stand there too, each with its reason.
+
 ## UI end-to-end tests (`hex-e2e`)
 
 `crates/hex-e2e` starts the real app (the "selftest" build), drives it over the DevTools protocol of WebView2 and
@@ -121,10 +129,11 @@ a line-height of at least 1.25 em, put every string into `i18n.js` in both langu
 
 ### Open findings
 
-These are real and are left failing on purpose (fix them in the UI, do not allow-list them):
+The last run left these. On 25 December 2026 neither could be seen on the mock any more, so the next run decides: strike them out
+or fix them in the UI, do not allow-list them:
 
 - `page.*`: on a game without art the title in the placeholder tile (`.ptile .ph`) is wider than the tile and cut (~5 px on the right).
-- `store.kbd`: in the empty wishlist the button "Импорт по ссылке" keeps `is-focus` while the focus moves to the tabs: two focus rings at once.
+- `store.kbd`: in the empty wishlist the button of the empty page keeps its focus class while the focus is on the tabs (only one ring is drawn).
 - Warnings only: very long titles end with an ellipsis in the search/stats lists.
 
 ## The engine of macOS (WKWebView)
@@ -141,7 +150,7 @@ swiftc -O tools/mac/shots.swift -o /tmp/shots
 ```
 
 It writes a picture and a `.json` of every page (console errors, blocked content, failed loads, the checks of `hex-e2e`, the place of every
-element) and serves the files with the app's own rules (CSP). 222 pages take a minute. `--live` leaves the animations on, `--js=<file>` runs a script
+element) and serves the files with the app's own rules (CSP). All pages (about 270) take a minute or two. `--live` leaves the animations on, `--js=<file>` runs a script
 of yours in every page. Copy the folder to a computer with Edge and compare:
 
 ```
@@ -179,6 +188,12 @@ Read the ids anew before every step, they change. `logs\startup.log` has a line 
 5. End the engine with Hex in front: Hex starts again by itself. With another program in front it waits for its turn. With a game running and Hex in front it asks.
 6. A page that does not answer: in a debug build F12, console, `while (true) {}`, then click into the page a few times. The log has the first report and "lost: false";
    the second one loads the page again. A loop of ten seconds instead must not do that.
+
+## Where the pictures come from (by hand, before a release)
+
+`cargo run -p hex-store --example art_all_stores -- --check` asks each source of pictures (Steam, Microsoft, PlayStation) about a few well-known games and
+prints one line per source: found / asked, smallest width. Fewer than 100 requests, about a minute, no sign-in, no data folder, not in CI. Exit code 1: a source
+found nothing at all, or a cover of Steam is under 600 px wide. PlayStation only warns.
 
 ## Performance harness (`hex-perf`)
 

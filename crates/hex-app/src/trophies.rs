@@ -29,6 +29,10 @@ pub const EVENT: &str = "trophies-changed";
 const GAME_TTL: i64 = 6 * 3600;
 /// The overview scan leaves a game alone for this long.
 const SCAN_TTL: i64 = 24 * 3600;
+/// Not played since the last read: it is read again after this long all the same (a trophy earned elsewhere, new shares of players).
+const SCAN_REST: i64 = 30 * 86_400;
+/// Nobody knows when it was played last.
+const SCAN_REST_UNKNOWN: i64 = 7 * 86_400;
 const META_TTL: i64 = 7 * 86_400;
 const SCAN_CAP: usize = 150;
 const FAIL_KEY: &str = "trophies";
@@ -36,7 +40,7 @@ const FAIL_KEY: &str = "trophies";
 const REFUSED_KEY: &str = "trophies-refused";
 /// A dead token is not re-read from the web profile at every page open.
 const REREAD_KEY: &str = "trophies-reread";
-/// The scan reads one game (about 3 calls) per this long, far under the rate gate so a game page is never starved.
+/// The scan reads one game (two or three calls) per this long, far under the rate gate so a game page is never starved.
 const SCAN_PACE: Duration = Duration::from_secs(12);
 
 // ---- plumbing
@@ -160,21 +164,38 @@ fn local_raw(l: &Option<Local>, appid: u32, lang: &str) -> Option<Vec<Raw>> {
     hex_accounts::steamstats::read_game(&l.root, l.account, appid, lang)
 }
 
+/// What is kept of a game that does not depend on the player, and whether it may be written back with today's date: a kept one that could
+/// not be renewed may not. Without `http` its age does not matter.
+fn kept_meta(http: Option<&dyn hex_accounts::Http>, path: Option<&Path>, appid: u32, lang: &str) -> (Meta, bool) {
+    let read = |stale| path.and_then(|p| read_cache(p, META_TTL, stale)).and_then(|v| serde_json::from_value::<Meta>(v).ok());
+    match (read(false), http) {
+        (Some(m), _) => (m, true),
+        (None, None) => (read(true).unwrap_or_default(), false),
+        (None, Some(h)) => read(true).map_or((Meta::default(), true), |m| m.renewed(h, appid, lang)),
+    }
+}
+
+/// Its date says when Steam was asked, so a meta that did not change is written only after it was renewed.
+fn write_meta(path: Option<&Path>, before: &Option<Meta>, meta: &Meta) {
+    if before.as_ref() != Some(meta) {
+        if let (Some(p), Ok(j)) = (path, serde_json::to_value(meta)) {
+            write_cache(p, &j);
+        }
+    }
+}
+
 /// The local list as trophies. The rarity comes from the cached public percentages. With `ask` a missing one is fetched
 /// (one public call per game and week, no key), so a game without any account still gets its tiers.
 fn local_trophies(app: &AppHandle, appid: u32, lang: &str, raws: Vec<Raw>, ask: bool) -> GameTrophies {
     let mp = meta_path(app, appid, lang);
-    let mut meta = mp.as_ref().and_then(|p| read_cache(p, META_TTL, false)).and_then(|v| serde_json::from_value::<Meta>(v).ok()).unwrap_or_default();
-    if ask && !meta.global_asked && meta.global.is_empty() && !recently_failed(FAIL_KEY) {
-        if let Some(h) = steam_http() {
-            let paced = Paced { inner: h, hit: AtomicBool::new(false), gate: rate };
-            if let Some(g) = tr::fetch_global(&paced, appid) {
-                meta.global = g;
-                meta.global_asked = true;
-                if let (Some(p), Ok(j)) = (mp, serde_json::to_value(&meta)) {
-                    write_cache(&p, &j);
-                }
-            }
+    let paced = steam_http().filter(|_| ask && !recently_failed(FAIL_KEY)).map(|h| Paced { inner: h, hit: AtomicBool::new(false), gate: rate });
+    let http = paced.as_ref().map(|p| p as &dyn hex_accounts::Http);
+    let before = fresh_meta(mp.as_deref());
+    let (mut meta, may_write) = kept_meta(http, mp.as_deref(), appid, lang);
+    if let Some(h) = http {
+        rarity(h, appid, lang, &mut meta);
+        if may_write {
+            write_meta(mp.as_deref(), &before, &meta);
         }
     }
     tr::assemble(appid, "local", raws, &HashMap::new(), &meta.global)
@@ -187,6 +208,24 @@ fn best(net: Option<GameTrophies>, local: Option<GameTrophies>) -> Option<GameTr
         (Some(n), Some(l)) => Some(if n.source == "public" || l.unlocked > n.unlocked || n.total == 0 { l } else { n }),
         (n, l) => n.or(l),
     }
+}
+
+/// The shares of players, when nothing kept has them.
+fn rarity(http: &dyn hex_accounts::Http, appid: u32, lang: &str, meta: &mut Meta) {
+    if meta.global_asked || !meta.global.is_empty() {
+        return;
+    }
+    meta.look(http, appid, lang);
+    if meta.global.is_empty() {
+        if let Some(g) = tr::fetch_global(http, appid) {
+            meta.global = g;
+            meta.global_asked = true;
+        }
+    }
+}
+
+fn fresh_meta(path: Option<&Path>) -> Option<Meta> {
+    serde_json::from_value(read_cache(path?, META_TTL, false)?).ok()
 }
 
 fn auth_of<'a>(w: &'a Who) -> (Auth<'a>, Option<&'a str>) {
@@ -209,13 +248,32 @@ fn read_game(path: &Path, ttl: i64, stale: bool) -> Option<Option<GameTrophies>>
     read_cache(path, ttl, stale).map(|v| serde_json::from_value::<Option<GameTrophies>>(v).ok().flatten())
 }
 
-/// The copy on disk whatever its age, and whether it is younger than `ttl`; the file is read once. `None`: there is none.
-fn read_with_age(path: &Path, ttl: i64) -> Option<(Option<GameTrophies>, bool)> {
+/// The copy on disk whatever its age, and when Steam was asked for it; the file is read once. `None`: there is none.
+fn read_with_age(path: &Path) -> Option<(Option<GameTrophies>, Option<i64>)> {
     let w: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let at = w.get("fetchedAt")?.as_i64()?;
-    // a time in the future is not fresh, as in `read_cache`
-    let fresh = (0..ttl).contains(&(hex_accounts::util::now_unix() - at));
-    Some((serde::Deserialize::deserialize(w.get("body")?).ok().flatten(), fresh))
+    // a time in the future says nothing, as in `read_cache`
+    let at = Some(at).filter(|t| *t <= hex_accounts::util::now_unix());
+    Some((serde::Deserialize::deserialize(w.get("body")?).ok().flatten(), at))
+}
+
+/// Does the background scan read this game now? Only a game that was played can have new trophies, and Steam may be a day behind.
+fn due(now: i64, fetched_at: Option<i64>, last_played: Option<i64>) -> bool {
+    let Some(at) = fetched_at else { return true };
+    match now - at {
+        age if age < SCAN_TTL => false,
+        age if age >= SCAN_REST => true,
+        age => last_played.map_or(age >= SCAN_REST_UNKNOWN, |t| t > at - SCAN_TTL),
+    }
+}
+
+/// The games of one round: the never read ones, then the last played, then the most played.
+fn queue(all: Vec<(Cand, Option<i64>)>, now: i64, rescan: bool) -> Vec<Cand> {
+    // a hidden game is read only when its page is opened
+    let mut out: Vec<(Cand, Option<i64>)> = all.into_iter().filter(|(c, at)| !c.hidden && (rescan || due(now, *at, c.last_played))).collect();
+    out.sort_by_key(|(c, at)| (at.is_some(), std::cmp::Reverse(c.last_played), std::cmp::Reverse(c.playtime)));
+    out.truncate(SCAN_CAP);
+    out.into_iter().map(|(c, _)| c).collect()
 }
 
 /// The network step of one game: meta from the cache or Steam, then the player's list. Writes both caches.
@@ -223,10 +281,11 @@ fn read_with_age(path: &Path, ttl: i64) -> Option<(Option<GameTrophies>, bool)> 
 fn fetch_net(app: &AppHandle, w: &Who, appid: u32, lang: &str, has_local: bool) -> Result<Option<GameTrophies>, Fail> {
     let (Some(h), Some(path)) = (steam_http(), game_path(app, appid, &w.steamid, lang)) else { return Err(Fail::Net) };
     let mp = meta_path(app, appid, lang);
-    let meta = mp.as_ref().and_then(|p| read_cache(p, META_TTL, false)).and_then(|v| serde_json::from_value::<Meta>(v).ok());
     let (auth, key) = auth_of(w);
     let paced = Paced { inner: h, hit: AtomicBool::new(false), gate: rate };
-    match tr::fetch_game(&paced, auth, key, &w.steamid, appid, lang, meta) {
+    let before = fresh_meta(mp.as_deref());
+    let (meta, may_write) = kept_meta(Some(&paced), mp.as_deref(), appid, lang);
+    match tr::fetch_game(&paced, auth, key, &w.steamid, appid, lang, Some(meta)) {
         Ok(Some((g, meta))) => {
             PUBLIC_GONE.store(false, Ordering::SeqCst);
             // without the schema the hidden flags are guesses: show it now, read it again next time
@@ -235,13 +294,14 @@ fn fetch_net(app: &AppHandle, w: &Who, appid: u32, lang: &str, has_local: bool) 
                     write_cache(&path, &j);
                 }
             }
-            if let (Some(p), Ok(j)) = (mp, serde_json::to_value(&meta)) {
-                write_cache(&p, &j);
+            if may_write {
+                write_meta(mp.as_deref(), &before, &meta);
             }
             Ok(Some(g))
         }
         Ok(None) => {
-            if w.final_answer && !has_local {
+            // Beside the client's files it only says when Steam was asked, and never takes the place of a list.
+            if w.final_answer && (!has_local || read_game(&path, 0, true).flatten().is_none()) {
                 write_cache(&path, &serde_json::Value::Null);
             }
             Ok(None)
@@ -361,12 +421,13 @@ struct Cand {
     title: String,
     appid: u32,
     playtime: u64,
+    last_played: Option<i64>,
     hidden: bool,
 }
 
 /// A game of an emulator among the others.
 fn emulated(g: crate::emutrophies::EmuGame) -> Cand {
-    Cand { id: g.id, title: g.title, appid: 0, playtime: 0, hidden: g.hidden }
+    Cand { id: g.id, title: g.title, appid: 0, playtime: 0, last_played: None, hidden: g.hidden }
 }
 
 fn aggregate(items: &[(Cand, GameTrophies)]) -> Overview {
@@ -425,7 +486,7 @@ fn candidates(app: &AppHandle, with_stats: &HashSet<u32>) -> Vec<Cand> {
             continue;
         }
         if seen.insert(appid) {
-            out.push(Cand { id: g.id, title: g.title, appid, playtime: g.playtime_secs, hidden: g.hidden });
+            out.push(Cand { id: g.id, title: g.title, appid, playtime: g.playtime_secs, last_played: g.last_played, hidden: g.hidden });
         }
     }
     out.sort_by_key(|g| std::cmp::Reverse(g.playtime));
@@ -533,17 +594,16 @@ fn overview_blocking(app: &AppHandle, lang: &str, mode: &str) -> Overview {
     let mut todo = Vec::new();
     for c in cands {
         let path = game_path(app, c.appid, &w.steamid, lang);
-        let (cached, fresh) = path.as_ref().and_then(|p| read_with_age(p, SCAN_TTL)).unwrap_or_default();
+        let (cached, at) = path.as_ref().and_then(|p| read_with_age(p)).unwrap_or_default();
         let from_files = local_raw(&local, c.appid, lang).map(|r| local_trophies(app, c.appid, lang, r, false));
         if let Some(g) = best(cached, from_files) {
             have.push((c.clone(), g));
         }
-        // a hidden game is read only when its page is opened
-        if w.net && !c.hidden && (!fresh || mode == "rescan") {
-            todo.push(c);
+        if w.net {
+            todo.push((c, at));
         }
     }
-    todo.truncate(SCAN_CAP);
+    let todo = queue(todo, hex_accounts::util::now_unix(), mode == "rescan");
     if mode != "view" {
         if mode == "rescan" {
             crate::extras::forget_failed(FAIL_KEY);
@@ -683,7 +743,7 @@ pub fn set_trophy_pins(state: tauri::State<'_, AppState>, id: String, pins: Vec<
     state.store.lock().map_err(|e| e.to_string())?.set_trophy_pins(&id, &pins).map_err(|e| e.to_string())
 }
 
-/// `mode`: "view" = only what is on the disk, "scan" = also read the games that were never read (or are a day old), "rescan" = all.
+/// `mode`: "view" = only what is on the disk, "scan" = also read the games that were never read or were played since, "rescan" = all.
 #[tauri::command]
 pub async fn trophies_overview(app: AppHandle, lang: String, mode: String) -> CmdResult<Overview> {
     tauri::async_runtime::spawn_blocking(move || overview_blocking(&app, &lang, &mode)).await.map_err(|e| e.to_string())
@@ -702,7 +762,60 @@ mod tests {
     }
 
     fn cand(id: &str, title: &str, appid: u32) -> Cand {
-        Cand { id: id.into(), title: title.into(), appid, playtime: 100, hidden: false }
+        Cand { id: id.into(), title: title.into(), appid, playtime: 100, last_played: None, hidden: false }
+    }
+
+    #[test]
+    fn the_scan_reads_only_what_may_have_changed() {
+        const DAY: i64 = 86_400;
+        let now = 1_000 * DAY;
+        for (what, at, played, want) in [
+            ("never read", None, Some(1), true),
+            ("read today, played since", Some(now - DAY + 1), Some(now), false),
+            ("a day old, played since", Some(now - DAY), Some(now - 60), true),
+            ("a day old, played the day before the read", Some(now - 2 * DAY), Some(now - 3 * DAY + 1), true),
+            ("a day old, not played since", Some(now - 2 * DAY), Some(now - 3 * DAY), false),
+            ("nearly a month", Some(now - 30 * DAY + 1), Some(1), false),
+            ("a month", Some(now - 30 * DAY), Some(1), true),
+            ("no date, six days", Some(now - 7 * DAY + 1), None, false),
+            ("no date, a week", Some(now - 7 * DAY), None, true),
+        ] {
+            assert_eq!(due(now, at, played), want, "{what}");
+        }
+        let lib = |n: u32| -> Vec<(Cand, Option<i64>)> {
+            let played = |i| if i == 5 || i == 9 { now - i64::from(i) } else { now - 100 * DAY };
+            (0..n).map(|i| (Cand { last_played: Some(played(i)), ..cand(&format!("steam:{i}"), "G", i) }, Some(now - 2 * DAY))).collect()
+        };
+        let ids = |v: Vec<Cand>| v.into_iter().map(|c| c.appid).collect::<Vec<_>>();
+        assert_eq!(ids(queue(lib(200), now, false)), [5, 9], "two of two hundred were played");
+        assert_eq!(queue(lib(100), now, true).len(), 100);
+        assert_eq!(queue(lib(200), now, true).len(), SCAN_CAP);
+        let mut mixed = lib(10);
+        mixed[7].1 = None;
+        mixed[5].0.hidden = true;
+        assert_eq!(ids(queue(mixed.clone(), now, false)), [7, 9], "never read first, a hidden one not at all");
+        assert!(!ids(queue(mixed, now, true)).contains(&5));
+    }
+
+    #[test]
+    fn a_kept_meta_keeps_its_date_until_steam_was_asked() {
+        let dir = std::env::temp_dir().join(format!("hex-trophy-meta-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("trophy-meta-1.json");
+        let meta = Meta { global: [("a".to_string(), 5.0)].into(), global_asked: true, ..Default::default() };
+        let put = |ago: i64| {
+            std::fs::write(&p, serde_json::json!({ "fetchedAt": hex_accounts::util::now_unix() - ago, "body": meta }).to_string()).unwrap();
+        };
+        let at = || serde_json::from_slice::<serde_json::Value>(&std::fs::read(&p).unwrap()).unwrap()["fetchedAt"].as_i64().unwrap();
+        put(META_TTL - 100);
+        let old = at();
+        write_meta(Some(&p), &fresh_meta(Some(&p)), &meta);
+        assert_eq!(at(), old, "nothing new: the week goes on");
+        put(META_TTL + 100);
+        assert_eq!(kept_meta(None, Some(&p), 1, "english"), (meta.clone(), false), "an old share is better than none");
+        write_meta(Some(&p), &fresh_meta(Some(&p)), &meta);
+        assert!(at() > old);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -715,7 +828,8 @@ mod tests {
         };
         // the same answers as two reads through `read_game`
         let check = |what: &str, want: Option<(bool, bool)>| {
-            let got = read_with_age(&p, 100).map(|(g, fresh)| (g.is_some(), fresh));
+            let young = |t: i64| hex_accounts::util::now_unix() - t < 100;
+            let got = read_with_age(&p).map(|(g, at)| (g.is_some(), at.is_some_and(young)));
             assert_eq!(got, want, "{what}");
             assert_eq!(got.is_some_and(|g| g.1), read_game(&p, 100, false).is_some(), "{what}");
             assert_eq!(got.is_some_and(|g| g.0), read_game(&p, 0, true).flatten().is_some(), "{what}");

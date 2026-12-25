@@ -22,8 +22,14 @@ macro_rules! template {
     };
 }
 
-pub const TEMPLATES: [Template; 6] = [
+pub const TEMPLATES: [Template; 8] = [
     template!("row", "a row on Home", Some(include_str!("../../../sdk/templates/row/main.js")), None),
+    template!(
+        "web",
+        "a row on Home with data from the web, asked again every hour",
+        Some(include_str!("../../../sdk/templates/web/main.js")),
+        Some(include_str!("../../../sdk/templates/web/hexaddon.test.json"))
+    ),
     template!("panel", "a block with buttons in Manage game", Some(include_str!("../../../sdk/templates/panel/main.js")), None),
     template!("action", "an item in Manage game, and a button in Settings", Some(include_str!("../../../sdk/templates/action/main.js")), None),
     template!(
@@ -38,6 +44,7 @@ pub const TEMPLATES: [Template; 6] = [
         Some(include_str!("../../../sdk/templates/task/main.js")),
         Some(include_str!("../../../sdk/templates/task/hexaddon.test.json"))
     ),
+    template!("event", "does something when a game ends", Some(include_str!("../../../sdk/templates/event/main.js")), None),
     template!("theme", "a colour theme, without a script", None, None),
 ];
 
@@ -98,6 +105,10 @@ pub fn create_project(dir: &Path, name: &str, id: &str, author: Option<&str>, te
     }
     let quoted = |s: &str| serde_json::to_string(s).map_err(|e| e.to_string());
     let mut manifest = t.manifest.replace("dev.example.my-addon", id).replace("\"My add-on\"", &quoted(name)?);
+    // the name of a store is shorter than that of an add-on
+    if name.chars().count() <= 32 {
+        manifest = manifest.replace("\"My store\"", &quoted(name)?);
+    }
     if let Some(a) = author {
         manifest = manifest.replace("\"Your name\"", &quoted(a)?);
     }

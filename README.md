@@ -49,7 +49,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 <table>
   <tr>
     <td width="50%"><img src="docs/media/home.png" alt="Home"><br><b>Home.</b> The selected game fills the screen; one row of covers, Play, play time.</td>
-    <td width="50%"><img src="docs/media/game.png" alt="Game page"><br><b>Game page.</b> Logo, background, Play, play time, trophies.</td>
+    <td width="50%"><img src="docs/media/game.png" alt="Game page"><br><b>Game page.</b> Logo, background, Play, play time; trophies and guides further down.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/library.png" alt="Library"><br><b>Library.</b> Installed, everything you own, favourites. Filters fit in one line.</td>
@@ -175,7 +175,7 @@ A short wizard opens on the first run on every system. Every step can be skipped
 > System Settings > **Privacy & Security**, scroll down to Security and click **Open Anyway**. The button is there for about an hour. Apple also warns that such an app
 > can be harmful, so compare the file with `SHA256SUMS.txt` from the release first: `shasum -a 256 HexLauncher-*.dmg`.
 
-**Windows games on a Mac.** Install [CrossOver](https://www.codeweavers.com/crossover) or [Whisky](https://getwhisky.app), put a game (or Steam for Windows) into a bottle, and Hex Launcher shows it in the library with one-click start.
+**Windows games on a Mac.** Install [CrossOver](https://www.codeweavers.com/crossover), put a game (or Steam for Windows) into a bottle, and Hex Launcher shows it in the library with one-click start. Bottles of Whisky, which is no longer developed, show up too.
 Each game also gets an **"On Mac"** label: *native*, *via CrossOver*, *with issues* or *won't run*, from Steam and ProtonDB data. With CrossOver installed, Home also lists the Windows games that run well in it.
 Home on a Mac shows the games that can run there; the rest stay in the Library.
 
@@ -312,6 +312,7 @@ Free and open source under the [GNU GPL v3](LICENSE): use, study, change and sha
 **Addons** may use any license, commercial too ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
 The name "Hex Launcher" and the logo are trademarks and not part of the GPL: forks are welcome under their own name ([TRADEMARKS.md](TRADEMARKS.md)).
 Third-party licenses and Real-ESRGAN: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Store logos are from [Simple Icons](https://simpleicons.org) (CC0).
+Facts about games are fetched on your computer and are not part of the program: Wikidata (CC0 1.0), Wikipedia (CC BY-SA 4.0), PCGamingWiki (CC BY-NC-SA 3.0).
 Game and store names, covers and backgrounds in screenshots belong to their owners; the program ships none of them, they come from your computer or the stores.
 CrossOver is a trademark of CodeWeavers; Hex Launcher is not affiliated with it, Whisky, Valve or any store.
 

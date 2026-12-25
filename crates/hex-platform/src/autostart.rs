@@ -11,6 +11,9 @@ pub const AUTOSTART_ARG: &str = "--autostart";
 /// macOS LaunchAgent label = the Tauri identifier.
 pub const MAC_LABEL: &str = "local.hex.launcher";
 
+/// With it System Settings shows the entry under the name and the picture of Hex.
+const BUNDLES_KEY: &str = "AssociatedBundleIdentifiers";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flavor {
     XdgDesktop,
@@ -57,7 +60,7 @@ pub(crate) fn xml_escape(s: &str) -> String {
 
 pub fn launch_agent_plist(exe: &Path) -> String {
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key>\n  <string>{MAC_LABEL}</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>{}</string>\n    <string>{AUTOSTART_ARG}</string>\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>ProcessType</key>\n  <string>Interactive</string>\n</dict>\n</plist>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key>\n  <string>{MAC_LABEL}</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>{}</string>\n    <string>{AUTOSTART_ARG}</string>\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>ProcessType</key>\n  <string>Interactive</string>\n  <key>{BUNDLES_KEY}</key>\n  <string>{MAC_LABEL}</string>\n</dict>\n</plist>\n",
         xml_escape(&exe.to_string_lossy())
     )
 }
@@ -137,6 +140,10 @@ impl Autostart for FileAutostart {
         }
     }
 
+    fn outdated(&self) -> bool {
+        self.flavor == Flavor::LaunchAgent && std::fs::read_to_string(&self.file).is_ok_and(|t| t.contains(self.marker()) && !t.contains(BUNDLES_KEY))
+    }
+
     fn set_enabled(&self, on: bool, exe: &Path) -> Result<()> {
         if on {
             let text = match self.flavor {
@@ -146,10 +153,7 @@ impl Autostart for FileAutostart {
             if let Some(d) = self.file.parent() {
                 std::fs::create_dir_all(d)?;
             }
-            let tmp = self.file.with_extension("tmp");
-            std::fs::write(&tmp, text)?;
-            std::fs::rename(&tmp, &self.file)?;
-            return Ok(());
+            return Ok(crate::files::replace(&self.file, text.as_bytes())?);
         }
         match std::fs::read_to_string(&self.file) {
             Ok(t) if t.contains(self.marker()) => Ok(std::fs::remove_file(&self.file)?),
@@ -198,6 +202,23 @@ mod tests {
         assert!(p.contains("<string>/Applications/Hex &amp; Co.app/Contents/MacOS/hex-launcher</string>"));
         assert!(p.contains("<string>--autostart</string>"));
         assert!(p.contains("<key>RunAtLoad</key>\n  <true/>"));
+        assert!(p.contains("<key>AssociatedBundleIdentifiers</key>\n  <string>local.hex.launcher</string>\n</dict>"));
+    }
+
+    #[test]
+    fn an_entry_without_the_name_of_the_app_is_outdated() {
+        let d = tmp("outdated");
+        let a = FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &d, None) };
+        assert!(!a.outdated(), "no entry");
+        a.set_enabled(true, Path::new("/x")).unwrap();
+        assert!(!a.outdated());
+        let old = std::fs::read_to_string(&a.file).unwrap().replace("  <key>AssociatedBundleIdentifiers</key>\n  <string>local.hex.launcher</string>\n", "");
+        std::fs::write(&a.file, old).unwrap();
+        assert!(a.outdated() && a.is_enabled().unwrap());
+        assert_eq!(a.stored_exe().unwrap().unwrap(), Path::new("/x"));
+        std::fs::write(&a.file, "<plist>somebody else's</plist>").unwrap();
+        assert!(!a.outdated());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

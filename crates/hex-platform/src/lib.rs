@@ -11,6 +11,7 @@
 //! Pure logic (paths, Heroic / Lutris readers, autostart files, gamepad ids, sealing) is compiled on every OS so its
 //! tests run on any machine; only the parts that call the OS are behind `cfg`.
 
+pub mod activation;
 pub mod autostart;
 pub mod awake;
 #[cfg(target_os = "linux")]
@@ -41,6 +42,18 @@ pub mod drives;
 pub mod error;
 pub mod fakepc;
 pub mod files;
+#[cfg(windows)]
+pub use windows::folderrights;
+/// Only Windows asks for rights on the folder of a web engine.
+#[cfg(not(windows))]
+pub mod folderrights {
+    pub fn rights_missing(_: &std::path::Path) -> Vec<&'static str> {
+        Vec::new()
+    }
+    pub fn ensure_rights(_: &std::path::Path) -> Result<bool, String> {
+        Ok(false)
+    }
+}
 pub mod folders;
 pub mod frames;
 pub mod gamefiles;
@@ -87,6 +100,7 @@ pub mod streaming;
 pub mod surface;
 pub mod unsupported;
 pub mod vdf;
+pub mod winepath;
 
 #[cfg(target_os = "macos")]
 mod imageio_macos;
@@ -98,6 +112,8 @@ pub mod linux;
 pub mod macos;
 #[cfg(target_os = "macos")]
 pub mod macos_desk;
+#[cfg(target_os = "macos")]
+mod macos_login;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
@@ -118,7 +134,7 @@ pub use error::{Capability, PlatformError, Reason, Result};
 pub use folders::{CaptureFolders, KnownFolders, UserFolders};
 pub use frames::{FrameAccess, FrameReader, FrameSource};
 pub use geforcenow::CloudPlay;
-pub use hardware::{Gpu, Hardware};
+pub use hardware::{Gpu, Hardware, ValveOs};
 pub use host::{app_exe, host_command};
 pub use moonlight::StreamClient;
 pub use padread::PadReader;

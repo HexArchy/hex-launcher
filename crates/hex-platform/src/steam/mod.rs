@@ -4,6 +4,7 @@
 //!
 //! Nothing here touches a game's process: Steam is asked to close by its own request, and only its process list entry is read.
 
+pub mod collections;
 pub mod compat;
 pub mod edit;
 pub mod registry_vdf;
@@ -88,12 +89,7 @@ pub(crate) mod vdf_file {
         if !bak.exists() {
             std::fs::write(&bak, &text)?;
         }
-        let tmp = path.with_extension("vdf.hex-tmp");
-        std::fs::write(&tmp, edited)?;
-        std::fs::rename(&tmp, &path).inspect_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
-        })?;
-        Ok(())
+        Ok(crate::files::replace(&path, edited.as_bytes())?)
     }
 }
 

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 
 /// A child module: it works on the store's private library file.
 #[path = "away.rs"]
@@ -26,6 +26,19 @@ pub mod useredits;
 
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
+
+/// The store, also after a thread panicked while it held the lock. A lock that stays poisoned would answer every click, every end of a game
+/// and every save with an error until Hex is started again, for one step that went wrong. What that step had changed counts as unsaved.
+pub fn mended(store: &Mutex<Store>) -> MutexGuard<'_, Store> {
+    store.lock().unwrap_or_else(|poisoned| {
+        let mut st = poisoned.into_inner();
+        st.later = false;
+        st.images.rebuild(&st.lib);
+        st.mark_dirty();
+        store.clear_poison();
+        st
+    })
+}
 
 /// Result of the (disk and decode heavy) stand-in check of one Steam game's covers, see [`Store::pending_cover_jobs`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -239,8 +252,8 @@ impl Paths {
     }
 }
 
-const MAX_COLLECTION_NAME: usize = 40;
-const MAX_COLLECTIONS: usize = 50;
+pub(crate) const MAX_COLLECTION_NAME: usize = 40;
+pub(crate) const MAX_COLLECTIONS: usize = 50;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -315,7 +328,7 @@ const LATER: &str = "laterLaunchers";
 
 /// Raised when the adapters learn to find games they used to miss. What a launcher's first scan under new rules brings was there all
 /// along: it is not announced as new and does not push the played games off the home screen after an update of Hex.
-const SCAN_RULES: u32 = 1;
+const SCAN_RULES: u32 = 2;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -524,6 +537,8 @@ pub struct Store {
     view: View,
     /// The last multi-select change, for its undo (see `batch`; not persisted).
     pub(crate) last_batch: Option<crate::batch::Undo>,
+    /// The same for what was taken over from Steam (see `shelves`).
+    pub(crate) last_shelves: Option<crate::shelves::ShelvesUndo>,
 }
 
 /// Wakes the thread that writes what clicks changed: it has no timer, and a ring before its wait is not lost.
@@ -547,10 +562,16 @@ impl Store {
     }
 
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
-        let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
+        persist::tidy_leftovers(&paths.root);
+        let (lib, w1) = persist::read_json_all_ways::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
         let settings_doubtful = settings.is_none() || w2.is_some();
-        let lib = lib.unwrap_or_default().with_later();
+        let mut lib = lib.unwrap_or_default().with_later();
+        let mended = w1.as_ref().is_some_and(|w| w.starts_with("mended"));
+        if mended {
+            // what was left out was not taken back by the user: sync fills it in again from the other PCs
+            lib.extra.remove(crate::libsync::REV);
+        }
         let checks = persist::read_json::<CoverCheckFile>(&paths.cover_checks()).ok().flatten().unwrap_or_default();
         let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
         let mut settings = settings.map(|f| settings_from_disk(f.settings).clamped());
@@ -565,7 +586,7 @@ impl Store {
         let measured = crate::diskuse::SizeCache::load(&paths.disk_sizes()).games;
         let bell: Arc<Bell> = Arc::default();
         let out = LibraryOut { path: paths.library(), bell: bell.clone(), turn: Mutex::new(()), made: AtomicU64::new(0), saved: AtomicU64::new(0) };
-        Ok(Store {
+        let s = Store {
             paths,
             lib,
             images,
@@ -584,7 +605,13 @@ impl Store {
             changes: AtomicU64::new(0),
             view: View::All,
             last_batch: None,
-        })
+            last_shelves: None,
+        };
+        if mended {
+            // without that number also at the next start, whatever happens in this one
+            let _ = s.write_library();
+        }
+        Ok(s)
     }
 
     pub fn paths(&self) -> &Paths {
@@ -856,6 +883,10 @@ impl Store {
     pub fn art_failed_at(&self, key: &str) -> Option<i64> {
         self.lib.art_failed.get(key).copied()
     }
+    /// How many misses of pictures are remembered, for the diagnostics.
+    pub fn art_misses(&self) -> usize {
+        self.lib.art_failed.len()
+    }
     pub fn mark_art_failed(&mut self, key: &str) {
         self.lib.art_failed.insert(key.to_string(), now_unix());
     }
@@ -932,7 +963,10 @@ impl Store {
             g.away = hex_platform::drives::is_away(exe);
             g.installed = g.away || exe.is_file();
         }
-        g.owned = g.installed || self.lib.owned.contains_key(id);
+        // the account says whose it is; the scan of this PC cannot know
+        let bought = self.lib.owned.get(id);
+        g.family = bought.is_some_and(|o| o.family);
+        g.owned = g.installed || (bought.is_some() && !g.family);
         g.hours.imported = self.lib.imported.contains_key(id);
         (g.playtime_secs, g.playtime_from) = g.hours.shown();
         // backgrounds judged to be logos / wordmarks are not offered; the next real one (or the UI's cover backdrop) takes over
@@ -1032,6 +1066,11 @@ impl Store {
     /// Fold copies by normalised title, then by the user's own rules (`copies`). Each group is sorted best-first.
     pub(crate) fn groups(&self) -> Vec<Vec<Game>> {
         self.fold(self.all_copies())
+    }
+
+    /// [`Self::groups`] with the games the view leaves out: for a change that concerns all of them, never for a list.
+    pub(crate) fn tiles_whatever_the_view(&self) -> Vec<Vec<Game>> {
+        self.fold(self.enabled_ids().filter_map(|id| self.merged(id)))
     }
 
     fn title_key(&self, id: &str) -> Option<String> {
@@ -1223,6 +1262,7 @@ impl Store {
             self.lib.launchers.push((r.source, r.info));
             match r.result {
                 Ok(games) => {
+                    let games = self.with_known_names(games);
                     let games = if r.source == Source::Emulators { games } else { self.with_away(r.source, games, found, client.and_then(|c| c.exe)) };
                     self.errors.remove(&r.source);
                     let prefix = format!("{}:", r.source.as_str());
@@ -1260,6 +1300,22 @@ impl Store {
             return self.save_library();
         }
         Ok(())
+    }
+
+    /// A store that cannot read its own list of names still says which games it saw: they keep what the library knew of them. One it never
+    /// knew stays out, nobody could say what it is. Installed games and those on missing drives (`away`) have their own rules.
+    fn with_known_names(&self, mut games: Vec<ScannedGame>) -> Vec<ScannedGame> {
+        games.retain_mut(|g| {
+            if !g.title.is_empty() || g.installed || g.away.is_some() {
+                return true;
+            }
+            let Some(old) = self.lib.scanned.get(&g.id()).filter(|o| !o.title.is_empty()) else { return false };
+            g.title = old.title.clone();
+            g.playtime_secs = g.playtime_secs.max(old.playtime_secs);
+            g.last_played = g.last_played.max(old.last_played);
+            true
+        });
+        games
     }
 
     /// Emulated games whose file or emulator lies on a drive that is not connected now: they are not gone, only out of reach.
@@ -1312,15 +1368,23 @@ impl Store {
         let prefix = format!("{}:", source.as_str());
         let fresh = if self.lib.owned.keys().any(|id| id.starts_with(&prefix)) { vec![] } else { vec![prefix.clone()] };
         self.lib.owned.retain(|id, _| !id.starts_with(&prefix));
+        let mut lent = Vec::new();
         for mut g in games {
             if g.source != source {
                 continue;
+            }
+            if g.family && !self.lib.first_seen.contains_key(&g.id()) {
+                lent.push(g.id());
             }
             g.installed = false;
             g.install_dir = None;
             self.lib.owned.insert(g.id(), g);
         }
         self.note_seen(&fresh);
+        // Steam names a game of the family once it was played: that is not new
+        for id in lent {
+            self.lib.first_seen.insert(id, 0);
+        }
         self.save_library()
     }
 
@@ -1339,6 +1403,7 @@ impl Store {
             if let Some(old) = self.lib.owned.get(&g.id()) {
                 g.playtime_secs = g.playtime_secs.max(old.playtime_secs);
                 g.last_played = g.last_played.max(old.last_played);
+                g.family &= old.family;
             }
             self.lib.owned.insert(g.id(), g);
         }
@@ -2033,7 +2098,7 @@ impl ImageIndex {
     }
 }
 
-fn collection_name(name: &str) -> Result<String, StoreError> {
+pub(crate) fn collection_name(name: &str) -> Result<String, StoreError> {
     let name = hex_platform::files::nfc(&name.split_whitespace().collect::<Vec<_>>().join(" "));
     if name.is_empty() || name.chars().count() > MAX_COLLECTION_NAME {
         return Err(StoreError::Other("bad collection name".into()));
@@ -2119,6 +2184,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.installed_at = members.iter().filter_map(|g| g.installed_at).max();
     t.favorite = members.iter().any(|g| g.favorite);
     t.owned = members.iter().any(|g| g.owned);
+    t.family = members.iter().any(|g| g.family) && !members.iter().any(Game::is_bought);
     t.hidden = members.iter().all(|g| g.hidden);
     t.status = members.iter().find_map(|g| g.status.clone());
     t.rating = members.iter().find_map(|g| g.rating);
@@ -2921,6 +2987,56 @@ mod tests {
     }
 
     #[test]
+    fn one_value_of_another_shape_does_not_cost_the_library() {
+        let d = tmp("mended");
+        std::fs::create_dir_all(&d).unwrap();
+        let game = |id: &str| ScannedGame::new(Source::Steam, id, "Doom", true);
+        let lib = serde_json::json!({
+            "schemaVersion": 1,
+            "syncRev": 9,
+            "scanned": { "steam:1": game("1"), "steam:2": game("2") },
+            "user": {
+                "steam:1": { "favorite": "yes", "playtimeSecs": 7200, "note": "my note", "sessions": [{ "start": 100, "secs": 3600 }, { "start": "?", "secs": 1 }], "newer": 5 },
+                "steam:2": { "hidden": true, "playtimeSecs": 60 },
+            },
+            "collections": ["Shooters", 7],
+            "firstSeen": { "steam:1": "today", "steam:2": 5 },
+        });
+        std::fs::write(d.join("library.json"), lib.to_string()).unwrap();
+        let s = Store::open(Paths::new(&d)).unwrap();
+        assert!(s.open_warnings()[0].starts_with("mended: "));
+        let (a, b) = (&s.lib.user["steam:1"], &s.lib.user["steam:2"]);
+        assert_eq!((a.favorite, a.playtime_secs, a.note.as_deref(), a.sessions.len()), (false, 7200, Some("my note"), 1));
+        assert!(!s.lib.extra.contains_key("syncRev"), "sync does not take what was left out for a removal");
+        assert!(a.extra.contains_key("newer") && b.hidden && b.playtime_secs == 60);
+        assert_eq!((s.lib.scanned.len(), s.lib.collections.len(), s.lib.first_seen.len()), (2, 1, 1));
+        // nothing was saved in that session
+        drop(s);
+        let s = Store::open(Paths::new(&d)).unwrap();
+        assert!(s.open_warnings().is_empty() && !s.lib.extra.contains_key("syncRev"));
+        assert_eq!((s.lib.scanned.len(), s.lib.user["steam:1"].playtime_secs), (2, 7200));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Each game must not be tried together with all the others.
+    #[test]
+    fn a_large_library_is_mended_in_time() {
+        let d = tmp("mendlarge");
+        std::fs::create_dir_all(&d).unwrap();
+        let games: serde_json::Map<_, _> =
+            (0..2000).map(|i| (format!("steam:{i}"), serde_json::to_value(ScannedGame::new(Source::Steam, i.to_string(), "Doom", true)).unwrap())).collect();
+        let mut user: serde_json::Map<_, _> = (0..2000).map(|i| (format!("steam:{i}"), serde_json::json!({ "playtimeSecs": i }))).collect();
+        user["steam:7"]["favorite"] = "yes".into();
+        std::fs::write(d.join("library.json"), serde_json::json!({ "schemaVersion": 1, "scanned": games, "user": user }).to_string()).unwrap();
+        let t = std::time::Instant::now();
+        let s = Store::open(Paths::new(&d)).unwrap();
+        let took = t.elapsed();
+        assert_eq!((s.lib.scanned.len(), s.lib.user.len(), s.lib.user["steam:7"].playtime_secs), (2000, 2000, 7));
+        assert!(took.as_secs() < 5, "{took:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn corrupt_files_are_moved_aside_and_newer_schema_refused() {
         let d = tmp("corrupt");
         std::fs::create_dir_all(&d).unwrap();
@@ -2975,6 +3091,13 @@ mod tests {
         st.set_owned(Source::Steam, vec![acc, ScannedGame::new(Source::Steam, "730", "Counter-Strike 2", false)]).unwrap();
         let dota = st.games().into_iter().find(|g| g.id == "steam:570").unwrap();
         assert_eq!((dota.playtime_secs, dota.last_played), (500 * 3600, Some(1_700_000_000)));
+        // of two dates of the same client the later one is the truth, and a session of the user's own that is newer than both
+        let mut scan = ScannedGame::new(Source::Steam, "570", "Dota 2", true);
+        scan.last_played = Some(1_600_000_000);
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![scan]))]).unwrap();
+        assert_eq!(st.game("steam:570").unwrap().last_played, Some(1_700_000_000));
+        st.record_session("steam:570", Session { start: 1_750_000_000, secs: 60 }).unwrap();
+        assert!(st.game("steam:570").unwrap().last_played >= Some(1_750_000_000));
         // a degraded fetch (only one game, no playtime) adds and updates but removes nothing and lowers nothing
         st.merge_owned(
             Source::Steam,
@@ -2986,6 +3109,61 @@ mod tests {
         assert_eq!(st.games().into_iter().find(|g| g.id == "steam:570").unwrap().playtime_secs, 500 * 3600);
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    #[test]
+    fn a_game_of_the_steam_family_stays_and_is_not_bought() {
+        let d = tmp("family");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let lent = |id: &str, title: &str| ScannedGame { family: true, playtime_secs: 60, ..ScannedGame::new(Source::Steam, id, title, false) };
+        let bought = || ScannedGame::new(Source::Steam, "1", "Bought", false);
+        // the scan saw both, played on this PC once
+        let here = vec![bought(), ScannedGame::new(Source::Steam, "2", "Lent", false), ScannedGame::new(Source::Steam, "3", "Gone", false)];
+        st.apply_scan(vec![report(Source::Steam, Ok(here))]).unwrap();
+        st.set_owned(Source::Steam, vec![bought(), lent("2", "Lent"), lent("4", "Other")]).unwrap();
+        let seen = |st: &Store| st.games().into_iter().map(|g| (g.id, g.owned, g.family)).collect::<Vec<_>>();
+        let id = |n: &str| format!("steam:{n}");
+        assert_eq!(seen(&st), [(id("1"), true, false), (id("2"), false, true), (id("4"), false, true)]);
+        assert_eq!(st.game("steam:4").unwrap().added_at, None, "played before, so it is not new");
+        let wire = serde_json::to_string(&st.game("steam:1").unwrap()).unwrap();
+        assert!(!wire.contains("family"), "a bought game reads as ever");
+        // installed: playable, and still not bought, whatever the scan says
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![ScannedGame::new(Source::Steam, "2", "Lent", true)]))]).unwrap();
+        let g = st.game("steam:2").unwrap();
+        assert!(g.owned && g.family && !g.is_bought());
+        // a copy bought elsewhere makes the tile a bought one
+        st.set_owned(Source::Epic, vec![ScannedGame::new(Source::Epic, "x", "Lent", false)]).unwrap();
+        let t = st.tile("steam:2").unwrap();
+        assert!(t.is_bought() && st.game("steam:2").unwrap().family);
+        // an incomplete answer takes nothing away and turns nothing bought into a lent one
+        st.merge_owned(Source::Steam, vec![lent("1", "Bought")]).unwrap();
+        assert!(st.game("steam:1").unwrap().is_bought() && st.any_game("steam:4").is_some());
+        // the whole answer: 2 was bought meanwhile, 4 left the family
+        st.set_owned(Source::Steam, vec![bought(), ScannedGame::new(Source::Steam, "2", "Lent", false)]).unwrap();
+        assert!(st.game("steam:2").unwrap().is_bought() && st.game("steam:4").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_seen_without_a_name_keeps_the_one_it_had() {
+        let d = tmp("nameless");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let game = |id: &str, title: &str, secs, last| {
+            let mut g = ScannedGame::new(Source::Steam, id, title, false);
+            (g.playtime_secs, g.last_played) = (secs, last);
+            g
+        };
+        let healthy = vec![game("1", "One", 600, Some(100)), game("2", "Two", 60, None)];
+        st.apply_scan(vec![report(Source::Steam, Ok(healthy.clone()))]).unwrap();
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![game("1", "", 0, Some(200)), game("2", "", 90, None), game("3", "", 5, None)]))]).unwrap();
+        let seen: Vec<_> = st.games().into_iter().map(|g| (g.id, g.title, g.playtime_secs, g.last_played)).collect();
+        assert_eq!(seen, [("steam:1".into(), "One".to_string(), 600, Some(200)), ("steam:2".into(), "Two".into(), 90, None)], "3 was never known");
+        assert!(st.lib.scanned.values().all(|g| !g.title.is_empty()));
+        // the list is healthy again: it alone counts
+        st.apply_scan(vec![report(Source::Steam, Ok(healthy[..1].to_vec()))]).unwrap();
+        assert_eq!(st.games().iter().map(|g| (g.id.as_str(), g.last_played)).collect::<Vec<_>>(), [("steam:1", Some(100))]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn owned_layer_merges_with_scan_survives_rescan_and_clears() {
         let d = tmp("owned");
@@ -3167,6 +3345,74 @@ mod tests {
         read.unwrap();
         writer.unwrap().join().unwrap().unwrap();
         assert_eq!((on_disk(), store.lock().unwrap().copy_ids().len()), (5, 5));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_panic_under_the_lock_does_not_end_the_session() {
+        let d = tmp("poisoned");
+        let store: SharedStore = Arc::new(Mutex::new(Store::open(Paths::new(&d)).unwrap()));
+        let on_disk = || Store::open(Paths::new(&d)).unwrap().copy_ids().len();
+        let scan = |n: usize| vec![report(Source::Steam, Ok((0..n).map(|i| ScannedGame::new(Source::Steam, i.to_string(), "A", true)).collect()))];
+        let (s, first) = (store.clone(), scan(1));
+        let fell = std::thread::spawn(move || {
+            let _ = s.lock().unwrap().save_later(|s| {
+                s.apply_scan(first).unwrap();
+                panic!("meant to");
+            });
+        });
+        assert!(fell.join().is_err() && store.lock().is_err());
+        assert!(mended(&store).is_dirty(), "the thread that saves is rung");
+        // from here on everybody gets the store again, and a save goes to the disk
+        assert!(store.lock().unwrap().flush().unwrap());
+        assert_eq!(on_disk(), 1);
+        store.lock().unwrap().apply_scan(scan(2)).unwrap();
+        assert_eq!(on_disk(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The other half of the next test: a process of its own that saves until it is killed.
+    #[test]
+    fn saves_until_it_is_killed() {
+        let Some(d) = std::env::var_os("HEX_TEST_SAVES") else { return };
+        let store = Mutex::new(Store::open(Paths::new(PathBuf::from(d))).unwrap());
+        for n in 0..u32::MAX {
+            // the title says how much there is: a mixture of two states would be noticed
+            let title = format!("{n} {}", "x".repeat(200));
+            let games = (0..2000).map(|i| ScannedGame::new(Source::Steam, i.to_string(), title.as_str(), true)).collect();
+            let (r, save) = store.lock().unwrap().save_later(|s| s.apply_scan(vec![report(Source::Steam, Ok(games))]));
+            r.unwrap();
+            save.unwrap().write().unwrap();
+            println!("saved {n}");
+        }
+    }
+
+    #[test]
+    fn a_process_killed_while_it_saves_leaves_a_whole_library() {
+        use std::io::BufRead;
+        let d = tmp("killed");
+        for round in 0..8u64 {
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "store::tests::saves_until_it_is_killed", "--nocapture"])
+                .env("HEX_TEST_SAVES", &d)
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut lines = std::io::BufReader::new(c.stdout.take().unwrap()).lines();
+            let told = |l: Option<std::io::Result<String>>| l.and_then(|l| l.unwrap().rsplit_once("saved ").and_then(|(_, n)| n.parse::<u64>().ok()));
+            while told(Some(lines.next().expect("it goes on until it is killed"))) != Some(1) {}
+            // somewhere in the next save: its text, its bytes, the flush, the change of names
+            std::thread::sleep(std::time::Duration::from_millis(round * 7));
+            c.kill().unwrap();
+            let last = lines.filter_map(|l| told(Some(l))).last().unwrap_or(1);
+            c.wait().unwrap();
+            let st = Store::open(Paths::new(&d)).unwrap();
+            assert!(st.open_warnings().is_empty(), "{:?}", st.open_warnings());
+            let states: HashSet<u64> = st.lib.scanned.values().map(|g| g.title.split(' ').next().unwrap().parse().unwrap()).collect();
+            assert!(states.len() == 1 && st.lib.scanned.len() == 2000, "one state: {states:?}");
+            let n = *states.iter().next().unwrap();
+            assert!(n == last || n == last + 1, "what was said to be saved is there: {n}, told {last}");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

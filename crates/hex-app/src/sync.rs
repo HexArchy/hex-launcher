@@ -328,6 +328,8 @@ pub struct Report {
     pub(crate) rest: syncrest::Changed,
     /// Pictures that did not fit into this run.
     pub(crate) pictures_left: usize,
+    /// What this run has carried, see [`SEEN`]. A click made while the files were still being written is for the next one.
+    seen: (u64, u64),
 }
 
 /// `full` when the disk of this computer is, else `failed`.
@@ -374,7 +376,7 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
         }
     }
     // the store stays locked from reading the library to writing it: a click in between is not lost
-    let (doc, changed, installed, rest, pics) = {
+    let (doc, changed, installed, rest, pics, seen) = {
         let mut st = d.store.lock().map_err(|e| fail(&e))?;
         // the replica must not know a click that a crash can still take away: its absence would look like the user undoing it
         st.flush().map_err(io)?;
@@ -402,7 +404,8 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
             changed = differs(&l, &lib);
             st.replace_library(l).map_err(io)?;
         }
-        (o.replica.doc, changed, c.tell.then(|| installed_here(&st)), rest, pics)
+        let seen = (st.change_count(), syncrest::mark_of(d, &st));
+        (o.replica.doc, changed, c.tell.then(|| installed_here(&st)), rest, pics, seen)
     };
     let own = hex_store::Paths::new(&d.root).user_art();
     let pictures_left = brought.left + syncrest::send(&folder, &own, &doc, &pics, &brought.list, files.key.as_ref());
@@ -465,6 +468,7 @@ fn run_once(d: &Data, c: &mut Config, mut files: Folder, now_ms: i64, clouds: &d
         others,
         rest,
         pictures_left,
+        seen,
     })
 }
 
@@ -529,16 +533,20 @@ pub struct Offer {
 
 static LIVE: Mutex<Option<Status>> = Mutex::new(None);
 static RUNNING: AtomicBool = AtomicBool::new(false);
-/// `Store::change_count` at the end of the last run.
+/// `Store::change_count` when the last run read the library.
 static SEEN: AtomicU64 = AtomicU64::new(u64::MAX);
 /// `syncrest::mark` then.
 static SEEN_REST: AtomicU64 = AtomicU64::new(0);
 /// Pictures are still to come or to go.
 static MORE: AtomicBool = AtomicBool::new(false);
 
+fn changed_since(d: &Data, seen: (u64, u64)) -> bool {
+    d.store.lock().is_ok_and(|s| s.change_count() != seen.0) || syncrest::mark(d) != seen.1
+}
+
 /// Something here has changed since the last run.
 fn pending(d: &Data) -> bool {
-    d.store.lock().is_ok_and(|s| s.change_count() != SEEN.load(Ordering::SeqCst)) || syncrest::mark(d) != SEEN_REST.load(Ordering::SeqCst)
+    changed_since(d, (SEEN.load(Ordering::SeqCst), SEEN_REST.load(Ordering::SeqCst)))
 }
 
 fn live(f: impl FnOnce(&mut Status)) {
@@ -653,8 +661,8 @@ fn run(app: &AppHandle) -> CmdResult<()> {
     RUNNING.store(false, Ordering::SeqCst);
     let out = match r {
         Ok(r) => {
-            SEEN.store(d.store.lock().map(|s| s.change_count()).unwrap_or(u64::MAX), Ordering::SeqCst);
-            SEEN_REST.store(syncrest::mark(&d), Ordering::SeqCst);
+            SEEN.store(r.seen.0, Ordering::SeqCst);
+            SEEN_REST.store(r.seen.1, Ordering::SeqCst);
             MORE.store(r.pictures_left > 0, Ordering::SeqCst);
             if r.changed {
                 crate::commands::emit_library_if_changed(app);
@@ -1160,6 +1168,23 @@ mod tests {
         }
     }
 
+    /// The files go to a slow folder after the library was read: what is clicked then is not in them.
+    #[test]
+    fn a_click_during_a_run_is_left_for_the_next_one() {
+        let t = Tmp::new("during");
+        let mut a = t.pc("a");
+        let changed = |a: &Pc, r: &Report| {
+            let d = Data { root: a.root.clone(), store: &a.store, shop: &a.shop, display: &a.display, launch: &a.launch, room: Default::default() };
+            changed_since(&d, r.seen)
+        };
+        let r = a.sync(T).unwrap();
+        assert!(!changed(&a, &r), "a run is no change of its own");
+        a.s().set_favorite("steam:1", true).unwrap();
+        assert!(changed(&a, &r));
+        let r = a.sync(T + 2000).unwrap();
+        assert!(!changed(&a, &r));
+    }
+
     #[test]
     fn a_pc_says_what_it_has_only_when_asked_to() {
         let t = Tmp::new("tell");
@@ -1355,7 +1380,7 @@ mod tests {
             assert_eq!((s.theme.as_str(), s.home_pins.len(), p.shop.shared().unwrap().0.wishes.len()), ("black", 1, 1));
         }
         // and taking things back works as well
-        b.shop.wishlist_remove("steam:77");
+        b.shop.wishlist_remove("steam:77").unwrap();
         set(&b, &|s| s.home_pins.clear());
         b.s().reset_user_edit("steam:1", None).unwrap();
         b.sync(T + 80_000).unwrap();

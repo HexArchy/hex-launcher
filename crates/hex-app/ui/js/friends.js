@@ -28,7 +28,9 @@ export async function setFriendsCfg(patch) {
   try { set({ friendsCfg: await api.friendsSetConfig(patch) }); await loadFriendsCount(); }
   catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
-
+/** The "show friends" switch where a person presses it. The text beside it also says what an invitation asks Steam, so that is agreed to here
+ * and nowhere else; switching off takes both back (backend). */
+export const switchFriends = (on) => setFriendsCfg({ enabled: on, invites: on });
 
 /** First sign-in (nothing was connected before): the master "show friends" switch comes on by itself. */
 async function autoEnable(wasAny) {
@@ -58,6 +60,8 @@ export async function clearSteamKey() {
 }
 export const openSteamKeyHelp = () => api.shopOpenExternal('https://steamcommunity.com/dev/apikey').catch((e) => { console.error(e); toast(t('store.openFail')); });
 let xboxBusy = false;
+/** The old session of the sign-in window could not be removed: signing in would open on the old account. */
+const sessionStays = (e) => /profile-locked/.test(String((e && e.message) || e));
 export const isXboxBusy = () => xboxBusy;
 /** The sign-in window of Microsoft opens in the backend; resolves when it is closed. */
 export async function xboxSignIn() {
@@ -71,7 +75,7 @@ export async function xboxSignIn() {
     set({ friendsCfg: c });
     const now = c.platforms.find((p) => p.platform === 'xbox');
     if (now && now.connected && !(was && was.connected)) { toast(t('toast.signedIn', { name: 'Xbox' })); await setFriendsCfg({ platform: 'xbox', on: true }); await autoEnable(wasAny); }
-  } catch (e) { console.error(e); toast(t('acc.err.other')); await loadFriendsCfg(); }
+  } catch (e) { console.error(e); toast(t(sessionStays(e) ? 'acc.err.locked' : 'acc.err.other')); await loadFriendsCfg(); }
   xboxBusy = false;
   await loadFriendsCount();
 }
@@ -88,7 +92,7 @@ export async function friendSignIn(platform) {
 export async function xboxCancel() { try { await api.friendsXboxCancel(); } catch (e) { console.error(e); } }
 export async function xboxSignOut() {
   try { set({ friendsCfg: await api.friendsXboxSignOut() }); toast(t('toast.signedOut', { name: 'Xbox' })); await loadFriendsCount(); }
-  catch (e) { console.error(e); toast(t('toast.accFail')); }
+  catch (e) { console.error(e); toast(t(sessionStays(e) ? 'acc.err.locked' : 'toast.accFail')); await loadFriendsCfg(); }
 }
 
 export function bindFriendsEvents() {
@@ -97,7 +101,6 @@ export function bindFriendsEvents() {
   loadFriendsCount();
 }
 
-/** `from`: 'settings' when Back should return to the menu. */
 /** `from`: the overlay Back returns to; `at`: its page and row, when it is not the menu tile. */
 export const openFriends = (from = null, at = null) => set({ friendsFrom: from, friendsAt: at, overlay: 'friends' });
 

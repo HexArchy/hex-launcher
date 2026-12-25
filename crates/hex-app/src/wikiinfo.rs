@@ -1,10 +1,12 @@
 //! Game page facts for games that are not on Steam (Minecraft, Battle.net, EA, Ubisoft, Xbox games...): Wikidata finds the
-//! game by its title (only an item that is a video game, Q7889) and gives developer, publisher, release date, genres and a
+//! game by its number (Steam's, or that of the item for a known game of another launcher), else by its title (only an item that is a video
+//! game, Q7889), and gives developer, publisher, release date, genres and a
 //! picture; the intro of its Wikipedia article (interface language, else English) is the description. The page credits
 //! Wikipedia. Results (also "nothing found") are cached, so a title is looked up at most once per TTL.
 
 use crate::details::{read_cache, write_cache, GameDetails, Shot};
 use hex_core::Lang;
+use hex_shop::guides::{self, Id};
 use hex_shop::net::{enc, Http, UreqHttp};
 use serde_json::Value;
 use std::path::Path;
@@ -96,7 +98,35 @@ fn commons(file: &str, width: u32) -> Option<String> {
 }
 
 /// Looks the game up. `None` only when the network failed (then the caller keeps a stale cache); `Some(empty)` when nothing fits.
-pub(crate) fn lookup(http: &dyn Http, title: &str, ui: Lang) -> Option<GameDetails> {
+pub(crate) fn lookup(http: &dyn Http, id: Option<Id>, title: &str, ui: Lang) -> Option<GameDetails> {
+    let named = match id {
+        None => None,
+        Some(Id::Item(q)) => Some(format!("Q{q}")),
+        Some(steam) => guides::item_of(http, steam).ok()?,
+    };
+    if let Some(item) = named {
+        let e = entities(http, std::slice::from_ref(&item), ui.short())?.get_mut(&item).map(Value::take).unwrap_or_default();
+        // an app number may also stand at a collection or an add-on; the items of the fixed list were looked at
+        if matches!(id, Some(Id::Item(_))) && e.get("claims").is_some() || is_game(&e) {
+            return read_entity(http, &e, ui);
+        }
+    }
+    by_title(http, title, ui)
+}
+
+fn is_game(e: &Value) -> bool {
+    claim_ids(e, "P31").iter().any(|c| c == VIDEO_GAME)
+}
+
+fn entities(http: &dyn Http, ids: &[String], lang: &str) -> Option<Value> {
+    let url = format!(
+        "https://www.wikidata.org/w/api.php?action=wbgetentities&ids={}&props=claims|sitelinks&sitefilter={lang}wiki|enwiki&format=json",
+        ids.join("|")
+    );
+    get_json(http, &url)?.get_mut("entities").map(Value::take)
+}
+
+fn by_title(http: &dyn Http, title: &str, ui: Lang) -> Option<GameDetails> {
     let lang = ui.short();
     let q = clean_title(title);
     if q.is_empty() {
@@ -111,19 +141,16 @@ pub(crate) fn lookup(http: &dyn Http, title: &str, ui: Lang) -> Option<GameDetai
     if ids.is_empty() {
         return Some(GameDetails::default());
     }
-    let ents = get_json(
-        http,
-        &format!(
-            "https://www.wikidata.org/w/api.php?action=wbgetentities&ids={}&props=claims|sitelinks&sitefilter={lang}wiki|enwiki&format=json",
-            ids.join("|")
-        ),
-    )?;
-    let ents = ents.get("entities")?;
+    let ents = entities(http, &ids, lang)?;
     // the first search hit that is a video game (not the franchise, the film or a DLC)
-    let Some(e) = ids.iter().filter_map(|id| ents.get(id)).find(|e| claim_ids(e, "P31").iter().any(|c| c == VIDEO_GAME)) else {
-        return Some(GameDetails::default());
-    };
+    match ids.iter().filter_map(|id| ents.get(id)).find(|e| is_game(e)) {
+        Some(e) => read_entity(http, e, ui),
+        None => Some(GameDetails::default()),
+    }
+}
 
+fn read_entity(http: &dyn Http, e: &Value, ui: Lang) -> Option<GameDetails> {
+    let lang = ui.short();
     let (dev, publ, genre) = (claim_ids(e, "P178"), claim_ids(e, "P123"), claim_ids(e, "P136"));
     let mut want: Vec<String> = dev.iter().chain(&publ).chain(genre.iter().take(4)).cloned().collect();
     want.dedup();
@@ -199,7 +226,12 @@ pub(crate) fn lookup(http: &dyn Http, title: &str, ui: Lang) -> Option<GameDetai
     })
 }
 
-fn cache_name(title: &str, lang: &str) -> String {
+fn cache_name(id: Option<Id>, title: &str, lang: &str) -> String {
+    match id {
+        Some(Id::Steam(a)) => return format!("wiki-s{a}-{lang}.json"),
+        Some(Id::Item(q)) => return format!("wiki-q{q}-{lang}.json"),
+        None => {}
+    }
     // a short stable name: FNV-1a of the cleaned title
     let mut h: u64 = 0xcbf29ce484222325;
     for b in clean_title(title).to_lowercase().bytes() {
@@ -208,15 +240,19 @@ fn cache_name(title: &str, lang: &str) -> String {
     format!("wiki-{h:016x}-{lang}.json")
 }
 
-/// Details from Wikipedia / Wikidata for a game title (cache first; offline falls back to a stale copy, else nothing).
-pub(crate) fn details(dir: &Path, title: &str, lang: &str) -> GameDetails {
+/// Details from Wikipedia / Wikidata for a game, by its number when it has one, else by its title (cache first; offline falls back to a stale copy, else nothing).
+pub(crate) fn details(dir: &Path, id: Option<Id>, title: &str, lang: &str) -> GameDetails {
+    details_with(UreqHttp::new().ok().as_ref().map(|h| h as &dyn Http), dir, id, title, lang)
+}
+
+fn details_with(http: Option<&dyn Http>, dir: &Path, id: Option<Id>, title: &str, lang: &str) -> GameDetails {
     let lang = Lang::from_tag(lang).unwrap_or_default();
-    let path = dir.join(cache_name(title, lang.short()));
+    let path = dir.join(cache_name(id, title, lang.short()));
     let from = |v: Value| serde_json::from_value::<GameDetails>(v).unwrap_or_default();
     if let Some(v) = read_cache(&path, TTL, false) {
         return from(v);
     }
-    match UreqHttp::new().ok().and_then(|h| lookup(&h, title, lang)) {
+    match http.and_then(|h| lookup(h, id, title, lang)) {
         Some(d) => {
             if let Ok(v) = serde_json::to_value(&d) {
                 write_cache(&path, &v);
@@ -245,12 +281,21 @@ mod tests {
         assert_eq!(format_date("+2019-02-00T00:00:00Z", 10, Lang::Fr), "02/2019");
         assert_eq!(format_date("+2009-05-17T00:00:00Z", 11, Lang::Ja), "2009/05/17");
         assert_eq!(format_date("garbage", 11, Lang::Ru), "");
-        assert_eq!(cache_name("Minecraft (TLauncher)", "ru"), cache_name("minecraft", "ru"));
+        assert_eq!(cache_name(None, "Minecraft (TLauncher)", "ru"), cache_name(None, "minecraft", "ru"));
+        assert_eq!(cache_name(Some(Id::Steam(5)), "x", "ru"), "wiki-s5-ru.json");
+        assert_eq!(cache_name(Some(Id::Item(5)), "x", "ru"), "wiki-q5-ru.json");
         assert!(commons("a/b.png", 640).is_none());
         assert_eq!(
             commons("Minecraft - Block.png", 640).as_deref(),
             Some("https://commons.wikimedia.org/wiki/Special:FilePath/Minecraft_-_Block.png?width=640")
         );
+        // Commons sends the page on: to upload. for a picture smaller than asked for, to thumb. for a scaled one. The page may load from each.
+        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = conf.pointer("/app/security/csp").and_then(Value::as_str).unwrap();
+        let img = csp.split(';').find(|d| d.trim().starts_with("img-src")).unwrap();
+        for host in ["commons", "upload", "thumb"] {
+            assert!(img.split(' ').any(|h| h == format!("https://{host}.wikimedia.org")), "{host}");
+        }
     }
 
     #[test]
@@ -272,7 +317,7 @@ mod tests {
             )
             .with_contains("props=labels", r#"{"entities":{"Q10":{"labels":{"ru":{"value":"Студия"}}},"Q20":{"labels":{"en":{"value":"Sandbox"}}}}}"#)
             .with_contains("ru.wikipedia.org", r#"{"query":{"pages":{"1":{"extract":"Игра — компьютерная игра в жанре песочницы, первый абзац.\n\nВторой абзац статьи, тоже достаточно длинный.\nКоротко"}}}}"#);
-        let d = lookup(&http, "Игра (Launcher)", Lang::Ru).unwrap();
+        let d = lookup(&http, None, "Игра (Launcher)", Lang::Ru).unwrap();
         assert!(d.has_data);
         assert_eq!(d.source, "wikipedia");
         assert_eq!(d.developers, ["Студия"]);
@@ -289,13 +334,65 @@ mod tests {
         let http = FakeHttp::new()
             .with_contains("wbsearchentities", r#"{"search":[{"id":"Q2"}]}"#)
             .with_contains("props=claims", r#"{"entities":{"Q2":{"claims":{"P31":[{"mainsnak":{"datavalue":{"value":{"id":"Q11424"}}}}]}}}}"#);
-        let d = lookup(&http, "Some film", Lang::Ru).unwrap();
+        let d = lookup(&http, None, "Some film", Lang::Ru).unwrap();
         assert!(!d.has_data);
-        assert!(lookup(&FakeHttp::new(), "Anything", Lang::Ru).is_none(), "network failure is not cached as nothing");
+        assert!(lookup(&FakeHttp::new(), None, "Anything", Lang::Ru).is_none(), "network failure is not cached as nothing");
         // the labels call fails (rate limit): no half answer
         let half = FakeHttp::new()
             .with_contains("wbsearchentities", r#"{"search":[{"id":"Q1"}]}"#)
             .with_contains("props=claims", r#"{"entities":{"Q1":{"claims":{"P31":[{"mainsnak":{"datavalue":{"value":{"id":"Q7889"}}}}],"P178":[{"mainsnak":{"datavalue":{"value":{"id":"Q10"}}}}]}}}}"#);
-        assert!(lookup(&half, "Game", Lang::Ru).is_none());
+        assert!(lookup(&half, None, "Game", Lang::Ru).is_none());
+    }
+
+    /// An item of kind `kind` with these app numbers, released in `year`.
+    fn item(q: &str, kind: &str, apps: &[u32], year: u32) -> String {
+        let apps: Vec<String> = apps.iter().map(|a| format!(r#"{{"mainsnak":{{"datavalue":{{"value":"{a}"}}}}}}"#)).collect();
+        format!(
+            r#""{q}":{{"claims":{{"P31":[{{"mainsnak":{{"datavalue":{{"value":{{"id":"{kind}"}}}}}}}}],"P1733":[{}],
+               "P577":[{{"mainsnak":{{"datavalue":{{"value":{{"time":"+{year}-00-00T00:00:00Z","precision":9}}}}}}}}]}}}}"#,
+            apps.join(",")
+        )
+    }
+    fn answer(items: &[String]) -> String {
+        format!(r#"{{"entities":{{{}}}}}"#, items.join(","))
+    }
+
+    #[test]
+    fn a_number_finds_the_game_without_its_title() {
+        let asked = |h: &FakeHttp, what: &str| h.calls.lock().unwrap().iter().filter(|u| u.contains(what)).count();
+        let hits = r#"{"query":{"search":[{"title":"Q1"},{"title":"Q2"}]}}"#;
+        // a collection with two numbers and the game: the game
+        let two = answer(&[item("Q1", VIDEO_GAME, &[7, 8], 2001), item("Q2", VIDEO_GAME, &[7], 2002)]);
+        let http = FakeHttp::new().with_contains("haswbstatement", hits).with_contains("wbgetentities", two);
+        assert_eq!(lookup(&http, Some(Id::Steam(7)), "Game", Lang::En).unwrap().release_date, "2002");
+        assert_eq!(asked(&http, "wbsearchentities"), 0);
+        // nobody carries the number, or something that is no game does: the title
+        for found in [r#"{"query":{"search":[]}}"#, r#"{"query":{"search":[{"title":"Q3"}]}}"#] {
+            let http = FakeHttp::new()
+                .with_contains("haswbstatement", found)
+                .with_contains("wbsearchentities", r#"{"search":[{"id":"Q1"}]}"#)
+                .with_contains("wbgetentities", answer(&[item("Q3", "Q209163", &[7], 1990), item("Q1", VIDEO_GAME, &[], 2001)]));
+            assert_eq!(lookup(&http, Some(Id::Steam(7)), "Game", Lang::En).unwrap().release_date, "2001");
+        }
+        // a game of the fixed list, whatever kind its item says it is
+        let http = FakeHttp::new().with_contains("wbgetentities", answer(&[item("Q5", "Q209163", &[], 2004)]));
+        assert_eq!(lookup(&http, Some(Id::Item(5)), "Game", Lang::En).unwrap().release_date, "2004");
+        assert_eq!(http.count(), 1);
+    }
+
+    #[test]
+    fn a_failure_is_not_kept() {
+        let d = std::env::temp_dir().join(format!("hex-wiki-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let read = |h: &FakeHttp| details_with(Some(h), &d, Some(Id::Steam(7)), "Game", "english").release_date;
+        assert_eq!(read(&FakeHttp::new()), "");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+        let http = FakeHttp::new()
+            .with_contains("haswbstatement", r#"{"query":{"search":[{"title":"Q2"}]}}"#)
+            .with_contains("wbgetentities", answer(&[item("Q2", VIDEO_GAME, &[7], 2002)]));
+        assert_eq!((read(&http), read(&FakeHttp::new())), ("2002".to_string(), "2002".to_string()), "then from the disk");
+        assert!(d.join("wiki-s7-en.json").is_file());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

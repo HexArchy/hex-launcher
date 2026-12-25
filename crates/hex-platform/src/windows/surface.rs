@@ -54,9 +54,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::Shell::{SHCreateMemStream, SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetWindowThreadProcessId, IsWindow, MsgWaitForMultipleObjectsEx,
-    PeekMessageW, RegisterClassW, SetForegroundWindow, SetLayeredWindowAttributes, ShowWindow, TranslateMessage, HTTRANSPARENT, LWA_ALPHA, MA_NOACTIVATE, MSG,
-    MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WM_HOTKEY, WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    PeekMessageW, RegisterClassW, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowPos, ShowWindow, TranslateMessage, HTTRANSPARENT, HWND_TOPMOST,
+    LWA_ALPHA, MA_NOACTIVATE, MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SW_SHOWNOACTIVATE,
+    WINDOW_EX_STYLE, WM_HOTKEY, WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 fn failed(what: &'static str) -> impl Fn(windows::core::Error) -> PlatformError {
@@ -499,6 +500,8 @@ struct Window {
     _target: IDCompositionTarget,
     /// Shown with its first picture, never empty.
     shown: bool,
+    /// Its pictures were taken away; the window is still there.
+    empty: bool,
     focus: bool,
     /// Who had the keyboard before.
     before: Option<HWND>,
@@ -543,6 +546,13 @@ fn frame(area: Area, focus: bool) -> windows::core::Result<HWND> {
     }
 }
 
+/// To the front of the windows that are always on top, without the keyboard: many games are one of those themselves, and one that comes back
+/// to the front lies over whatever was there meanwhile.
+fn lift(window: HWND) {
+    // SAFETY: our own window; neither moved nor activated.
+    let _ = unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
+}
+
 impl Window {
     fn new(area: Area, focus: bool) -> windows::core::Result<Window> {
         let gpu = Gpu::new()?;
@@ -560,7 +570,7 @@ impl Window {
             let (comp, target, root, middle) = hang().inspect_err(|_: &windows::core::Error| {
                 let _ = DestroyWindow(window);
             })?;
-            Ok(Window { window, gpu, sheets: Vec::new(), comp, root, middle, _target: target, shown: false, focus, before: None })
+            Ok(Window { window, gpu, sheets: Vec::new(), comp, root, middle, _target: target, shown: false, empty: false, focus, before: None })
         }
     }
 
@@ -609,11 +619,14 @@ impl Surface for Window {
                 let _ = ShowWindow(self.window, SW_SHOWNOACTIVATE);
                 // Windows may refuse: then the game keeps the keyboard, and the hot keys still work
                 self.before = self.focus.then(|| GetForegroundWindow()).filter(|_| SetForegroundWindow(self.window).as_bool());
+            } else if std::mem::take(&mut self.empty) {
+                lift(self.window);
             }
         }
         Ok(())
     }
     fn clear(&mut self) -> Result<()> {
+        self.empty = true;
         self.sheets.iter_mut().try_for_each(|h| self.gpu.give(&mut h.chain, None)).map_err(failed("overlay picture"))
     }
 }
@@ -748,7 +761,7 @@ mod tests {
     use super::*;
     use std::time::Instant;
     use windows::Win32::Graphics::Dxgi::DXGI_ERROR_NOT_CURRENTLY_AVAILABLE;
-    use windows::Win32::UI::WindowsAndMessaging::{GetLayeredWindowAttributes, IsWindowVisible};
+    use windows::Win32::UI::WindowsAndMessaging::{GetLayeredWindowAttributes, GetWindow, IsWindowVisible, GW_HWNDNEXT};
 
     fn sheet((width, height): (u32, u32), items: Vec<Item>) -> Sheet {
         Sheet { part: Part::Panel, at: Area { left: 0, top: 0, width, height }, columns: None, items }
@@ -861,6 +874,23 @@ mod tests {
             known.unwrap();
         }
         assert_eq!((alpha, how), (255, LWA_ALPHA));
+    }
+
+    /// Two windows that are made and never shown: the second is the game that has come back and lies above.
+    #[test]
+    fn what_comes_back_lies_over_a_game_that_is_always_on_top_as_well() {
+        let at = Area { left: 0, top: 0, width: 8, height: 8 };
+        let (ours, game) = (frame(at, false).unwrap(), frame(at, false).unwrap());
+        // SAFETY: windows of this thread; only looks at their order, then ends them.
+        unsafe {
+            let is_above = |a: HWND, b: HWND| std::iter::successors(GetWindow(a, GW_HWNDNEXT).ok(), |w| GetWindow(*w, GW_HWNDNEXT).ok()).any(|w| w == b);
+            let (before, _) = (is_above(game, ours), lift(ours));
+            let after = is_above(ours, game);
+            let seen = IsWindowVisible(ours).as_bool() || IsWindowVisible(game).as_bool();
+            DestroyWindow(ours).unwrap();
+            DestroyWindow(game).unwrap();
+            assert_eq!((before, after, seen), (true, true, false));
+        }
     }
 
     #[test]

@@ -19,10 +19,10 @@ const SAMPLE = [
 ];
 
 export function makeFolderCommands({ games, emit, library, NOW }) {
-  const idle = () => ({ phase: 'idle', root: '', done: 0, total: 0, rows: [], skipped: {}, capped: null, error: null, added: 0 });
+  const idle = () => ({ phase: 'idle', root: '', done: 0, total: 0, rows: [], skipped: { launcher: 0, added: 0, installer: 0, empty: 0, links: 0, unreadable: 0 }, capped: null, error: null, added: 0, emulators: 0 });
   let folders = H.includes('fsfirst') ? [] : [
-    { path: 'D:\\Games', lastScan: NOW - 6 * 86400, missing: false, fresh: 3 },
-    { path: 'F:\\Old games', lastScan: NOW - 90 * 86400, missing: true, fresh: 0 },
+    { path: 'D:\\Games', lastScan: NOW - 6 * 86400, missing: false, fresh: 3, emulators: 0 },
+    { path: 'F:\\Old games', lastScan: NOW - 90 * 86400, missing: true, fresh: 0, emulators: 0 },
   ];
   let job = idle(), run = 0, ids = [], n = 0;
   const copy = () => structuredClone(job);
@@ -37,7 +37,7 @@ export function makeFolderCommands({ games, emit, library, NOW }) {
     }
     const none = H.includes('fsempty') || H.includes('fsgone');
     job.rows = none ? [] : SAMPLE.map(([dir, title, programs, sure, why, args], id) => ({
-      id, title, dir: job.root + '\\' + dir, programs: [...programs], pick: 0, args: args || '', sure, why, edited: false, before: false, on: sure !== 'low',
+      id, title, dir: job.root + '\\' + dir, programs: [...programs], pick: 0, args: args || '', sure, why, edited: false, before: false, on: sure !== 'low', emulator: false,
     }));
     if (!none && H.includes('fsemu')) job.rows.unshift({ id: 100, title: 'PCSX2', dir: job.root + '\\PCSX2', programs: ['pcsx2-qt.exe'], pick: 0, args: '', sure: 'high', why: null, edited: false, before: false, on: true, emulator: true });
     job.error = H.includes('fsgone') ? 'missing' : null;

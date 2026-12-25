@@ -2,16 +2,16 @@
 import { api, onBackendEvent } from './ipc.js';
 import { unitPx } from './scale.js';
 import { onBattery } from './power.js';
-import { state, set, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
+import { state, set, subscribe, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
-import { isMenuOpen, menuCommand, blurMenu, openMenu } from './parts/menu.js';
+import { isMenuOpen, menuCommand, blurMenu, openMenu, closeMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
 import { isPinOpen, pinCommand } from './parts/pinpad.js';
 import { isPromptOpen, promptCommand, promptScroll } from './parts/prompt.js';
 import { isUpdateOpen, updateCommand, updateScroll } from './parts/update.js';
 import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
-import { isStageOpen, stageCommand } from './parts/stage.js';
+import { isStageOpen, stageCommand, endReturn } from './parts/stage.js';
 import { isCouchOpen, couchCommand, toggleCouch } from './parts/couch.js';
 import { t, IS_MAC } from './i18n.js';
 import { wheelSteps } from './wheel.js';
@@ -20,14 +20,17 @@ import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, cachedScrollers, MARK } from './nav.js';
 import { mountTouch } from './touch.js';
 import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
-import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
+import { padKindOf, confirmsRight, createPads, pacer, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
 import { goToNext, canGoNext } from './undo.js';
+import { letterOf } from './keyname.js';
 
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
 /** Steps of their own, which Start does not leave for the menu. */
 const NO_MENU = ['settings', 'wizard', 'edges', 'padtest', 'kidgames'];
+/** The menu and the screens it leads to: the search opens over them, and Back from it is there again. */
+const SEARCHED = ['settings', 'downloads', 'storage', 'trophies', 'stats', 'friends', 'media', 'whatplay'];
 /** Something lies over the screen or the overlay and has the keys. */
 const layerOpen = () => isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isPinOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen() || isStageOpen();
 
@@ -51,8 +54,20 @@ let remote = () => false;
 /** A step from the phone (js/phone.js): the same as a key or a button. */
 export const remoteCommand = (cmd) => remote(cmd);
 
+/** In full screen a pad has no pointer: it goes with the first press and is back with the mouse, a touch, or when the window loses the focus
+ *  (in a store's window the pad steers it). In a window it stays, somebody may look for it there. */
+export function mountPadCursor(root) {
+  let away = false;
+  const apply = () => root.classList.toggle('padcursor', !away && state.input === 'pad' && !!state.fullscreen);
+  subscribe((keys) => { if (keys.has('input') || keys.has('fullscreen')) apply(); });
+  window.addEventListener('blur', () => { away = true; apply(); });
+  window.addEventListener('focus', () => { away = false; apply(); });
+  apply();
+}
+
 export function mountInput(v) {   // v: the mounted views by name
   const root = document.documentElement;
+  mountPadCursor(root);
 
   const zones = () => ZONES[state.screen] || [];
   const items = (sel) => [...document.querySelector(sel).querySelectorAll(FOCUSABLE)].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
@@ -92,8 +107,11 @@ export function mountInput(v) {   // v: the mounted views by name
     return true;
   }
 
-  /** B / Esc on Home: a small menu instead of quitting by accident, hanging under the right end of the top bar. */
+  let leaving = false;   // the menu below is open
+  /** B / Esc on Home: a small menu instead of quitting by accident, hanging under the right end of the top bar. With a controller it is mostly
+   *  one Back too many on the way home, and the next press must not send Hex away: it starts on Cancel, and Start leads on to the menu. */
   function exitDialog() {
+    const onclose = () => { leaving = false; }, index = state.input === 'pad' ? 0 : 1;
     const bar = document.getElementById('topbar');
     const last = bar && [...bar.querySelectorAll('button, .clock, time, span')].filter((e) => e.offsetParent && e.getBoundingClientRect().width).pop();
     const r = last ? last.getBoundingClientRect() : null;
@@ -102,7 +120,8 @@ export function mountInput(v) {   // v: the mounted views by name
       openMenu(null, [
         { label: t('ask.cancel'), run: () => {} },
         { label: t('exit.leaveMode'), run: () => api.quitApp().catch(() => {}) },
-      ], { at, title: t('exit.title'), index: 1 });
+      ], { at, title: t('exit.title'), index, onclose });
+      leaving = true;
       return;
     }
     openMenu(null, [
@@ -110,7 +129,8 @@ export function mountInput(v) {   // v: the mounted views by name
       { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
       { label: inTray() ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
       ...(inTray() ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
-    ], { at, title: t('exit.title'), index: 1 });
+    ], { at, title: t('exit.title'), index, onclose });
+    leaving = true;
   }
 
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */
@@ -124,12 +144,13 @@ export function mountInput(v) {   // v: the mounted views by name
   const press = (cmd, repeat) => (heard() ? padCommand(cmd, (c) => dispatch(c, repeat)) : dispatch(cmd, repeat));
   function run(cmd, repeat) {
     if (state.opening) { state.opening(); return true; }   // the opening before the first screen: any button ends it
+    if (!repeat && endReturn(cmd)) return true;
     if (isCouchOpen()) return couchCommand(cmd, repeat);
     if (cmd === 'system') return repeat || toggleCouch();
-    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd);
+    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd, repeat);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
-    const handled = dispatchInner(cmd);
+    const handled = dispatchInner(cmd, repeat);
     if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
     if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
@@ -138,11 +159,12 @@ export function mountInput(v) {   // v: the mounted views by name
   // no key was pressed here, so the mode stays; only the focus must be seen
   remote = (cmd) => { if (state.input === 'mouse') setMode('kbd', true); root.classList.add('kbd'); return dispatch(cmd); };
 
-  function dispatchInner(cmd) {
+  function dispatchInner(cmd, repeat) {
     if (isStageOpen()) return stageCommand(cmd);
     if (isUpdateOpen()) return updateCommand(cmd);
     if (isOskOpen()) return oskCommand(cmd);
     if (isAskOpen()) return askCommand(cmd);
+    if (leaving && cmd === 'settings') { closeMenu(); return set({ overlay: 'settings' }), true; }
     if (isMenuOpen()) return menuCommand(cmd);   // before the sheet: a long choice of the sheet is a menu
     if (isSheetOpen()) return sheetCommand(cmd);
     if (isPinOpen()) return pinCommand(cmd);
@@ -154,6 +176,10 @@ export function mountInput(v) {   // v: the mounted views by name
     if (cmd === 'settings' && state.overlay && !NO_MENU.includes(state.overlay)) {   // the menu, and Back from it is here again
       const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
       if (at) { settingsFrom('menu', null, { ...at, keep: true, line: row && row.dataset.key }); return true; }   // false: a picture is open, something is being moved
+    }
+    if (cmd === 'search' && SEARCHED.includes(state.overlay)) {
+      const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
+      if (at) { set({ overlay: 'search', searchFrom: { overlay: state.overlay, at: { ...at, keep: true, line: row && row.dataset.key } } }); return true; }
     }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
@@ -196,15 +222,15 @@ export function mountInput(v) {   // v: the mounted views by name
         n && n.focus();
         return true;
       }
-      if (cmd === 'up') { enterFrom(zi, -1); return true; }
+      if (cmd === 'up') { if (!repeat) enterFrom(zi, -1); return true; }
       if (cmd === 'down') { if (!enterFrom(zi, 1)) leaveZone(); return true; }
-      if (cmd === 'accept') { ae.click(); return true; }
+      if (cmd === 'accept') { ae.click(); if (ae.closest('.tabs')) leaveZone(); return true; }   // Games, Store: into the section, as LB / RB do
       if (cmd === 'back') { leaveZone(); return true; }
       return false;
     }
     const view = v[state.screen];
     if (view.command(cmd)) return true;
-    if (cmd === 'up' && zones().length) { enterFrom(zones().length, -1); return true; }
+    if (cmd === 'up' && zones().length) { if (!repeat) enterFrom(zones().length, -1); return true; }   // Up held down ends at the first row, the bars above take a press of their own
     if (cmd === 'back' && state.screen === 'home') { if (!backToOverlay()) exitDialog(); return true; }
     return false;
   }
@@ -215,13 +241,13 @@ export function mountInput(v) {   // v: the mounted views by name
     PageUp: 'pageLeft', PageDown: 'pageRight', Enter: 'accept', Escape: 'back', ContextMenu: 'menu', F2: 'filters',
   };
 
-  // the system menu opens from text fields too, which keep their keys to themselves: capture phase
-  // The Mac's own way to the keys a Mac keyboard lacks or keeps for itself. By `code`: the letters move in other layouts.
+  // The Mac's own way to the keys a Mac keyboard lacks or keeps for itself.
   const macKey = (e) => {
     if (!IS_MAC || !e.metaKey) return null;
     const mods = (e.shiftKey ? 'S' : '') + (e.altKey ? 'A' : '') + (e.ctrlKey ? 'C' : '');
-    return { 'S:KeyM': 'system', 'C:KeyF': 'fullscreen', 'A:KeyF': 'filters', ':Comma': 'settings', ':ArrowLeft': 'prevTab', ':ArrowRight': 'nextTab', ':Enter': 'menu', ':KeyF': 'search', ':KeyK': 'search' }[mods + ':' + e.code] || null;
+    return { 'S:m': 'system', 'C:f': 'fullscreen', 'A:f': 'filters', ':,': 'settings', ':ArrowLeft': 'prevTab', ':ArrowRight': 'nextTab', ':Enter': 'menu', ':f': 'search', ':k': 'search' }[mods + ':' + letterOf(e)] || null;
   };
+  // the system menu opens from text fields too, which keep their keys to themselves: capture phase
   window.addEventListener('keydown', (e) => {
     if (macKey(e) !== 'system' && (e.key !== 'F10' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
     e.preventDefault(); setMode('kbd', true); root.classList.add('kbd'); press('system', e.repeat);
@@ -234,12 +260,13 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); press(e.shiftKey ? 'up' : 'down'); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;   // text fields handle their own keys
     if (mk) { e.preventDefault(); root.classList.add('kbd'); if (!e.repeat) press(mk); return; }
-    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key === 'k')) { e.preventDefault(); press('search'); return; }
-    if (e.ctrlKey && e.key === ',') { e.preventDefault(); press('settings'); return; }
+    const letter = (e.ctrlKey || e.metaKey) && !e.altKey ? letterOf(e) : '';
+    if (letter === 'f' || letter === 'k') { e.preventDefault(); press('search'); return; }
+    if (e.ctrlKey && letter === ',') { e.preventDefault(); press('settings'); return; }
     if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); press(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && state.undo) { e.preventDefault(); press('undo'); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyJ' && isJoinCard()) { e.preventDefault(); root.classList.add('kbd'); if (!layerOpen()) focusJoinCard(); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA' && state.screen === 'library' && !state.overlay) { e.preventDefault(); press('markAll'); return; }
+    if (letter === 'z' && state.undo) { e.preventDefault(); press('undo'); return; }
+    if (letter === 'j' && isJoinCard()) { e.preventDefault(); root.classList.add('kbd'); if (!layerOpen()) focusJoinCard(); return; }
+    if (letter === 'a' && state.screen === 'library' && !state.overlay) { e.preventDefault(); press('markAll'); return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     // Space marks a library tile (multi-select); on a header button it stays the button's own key
     if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); press('mark'); return; }
@@ -376,6 +403,7 @@ export function mountInput(v) {   // v: the mounted views by name
   }
 
   mountGamepad(dispatch, root, stick);
+  onBackendEvent('app-command', (cmd) => { if (state.overlay !== cmd) press(cmd); });   // chosen in the menu bar of macOS
 }
 
 
@@ -392,6 +420,19 @@ function mountGamepad(dispatch, root, stick) {
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
   const REPEAT = BIT.up | BIT.down | BIT.left | BIT.right | BIT.page;
   const pads = createPads();
+  // no system counts a pad as activity: without this the screen goes dark under the hands
+  const padUsed = pacer(30000, () => document.hasFocus(), () => { api.padTouched().catch(() => {}); });
+  // The charge is looked at after a press, every ten minutes (parts/padlow.js); sooner after coming back, or when the last look asks for it.
+  let lookedAt = -Infinity, lookAt = 0, low = null;
+  const lookIn = (ms) => { lookAt = Math.min(lookAt, lookedAt + ms); };
+  function lookAtCharge(now) {
+    if (now < lookAt) return;
+    lookedAt = now; lookAt = now + 600000;
+    setTimeout(async () => {
+      try { low ||= await import('./parts/padlow.js'); const ms = await low.look(); if (ms) lookIn(ms); } catch { /* no charge is known: nothing to say */ }
+    }, 1500);
+  }
+  window.addEventListener('focus', () => lookIn(120000));
   const cfg = { dead: 15, confirm: 'auto', kind: (p) => padKindOf(p.id, hidKind) };
 
   // The browser hands over the pad while another window has the focus too: a game, or the store's window the pad steers as a mouse
@@ -433,13 +474,13 @@ function mountGamepad(dispatch, root, stick) {
       const bit = 1 << i;
       if (!(mask & bit) || !MAP[i]) continue;
       if (!(heldMask & bit)) { heldMask |= bit; downAt[i] = t; if (act) noteActive(act); dueAt[i] = fire(MAP[i]) ? t + FIRST_REPEAT : Infinity; }
-      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i]); }
+      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i], true); }
     }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
     // The right stick takes over only when it is really pushed, then keeps scrolling nearly down to the dead zone, so idle drift never counts.
     if (stickOn ? mag < 0.06 : mag < (state.input === 'pad' ? 0.18 : 0.4)) stickOn = false; else if (!stickOn) { stickOn = true; stickWoke = idleInput(); setMode('pad', true); }
-    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; if (!stickWoke) stick(sy, dt); }
+    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; padUsed(t); if (!stickWoke) stick(sy, dt); }
     if (act) noteActive(act);
     if (mask || stickOn) activeUntil = t + ACTIVE_MS;
     schedule(t);
@@ -466,12 +507,14 @@ function mountGamepad(dispatch, root, stick) {
   }
   // a throwing command must not end the polling loop: the pad would stay dead until the window is hidden and shown
   // false: the press only woke the interface (parts/idle.js), so holding it on does nothing either
-  function fire(cmd) {
+  function fire(cmd, repeat) {
     lastPadAt = performance.now();
+    padUsed(lastPadAt);
     if (idleInput()) return false;
     if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
-    try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
+    try { padCommand(cmd, (c) => dispatch(c, repeat)); } catch (e) { console.error(e); }
+    lookAtCharge(lastPadAt);
     return true;
   }
   const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
@@ -479,9 +522,18 @@ function mountGamepad(dispatch, root, stick) {
   const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, every = IDLE_MS); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (connected()) start(); });
   new MutationObserver(() => { if (parked()) stop(); else if (connected()) start(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  window.addEventListener('gamepadconnected', start);
+  window.addEventListener('gamepadconnected', () => {
+    start();
+    lookIn(120000);
+    if (low) low.padBack();
+    // Rust looks for it now, so the first press is felt; not when it has nothing to do with pads, and not beside a game: the pad is the game's
+    const playing = Object.values(state.running || {}).some((r) => r !== 'closing');
+    if (!playing && ((state.settings.vibration || 'soft') !== 'off' || (state.settings.lightBar || 'keep') !== 'keep')) api.hapticStatus().catch(() => {});
+  });
   window.addEventListener('gamepaddisconnected', () => {
-    if (!connected()) stop();
+    if (connected()) return;
+    stop();
+    if (low) low.padGone(connected, performance.now() - lastPadAt);
   });
   if (connected()) start();
 }

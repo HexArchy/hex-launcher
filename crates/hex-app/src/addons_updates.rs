@@ -55,7 +55,7 @@ pub async fn addons_look(app: AppHandle, pressed: bool) -> Result<Look, String> 
     blocking(app, move |h| Ok(h.look(pressed, now(), source().as_ref(), &http_get))).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_set_looks(state: State<'_, AppState>, on: bool) {
     state.addons.set_looks_for_updates(on);
 }

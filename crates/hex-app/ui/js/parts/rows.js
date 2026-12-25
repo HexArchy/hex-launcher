@@ -2,7 +2,7 @@
 // (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
 // kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | card (what the page is about: picture, label, desc; not focusable) | head (section title, not focusable) | block (an element of the page's own, `node`, always the same one; not focusable).
 // An action says more with `chev` (it lets choose: a menu, a field), `danger` (it takes something away, after a question) or `locked` (it asks for the PIN first).
-import { h, ico, enter } from '../dom.js';
+import { h, ico, enter, softTop } from '../dom.js';
 import { t } from '../i18n.js';
 import { launcherMark } from './launchermark.js';
 import { avatarEl } from '../steam.js';
@@ -87,7 +87,7 @@ export function createRows(list) {
     if (sel) reveal(sel);
   }
 
-  list.addEventListener('scroll', () => list.classList.toggle('scrolled', list.scrollTop > 2), { passive: true });
+  softTop(list);
   // a window that became smaller must not leave the row in focus under its edge
   addEventListener('resize', () => requestAnimationFrame(() => { const el = list.querySelector('.st-row.on'); if (el && el.getClientRects().length) reveal(el); }));
 

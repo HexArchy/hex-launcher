@@ -1,12 +1,12 @@
 // PINs and child profiles: what the page does about them. Every rule is kept by the backend (src/family/mod.rs); here is only what to ask and to hide.
 import { api, onBackendEvent } from './ipc.js';
-import { state, set, subscribe, setLibrary, isChild } from './state.js';
+import { state, set, subscribe, setLibrary, isChild, feature } from './state.js';
 import { t, lang } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { askPin, askNewPin, pinInfo, pinBehind, isPinOpen } from './parts/pinpad.js';
 import { openMenu, closeMenu } from './parts/menu.js';
 import { askChoice } from './parts/ask.js';
-import { fmtDur } from './util.js';
+import { fmtDur, clockText } from './util.js';
 
 const why = (e) => (/family:(\w+)/.exec(String((e && e.message) || e)) || [])[1] || '';
 export const profileName = (p) => (p && p.name) || t('prof.main');
@@ -107,13 +107,16 @@ export function refused(e, again = null, game = null, pressedAt = null) {
   const k = why(e);
   if (k === 'day' || k === 'evening' || (k === 'game' && game)) {
     closeMenu();
-    askChoice({ title: t('fam.no.' + k), buttons: [[t('fam.ask'), true]], byItself: pressedAt == null, pressedAt }).then((yes) => { if (yes) askParent(null, again, k === 'game' ? game : null); });
+    askChoice({ title: t('fam.no.' + k), buttons: [[t('fam.ask'), true]], byItself: pressedAt == null, pressedAt, hint: k === 'evening' ? morning() : '' }).then((yes) => { if (yes) askParent(null, again, k === 'game' ? game : null); });
     return true;
   }
   if (!['game', 'child', 'locked'].includes(k)) return false;
   toast(t(k === 'game' ? 'fam.no.game' : 'fam.no.child'));
   return true;
 }
+
+/** An evening that is over lasts until six (MORNING in src/family/clock.rs). */
+export const morning = () => t('fam.morning', { h: clockText(new Date(2000, 0, 1, 6)) });
 
 let asked = null;   // the question that waits on a parent's phone
 
@@ -173,7 +176,7 @@ export async function showLock() {
   const me = list.find((p) => p.id === f.profile), others = list.filter((p) => p.id !== f.profile);
   const over = (list, o) => { openMenu(null, list, { ...o, onclose: () => pinBehind(false) }); pinBehind(true); };
   const pick = (from = others) => over(from.map((p) => ({ label: profileName(p), run: () => leave(p) })), { title: t('pin.other') });
-  const exit = () => over([{ label: t('ask.cancel'), run: () => {} }, { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) }, { label: t('exit.close'), run: () => api.quitApp().catch(() => {}) }], { title: t('exit.title'), index: 1 });
+  const exit = () => over([{ label: t('ask.cancel'), run: () => {} }, ...(feature('windowed') ? [{ label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) }] : []), { label: t('exit.close'), run: () => api.quitApp().catch(() => {}) }], { title: t('exit.title'), index: 1 });
   const other = (from) => ({ label: t('pin.other') + '…', run: () => pick(from) });
   const show = () => askPin({ lock: true, back: exit, wait: f.wait, note: f.broken ? t('pin.broken') : '',
     title: f.pins.includes(f.profile) ? t('pin.enter', { name: profileName(me) }) : t('pin.parent'), run: (pin) => api.familyUnlock(pin),

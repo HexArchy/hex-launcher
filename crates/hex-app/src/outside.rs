@@ -55,8 +55,7 @@ impl Ticker {
                 return IDLE;
             }
             if self.watcher.is_old(&store) {
-                // only for Microsoft Store games, whose command does not ask the library
-                self.watcher.learn(&store, &|g| crate::commands::plain_cmd(&state, g).ok());
+                self.watcher.learn(&store);
             }
         }
         let at = Instant::now();
@@ -77,7 +76,7 @@ pub fn switched() {
 }
 
 /// What runs now, for a page that was not there when it started.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn games_running(state: State<'_, AppState>) -> Vec<GameStateEvent> {
     let mut out = Vec::new();
     for (id, runs) in crate::phone::playing() {

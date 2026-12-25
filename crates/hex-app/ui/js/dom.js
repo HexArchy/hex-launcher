@@ -38,6 +38,8 @@ export function ico(name, cls = '') {
 /** The button that has the focus, to hang a menu on; null when a whole screen or a layer holds it (parts/a11y.js). */
 export const focusedButton = () => { const e = document.activeElement; return e && e.matches('button') && e.offsetParent ? e : null; };
 export const $ = (sel, root = document) => root.querySelector(sel);
+/** A list that scrolls: marked `scrolled` once something has gone under its top edge, which is soft from then on. */
+export const softTop = (el) => { el.addEventListener('scroll', () => el.classList.toggle('scrolled', el.scrollTop > 2), { passive: true }); return el; };
 export const reducedMotion = () => document.documentElement.classList.contains('reduce-motion');
 
 // the running entrance of an element; asking getAnimations() instead forced a style pass per element on every Home move

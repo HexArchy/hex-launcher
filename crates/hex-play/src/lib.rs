@@ -172,6 +172,14 @@ impl Reading {
     }
 }
 
+/// Reads frames alone until `pids` closes: the same loop, for the bench (`examples/frames_cost.rs`).
+pub fn read_frames(source: &dyn FrameSource, pids: Receiver<Vec<u32>>, look: Duration) -> Summary {
+    let (post, mail) = Post::new(0);
+    std::thread::spawn(move || pids.into_iter().all(|p| post.send(Line::Pids(p))));
+    let nothing = hex_platform::unsupported::Unsupported(hex_platform::Reason::NotOnThisOs);
+    measure(source, Beside::new(&nothing, &nothing, || 0), &mail, look, &mut |_| {}).unwrap_or_else(|| Summary::unknown(Why::Failed, 0))
+}
+
 /// Reads frames and serves the overlay until `input` closes. None: nobody asked for numbers.
 fn measure(source: &dyn FrameSource, mut beside: Beside, input: &Mail, look: Duration, say: &mut dyn FnMut(Said)) -> Option<Summary> {
     let (mut reading, mut stats, mut of) = (Reading::Not, true, Vec::new());

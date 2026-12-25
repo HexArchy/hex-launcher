@@ -41,6 +41,8 @@ const PARENT_FOR: Duration = Duration::from_secs(10 * 60);
 /// The PIN given on a switch opens the profile after the restart, once and only this long (seconds).
 const PASS_FOR: i64 = 60;
 const MAX_GAMES: usize = 5000;
+/// Names in one line of a child's page.
+const WEEK_GAMES: usize = 4;
 /// Saturday and Sunday.
 const WEEKEND: u8 = 0b110_0000;
 
@@ -622,6 +624,17 @@ impl Family {
         self.pin(&[profile.to_string()], pin, clock).map(drop)
     }
 
+    /// The name of the open profile is free to change, a child's is a parent's to give, another one with a PIN asks for it.
+    fn may_rename(&self, profile: &str, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
+        if lock(&self.inner).is_child(profile) {
+            return self.as_parent(clock).map(drop);
+        }
+        if profile == self.me || lock(&self.pins).get(profile).is_none() {
+            return Ok(());
+        }
+        self.pin(&[profile.to_string()], pin, clock).map(drop)
+    }
+
     /// May a backup with this tag be looked at and restored here? The one of a profile that has a PIN on this PC asks for it; every
     /// other file (another PC, a profile that is gone, no tag, PINs reset) belongs to nobody who could be asked.
     fn open_backup(&self, tag: Option<&str>, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
@@ -670,13 +683,14 @@ impl Family {
         Ok(())
     }
 
-    fn week(&self, id: &str, now: i64, zone: &hex_store::zone::Zone, clock: Instant) -> CmdResult<u64> {
+    fn week(&self, id: &str, now: i64, zone: &hex_store::zone::Zone, clock: Instant) -> CmdResult<Week> {
         self.is_parent(clock)?;
         if !lock(&self.inner).is_child(id) {
             return Err(gate::NO_CHILD.into());
         }
         let theirs = hex_store::Store::open(hex_store::Paths::new(profiles::root_of(&self.base, id))).map_err(|e| e.to_string())?;
-        Ok(crate::stats::build(&theirs.play_log(), now, zone, None).week.secs / 60)
+        let (sum, games) = crate::stats::week(&theirs.play_log(), now, zone, WEEK_GAMES + 1);
+        Ok(Week { minutes: sum.secs / 60, more: games.len() > WEEK_GAMES, games: games.into_iter().take(WEEK_GAMES).collect() })
     }
 
     fn parents_pin(&self, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
@@ -747,6 +761,16 @@ impl Family {
             children,
         }
     }
+}
+
+/// What a child played in the last seven days.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Week {
+    minutes: u64,
+    /// The names, most played first.
+    games: Vec<String>,
+    /// There were others.
+    more: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -991,6 +1015,7 @@ fn show(app: &AppHandle) {
     }
     crate::media::forget(app);
     let _ = crate::commands::emit_library_changed(app);
+    crate::overlay::ingame::changed(app);
 }
 
 // ---- commands
@@ -1010,6 +1035,7 @@ pub fn family_state(app: AppHandle) -> CmdResult<StateView> {
 #[tauri::command(async)]
 pub fn family_unlock(app: AppHandle, pin: String) -> CmdResult<StateView> {
     get()?.unlock(&pin, Instant::now())?;
+    crate::overlay::ingame::changed(&app);
     state_of(&app)
 }
 
@@ -1091,9 +1117,9 @@ pub fn family_child_end(app: AppHandle, profile: String) -> CmdResult<StateView>
     state_of(&app)
 }
 
-/// Minutes a child played in the last seven days, from the sessions in the child's own library. For its page, so only after the parent's PIN.
+/// What a child played in the last seven days, from the sessions in the child's own library. For its page, so only after the parent's PIN.
 #[tauri::command(async)]
-pub fn family_week(profile: String, tz_offset_min: i32) -> CmdResult<u64> {
+pub fn family_week(profile: String, tz_offset_min: i32) -> CmdResult<Week> {
     get()?.week(&profile, hex_store::now_unix(), &hex_store::zone::Zone::new(Vec::new(), tz_offset_min), Instant::now())
 }
 
@@ -1148,6 +1174,12 @@ fn delete_with(f: &Family, id: &str, pin: Option<&str>) -> CmdResult<()> {
     // the rules go last: what is left of a profile that could not be deleted keeps them
     f.gone(id);
     Ok(())
+}
+
+pub fn rename_profile(id: &str, name: &str, pin: Option<&str>) -> CmdResult<()> {
+    let f = get()?;
+    f.may_rename(id, pin, Instant::now())?;
+    profiles::rename(&f.base, id, name)
 }
 
 pub fn created_profile(id: &str) {

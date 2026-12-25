@@ -1,5 +1,5 @@
 // Mock of the game-page extras (see crates/hex-app/src/{launchopts,stats,extras}.rs).
-// Design-time: #...&extras (achievements and friends set up), #...&hltb (HowLongToBeat on), #...&nopcgw,
+// Design-time: #...&extras (achievements set up), #...&hltb (HowLongToBeat on), #...&nopcgw,
 // #...&noshots, #...&nostats (empty play log), #...&nolaunchinfo.
 
 const H = location.hash;
@@ -95,8 +95,10 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       // games whose own pre-launcher takes a skip argument (REDprelauncher, Larian's launcher)
       const skipArg = !g.installDir ? null : /cyberpunk|witcher/i.test(g.title) ? '--launcher-skip' : /baldur/i.test(g.title) ? '--skip-launcher' : null;
       const exes = g.installDir ? [g.title.replace(/[^\w]/g, '') + '.exe', 'bin/' + g.title.replace(/[^\w]/g, '') + '64.exe', 'Launcher/start.exe'] : [];
+      // GOG lists the starts of some games by name
+      const tasks = g.source === 'gog' && exes.length ? [{ name: g.title, exe: exes[0], args: '', primary: true }, { name: 'DirectX 12', exe: exes[0], args: '-dx12', primary: false }, { name: 'Settings', exe: 'setup.exe', args: '', primary: false }] : [];
       const noGalaxy = location.hash.includes('&nogalaxy');   // GOG games from offline installers
-      return { args: o.args, exe: o.exe, exes, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', ...(noGalaxy ? [] : ['gog'])].includes(g.source),
+      return { args: o.args, exe: o.exe, exes, tasks, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', ...(noGalaxy ? [] : ['gog'])].includes(g.source),
         canUninstall: g.installed && UNINSTALLS.includes(g.source), manageOpensPage: !['steam', 'epic', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'].includes(g.source), ownUninstaller: ['legacy', 'riot', 'battlenet', 'ea'].includes(g.source) || (g.source === 'gog' && noGalaxy), skipArg, skipLauncher: !!o.skip, galaxy: g.source === 'gog' && !!g.installed && !noGalaxy };
     },
     set_launch_options: async ({ id, args, exe, skip }) => {
@@ -114,7 +116,7 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       if (flag('nopcgw') || !(STEAMISH(id) || (find(id) && find(id).source === 'steam'))) return null;
       const t = (find(id) || { title: 'Game' }).title.replace(/[^\w ]/g, '').replace(/ /g, '');
       return { title: t, url: 'https://www.pcgamingwiki.com/wiki/' + t, saves: ['%APPDATA%\\' + t + '\\<user id>', '%USERPROFILE%\\Documents\\' + t + '\\Saves'],
-        cloud: ['Steam'], hdr: 'true', ultrawide: 'hackable', controller: 'full' };
+        cloud: ['Steam'], hdr: 'true', ultrawide: 'hackable', controller: 'full', saveRows: [] };
     },
     get_hltb: async ({ id, title }) => {
       await sleep(600);
@@ -124,12 +126,6 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       if (!name) return null;
       const n = 8 + (name.length * 7) % 40;
       return { name, main: n, plus: Math.round(n * 1.6 * 2) / 2, full: Math.round(n * 2.7 * 2) / 2 };
-    },
-    get_friends: async ({ id }) => {
-      await sleep(500);
-      if (!cfg.enabled || !cfg.hasKey || !(STEAMISH(id) || (find(id) && find(id).source === 'steam'))) return null;
-      const g = find(id);
-      return { total: 38, online: 9, playing: [{ name: 'Артём', game: g ? g.title : 'Эта игра', sameGame: true, avatar: null }, { name: 'Maria', game: 'Counter-Strike 2', sameGame: false, avatar: null }, { name: 'neon_fox', game: "Baldur's Gate 3", sameGame: false, avatar: null }] };
     },
     get_extras_settings: async () => ({ ...cfg }),
     set_extras_settings: async ({ enabled, key, profile, hltb }) => {

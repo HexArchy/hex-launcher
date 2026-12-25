@@ -4,8 +4,9 @@
 //! variables, which every child inherits. A game, `steam` or `zenity` then loads libraries of another distribution and crashes.
 //! [`host_command`] gives a child the environment the desktop had. On Windows and macOS it is a plain `Command`.
 
+use crate::platform::Os;
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// A command for a program of the system (not a part of Hex).
@@ -50,6 +51,27 @@ pub fn app_exe() -> std::io::Result<PathBuf> {
     image.map_or_else(std::env::current_exe, Ok)
 }
 
+/// This copy of Hex will not be found here next time: macOS started it from the opened disk image, or from the hidden copy it makes of
+/// a download nobody has moved yet (App Translocation). It can neither replace itself nor be named in anything that starts it later.
+pub fn in_passing() -> bool {
+    std::env::current_exe().is_ok_and(|e| passing_place(Os::current(), &e, read_only(&e)))
+}
+
+#[cfg(unix)]
+fn read_only(path: &Path) -> bool {
+    crate::unix::read_only(path)
+}
+#[cfg(not(unix))]
+fn read_only(_: &Path) -> bool {
+    false
+}
+
+/// Pure: [`in_passing`] for a program at `exe`; `read_only`: nothing can be written on its volume.
+pub fn passing_place(os: Os, exe: &Path, read_only: bool) -> bool {
+    let exe = exe.to_string_lossy();
+    os == Os::Macos && (exe.contains("/AppTranslocation/") || read_only && exe.starts_with("/Volumes/"))
+}
+
 /// What has to be decided before the window system starts: call it first in `main`, while there is one thread.
 /// WebKitGTK shows a blank window with NVIDIA's own driver unless it shares pictures through memory. A value set by the user wins.
 pub fn prepare() {
@@ -74,6 +96,16 @@ pub fn steam_is_our_host() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_disk_image_and_a_download_that_was_never_moved_are_places_in_passing() {
+        let at = |p: &str, ro: bool| passing_place(Os::Macos, Path::new(p), ro);
+        assert!(at("/Volumes/Hex Launcher/Hex Launcher.app/Contents/MacOS/hex-launcher", true));
+        assert!(at("/private/var/folders/x1/T/AppTranslocation/0F/d/Hex Launcher.app/Contents/MacOS/hex-launcher", true));
+        assert!(!at("/Volumes/Games SSD/Hex Launcher.app/Contents/MacOS/hex-launcher", false), "an outer drive is a fine place");
+        assert!(!at("/Applications/Hex Launcher.app/Contents/MacOS/hex-launcher", false));
+        assert!(!passing_place(Os::Linux, Path::new("/Volumes/x/hex-launcher"), true));
+    }
 
     #[test]
     fn children_do_not_see_the_appimage() {

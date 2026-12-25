@@ -37,6 +37,15 @@ pub fn validate(q: &CatalogQuery) -> Result<(), String> {
     Ok(())
 }
 
+/// What a rating of Valve is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rated {
+    Deck,
+    Machine,
+    /// SteamOS on any other computer.
+    SteamOs,
+}
+
 impl ShopService {
     fn catalog_item(&self, ctx: &Ctx, g: &RawGame, owned: &Owned, wl: &Wishlist, at: i64, stale: bool) -> CatalogItem {
         let key = format!("steam:{}", g.id);
@@ -233,12 +242,16 @@ impl ShopService {
         }
     }
 
-    /// Valve's Steam Deck rating of a Steam game: 0 unknown, 1 unsupported, 2 playable, 3 verified. Cached with the facts of the store page;
-    /// without `network` only what is there already.
-    pub fn deck_rating(&self, appid: u32, network: bool) -> u8 {
+    /// Valve's own rating of a Steam game: 0 unknown, 1 unsupported, 2 playable, 3 verified (never given for [`Rated::SteamOs`]). Cached with
+    /// the facts of the store page; without `network` only what is there already.
+    pub fn valve_rating(&self, appid: u32, on: Rated, network: bool) -> u8 {
         self.with_ctx(network, |ctx| {
             let region = ctx.settings.region.clone();
-            catalog::game_info(ctx, appid, &region, "en", network).value.map_or(0, |g| g.deck)
+            catalog::game_info(ctx, appid, &region, "en", network).value.map_or(0, |g| match on {
+                Rated::Deck => g.deck,
+                Rated::Machine => g.machine,
+                Rated::SteamOs => g.steam_os,
+            })
         })
     }
 
@@ -322,11 +335,7 @@ impl ShopService {
 
     pub fn set_ignored(&self, key: &str, on: bool) -> Result<(), String> {
         steam_app_id(key).ok_or("only steam:<appid> can be hidden")?;
-        let mut w = self.lock();
-        if w.set_ignored(key, on) {
-            self.save(&w);
-        }
-        Ok(())
+        self.change(|w| w.set_ignored(key, on)).map(drop)
     }
 
     pub fn ignored(&self) -> Vec<String> {

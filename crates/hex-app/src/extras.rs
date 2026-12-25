@@ -1,5 +1,5 @@
-//! Extra data for the details screen: PCGamingWiki facts, local Steam screenshots, HowLongToBeat (opt-in, unofficial) and,
-//! once the user sets it up, achievements and friends activity.
+//! Extra data for the details screen: PCGamingWiki facts, local Steam screenshots, HowLongToBeat (opt-in, unofficial) and
+//! whose Steam profile the achievements are read from.
 //!
 //! Everything is public data and nothing is needed by default. The optional Steam Web API key is typed in settings and kept
 //! in the encrypted account vault (Windows DPAPI, like the sign-in keys). `extras.json` holds only the switches. An older
@@ -26,7 +26,6 @@ type CmdResult<T> = Result<T, String>;
 
 const PCGW_TTL: i64 = 7 * 86_400;
 const HLTB_TTL: i64 = 30 * 86_400;
-const FRIENDS_TTL: i64 = 5 * 60;
 const FAIL_PAUSE: Duration = Duration::from_secs(10 * 60);
 
 // ------------------------------------------------------------------ the user's opt-in settings
@@ -34,7 +33,7 @@ const FAIL_PAUSE: Duration = Duration::from_secs(10 * 60);
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct CfgData {
-    /// Achievements and friends activity (needs a profile link / id, or the key).
+    /// Achievements (needs a profile link / id, or the key).
     pub(crate) enabled: bool,
     /// Optional Steam Web API key. Never sent to the UI, never logged. It lives in the vault; this field is only read from an
     /// old `extras.json` (migration) and never written back.
@@ -65,8 +64,21 @@ pub struct CfgView {
     pub hltb: bool,
 }
 
+/// The game page used to ask Steam by itself who plays, and kept the answers. Now it reads the friends list, which knows whether it may.
+fn forget_old_friends(dir: &Path) {
+    let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let ours = |n: &str| n.strip_prefix("friends-").and_then(|n| n.strip_suffix(".json")?.split_once('-')).is_some_and(|(a, b)| number(a) && number(b));
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_name().to_str().is_some_and(ours) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 impl Cfg {
     pub fn open(root: &Path, vault: Arc<hex_accounts::Accounts>) -> Cfg {
+        let cache = root.join("store-cache");
+        std::thread::spawn(move || forget_old_friends(&cache));
         let path = root.join("extras.json");
         let mut d = persist::read_json_lenient::<CfgData>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
         if !d.key.is_empty() {
@@ -477,7 +489,7 @@ fn wikitext(v: &Value) -> Option<&str> {
 }
 
 /// A game Steam does not have: the page with exactly this title. Only the title is sent.
-fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
+pub(crate) fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
     let name: String = title.chars().filter(|c| !matches!(c, '™' | '®' | '©')).collect();
     let name = name.trim();
     if name.is_empty() || name.len() > 200 || name.contains(['#', '<', '>', '[', ']', '|', '{', '}', '_']) {
@@ -497,7 +509,7 @@ fn fetch_pcgw_title(http: &dyn Http, title: &str) -> Result<Option<Pcgw>, ()> {
 }
 
 /// Ok(None): the wiki has no page for this appid. Err: the service could not be asked.
-fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
+pub(crate) fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
     let html = match http.get(&format!("https://www.pcgamingwiki.com/api/appid.php?appid={appid}")) {
         Ok(b) => String::from_utf8_lossy(&b).into_owned(),
         Err(NetError::NotFound) => return Ok(None),
@@ -523,7 +535,7 @@ fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
 }
 
 fn pcgw_blocking(app: &AppHandle, id: &str) -> Option<Pcgw> {
-    pcgw_for(app, resolve_appid(app, id)?)
+    pcgw_for(app, resolve_appid(app, id).or_else(|| crate::details::battlenet_appid(id))?)
 }
 
 pub(crate) fn pcgw_for(app: &AppHandle, appid: u32) -> Option<Pcgw> {
@@ -749,7 +761,7 @@ pub async fn library_hltb(app: AppHandle, warm: bool) -> CmdResult<LibraryHltb> 
     .map_err(|e| e.to_string())?
 }
 
-// ------------------------------------------------------------------ Steam account: achievements and friends
+// ------------------------------------------------------------------ the Steam account of the achievements
 
 fn steam_id64(s: &str) -> bool {
     s.len() == 17 && s.starts_with("7656") && s.chars().all(|c| c.is_ascii_digit())
@@ -809,7 +821,7 @@ fn xml_tag(s: &str, name: &str) -> Option<String> {
     Some(v.trim().to_string())
 }
 
-fn resolve_vanity(http: &dyn Http, name: &str) -> Option<String> {
+pub(crate) fn resolve_vanity(http: &dyn Http, name: &str) -> Option<String> {
     let b = http.get(&format!("https://steamcommunity.com/id/{}?xml=1", enc(name))).ok()?;
     xml_tag(&String::from_utf8_lossy(&b), "steamID64").filter(|i| steam_id64(i))
 }
@@ -827,100 +839,6 @@ pub(crate) fn steam_account(app: &AppHandle, http: &dyn Http) -> Option<String> 
         return Some(i);
     }
     loginusers_id(&hex_store::steamart::steam_root_from(&state.sources)?)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Friend {
-    pub name: String,
-    pub game: String,
-    pub same_game: bool,
-    pub avatar: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Friends {
-    pub total: u32,
-    pub online: u32,
-    /// Friends in a game right now, the ones in this game first.
-    pub playing: Vec<Friend>,
-}
-
-pub fn parse_friends(players: &Value, total: u32, appid: u32) -> Friends {
-    let list = players.pointer("/response/players").and_then(Value::as_array).cloned().unwrap_or_default();
-    let mut online = 0;
-    let mut playing = Vec::new();
-    for p in &list {
-        if p.get("personastate").and_then(Value::as_u64).unwrap_or(0) > 0 {
-            online += 1;
-        }
-        let gid = p.get("gameid").and_then(|g| g.as_str().map(str::to_string).or_else(|| g.as_u64().map(|n| n.to_string())));
-        let Some(gid) = gid else { continue };
-        let name = p.get("personaname").and_then(Value::as_str).unwrap_or("").to_string();
-        if name.is_empty() {
-            continue;
-        }
-        let avatar = p.get("avatarmedium").and_then(Value::as_str).filter(|u| u.starts_with("https://") && u.contains(".steamstatic.com/")).map(str::to_string);
-        playing.push(Friend {
-            name,
-            game: p.get("gameextrainfo").and_then(Value::as_str).unwrap_or("").to_string(),
-            same_game: gid == appid.to_string(),
-            avatar,
-        });
-    }
-    playing.sort_by(|a, b| b.same_game.cmp(&a.same_game).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
-    playing.truncate(8);
-    Friends { total, online, playing }
-}
-
-fn fetch_friends(http: &dyn Http, key: &str, steamid: &str, appid: u32) -> Result<Option<Friends>, ()> {
-    let list = match http.get(&format!("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?key={key}&steamid={steamid}&relationship=friend")) {
-        Ok(b) => b,
-        Err(NetError::NotFound | NetError::Forbidden) => return Ok(None), // private friend list
-        Err(_) => return Err(()),
-    };
-    let v: Value = serde_json::from_slice(&list).map_err(|_| ())?;
-    let ids: Vec<String> = v
-        .pointer("/friendslist/friends")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|f| f.get("steamid").and_then(Value::as_str)).filter(|i| steam_id64(i)).take(300).map(str::to_string).collect())
-        .unwrap_or_default();
-    if ids.is_empty() {
-        return Ok(None);
-    }
-    let mut players = json!({ "response": { "players": [] } });
-    for chunk in ids.chunks(100) {
-        let Ok(b) = http.get(&format!("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={}", chunk.join(","))) else {
-            return Err(());
-        };
-        let part: Value = serde_json::from_slice(&b).map_err(|_| ())?;
-        if let (Some(dst), Some(src)) =
-            (players.pointer_mut("/response/players").and_then(Value::as_array_mut), part.pointer("/response/players").and_then(Value::as_array))
-        {
-            dst.extend(src.iter().cloned());
-        }
-    }
-    Ok(Some(parse_friends(&players, ids.len() as u32, appid)))
-}
-
-#[tauri::command]
-pub async fn get_friends(app: AppHandle, id: String) -> CmdResult<Option<Friends>> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let cfg = state.extras.data();
-        if !cfg.enabled || cfg.key.is_empty() {
-            return None; // friends need the key; without one the block stays hidden
-        }
-        let appid = resolve_appid(&app, &id)?;
-        let h = http()?;
-        let g = Gated { http: h, gate: gate("steam") };
-        let steamid = steam_account(&app, &g)?;
-        let path = cache_dir(&app)?.join(format!("friends-{steamid}-{appid}.json"));
-        cached(&path, FRIENDS_TTL, "friends", || fetch_friends(&g, &cfg.key, &steamid, appid)).filter(|f| !f.playing.is_empty())
-    })
-    .await
-    .map_err(|e| e.to_string())
 }
 
 // ------------------------------------------------------------------ settings commands
@@ -1038,26 +956,17 @@ mod tests {
     }
 
     #[test]
-    fn friends_in_this_game_come_first() {
-        let players = json!({ "response": { "players": [
-            { "personaname": "zed", "personastate": 1, "gameid": "99", "gameextrainfo": "Other", "avatarmedium": "https://avatars.fastly.steamstatic.com/a.jpg" },
-            { "personaname": "amy", "personastate": 3, "gameid": "7", "gameextrainfo": "This" },
-            { "personaname": "bob", "personastate": 1 },
-            { "personaname": "off", "personastate": 0 } ] } });
-        let f = parse_friends(&players, 4, 7);
-        assert_eq!((f.total, f.online), (4, 3));
-        assert_eq!(f.playing.iter().map(|p| (p.name.as_str(), p.same_game)).collect::<Vec<_>>(), vec![("amy", true), ("zed", false)]);
-        assert!(f.playing[1].avatar.is_some());
-    }
-
-    #[test]
-    fn friends_fetch_batches_and_hides_a_private_list() {
-        let http = FakeHttp::new()
-            .with_contains("GetFriendList", r#"{"friendslist":{"friends":[{"steamid":"76561198000000010"},{"steamid":"bad"}]}}"#)
-            .with_contains("GetPlayerSummaries", r#"{"response":{"players":[{"personaname":"amy","personastate":1,"gameid":"7","gameextrainfo":"G"}]}}"#);
-        let f = fetch_friends(&http, "k", "76561198000000000", 7).unwrap().unwrap();
-        assert_eq!((f.total, f.playing.len()), (1, 1));
-        assert_eq!(fetch_friends(&FakeHttp::new(), "k", "76561198000000000", 7), Ok(None));
+    fn only_the_old_answers_about_friends_are_deleted() {
+        let d = std::env::temp_dir().join(format!("hex-test-oldfriends-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let stay = ["friends-1-x.json", "friends-1.json", "friends-art.json", "friends-cache.json", "friends.json"];
+        stay.iter().chain(&["friends-1-2.json"]).for_each(|f| std::fs::write(d.join(f), "{}").unwrap());
+        forget_old_friends(&d);
+        let mut left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, stay);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// A vault sealed with an in-memory key: the same on every OS and never the real key store.

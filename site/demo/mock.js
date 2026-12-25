@@ -206,7 +206,7 @@ function reason(g, was) {
 // ---- notes for the bell
 const notes = [
   { id: 2, kind: 'found', key: 'demo', title: 'Freedoom', body: String(GAMES.length - 1), at: NOW - 3 * HOUR, read: false },
-  { id: 1, kind: 'update', key: VERSION, title: VERSION, body: '', at: NOW - 2 * DAY, read: true },
+  { id: 1, kind: 'free', key: 'epic:cloud-gardens', title: 'Cloud Gardens', body: '', at: NOW - DAY, read: true },   // leads to Store, Free, where the game is
 ];
 
 // ---- launching: the host loads the game under the launch screen, then shows it
@@ -288,10 +288,11 @@ export const own = {
   game_return: async () => false,
   game_process_count: async ({ id }) => (host.isRunning(id) ? 1 : 0),
   games_running: async () => [],
-  get_launch_options: async (a) => { const o = await extras.get_launch_options(a); return { ...o, exes: [], skipArg: null }; },
+  get_launch_options: async (a) => { const o = await extras.get_launch_options(a); return { ...o, exes: [], tasks: [], skipArg: null }; },
   // store games outside this library come from the launcher's mock, minus its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
   get_game_news: async () => [],
+  get_game_post: async () => null,
   game_updated_since: async () => null,
   get_game_reviews: async () => ({ hasData: false, scoreDesc: '', positivePct: null, total: 0, items: [] }),
   get_pcgw: async () => null,
@@ -299,10 +300,15 @@ export const own = {
   library_hltb: async () => ({ enabled: false, hours: {} }),
   get_trophies: async () => null,
   get_trophy_pins: async () => [],
+  steam_shelves_preview: async () => null,
   retro_account: async () => ({ user: null, refused: false, possible: false }),
-  get_friends: async () => null,
   get_accounts: async () => [],
   signin_share_status: async () => ({ enabled: false, busy: false, folder: null, suggestions: [], offer: [], asks: [], pending: null, todo: [], links: [], note: null }),   // asked with the menu; its rows are not shown
+  // asked by a page or the search for rows that are not shown here (demo/pc.js): switched off or empty, never an error
+  friends_get_config: async () => null,   // with an answer the page of Xbox would offer a sign-in
+  backup_list: async () => [],
+  sync_status: async () => ({ enabled: false, folder: null, backups: false, running: false, lastOk: 0, error: null, protected: false, askAgain: false, open: 0, devices: [], waiting: 0, away: 0, newer: 0, suggestions: [], turnOn: null, noCloud: false }),
+  detect_playnite: async () => ({ found: false }),
   steam_accounts: async () => ({ available: false, running: false, active: null, accounts: [] }),
   friends_count: async () => ({ enabled: false, inGame: 0, online: 0 }),
   addons_list: async () => [],
@@ -320,6 +326,7 @@ export const own = {
   haptic_status: async () => [],
   pad_mouse_view: async () => ({ usable: false, allowed: false, ready: false }),
   pad_is_ours: async () => true,
+  pad_touched: async () => {},
   mac_pads: async () => [],
   media_poster: async () => {},
   suggest_games: async (a) => { const r = await play.suggest_games(a); return { ...r, picks: r.picks.map((p) => ({ ...p, reason: reason(find(p.id), p.reason) })) }; },
@@ -369,7 +376,7 @@ export const HIDDEN = [
   // the demo does not update itself
   'update_answer',
   // no store ever asks anything here
-  'prompt_show', 'prompt_dismiss', 'pad_mouse_ask', 'stage_show', 'play_direct', 'itch_licence', 'itch_licence_answer',
+  'prompt_show', 'prompt_dismiss', 'pad_mouse_ask', 'stage_show', 'play_direct', 'xbox_trouble', 'open_gaming_services', 'itch_licence', 'itch_licence_answer',
   // no add-ons in the demo: no pages, no themes, no stores of their own
   'addons_look', 'addons_set_looks', 'addons_update', 'addons_update_result', 'addons_catalog', 'addons_catalog_open', 'addons_catalog_install', 'addons_dev_key', 'addons_dev_key_create',
   'addons_add_exe_root', 'addons_call', 'addons_clear_override', 'addons_dev_check', 'addons_dev_create', 'addons_dev_link', 'addons_dev_log', 'addons_dev_log_clear',
@@ -377,19 +384,19 @@ export const HIDDEN = [
   'addons_provider_failed', 'addons_provider_ok', 'addons_provider_sanitize', 'addons_remove', 'addons_remove_exe_root', 'addons_route', 'addons_sanitize', 'addons_sanitize_rich', 'addons_set_enabled', 'addons_set_override',
   'addons_set_permission', 'addons_set_setting', 'addons_set_theme', 'addons_store_answer', 'addons_strike', 'addons_wallpaper_apply',
   // nobody is signed in and no friends are linked
-  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'steam_entry_status', 'steam_entry_set', 'proton_set', 'proton_open', 'overlay_set', 'ingame_view', 'ingame_set', 'ingame_game_set', 'friends_get', 'friends_get_config', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
+  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'steam_entry_status', 'steam_entry_set', 'steam_shelves_take', 'steam_shelves_undo', 'proton_set', 'proton_open', 'overlay_set', 'ingame_view', 'ingame_set', 'ingame_game_set', 'friends_get', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
   'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview', 'set_trophy_pins', 'set_retro_account',
   'signin_share_ask', 'signin_share_cancel', 'signin_share_enable', 'signin_share_find', 'signin_share_folder', 'signin_share_give', 'signin_share_ignore', 'signin_share_skip', 'signin_share_unlink',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
-  'backup_create', 'backup_list', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'sync_protect', 'sync_unlock', 'sync_unprotect', 'path_list', 'path_picked', 'sync_status', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
-  'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'cache_info', 'clear_cache', 'detection_report', 'detect_playnite', 'import_playnite',
+  'backup_create', 'backup_open_folder', 'backup_preview', 'backup_restore', 'sync_account', 'sync_choose', 'sync_enable', 'sync_now', 'sync_backups', 'sync_protect', 'sync_unlock', 'sync_unprotect', 'path_list', 'path_picked', 'add_custom_game', 'preview_custom_game', 'remove_custom_game',
+  'folder_forget', 'folder_scan_add', 'folder_scan_edit', 'folder_scan_start', 'folder_scan_undo', 'set_art_link', 'detection_report', 'import_playnite',
   // the pictures of the demo stay where they are, and there is no phone
   'media_delete', 'media_send', 'media_trim', 'media_trim_info',
   // a web page puts nothing on the desktop
   'shortcut_make',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
-  'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_site', 'cloud_start', 'bluetooth_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'launcher_setup_info', 'launcher_setup_start', 'launcher_setup_open', 'launcher_setup_cancel', 'third_party_open', 'third_party_play',
+  'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_site', 'cloud_start', 'autostart_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'launcher_setup_info', 'launcher_setup_start', 'launcher_setup_open', 'launcher_setup_cancel', 'third_party_open', 'third_party_play',
 ];
 
 export async function mockInvoke(cmd, args = {}) {

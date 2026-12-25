@@ -10,6 +10,7 @@ import { WORDS, FILLER } from './searchwords.js';
 import { PLACES, ACTIONS, lookForPlaynite } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
 import { ingameView, askIngame } from './parts/ingamerow.js';
+import { hasShelves, lookForShelves } from './parts/shelvesrow.js';
 import { wayTo, parentOf, TOPS } from './ways.js';
 import { streamUsed } from './stream.js';
 import { askPadMouse, padMouseUsable, lightBarPad, readPads } from './pads.js';
@@ -39,6 +40,7 @@ export const ROWS = {
   'store-steam': {
     ach: ['set.x.ach'],
     'steam-key': ['st.closed'],
+    shelves: ['sh.row', hasShelves],
   },
   system: {
     'nav-region': ['set.cat.region'],
@@ -142,7 +144,7 @@ export function has(page, key) {
 export const named = (page, rows) => rows.filter((r) => r.kind === 'head' || has(page, r.key)).map((r) => (r.label == null && entry(page, r.key) ? { ...r, label: t(entry(page, r.key)[0]) } : r));
 
 /** What the conditions above need to know about this PC and nobody has asked yet. The pages ask for themselves. */
-export const learn = () => Promise.all([readPads(), isChild() ? null : askPadMouse(), lookForPlaynite(), askIngame()]).catch((e) => console.error(e));
+export const learn = () => Promise.all([readPads(), isChild() ? null : askPadMouse(), lookForPlaynite(), lookForShelves(), askIngame()]).catch((e) => console.error(e));
 
 // ---- finding: what was typed against the names of the rows, screens and actions and the words of searchwords.js
 

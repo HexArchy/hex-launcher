@@ -12,7 +12,7 @@ export const WORDS = {
   'set.cat.region': '=магазин =store скидки цены настройки магазина deals prices settings',
   'set.w.size': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger шрифт буквы крупный мелкий большой плохо видно font letters small интерфейса текста interface text ui',
   'wz.p.title': 'playnite перенести импорт import',
-  'set.cat.stores': 'магазины лаунчер библиотека выключить отключить убрать_лаунчер убрать_магазин спрятать_лаунчер включить не видит =steam =epic =gog =ubisoft =battle_net epic_games xbox itch amazon minecraft roblox эмуляторы игры вход логин войти залогиниться авторизация учётная запись пароль выйти подключить launcher stores library turn off disable remove_store remove_launcher emulators games login log in sign account out connect link password',
+  'set.cat.stores': 'магазины лаунчер библиотека выключить отключить убрать_лаунчер убрать_магазин спрятать_лаунчер включить не видит =steam =epic =gog =ubisoft =battle_net =вход =логин =login =sign epic_games xbox itch amazon minecraft roblox эмуляторы игры войти залогиниться авторизация учётная запись пароль выйти подключить launcher stores library turn off disable remove_store remove_launcher emulators games log in account out connect link password',
   'set.cat.system': 'настройки система system settings',
   'set.cat.devices': 'подключения устройства connections devices',
   'set.cat.addons': 'плагины расширения моды темы аддоны plugins extensions themes addons',
@@ -35,6 +35,7 @@ export const WORDS = {
   'fam.add.kid': 'родительский контроль ребёнок ребёнка дети ограничения parental controls child kids limits',
   // launchers and accounts
   'st.add': 'установить поставить скачать новый магазин epic gog steam install download new store',
+  'sh.row': 'избранное скрытые игры коллекции категории стим перенести импорт favourites favorites hidden games collections categories steam import',
   'st.closed': 'ключ api steam key стим скрытый профиль достижения друзья не видны hidden profile achievements friends',
   'set.lib.now': 'лаунчеры launchers сканировать обновить_список обновить_библиотеку поиск найти игры не видит не нашёл нет_игр мало_игр не_все_игры новые игра_пропала игра_исчезла game_disappeared game_gone rescan refresh scan find missing games new',
   'ran.row': 'низкий low фпс fps кадры кадров статтеры рывки фризы лаги тормозит дёргается плавность производительность статистика frames stutter lag smooth performance statistics fps_counter',
@@ -99,6 +100,7 @@ export const WORDS = {
   'set.cat.notifications': 'сообщения новости колокольчик messages news bell',
   // the library
   'lib.installed': 'библиотека мои_игры все список установленная library my_games all_games list',
+  'lf.title': '=сортировка =фильтры =filters =sort сортировать упорядочить по_алфавиту отфильтровать отобрать жанр жанры вдвоем на_двоих двоих кооператив кооп совместная один_экран sorting sort_by filter genre genres for_two two_player co_op coop local_coop split_screen',
   'lib.all': 'библиотека все_игры установить_игру скачать_игру install_game download_game установить скачать не установленные купил покупки полный library install download not owned purchased bought every',
   'lib.favorites': 'избранные любимые отмеченные favorites favourite favorite library starred',
   'lib.hidden': 'спрятанные скрыл показать найти игры library show find games',

@@ -23,7 +23,7 @@ use hex_core::{
 use hex_sources::itch::{HexCave, HexLibrary, HexOwned};
 use hex_sources::sqlite::Db;
 use hex_sources::util::unix_seconds;
-use hex_store::persist::{read_json_lenient, write_json_atomic};
+use hex_store::persist::{read_json_mended, write_json_atomic};
 use rpc::{Answer, Events, Fault, Request, Rpc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -89,6 +89,8 @@ struct State {
     game: bool,
     retry_at: Option<Instant>,
     used: Instant,
+    /// The file of `lib` or of `queue` could not be written (a full disk, a file in use): tried again at the next look.
+    unsaved: (bool, bool),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -220,9 +222,9 @@ impl Itch {
     /// `dir`: `<profile>/itch`.
     pub fn new(tool: Box<dyn Tool>, dir: PathBuf, client_id: String, places: Box<dyn Fn() -> Vec<PathBuf> + Send + Sync>, official: Official) -> Itch {
         // both are written again later: one that is only locked now must not count as empty (the account and the games would be gone)
-        let lib = read_json_lenient::<HexLibrary>(&dir.join("library.json")).ok().and_then(|r| r.0).unwrap_or_default();
-        let queue = read_json_lenient::<Queue>(&dir.join("queue.json")).ok().and_then(|r| r.0).unwrap_or_default();
-        let state = Mutex::new(State { lib, queue, game: false, retry_at: None, used: Instant::now() });
+        let lib = read_json_mended::<HexLibrary>(&dir.join("library.json")).ok().and_then(|r| r.0).unwrap_or_default();
+        let queue = read_json_mended::<Queue>(&dir.join("queue.json")).ok().and_then(|r| r.0).unwrap_or_default();
+        let state = Mutex::new(State { lib, queue, game: false, retry_at: None, used: Instant::now(), unsaved: (false, false) });
         Itch {
             tool,
             dir,
@@ -263,11 +265,11 @@ impl Itch {
         let old = (s.lib.clone(), s.queue.clone());
         f(&mut s);
         let _ = std::fs::create_dir_all(&self.dir);
-        if s.lib != old.0 {
-            let _ = write_json_atomic(&self.dir.join("library.json"), &s.lib);
+        if s.unsaved.0 || s.lib != old.0 {
+            s.unsaved.0 = write_json_atomic(&self.dir.join("library.json"), &s.lib).is_err();
         }
-        if s.queue != old.1 {
-            let _ = write_json_atomic(&self.dir.join("queue.json"), &s.queue);
+        if s.unsaved.1 || s.queue != old.1 {
+            s.unsaved.1 = write_json_atomic(&self.dir.join("queue.json"), &s.queue).is_err();
         }
     }
 
@@ -399,10 +401,14 @@ impl Itch {
         Ok(())
     }
 
-    /// Reads butler's queue, and its games when something finished.
+    /// Reads butler's queue, and its games when something finished. Butler tells of each change once: a look that failed is owed.
     fn reload(&self, l: &Live) -> Result<(), DownloadIssue> {
-        let r = self.call(l, "Downloads.List", json!({}), SHORT).map_err(issue)?;
+        self.read_queue(l).inspect_err(|_| lock(&self.inbox.0).changed = true)
+    }
+
+    fn read_queue(&self, l: &Live) -> Result<(), DownloadIssue> {
         let old = lock(&self.state).queue.rows.clone();
+        let r = self.call(l, "Downloads.List", json!({}), SHORT).map_err(issue)?;
         let mut rows = Vec::new();
         for d in items(&r, "downloads") {
             let (Some(id), Some(game_id)) = (text(&d["id"]), d["game"]["id"].as_i64()) else { continue };
@@ -420,22 +426,26 @@ impl Itch {
                     update: d["reason"] == "update",
                     folder,
                     total: size(&d["upload"]["size"]),
-                    held: old.iter().any(|o| o.id == id && o.held),
+                    held: false,
                     failed,
                     id,
                 },
             ));
         }
         rows.sort_by_key(|r| r.0);
-        let rows: Vec<Row> = rows.into_iter().map(|r| r.1).collect();
+        let mut rows: Vec<Row> = rows.into_iter().map(|r| r.1).collect();
         let over: Vec<i64> = old.iter().filter(|o| rows.iter().all(|r| r.id != o.id)).map(|o| o.game_id).collect();
-        self.edit(|s| {
-            s.queue.rows = rows;
-            s.queue.updates.retain(|g| !over.contains(g));
-        });
+        // the games first: a row that is gone would not lead to them a second time
         if !over.is_empty() {
             self.reload_games(l, &over)?;
         }
+        self.edit(|s| {
+            // paused or cancelled while butler answered
+            rows.retain(|r| old.iter().all(|o| o.id != r.id) || s.queue.rows.iter().any(|n| n.id == r.id));
+            rows.iter_mut().for_each(|r| r.held = s.queue.rows.iter().any(|n| n.id == r.id && n.held));
+            s.queue.rows = rows;
+            s.queue.updates.retain(|g| !over.contains(g));
+        });
         Ok(())
     }
 
@@ -696,6 +706,7 @@ impl Itch {
         let _ = blank(&self.dir.join("butler.db"), &self.keys());
         lock(&self.gone).clear();
         let _ = std::fs::remove_dir_all(&self.dir);
+        lock(&self.state).unsaved = (false, false);
         self.tool.remove();
     }
 
@@ -973,6 +984,9 @@ impl DownloadBackend for Itch {
             lock(&self.state).retry_at = failed.then(|| Instant::now() + RETRY);
         }
         self.forget_old_licence();
+        if lock(&self.state).unsaved != (false, false) {
+            self.edit(|_| {});
+        }
         if let Some(l) = self.running() {
             let idle = lock(&l.drive).is_none() && self.calls.load(Ordering::SeqCst) == 0 && lock(&self.state).used.elapsed() > IDLE;
             if idle {

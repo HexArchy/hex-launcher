@@ -14,7 +14,8 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+            // not a piece of `s`: that would end in the middle of a letter
+            if let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
                 out.push(v);
                 i += 3;
                 continue;
@@ -336,5 +337,6 @@ mod tests {
         assert_eq!(percent_decode("C%3A%5Cx%5Ca.jpg"), "C:\\x\\a.jpg");
         assert_eq!(percent_decode("a%2"), "a%2");
         assert_eq!(percent_decode("%D0%98"), "И");
+        assert_eq!(percent_decode("%aИ.jpg"), "%aИ.jpg", "half a letter after the sign");
     }
 }

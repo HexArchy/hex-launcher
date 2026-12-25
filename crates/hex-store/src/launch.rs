@@ -155,6 +155,24 @@ impl Ask {
     }
 }
 
+/// Ends the pauses of the trackers: Hex closes, a game is no longer followed, or somebody asks for a look. A game runs for hours beside
+/// them, so nobody wakes up only to ask whether one of these has happened.
+#[derive(Default)]
+struct Bell(Mutex<()>, Condvar);
+
+impl Bell {
+    /// After the flag that a pause looks at was set.
+    fn ring(&self) {
+        drop(lock(&self.0));
+        self.1.notify_all();
+    }
+
+    /// Until the end of `d`, or `over`, which is asked under the lock: whoever sets its flag rings after that.
+    fn pause(&self, d: Duration, over: impl Fn() -> bool) {
+        let _ = self.1.wait_timeout_while(lock(&self.0), d, |()| !over());
+    }
+}
+
 /// So long somebody who pressed Play waits for the look at the processes.
 const ASK_WAIT: Duration = Duration::from_secs(3);
 
@@ -174,6 +192,7 @@ pub struct LaunchService {
     /// Processes still in a game's folder when its run was over: no new run of it.
     left: Arc<Mutex<HashSet<u32>>>,
     shutdown: Arc<AtomicBool>,
+    bell: Arc<Bell>,
     /// Tracker threads, joined by `shutdown_and_wait`.
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
@@ -196,6 +215,7 @@ impl LaunchService {
             outside: Mutex::default(),
             left: Arc::default(),
             shutdown: Arc::default(),
+            bell: Arc::default(),
             threads: Mutex::default(),
         }
     }
@@ -255,6 +275,7 @@ impl LaunchService {
     /// Ends the watching of every game that was started elsewhere. What was played so far is recorded.
     pub fn release_outside(&self) {
         lock(&self.outside).values().for_each(|stop| stop.store(true, Ordering::SeqCst));
+        self.bell.ring();
     }
 
     /// The running programs that belong to no game Hex follows, now or until a moment ago.
@@ -327,6 +348,7 @@ impl LaunchService {
             all_pres: self.pres.clone(),
             asks: self.asks.clone(),
             shutdown: self.shutdown.clone(),
+            bell: self.bell.clone(),
         };
         let spawned = std::thread::Builder::new().name(format!("hex-track-{id}")).spawn(move || job.run());
         let spawned = spawned.map(|h| {
@@ -346,6 +368,7 @@ impl LaunchService {
     /// Refuses new `play` calls from now on. Returns false when a tracker did not finish in time.
     pub fn shutdown_and_wait(&self, max: Duration) -> bool {
         self.shutdown.store(true, Ordering::SeqCst);
+        self.bell.ring();
         let end = Instant::now() + max;
         loop {
             let mut t = lock(&self.threads);
@@ -451,6 +474,7 @@ impl LaunchService {
         }
         ask.turn(Ask::NO, Ask::NONE);
         ask.turn(Ask::NONE, Ask::ASKED);
+        self.bell.ring();
         let end = Instant::now() + ASK_WAIT;
         while ask.is(Ask::ASKED) && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(10));
@@ -521,6 +545,7 @@ impl Drop for LaunchService {
     /// Trackers stop (reporting a session if a game is running) when the service goes away.
     fn drop(&mut self) {
         self.shutdown.store(true, Ordering::SeqCst);
+        self.bell.ring();
     }
 }
 
@@ -577,6 +602,10 @@ const THROUGH_START: Duration = Duration::from_secs(20);
 pub struct Matcher {
     /// Windows: lowercase, backslash-separated. Unix: as the kernel reports it (case-sensitive, `/`). No trailing separator.
     dir: Option<String>,
+    /// Off Windows: `dir` as a Windows program in a bottle or in Proton is told where it lies ([`windows_forms`]).
+    win: Vec<String>,
+    /// Off Windows: `dir` is a whole bottle, so any program of its drive C that is not Windows' own.
+    prefix: Option<PathBuf>,
     /// Lowercase file name or relative path, with the separator of this OS.
     hint: Option<String>,
     /// May the whole folder be used to pick processes to close? False for a drive root, a shallow or shared folder
@@ -631,14 +660,18 @@ impl Pres {
 /// The package of a `shell:AppsFolder\<name>_<publisher>!<app>` launch.
 fn package_of(cmd: &LaunchCmd) -> Option<(String, String)> {
     let LaunchCmd::Exe { args, .. } = cmd else { return None };
-    let (family, _) = args.first()?.strip_prefix("shell:AppsFolder\\")?.split_once('!')?;
-    let (name, publisher) = family.split_once('_')?;
+    package_of_family(args.first()?.strip_prefix("shell:AppsFolder\\")?.split_once('!')?.0)
+}
+
+/// The package of a family name, which is also the native id of an Xbox game.
+fn package_of_family(family: &str) -> Option<(String, String)> {
+    let (name, publisher) = family.split_once('_').filter(|(n, p)| !n.is_empty() && !p.is_empty())?;
     Some((format!("{}_", name.to_lowercase()), format!("_{}", publisher.to_lowercase())))
 }
 
-/// The Java that shows windows. On Windows `java.exe` is the one of consoles and servers.
+/// The Java that shows windows: `java` is that of macOS and Linux, on Windows `java.exe` is the one of consoles and servers.
 pub fn is_java(name: &str) -> bool {
-    name.eq_ignore_ascii_case("javaw.exe") || !cfg!(windows) && name == "java"
+    name.eq_ignore_ascii_case("javaw.exe") || name == "java"
 }
 
 /// Path separator of the process image paths on this OS.
@@ -752,6 +785,25 @@ fn hint_matches(img: &str, hint: &str) -> bool {
     }
 }
 
+/// How a program running under Wine may be named in the list of programs: `dir` in Windows' words, lowercase, with `/`. Drive C of a bottle
+/// is its `drive_c`; Proton gives a game the Steam library (or what is in its `steamapps`) as drive S.
+fn windows_forms(dir: &str) -> Vec<String> {
+    let low = dir.replace('\\', "/").to_lowercase();
+    let parts: Vec<&str> = low.split('/').filter(|s| !s.is_empty()).collect();
+    let after = |name: &str| parts.iter().rposition(|p| *p == name).map(|i| parts[i + 1..].join("/")).filter(|rest| !rest.is_empty());
+    let mut out: Vec<String> = after("drive_c").map(|rest| format!("c:/{rest}")).into_iter().collect();
+    if let Some(rest) = after("steamapps") {
+        out.extend([format!("s:/steamapps/{rest}"), format!("s:/{rest}")]);
+    }
+    out
+}
+
+/// A Windows path (`C:\Games\x.exe`) with `/`, its case kept.
+fn windows_path(img: &str) -> Option<String> {
+    let drive = img.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) && img[1..].starts_with(":\\");
+    drive.then(|| img.replace('\\', "/"))
+}
+
 /// `img` lies inside `dir` (a whole path component, so `/g/Foobar` is not in `/g/Foo`).
 fn inside(img: &str, dir: &str) -> bool {
     img.starts_with(dir) && img[dir.len()..].starts_with(SEP)
@@ -761,7 +813,9 @@ impl Matcher {
     pub fn new(dir: Option<&Path>, hint: Option<&str>) -> Matcher {
         let real = dir.map(hex_platform::gamefiles::process_path);
         let dir = real.as_deref();
-        Matcher {
+        let m = Matcher {
+            win: Vec::new(),
+            prefix: None,
             dir: dir.map(|d| norm_path(&d.to_string_lossy())).filter(|d| !d.is_empty()),
             hint: hint.map(norm_hint).filter(|h| !h.is_empty()),
             dir_trusted: dir.is_some_and(|d| !is_shared_dir(&norm_path(&d.to_string_lossy()))),
@@ -773,7 +827,39 @@ impl Matcher {
             java: None,
             one_java: Arc::default(),
             wary: None,
+        };
+        match dir {
+            Some(d) if hex_platform::Os::current() != hex_platform::Os::Windows => m.under_wine(d),
+            _ => m,
         }
+    }
+
+    fn under_wine(mut self, dir: &Path) -> Matcher {
+        self.win = windows_forms(&dir.to_string_lossy());
+        self.prefix = dir.join("drive_c").is_dir().then(|| dir.to_path_buf());
+        self
+    }
+
+    /// The program's path in the form the hints have, when it lies in the game's folder.
+    fn in_dir(&self, img: &Path) -> Option<String> {
+        let raw = img.to_string_lossy();
+        let img = norm_path(&raw);
+        if inside(&img, self.dir.as_deref()?) {
+            return Some(img);
+        }
+        if self.win.is_empty() && self.prefix.is_none() {
+            return None;
+        }
+        let path = windows_path(&raw)?;
+        let low = path.to_lowercase();
+        let named = self.win.iter().any(|d| low.strip_prefix(d.as_str()).is_some_and(|rest| rest.starts_with('/')));
+        // every bottle has a drive C, so the file has to be in this one
+        let in_bottle = |p: &Path| {
+            let rest = low.strip_prefix("c:/").filter(|r| !r.starts_with("windows/"));
+            let own = !crate::quit::is_side_process(low.rsplit('/').next().unwrap_or_default());
+            rest.is_some() && own && p.join("drive_c").join(&path[3..]).is_file()
+        };
+        (named || self.prefix.as_deref().is_some_and(in_bottle)).then(|| low.replace('/', std::path::MAIN_SEPARATOR_STR))
     }
 
     /// A Java that runs before the launch (`procs`) is something else, unless the launcher itself is written in it.
@@ -852,8 +938,7 @@ impl Matcher {
     /// The image lies in the game's folder, or in that of its copy in another store.
     fn in_folder(&self, p: &ProcInfo) -> bool {
         let Some(img) = &p.image else { return false };
-        let img = norm_path(&img.to_string_lossy());
-        self.dir.iter().chain(&self.also).any(|d| inside(&img, d))
+        self.in_dir(img).is_some() || self.in_others(p)
     }
 
     fn in_others(&self, p: &ProcInfo) -> bool {
@@ -867,7 +952,12 @@ impl Matcher {
         }
         // started by Explorer, whose own folder (Windows) must never stand for the game
         if game.source == hex_core::Source::Xbox {
-            return Matcher { package: package_of(cmd), ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
+            let package = package_of(cmd).or_else(|| package_of_family(game.native_id()));
+            return Matcher { package, ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
+        }
+        // started by CrossOver's or Whisky's own program, which lies among all others (`/usr/bin`): its folder says nothing about the game
+        if game.source == hex_core::Source::Crossover && game.install_dir.is_none() {
+            return Matcher::new(None, None);
         }
         if let (hex_core::Source::Epic | hex_core::Source::Gog, Some(d)) = (game.source, game.install_dir.as_deref()) {
             return Matcher::store_dir(d, game.exe_hint.as_deref());
@@ -928,11 +1018,7 @@ impl Matcher {
         if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.in_java(p) {
             return true;
         }
-        let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
-        let img = norm_path(&img.to_string_lossy());
-        if !inside(&img, dir) {
-            return false;
-        }
+        let Some(img) = p.image.as_deref().and_then(|i| self.in_dir(i)) else { return false };
         if self.dir_trusted {
             return true;
         }
@@ -954,11 +1040,7 @@ impl Matcher {
         if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.java == Some(true) && self.in_java(p) {
             return true;
         }
-        let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
-        let img = norm_path(&img.to_string_lossy());
-        if !inside(&img, dir) {
-            return false;
-        }
+        let Some(img) = p.image.as_deref().and_then(|i| self.in_dir(i)) else { return false };
         match &self.hint {
             None => true,
             Some(h) => hint_matches(&img, h),
@@ -1162,6 +1244,7 @@ struct Job {
     all_pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
     asks: Arc<Mutex<HashMap<String, Arc<Ask>>>>,
     shutdown: Arc<AtomicBool>,
+    bell: Arc<Bell>,
 }
 
 impl Job {
@@ -1210,18 +1293,7 @@ impl Job {
 
     /// Sleep `d`, waking early on shutdown and when somebody asks for a look. Returns false when shut down.
     fn nap(&self, d: Duration) -> bool {
-        // a game runs for hours beside this loop: five looks a second, not fifty. `shutdown_and_wait` has the patience for one.
-        const LOOK: Duration = Duration::from_millis(200);
-        let end = Instant::now() + d;
-        while let Some(left) = end.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()) {
-            if self.ends() {
-                return false;
-            }
-            if self.ask.is(Ask::ASKED) {
-                return true;
-            }
-            std::thread::sleep(LOOK.min(left));
-        }
+        self.bell.pause(d, || self.ends() || self.ask.is(Ask::ASKED));
         !self.ends()
     }
 
@@ -1374,6 +1446,69 @@ mod tests {
         assert!(m.matches(&proc(1, p("C:\\Games\\Foo\\x64\\GAME.exe"))));
         assert!(!m.matches(&proc(1, p("C:\\Games\\Foo\\x64\\game.exe.bak"))));
         assert!(!Matcher::new(None, Some("game.exe")).can_track());
+    }
+
+    #[test]
+    fn a_folder_in_the_words_of_a_windows_program() {
+        for (dir, forms) in [
+            ("/Users/x/Library/Application Support/CrossOver/Bottles/One/drive_c/GOG Games/Hades/", vec!["c:/gog games/hades"]),
+            ("/home/x/Games/hades/drive_c/Program Files/Hades", vec!["c:/program files/hades"]),
+            ("/home/x/.local/share/Steam/steamapps/common/Hades", vec!["s:/steamapps/common/hades", "s:/common/hades"]),
+            ("/home/x/Games/Hades", vec![]),
+            ("/home/x/Games/hades/drive_c", vec![]),
+        ] {
+            assert_eq!(windows_forms(dir), forms, "{dir}");
+        }
+    }
+
+    #[test]
+    fn a_game_in_a_bottle_is_known_by_its_windows_path() {
+        let win = |path: &str| proc(1, path);
+        let dir = Path::new("/home/x/bottle/drive_c/Games/Hades");
+        let m = Matcher::new(Some(dir), None).under_wine(dir);
+        for (path, yes) in [
+            ("C:\\Games\\Hades\\x64\\Hades.exe", true),
+            ("c:\\games\\hades\\Hades.exe", true),
+            ("C:\\windows\\system32\\services.exe", false),
+            ("C:\\Program Files (x86)\\Steam\\steam.exe", false),
+            ("C:\\Games\\Hades II\\Hades2.exe", false),
+            ("D:\\Games\\Hades\\Hades.exe", false),
+            ("Hades.exe", false),
+            ("", false),
+            ("\u{416}:\\Games\\Hades\\Hades.exe", false),
+        ] {
+            assert_eq!((m.matches(&win(path)), m.matches_dir(&win(path)), m.in_folder(&win(path))), (yes, yes, yes), "{path}");
+        }
+        let hinted = Matcher::new(Some(dir), Some("x64\\Hades.exe")).under_wine(dir);
+        assert!(hinted.matches(&win("C:\\Games\\Hades\\x64\\Hades.exe")) && !hinted.matches(&win("C:\\Games\\Hades\\Tool.exe")));
+    }
+
+    #[test]
+    fn a_whole_bottle_stands_for_the_files_that_are_in_it() {
+        let bottle = std::env::temp_dir().join(format!("hex-bottle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&bottle);
+        for f in ["Games/Hades/Hades.exe", "Program Files (x86)/Steam/steam.exe", "windows/system32/services.exe"] {
+            let f = bottle.join("drive_c").join(f);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "").unwrap();
+        }
+        let m = Matcher::new(Some(&bottle), None).under_wine(&bottle);
+        for (path, yes) in [
+            ("C:\\Games\\Hades\\Hades.exe", true),
+            ("C:\\Games\\Other\\Other.exe", false),
+            ("C:\\windows\\system32\\services.exe", false),
+            ("C:\\Program Files (x86)\\Steam\\steam.exe", false),
+        ] {
+            assert_eq!((m.matches(&proc(1, path)), m.matches_dir(&proc(1, path))), (yes, yes), "{path}");
+        }
+        let _ = std::fs::remove_dir_all(&bottle);
+    }
+
+    #[test]
+    fn a_bottle_game_without_a_folder_is_not_every_program_beside_its_starter() {
+        let g = Game::merge(ScannedGame::new(Source::Crossover, "whisky/one", "Hades", true), &UserState::default());
+        let m = Matcher::for_game(&g, &exe_cmd("/usr/bin/open"));
+        assert!(!m.can_track() && !m.matches(&proc(7, "/usr/bin/ssh-agent")) && !m.matches_dir(&proc(7, "/usr/bin/open")));
     }
 
     fn exe_cmd(exe: &str) -> LaunchCmd {
@@ -1593,8 +1728,11 @@ mod tests {
             assert_eq!((m.matches(&at(p)), m.matches_dir(&at(p))), (yes, yes), "{p}");
         }
         s.install_dir = None;
-        let m = Matcher::for_game(&Game::merge(s, &UserState::default()), &cmd);
-        assert!(m.can_track() && m.matches(&at(racer)) && !m.matches_dir(&at("C:\\Windows\\explorer.exe")));
+        // the native id names the package as well as the command does
+        for cmd in [cmd, LaunchCmd::Uri { uri: String::new() }] {
+            let m = Matcher::for_game(&Game::merge(s.clone(), &UserState::default()), &cmd);
+            assert!(m.can_track() && m.matches(&at(racer)) && !m.matches(&at(other)) && !m.matches_dir(&at("C:\\Windows\\explorer.exe")));
+        }
     }
 
     #[test]
@@ -1805,6 +1943,32 @@ mod tests {
         assert!(!svc.end_now("steam:1") && svc.is_active("steam:1"));
         assert_eq!(rec.sessions.lock().unwrap().len(), 1);
         assert_eq!(rec.events.lock().unwrap().len(), 5);
+    }
+
+    /// The tracker sleeps from one look to the next, however long that is, and still hears everybody who cannot wait.
+    #[test]
+    fn a_sleeping_tracker_hears_a_question_the_end_of_hex_and_that_it_is_not_wanted() {
+        let sleepy = || LaunchOptions { poll: Duration::from_secs(600), exit_grace: Duration::from_secs(900), ..fast() };
+        let quick = |t: Instant| assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+        let (rec, procs, svc, ..) = running(sleepy());
+        let t = Instant::now();
+        assert!(!svc.end_now("steam:1"), "it runs");
+        procs.0.lock().unwrap().clear();
+        assert!(svc.end_now("steam:1"));
+        quick(t);
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+        let (rec, _, svc, ..) = running(sleepy());
+        let t = Instant::now();
+        assert!(svc.shutdown_and_wait(Duration::from_secs(3)));
+        quick(t);
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+        let (_, _, svc, ..) = running(sleepy());
+        assert!(svc.adopt("epic:9", Matcher::new(Some(Path::new(p("C:\\Games\\Foo"))), None)));
+        let t = Instant::now();
+        svc.release_outside();
+        wait_for(|| !svc.is_active("epic:9"));
+        quick(t);
+        assert!(svc.is_active("steam:1"), "the other one is followed on");
     }
 
     #[test]

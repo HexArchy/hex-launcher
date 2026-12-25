@@ -25,8 +25,6 @@ const FOCUS: bool = false;
 
 /// To the page: show the pictures of this game (its id).
 const EVENT_PICTURES: &str = "ingame-pictures";
-/// A list of friends older than this says nothing about now; it is asked for every ten minutes.
-const FRIENDS_OLD: i64 = 25 * 60;
 const GAMES: usize = 5000;
 /// The overlay says "no answer" by then; what comes later changes nothing any more.
 const PATIENCE: Duration = Duration::from_secs(11);
@@ -95,10 +93,14 @@ pub fn is_usable() -> bool {
 
 /// What the helper is to do beside this game. `stats`: frames are read for "How games run".
 pub fn setup(app: &AppHandle, id: &str, stats: bool) -> Setup {
+    let mut s = Setup { stats, ..Setup::default() };
+    // first: while it is not offered, not even its file is read
+    if !is_usable() {
+        return s;
+    }
     let p = book().lock().clone();
-    let open = is_usable() && p.for_game(id) && !crate::family::is_locked();
-    let mut s = Setup { stats, open, ..Setup::default() };
-    if !open {
+    s.open = p.for_game(id) && !crate::family::is_locked();
+    if !s.open {
         return s;
     }
     let system = crate::platform::get().system();
@@ -171,7 +173,7 @@ fn facts(app: &AppHandle, id: &str, since: i64) -> Option<Facts> {
     let offset = crate::platform::get().system().utc_offset_min().unwrap_or(0);
     let (today, week) = if child { (0, 0) } else { crate::stats::of_game(app, id, now, offset).unwrap_or_default() };
     let here = u64::try_from(now - since).unwrap_or(0);
-    let friends = if child { Vec::new() } else { mates(&state.friends.view(), &game.title, id, now) };
+    let friends = if child { Vec::new() } else { mates(&state.friends.view(), &game.title, id) };
     let sound = crate::platform::get().audio().state().ok().map(|a| Sound { percent: a.volume, muted: a.muted });
     Some(Facts {
         source: game.source,
@@ -193,12 +195,29 @@ fn facts(app: &AppHandle, id: &str, since: i64) -> Option<Facts> {
     })
 }
 
+/// `None` as well for a profile that waits for its PIN: it tells nobody's friends and hours.
 pub fn page_now(app: &AppHandle, id: &str, since: i64) -> Option<Page> {
+    if crate::family::is_locked() {
+        return None;
+    }
     Some(page(&facts(app, id, since)?, &|k, v| say(app, k, v)))
 }
 
-fn mates(v: &crate::friends::View, title: &str, id: &str, now: i64) -> Vec<Mate> {
-    if !v.enabled || !(0..FRIENDS_OLD).contains(&(now - v.updated_at)) {
+/// Asks who is online for an overlay that has just opened. True: the page may be another one now. Blocking.
+pub fn ask_friends(app: &AppHandle) -> bool {
+    !crate::family::is_shut() && crate::friends::refresh_if_old(app)
+}
+
+/// A switch is another one, or the profile was locked or opened: a helper beside a game hears of it now.
+pub fn changed(app: &AppHandle) {
+    if is_usable() {
+        crate::frames::again(app);
+    }
+}
+
+/// How long an answer of a platform counts is decided in `friends.rs`: whose status is too old has none here.
+fn mates(v: &crate::friends::View, title: &str, id: &str) -> Vec<Mate> {
+    if !v.enabled {
         return Vec::new();
     }
     let appid = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok());
@@ -318,6 +337,7 @@ fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
     let may = |cmd: &str| crate::family::may(cmd, &serde_json::json!({ "id": id }));
     match said {
         Said::Soon | Said::Opened | Said::Join { .. } | Said::Invite { .. } => {}
+        Said::Covered => crate::diag::note(&format!("the overlay was called over {id}, which has the screen for itself: nothing was shown")),
         Said::Home => crate::sysmod::show_main(app),
         Said::Pictures => {
             may("media_game")?;
@@ -502,6 +522,7 @@ mod tests {
             game_platform: None,
             accounts: vec![],
             join: None,
+            last_seen: None,
         };
         let people = vec![
             person("off", Presence::Offline, None),
@@ -511,12 +532,11 @@ mod tests {
             person("up", Presence::Online, None),
         ];
         let v = crate::friends::View { enabled: true, social: false, muted: vec![], people, platforms: vec![], in_game: 0, online: 0, updated_at: 1000 };
-        let all = mates(&v, "The Game", "steam:7", 1100);
+        let all = mates(&v, "The Game", "steam:7");
         assert!(all.iter().all(|m| m.can.is_empty() && m.who == who(&m.name) && m.who != 0), "no account that can be written to");
         let got: Vec<(String, bool)> = all.into_iter().map(|m| (m.name, m.same)).collect();
         assert_eq!(got, [("same id".into(), true), ("same name".into(), true), ("other".into(), false), ("up".into(), false)]);
-        assert!(mates(&v, "The Game", "steam:7", 1000 + FRIENDS_OLD).is_empty(), "nobody could be asked for a while");
-        assert!(mates(&crate::friends::View { enabled: false, ..v }, "The Game", "steam:7", 1100).is_empty());
+        assert!(mates(&crate::friends::View { enabled: false, ..v }, "The Game", "steam:7").is_empty());
     }
 
     #[test]
@@ -537,10 +557,11 @@ mod tests {
                 can_client: false,
             }],
             join: join.then(|| "steam:1".into()),
+            last_seen: None,
         };
         let can = |social, id, p| {
             let v = crate::friends::View { enabled: true, social, muted: vec![], people: vec![p], platforms: vec![], in_game: 0, online: 0, updated_at: 1000 };
-            mates(&v, "The Game", id, 1100).remove(0).can
+            mates(&v, "The Game", id).remove(0).can
         };
         use Can::{Invite, Join, Write};
         assert_eq!(can(true, "steam:7", person(true, true, 7)), [Join, Invite, Write]);

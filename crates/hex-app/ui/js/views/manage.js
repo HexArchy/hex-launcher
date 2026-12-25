@@ -24,7 +24,7 @@ import { ownRows, pinRows, forgetNote } from '../usernote.js';
 import { undoLast } from '../undo.js';
 import { gameActionRows, runGameAction, gamePanels, panelAction, panelRows } from '../addons.js';
 
-const RARE = ['verify', 'folder', 'app', 'copies', 'cut', 'pinmove'];   // behind "More..."
+const RARE = ['acc', 'verify', 'folder', 'app', 'copies', 'cut', 'pinmove'];   // behind "More..."
 let at = null;   // the row to stand on when the screen opens
 /** `key`: a row of the screen; `inside`: the screen behind it (saves, look) at once, Back then leads to the row. */
 export const openManage = (id, key = null, inside = false) => {
@@ -102,11 +102,21 @@ export function mountManage(root) {
     const v = await askText({ title: t('lo.argsTitle'), hint, placeholder: '-windowed', okLabel: t('lo.save'), maxLength: 1000, value: info.args, empty: true });   // emptied: no arguments
     if (v != null && v !== info.args) saveLaunch(g, { ...info, args: v });
   }
+  /** The start with a name (GOG lists them) that is chosen: its program, with its arguments in front of the user's own. */
+  function namedStart() {
+    const same = (x) => x.exe.toLowerCase() === info.exe.toLowerCase() && (!x.args || (info.args + ' ').startsWith(x.args + ' '));
+    return info.exe ? (info.tasks || []).filter(same).sort((a, b) => b.args.length - a.args.length)[0] : undefined;
+  }
   function pickExe(g) {
-    if (!info.exes.length && !info.exe) { toast(t('lo.noExes')); return; }
-    const files = info.exe && !info.exes.includes(info.exe) ? [info.exe, ...info.exes] : info.exes;   // a chosen one that is not found stays in the list
-    const items = [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
-      ...files.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))];
+    const starts = info.tasks || [], cur = namedStart(), named = starts.filter((x) => !x.primary), onName = named.includes(cur);   // the primary one is "as it is"
+    if (!info.exes.length && !info.exe && !named.length) { toast(t('lo.noExes')); return; }
+    const own = cur ? info.args.slice(cur.args.length).trim() : info.args;
+    const withStart = (x) => (x.args ? (x.args + (' ' + own + ' ').replace(' ' + x.args + ' ', ' ')).trim() : own);
+    const files = info.exes.filter((x) => !starts.some((s) => s.exe.toLowerCase() === x.toLowerCase()));
+    if (info.exe && !onName && !files.includes(info.exe)) files.unshift(info.exe);   // a chosen one that is not found stays in the list
+    const items = [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null, args: own }) },
+      ...named.map((x) => ({ label: x.name, desc: x.args, check: cur === x, run: () => saveLaunch(g, { ...info, exe: x.exe, args: withStart(x) }) })),
+      ...files.map((x) => ({ label: x, check: !onName && info.exe === x, run: () => saveLaunch(g, { ...info, exe: x, args: own }) }))];
     openMenu(rl.el('exe'), items, { title: t('lo.exeTitle'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
@@ -123,7 +133,7 @@ export function mountManage(root) {
 
   function accountMenu() {
     const items = steamAccountItems({ play: null });
-    openMenu(rl.el('acc'), items, { title: t('sw.title'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
+    openMenu(rl.el(holder('acc')), items, { title: t('sw.title'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
   async function makeShortcut(g) {
@@ -145,7 +155,7 @@ export function mountManage(root) {
     const rows = [];
     if (info) {
       rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
-      if (!own(g) && (feature('windowsGames') || info.exes.length || info.exe)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
+      if (!own(g) && (feature('windowsGames') || info.exes.length || info.exe)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short((namedStart() || { name: info.exe }).name) : t('lo.auto'), run: () => pickExe(g) });
       // a pre-launcher that takes a "start the game at once" argument (REDprelauncher, Larian): off unless asked for
       if (info.skipArg && !info.exe) {
         rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),
@@ -160,15 +170,22 @@ export function mountManage(root) {
     return rows;
   }
 
+  const twice = (g) => !g.addon && !!g.copies;
+  const toCopies = (join) => { resume = holder('copies'); openCopies(join); };
+  function accountRow(g) {
+    if (g.source !== 'steam' || !canSwitchSteam()) return [];
+    const cur = steamActive() || steamList()[0];
+    return [{ key: 'acc', kind: 'action', mark: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: accountMenu }];
+  }
+
   /** Rare things, and what is done once: behind one row, or a row of its own when there is only one. */
   function rareRows(g) {
-    const rows = [], toCopies = (join) => () => { resume = holder('copies'); openCopies(join); };
-    // which store's version starts: first, so that "More..." names it. Joining with another game is rarer
-    if (!g.addon && g.copies) rows.push({ key: 'copies', kind: 'nav', label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g), run: toCopies(false) });
+    const rows = [];
+    if (twice(g)) rows.push(...accountRow(g));   // the versions stand in its place
     if (info ? info.canVerify : canManage(g)) rows.push({ key: 'verify', kind: 'action', label: t('menu.verify'), desc: t('mg.verifyHint', { app: sourceApp(g.source) }), run: () => verifyGame(g.id) });
     if (g.installDir && !g.away) rows.push({ key: 'folder', kind: 'action', label: t('menu.folder'), desc: short(g.installDir, 70), run: () => openFolder(g.id) });
     if (!NOT_A_STORE.includes(g.source) && hasLauncherApp(g)) rows.push({ key: 'app', kind: 'action', mark: g.source, label: t('menu.openApp', { app: sourceApp(g.source) }), run: () => { opening(sourceApp(g.source)); openLauncher(g.source); } });
-    if (!g.addon && !g.copies) rows.push({ key: 'copies', kind: 'nav', label: t('cp.join'), desc: t('cp.joinHint'), run: toCopies(true) });
+    if (!g.addon && !g.copies) rows.push({ key: 'copies', kind: 'nav', label: t('cp.join'), desc: t('cp.joinHint'), run: () => toCopies(true) });
     if (own(g) && canCut(g)) rows.push(cutRow(g));   // the others have it among the launch options
     if (!g.addon) rows.push(...pinRows(g));
     // (the demo leaves rows out by their key, and knows a game with a file of its own by this one)
@@ -196,6 +213,8 @@ export function mountManage(root) {
     group('disk', '', disk);   // the first rows under the title need no heading
 
     const start = [];
+    // owned in several stores: which one's version starts
+    if (twice(g)) start.push({ key: 'copies', kind: 'nav', label: t('cp.row'), desc: t('cp.rowHint'), value: copyNames(g), run: () => toCopies(false) });
     if (isReady(g) && g.source !== 'xbox' && !g.system) {   // Windows starts a packaged game by its app id, an emulator gets its own arguments: nothing to set
       const few = own(g) ? launchRows(g) : [];
       if (few.length && few.length < 3) start.push(...few);   // only its arguments: not worth a page
@@ -203,10 +222,7 @@ export function mountManage(root) {
     }
     if (g.source === 'custom') start.push({ key: 'cfile', kind: 'action', chev: true, label: t('cg.file'), desc: cinfo ? short(fileName(cinfo.file), 60) : '', run: () => changeFile(g) });
     if (screen) start.push({ key: 'disp', kind: 'nav', label: t('gs.title'), ...(screen.value.length > 34 ? { desc: screen.value } : { value: screen.value }), run: () => { resume = 'disp'; openGameScreen(g.id); } });
-    if (g.source === 'steam' && canSwitchSteam()) {
-      const cur = steamActive() || steamList()[0];
-      start.push({ key: 'acc', kind: 'action', mark: cur, chev: true, label: t('sw.row'), desc: t('sw.rowHint'), value: cur ? cur.name : '', run: accountMenu });
-    }
+    if (!twice(g)) start.push(...accountRow(g));
     if (!own(g) && !start.some((r) => r.key === 'opts') && canCut(g)) start.push(cutRow(g));
     group('launch', t('mg.launch'), start);
 

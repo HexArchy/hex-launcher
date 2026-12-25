@@ -6,12 +6,13 @@
 //! - GOG (gogdl): `gog_store/installed.json` { installed: [{ appName, install_path, platform, is_dlc }] }; titles in
 //!   `store_cache/gog_library.json` or the older `gog_store/library.json` ({ games: [{ app_name, title }] })
 //! - Amazon (nile): `nile_config/nile/installed.json` [{ id, path, size }]; titles in `store_cache/nile_library.json`
-//! - Play time Heroic counted: `store/timestamp.json`, appName -> { firstPlayed, lastPlayed, totalPlayed (minutes) }
+//! - Play time Heroic counted: `store/timestamp.json`, appName -> { firstPlayed, lastPlayed (ISO, UTC), totalPlayed (minutes) }
 //! - Sideloaded apps: `sideload_apps/library.json` { games: [{ app_name, title, is_installed, folder_name, install: { platform } }] }
 //!
-//! Games start through Heroic's own URI: `heroic://launch?appName=<id>&runner=<legendary|gog|nile|sideload>`.
+//! Games start through Heroic's own URI: `heroic://launch?appName=<id>&runner=<legendary|gog|nile|sideload>&gui=false`. Heroic 2.22.0 and
+//! later start the game without showing their window then; older ones do not know the word and ignore it.
 
-use super::{uri_component, ExternalGame, StoreId};
+use super::{now, played_at, uri_component, ExternalGame, StoreId};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -50,7 +51,7 @@ fn s(v: &Value, k: &str) -> Option<String> {
 }
 
 fn launch(id: &str, runner: &str) -> String {
-    format!("heroic://launch?appName={}&runner={runner}", uri_component(id))
+    format!("heroic://launch?appName={}&runner={runner}&gui=false", uri_component(id))
 }
 
 fn platform(v: &Value) -> Option<String> {
@@ -78,10 +79,9 @@ fn titles(root: &Path, files: &[&str], problem: Problem) -> HashMap<String, Stri
     m
 }
 
-/// `totalPlayed` of a game in seconds. The settings library splits keys at dots, so `amzn1.adg.x` is nested three levels deep.
-fn play_secs(times: &Value, id: &str) -> u64 {
-    let entry = times.get(id).or_else(|| id.split('.').try_fold(times, |v, k| v.get(k)));
-    entry.and_then(|e| e.get("totalPlayed")).and_then(Value::as_f64).map_or(0, |m| (m.max(0.0) * 60.0) as u64)
+/// The record of a game in `timestamp.json`. The settings library splits keys at dots, so `amzn1.adg.x` is nested three levels deep.
+fn times_of<'v>(times: &'v Value, id: &str) -> Option<&'v Value> {
+    times.get(id).or_else(|| id.split('.').try_fold(times, |v, k| v.get(k)))
 }
 
 pub fn read_epic(root: &Path, problem: Problem) -> Vec<ExternalGame> {
@@ -103,6 +103,8 @@ pub fn read_epic(root: &Path, problem: Problem) -> Vec<ExternalGame> {
                 platform: platform(g),
                 size_bytes: g.get("install_size").and_then(Value::as_u64),
                 playtime_secs: 0,
+                last_played: None,
+                cover: None,
                 launch_uri: launch(&id, "legendary"),
                 id,
             }
@@ -127,6 +129,8 @@ pub fn read_gog(root: &Path, problem: Problem) -> Vec<ExternalGame> {
                 platform: platform(g),
                 size_bytes: None,
                 playtime_secs: 0,
+                last_played: None,
+                cover: None,
                 launch_uri: launch(&id, "gog"),
                 id,
             })
@@ -153,6 +157,8 @@ pub fn read_amazon(root: &Path, problem: Problem) -> Vec<ExternalGame> {
                 platform: Some("windows".into()),
                 size_bytes: g.get("size").and_then(Value::as_u64),
                 playtime_secs: 0,
+                last_played: None,
+                cover: None,
                 launch_uri: launch(&id, "nile"),
                 id,
             })
@@ -176,6 +182,8 @@ pub fn read_sideload(root: &Path, problem: Problem) -> Vec<ExternalGame> {
                 platform: g.get("install").and_then(platform),
                 size_bytes: None,
                 playtime_secs: 0,
+                last_played: None,
+                cover: None,
                 launch_uri: launch(&id, "sideload"),
                 id,
             })
@@ -190,7 +198,12 @@ pub fn read_library(root: &Path, problem: Problem) -> Vec<ExternalGame> {
     all.extend(read_amazon(root, problem));
     all.extend(read_sideload(root, problem));
     let times = read_json(root, "store/timestamp.json", problem).unwrap_or_default();
-    all.iter_mut().for_each(|g| g.playtime_secs = play_secs(&times, &g.id));
+    let now = now();
+    for g in &mut all {
+        let Some(e) = times_of(&times, &g.id) else { continue };
+        g.playtime_secs = e.get("totalPlayed").and_then(Value::as_f64).map_or(0, |m| (m.max(0.0) * 60.0) as u64);
+        g.last_played = played_at(e.get("lastPlayed"), 0, now);
+    }
     all.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then(a.id.cmp(&b.id)));
     all
 }
@@ -225,7 +238,8 @@ mod tests {
         );
         w(
             "store/timestamp.json",
-            r#"{"Fortnite":{"firstPlayed":"2026-01-01T00:00:00.000Z","totalPlayed":90},"amzn1":{"adg":{"product":{"x":{"totalPlayed":2}}}},"abc":{}}"#,
+            r#"{"Fortnite":{"firstPlayed":"2026-01-01T00:00:00.000Z","lastPlayed":"2026-01-02T00:00:01.250Z","totalPlayed":90},
+                "amzn1":{"adg":{"product":{"x":{"lastPlayed":"2026-01-01T00:00:00.000Z","totalPlayed":2}}}},"abc":{"lastPlayed":"2999-01-01T00:00:00.000Z"}}"#,
         );
         r
     }
@@ -246,11 +260,14 @@ mod tests {
             ]
         );
         let fort = games.iter().find(|g| g.id == "Fortnite").unwrap();
-        assert_eq!(fort.launch_uri, "heroic://launch?appName=Fortnite&runner=legendary");
+        assert_eq!(fort.launch_uri, "heroic://launch?appName=Fortnite&runner=legendary&gui=false");
         assert_eq!(fort.platform.as_deref(), Some("windows"));
         assert_eq!(fort.size_bytes, Some(31_000_000_000));
         let secs = |id: &str| games.iter().find(|g| g.id == id).unwrap().playtime_secs;
         assert_eq!((secs("Fortnite"), secs("amzn1.adg.product.x"), secs("abc"), secs("1423049311")), (5400, 120, 0, 0));
+        let last = |id: &str| games.iter().find(|g| g.id == id).unwrap().last_played;
+        assert_eq!((last("Fortnite"), last("amzn1.adg.product.x")), (Some(1_767_312_001), Some(1_767_225_600)));
+        assert_eq!((last("abc"), last("999")), (None, None), "a clock that was wrong, and no record");
         let cp = games.iter().find(|g| g.id == "1423049311").unwrap();
         assert_eq!(cp.install_dir.as_deref(), Some(Path::new("/home/u/Games/Heroic/Cyberpunk 2077")));
         assert_eq!(cp.platform.as_deref(), Some("linux"));

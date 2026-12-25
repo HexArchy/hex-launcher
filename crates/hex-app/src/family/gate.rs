@@ -44,6 +44,7 @@ pub const LOCKED: &[&str] = &[
     "haptic_status",
     "mac_pads",
     "pad_is_ours",
+    "pad_touched",
     "stage_end",
     "ui_log",
     // who cannot see the lock screen has to hear it
@@ -66,6 +67,7 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("game_end_now", Arg::Game),
     ("launch_give_up", Arg::Game),
     ("play_direct", Arg::Game),
+    ("xbox_trouble", Arg::Game),
     ("third_party_groups", Arg::Free),
     ("third_party_play", Arg::Group),
     // without the licence of an itch.io game it cannot start
@@ -198,6 +200,7 @@ mod tests {
         // the way out: other people's profiles and the rules themselves
         "profile_create",
         "profile_delete",
+        "profile_rename",
         "family_pin_set",
         "family_pin_asks",
         "family_parent",
@@ -238,7 +241,6 @@ mod tests {
         "shop_hardware",
         "shop_wont_run",
         // people
-        "get_friends",
         "friends_get",
         "friends_count",
         "friends_get_config",
@@ -263,6 +265,7 @@ mod tests {
         "sign_out",
         "sync_account",
         "open_store_download",
+        "open_gaming_services",
         "launcher_setup_info",
         "launcher_setup_view",
         "launcher_setup_start",
@@ -274,6 +277,9 @@ mod tests {
         "steam_forget",
         "steam_entry_status",
         "steam_entry_set",
+        "steam_shelves_preview",
+        "steam_shelves_take",
+        "steam_shelves_undo",
         "signin_share_status",
         "signin_share_enable",
         "signin_share_folder",
@@ -290,6 +296,7 @@ mod tests {
         "frames_view",
         "frames_set",
         "frames_last",
+        "frames_allow",
         // the key of a person
         "retro_account",
         "set_retro_account",
@@ -378,6 +385,7 @@ mod tests {
         "downloads_stores",
         "downloads_plan",
         "downloads_request",
+        "downloads_update_all",
         "downloads_clear",
         "get_store_size",
         "proton_info",
@@ -437,6 +445,7 @@ mod tests {
         "cloud_start",
         // a page of the system, behind which all its other settings are
         "bluetooth_open",
+        "autostart_open",
         "stream_open",
         "stream_site",
         "stream_set_mac",
@@ -513,6 +522,7 @@ mod tests {
         "year_picture_copy",
         "year_picture_can_copy",
         "get_game_news",
+        "get_game_post",
         // guides lead to the open web
         "help_places",
         "help_open",

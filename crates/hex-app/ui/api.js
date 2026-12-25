@@ -44,7 +44,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 // design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock, the library and settings stay real.
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
-  friends: (c) => c.startsWith('friends_') || c.startsWith('social_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview' || c === 'get_trophy_pins' || c === 'set_trophy_pins',
+  friends: (c) => c.startsWith('friends_') || c.startsWith('social_'), trophies: (c) => c === 'get_trophies' || c === 'trophies_overview' || c === 'get_trophy_pins' || c === 'set_trophy_pins',
   media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), phone: (c) => c.startsWith('phone_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
@@ -81,6 +81,9 @@ export const api = {
   launchGiveUp: (id) => call('launch_give_up', { id }),
   /** "Start without Galaxy" (after the `stage` event `late`). */
   playDirect: (id) => call('play_direct', { id }),
+  /** What may keep an Xbox game from starting: 'gone', 'services' (Gaming Services are missing) or null. */
+  xboxTrouble: (id) => call('xbox_trouble', { id }),
+  openGamingServices: () => call('open_gaming_services'),
   // launch screen (src/stage.rs)
   stageBegin: (id, away) => call('stage_begin', { id, away: !!away }),
   stageHandoff: () => call('stage_handoff'),
@@ -102,6 +105,7 @@ export const api = {
   downloadsStores: () => call('downloads_stores'),
   downloadsPlan: (id, action, size = null, variant = null) => call('downloads_plan', { id, action, size, variant }),
   downloadsRequest: (id, action, target, size = null, variant = null) => call('downloads_request', { id, action, target, size, variant }),
+  downloadsUpdateAll: (ids) => call('downloads_update_all', { ids }),
   itchGames: () => call('itch_games'),
   downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
@@ -166,7 +170,8 @@ export const api = {
   launcherSetupCancel: () => call('launcher_setup_cancel'),
   getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
   getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
-  getGameNews: (id) => call('get_game_news', { id }),
+  getGameNews: (id, lang) => call('get_game_news', { id, lang }),
+  getGamePost: (id, post, lang) => call('get_game_post', { id, post, lang }),
   helpPlaces: (id, lang) => call('help_places', { id, lang }),
   helpOpen: (id, kind, achievement, to, lang) => call('help_open', { id, kind, achievement, to, lang }),
   updatedSincePlayed: (id) => call('game_updated_since', { id }),
@@ -243,6 +248,7 @@ export const api = {
   notesClear: () => call('notes_clear'),
   profilesList: () => call('profiles_list'),
   profileCreate: (name) => call('profile_create', { name }),
+  profileRename: (id, name, pin) => call('profile_rename', { id, name, pin: pin || null }),
   profileDelete: (id, pin) => call('profile_delete', { id, pin: pin || null }),
   profileSwitch: (id, pin) => call('profile_switch', { id, pin: pin || null }),
   // PINs and child profiles (src/family/mod.rs); each answers with the new state
@@ -294,6 +300,7 @@ export const api = {
   padMouseView: () => call('pad_mouse_view'),
   padMouseAsk: () => call('pad_mouse_ask'),
   padIsOurs: () => call('pad_is_ours'),
+  padTouched: () => call('pad_touched'),   // the minutes until the screen goes off start again
   macPads: () => call('mac_pads'),
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),
@@ -303,6 +310,7 @@ export const api = {
   streamStart: (pc, how, id) => call('stream_start', { pc, how, id: id || null }),
   cloudStart: (id) => call('cloud_start', { id }),
   bluetoothOpen: () => call('bluetooth_open'),
+  autostartOpen: () => call('autostart_open'),
   streamOpen: () => call('stream_open'),
   streamSite: () => call('stream_site'),
   streamSetMac: (pc, mac) => call('stream_set_mac', { pc, mac }),
@@ -339,9 +347,11 @@ export const api = {
   /** `id`: the copy it was played on; `secs`: how long the session counts from now on (0 takes it out). */
   sessionFix: (id, start, secs, pin = null) => call('session_fix', { id, start, secs, pin }),
   gamesRunning: () => call('games_running'),
-  /** How games run (src/frames.rs): `{ available, on, access }`; the last time of one game, or null. */
+  /** How games run (src/frames.rs): `{ available, on, access, given }`; the last time of one game, or null. */
   framesView: () => call('frames_view'),
   framesSet: (on) => call('frames_set', { on }),
+  /** The right of this Windows account to see frames: gives it and switches on, or takes back what Hex gave and switches off. Windows asks too. */
+  framesAllow: (on) => call('frames_allow', { on }),
   framesLast: (id) => call('frames_last', { id }),
   // game saves (src/saves.rs)
   savesInfo: (id) => call('saves_info', { id }),
@@ -386,6 +396,10 @@ export const api = {
   // Hex as an entry of the Steam library: { available, installed, running }
   steamEntryStatus: () => call('steam_entry_status'),
   steamEntrySet: (on) => call('steam_entry_set', { on }),
+  // favourites, hidden games and collections of Steam's own library: { favorites, hidden, collections: [{ name, games, partly }], leftOut } or null
+  steamShelvesPreview: () => call('steam_shelves_preview'),
+  steamShelvesTake: () => call('steam_shelves_take'),
+  steamShelvesUndo: () => call('steam_shelves_undo'),
   protonInfo: (id) => call('proton_info', { id }),
   protonSet: (id, tool, anyway) => call('proton_set', { id, tool: tool || null, anyway: !!anyway }),
   protonOpen: (id) => call('proton_open', { id }),
@@ -403,11 +417,10 @@ export const api = {
   retroAccount: () => call('retro_account'),
   setRetroAccount: (user, key) => call('set_retro_account', { user, key }),
   trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
-  getFriends: (id) => call('get_friends', { id }),
   friendsGet: (refresh) => call('friends_get', { refreshNow: !!refresh }),
   friendsCount: () => call('friends_count'),
   friendsGetConfig: () => call('friends_get_config'),
-  friendsSetConfig: (patch) => call('friends_set_config', { enabled: null, platform: null, on: null, ...patch }),
+  friendsSetConfig: (patch) => call('friends_set_config', { enabled: null, invites: null, platform: null, on: null, ...patch }),
   friendsLink: (key, other) => call('friends_link', { key, other }),
   friendsUnlink: (key) => call('friends_unlink', { key }),
   friendsOpen: (platform, id, action) => call('friends_open', { platform, id, action }),

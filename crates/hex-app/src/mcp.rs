@@ -75,10 +75,15 @@ pub struct Mcp {
     next_id: std::sync::atomic::AtomicU64,
 }
 
+/// Waits for a file that is held for a moment. A damaged one is "off", and no older copy with the switch on takes its place.
+fn read_cfg(root: &std::path::Path) -> Cfg {
+    hex_store::persist::read_json(&root.join(CFG_FILE)).ok().flatten().unwrap_or_default()
+}
+
 impl Mcp {
     /// `root` is the base data root shared by profiles: the token, the switch and the log belong to the install.
     pub fn open(root: &std::path::Path) -> Mcp {
-        let cfg = std::fs::read_to_string(root.join(CFG_FILE)).ok().and_then(|s| serde_json::from_str::<Cfg>(&s).ok()).unwrap_or_default();
+        let cfg = read_cfg(root);
         Mcp {
             root: root.to_path_buf(),
             cfg: Mutex::new(cfg),
@@ -93,6 +98,8 @@ impl Mcp {
 
     fn save(&self) {
         let c = self.cfg.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        // held at the start and free now: what the user has just chosen counts, or an "off" would be gone at the next start
+        let _ = read_cfg(&self.root);
         // whole or not at all: a half-written file would switch the assistant off
         let _ = hex_store::persist::write_json_atomic(&self.root.join(CFG_FILE), &c);
     }
@@ -209,7 +216,7 @@ fn owned_of(st: &hex_store::Store) -> hex_shop::Owned {
         .into_iter()
         .filter(|id| !hidden.contains(id))
         .filter_map(|id| st.game(&id))
-        .filter(|g| g.owned)
+        .filter(hex_core::Game::is_bought)
         .map(|g| hex_shop::OwnedRef { id: g.id, title: g.title, installed: g.installed })
         .collect();
     hex_shop::Owned::new(list)
@@ -333,7 +340,11 @@ impl Backend for AppBackend {
                 })
             })
             .collect();
-        Ok(json!({ "items": v }))
+        let mut out = json!({ "items": v });
+        if items.first().is_some_and(|i| i.guess) {
+            out["note"] = json!("The store has no game of that name. These only have a similar one.");
+        }
+        Ok(out)
     }
 
     fn friends_enabled(&self) -> bool {
@@ -345,11 +356,15 @@ impl Backend for AppBackend {
         if !view.enabled {
             return Err("The Friends panel is switched off in Hex.".into());
         }
+        if self.state().friends.in_the_dark() {
+            return Err("Hex has not read the friends' status recently. Open the Friends panel to refresh it.".into());
+        }
         let list: Vec<Value> = view
             .people
             .iter()
             .filter(|p| p.state.is_up() || p.game.is_some())
-            .map(|p| json!({ "name": p.name, "status": serde_json::to_value(p.state).unwrap_or(Value::Null), "playing": p.game.as_ref().map(|g| g.title.clone()), "platforms": p.accounts.iter().map(|a| a.platform.clone()).collect::<Vec<_>>() }))
+            // the account's own name: what the user calls a friend is nobody else's business
+            .map(|p| json!({ "name": p.accounts.first().map_or(&p.name, |a| &a.name), "status": serde_json::to_value(p.state).unwrap_or(Value::Null), "playing": p.game.as_ref().map(|g| g.title.clone()), "platforms": p.accounts.iter().map(|a| a.platform.clone()).collect::<Vec<_>>() }))
             .collect();
         Ok(json!({ "online": view.online, "inGame": view.in_game, "friends": list }))
     }
@@ -538,7 +553,7 @@ pub async fn mcp_revoke(app: AppHandle, state: State<'_, AppState>) -> CmdResult
 }
 
 /// Forgets "always allow" only, the token stays.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mcp_forget_clients(app: AppHandle, state: State<'_, AppState>) -> View {
     let mcp = state.mcp.clone();
     mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).always.clear();
@@ -547,12 +562,12 @@ pub fn mcp_forget_clients(app: AppHandle, state: State<'_, AppState>) -> View {
     view(&mcp)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mcp_audit(state: State<'_, AppState>, limit: Option<usize>) -> Vec<AuditEntry> {
     state.mcp.audit.recent(limit.unwrap_or(50).min(300))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mcp_audit_clear(app: AppHandle, state: State<'_, AppState>) {
     state.mcp.audit.clear();
     changed(&app);
@@ -586,6 +601,28 @@ pub fn run_companion() -> i32 {
 mod tests {
     use super::*;
     use hex_core::{LauncherInfo, ScannedGame, Source};
+
+    /// A backup program reads the file while Hex starts.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_in_use_at_the_start_stays_until_the_user_chooses() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("hex-mcp-held-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join(CFG_FILE);
+        std::fs::write(&file, r#"{"enabled":true}"#).unwrap();
+        let hold = std::fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+        let mcp = Mcp::open(&d);
+        assert!(!mcp.enabled());
+        drop(hold);
+        assert!(read_cfg(&d).enabled);
+        let hold = std::fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+        let mcp = Mcp::open(&d);
+        drop(hold);
+        mcp.save();
+        assert!(!read_cfg(&d).enabled, "an off that is chosen is kept");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     /// docs/mcp.md: an assistant never hears of a hidden game, and the store must not tell it "you own this" either.
     #[test]

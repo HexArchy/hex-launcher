@@ -127,7 +127,7 @@ function gameRow() {
   const go = behind ? h('span', { class: 'cm-go', onclick: (e) => { e.stopPropagation(); more(); } }, ico('chevron')) : null;
   // the picture of a pad stands above for the battery of the controller, so the way back says what it does
   const r = there ? row('game', 'play', t('play.back'), leaveTo(returnToGame), go) : row('game', 'pad', title, more, go);
-  if (there) r.el.setAttribute('aria-label', t('play.back') + ': ' + title);
+  if (there) { r.el.setAttribute('aria-label', t('play.back') + ': ' + title); r.el.querySelector('.cm-l').append(h('span', { class: 'cm-n' }, title)); }
   return [{ ...r, ...(behind ? { more, side: (d) => { if (d > 0) more(); } } : {}) }];
 }
 
@@ -186,7 +186,7 @@ function askRows() {
   if (view === 'exit') return [row('cancel', null, t('ask.cancel'), () => show('main', 'exit')), row('yes', ICON.exit, t('couch.exit'), exit)];
   const l = (view !== 'restart' && status && status.later) || {}, a = view;
   const out = [row('cancel', null, t('ask.cancel'), () => show('main', a)), row('yes', ICON[a], t('couch.' + a), () => power(a))];
-  if (l.action === a) out.push(row('later', null, t(l.at ? 'couch.timer.off' : 'couch.later.off.' + a), () => later(null)));
+  if (l.action === a) out.push(row('later', l.at ? 'clock' : null, t(l.at ? 'couch.timer.off' : 'couch.later.off.' + a), () => later(null)));
   else if (l.available) out.push(row('later', 'download', t('couch.later.' + a), () => later(a)));   // only while something downloads
   if (a === 'sleep' && !l.action) out.push(timerRow());
   return out;
@@ -295,7 +295,11 @@ export const toggleCouch = () => { if (open) closeCouch(); else openCouch(); ret
 export function couchCommand(cmd, repeat) {
   if (cmd === 'system') { if (!repeat) closeCouch(); return true; }
   if (cmd === 'back') { if (view === 'main') closeCouch(); else show('main', view); return true; }
-  if (cmd === 'up' || cmd === 'down') { focusRow(idx + (cmd === 'up' ? -1 : 1)); return true; }
+  if (cmd === 'up' || cmd === 'down') {   // round like every menu: the power rows are one Up away; held down it stops at the end
+    const to = idx + (cmd === 'up' ? -1 : 1);
+    focusRow(repeat ? to : (to + rows.length) % rows.length);
+    return true;
+  }
   const r = rows[idx];
   if (!r) return true;
   if (cmd === 'menu') { if (r.more && !repeat) r.more(); return true; }

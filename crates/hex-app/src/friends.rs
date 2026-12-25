@@ -6,7 +6,7 @@
 //! the state, the rate gate, the schedule and the Tauri commands. Contract: docs/ARCHITECTURE.md ("Friends").
 
 use crate::state::AppState;
-use hex_accounts::friends::{self as fr, Friend, Person, PLATFORMS};
+use hex_accounts::friends::{self as fr, Friend, Person, Presence, PLATFORMS};
 use hex_accounts::{AccError, Credential, UreqHttp};
 use hex_core::{LaunchCmd, Source};
 use hex_store::persist;
@@ -24,6 +24,12 @@ pub const EVENT: &str = "friends-changed";
 /// One request series per platform at most this often, whoever asks (panel, timer, repeated Enter).
 const MIN_GAP: Duration = Duration::from_secs(45);
 const BACKGROUND_EVERY: Duration = Duration::from_secs(10 * 60);
+/// Who is online and what they play is shown as true for this long after a platform said so (seconds): two rounds of the background check.
+const FRESH_FOR: i64 = 20 * 60;
+/// Back on the screen, Hex asks again when the last answer is older (seconds).
+const NUDGE_AFTER: i64 = 2 * 60;
+/// A Steam sign-in that ran out is read again from Steam's own web profile in the background, at most this often.
+const REREAD_EVERY: Duration = Duration::from_secs(12 * 3600);
 const SIGNIN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const XBOX_LABEL: &str = "xbox-signin";
 
@@ -41,21 +47,27 @@ struct CfgData {
     social: Social,
 }
 
-/// Writing, invitations and joining: a switch of its own, off until the user turns it on.
-#[derive(Clone, Serialize, Deserialize)]
+impl CfgData {
+    /// The master switch; true: it was off until now. Off also ends the consent to invitations: it is given with the switch
+    /// (`invites`), where the page said so.
+    fn switch(&mut self, on: bool, invites: bool) -> bool {
+        self.social.on = on && (invites || self.social.on);
+        self.social.announce &= self.social.on;
+        let was = std::mem::replace(&mut self.enabled, on);
+        on && !was
+    }
+}
+
+/// Invitations and joining. `on` is agreed to where the user switches friends on: the page says there what Steam is asked. Friends that
+/// came on by a sign-in or in an older Hex are asked with the first invitation.
+#[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Social {
     pub on: bool,
-    /// A card when a friend can be joined.
+    /// A card when a friend can be joined. Its own switch in Settings: nothing shows itself without being asked.
     pub announce: bool,
     /// Account keys without a card.
     pub muted: Vec<String>,
-}
-
-impl Default for Social {
-    fn default() -> Self {
-        Social { on: false, announce: true, muted: vec![] }
-    }
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -63,7 +75,10 @@ impl Default for Social {
 pub struct PlatStatus {
     /// ok | expired | network | rate | error | xbox-no-account | xbox-child | xbox-denied
     pub state: String,
+    /// The last try.
     pub at: i64,
+    /// The last answer; 0 in a file of an older Hex.
+    pub good: i64,
     /// local = names from the Steam client's own file (no status); noPresence = the platform gives no status over plain REST.
     pub note: Option<String>,
 }
@@ -76,12 +91,32 @@ struct Cache {
     at: i64,
 }
 
+/// The turn, when nobody has it now. One that ended in a panic is over too: it must not stop every later one.
+pub(crate) fn free(turn: &Mutex<()>) -> Option<std::sync::MutexGuard<'_, ()>> {
+    match turn.try_lock() {
+        Ok(g) => Some(g),
+        Err(std::sync::TryLockError::Poisoned(g)) => Some(g.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
+/// May the status of this platform's friends still be shown? A failure does not renew it, and a time in the future (the clock was set back) is old.
+fn is_fresh(c: &Cache, p: &str) -> bool {
+    let Some(s) = c.status.get(p) else { return false };
+    let good = if s.good == 0 && s.state == "ok" { s.at } else { s.good };
+    (0..FRESH_FOR).contains(&(now() - good))
+}
+
 pub struct Friends {
     dir: PathBuf,
     cfg: Mutex<CfgData>,
     cache: Mutex<Cache>,
     last: Mutex<BTreeMap<String, Instant>>,
     run: Mutex<()>,
+    /// The last numbers of `lobby_note`.
+    lobbies: Mutex<(usize, usize)>,
+    /// When the background last opened Steam's web profile.
+    reread: Mutex<Option<Instant>>,
     xsts: Mutex<Option<hex_accounts::xbox::Xsts>>,
     /// Game title (normalised) -> Steam appid, found by a public store search so a game of another platform gets art (0 = none).
     art: Mutex<BTreeMap<String, u32>>,
@@ -174,7 +209,9 @@ pub fn status_code(e: &AccError) -> &'static str {
 impl Friends {
     pub fn open(root: &Path) -> Friends {
         let read = |name: &str| root.join(name);
-        let cfg = persist::read_json_lenient::<CfgData>(&read("friends.json")).ok().and_then(|(v, _)| v).unwrap_or_default();
+        let mut cfg = persist::read_json_lenient::<CfgData>(&read("friends.json")).ok().and_then(|(v, _)| v).unwrap_or_default();
+        // an older Hex wrote the card as on for everybody, also where invitations were never agreed to
+        cfg.social.announce &= cfg.social.on;
         let cache = persist::read_json_lenient::<Cache>(&read("friends-cache.json")).ok().and_then(|(v, _)| v).unwrap_or_default();
         Friends {
             dir: root.to_path_buf(),
@@ -182,6 +219,8 @@ impl Friends {
             cache: Mutex::new(cache),
             last: Mutex::new(BTreeMap::new()),
             run: Mutex::new(()),
+            lobbies: Mutex::new((0, 0)),
+            reread: Mutex::new(None),
             xsts: Mutex::new(None),
             art: Mutex::new(
                 persist::read_json_lenient::<BTreeMap<String, u32>>(&read("friends-art.json"))
@@ -215,6 +254,11 @@ impl Friends {
         let _ = persist::write_json_atomic(&self.dir.join("friends-cache.json"), c);
     }
 
+    /// The copy beside a file still holds what was just taken out of it.
+    fn drop_copy(&self, file: &str) {
+        let _ = std::fs::remove_file(persist::backup_path(&self.dir.join(file)));
+    }
+
     pub fn enabled(&self) -> bool {
         self.cfg().enabled
     }
@@ -226,6 +270,7 @@ impl Friends {
     pub fn set_social(&self, change: impl FnOnce(&mut Social)) {
         let mut c = lock(&self.cfg);
         change(&mut c.social);
+        c.social.announce &= c.social.on;
         self.save_cfg(&c);
     }
 
@@ -238,10 +283,51 @@ impl Friends {
         });
     }
 
-    /// Friends whose session can be joined, of the platforms that are on.
+    /// Friends whose session can be joined, of the platforms that are on and answered lately.
     pub fn joinable(&self) -> Vec<Friend> {
         let off = self.cfg().off;
-        lock(&self.cache).friends.iter().filter(|f| f.join_link().is_some() && !off.contains(&f.platform)).cloned().collect()
+        let c = lock(&self.cache);
+        c.friends.iter().filter(|f| f.join_link().is_some() && !off.contains(&f.platform) && is_fresh(&c, &f.platform)).cloned().collect()
+    }
+
+    /// Is nothing known about who is online, though a platform with friends could say it? Epic never can: its answer does not make up for a
+    /// silent Steam, and with Epic alone there is nothing to wait for. Names from Steam's own file are no status.
+    pub fn in_the_dark(&self) -> bool {
+        let off = self.cfg().off;
+        let c = lock(&self.cache);
+        let note = |p: &str| c.status.get(p).and_then(|s| s.note.as_deref());
+        let mut tells = PLATFORMS
+            .iter()
+            .filter(|p| !off.iter().any(|o| o == *p) && note(p) != Some("noPresence") && c.friends.iter().any(|f| f.platform == **p))
+            .peekable();
+        tells.peek().is_some() && !tells.any(|p| note(p) != Some("local") && is_fresh(&c, p))
+    }
+
+    /// For the diagnostics: does Steam say which friends can be joined? Two numbers, no names, no games; nothing when they are the same as before.
+    fn lobby_note(&self, list: &[Friend]) -> Option<String> {
+        let new = fr::lobby_stats(list);
+        let old = std::mem::replace(&mut *lock(&self.lobbies), new);
+        (new.0 > 0 && new != old).then(|| format!("friends steam: {} in a game, {} with a lobby", new.0, new.1))
+    }
+
+    /// Was a platform that is on not asked for a while? A failed try counts: coming back to Hex ten times does not ask a silent server ten times.
+    fn old_news(&self) -> bool {
+        let off = self.cfg().off;
+        let c = lock(&self.cache);
+        c.status.is_empty() || c.status.iter().any(|(p, s)| !off.contains(p) && !(0..NUDGE_AFTER).contains(&(now() - s.at)))
+    }
+
+    /// May the background open Steam's web profile now? Only for a sign-in that ran out, and then not again for hours.
+    fn reread_due(&self) -> bool {
+        if lock(&self.cache).status.get("steam").is_none_or(|s| s.state != "expired") {
+            return false;
+        }
+        let mut last = lock(&self.reread);
+        if last.is_some_and(|t| t.elapsed() < REREAD_EVERY) {
+            return false;
+        }
+        *last = Some(Instant::now());
+        true
     }
 
     pub fn knows(&self, platform: &str, id: &str) -> bool {
@@ -277,7 +363,7 @@ impl Friends {
         self.last.lock().unwrap_or_else(|e| e.into_inner()).remove(p);
     }
 
-    /// An answer of one platform: a list replaces that platform's friends; a failure keeps the old list (shown as it was) and notes why.
+    /// An answer of one platform: a list replaces that platform's friends; a failure keeps the old list (its status for `FRESH_FOR`) and notes why.
     #[cfg(test)]
     pub fn apply(&self, p: &str, res: Result<Vec<Friend>, &'static str>, note: Option<&str>) {
         self.apply_at(None, p, res, note);
@@ -301,12 +387,13 @@ impl Friends {
             Ok(list) => {
                 c.friends.retain(|f| f.platform != p);
                 c.friends.extend(list);
-                c.status.insert(p.to_string(), PlatStatus { state: "ok".into(), at: now(), note: note.map(str::to_string) });
+                c.status.insert(p.to_string(), PlatStatus { state: "ok".into(), at: now(), good: now(), note: note.map(str::to_string) });
                 c.at = now();
             }
             Err(code) => {
-                let old = c.status.get(p).and_then(|s| s.note.clone());
-                c.status.insert(p.to_string(), PlatStatus { state: code.to_string(), at: now(), note: old });
+                let old = c.status.get(p).cloned().unwrap_or_default();
+                let good = if old.good == 0 && old.state == "ok" { old.at } else { old.good };
+                c.status.insert(p.to_string(), PlatStatus { state: code.to_string(), at: now(), good, note: old.note });
             }
         }
         self.save_cache(&c);
@@ -320,6 +407,7 @@ impl Friends {
         c.status.remove(p);
         self.memory.clear();
         self.save_cache(&c);
+        self.drop_copy("friends-cache.json");
     }
 
     pub fn forget_all(&self) {
@@ -332,6 +420,8 @@ impl Friends {
         self.art.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.art_miss.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let _ = std::fs::remove_file(self.dir.join("friends-art.json"));
+        self.drop_copy("friends-cache.json");
+        self.drop_copy("friends-art.json");
     }
 
     pub fn has_friends_of(&self, p: &str) -> bool {
@@ -348,6 +438,10 @@ impl Friends {
         let mut visible: Vec<Friend> = c.friends.iter().filter(|f| !cfg.off.contains(&f.platform)).cloned().collect();
         for g in visible.iter_mut().filter_map(|f| f.game.as_mut()).filter(|g| g.appid.is_none()) {
             g.appid = art.get(&hex_sources::normalize_title(&g.title)).copied().filter(|a| *a != 0);
+        }
+        // the names stay, what is no longer known goes
+        for f in visible.iter_mut().filter(|f| !is_fresh(&c, &f.platform)) {
+            (f.state, f.game, f.lobby) = (Presence::Unknown, None, None);
         }
         let mut people = fr::merge(&visible, &cfg.links, &cfg.apart);
         if !cfg.social.on {
@@ -448,7 +542,7 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
                 return Ok(None);
             }
             let gate = acc.sync_lock(Source::Epic);
-            let Ok(_g) = gate.try_lock() else { return Ok(None) };
+            let Some(_g) = free(&gate) else { return Ok(None) };
             let http = UreqHttp::new(Source::Epic).map_err(|e| status_code(&e))?;
             let cred = acc.fresh_epic(&http).map_err(|e| status_code(&e))?;
             fr::fetch_epic(&http, &cred).map(|l| Some((l, Some("noPresence")))).map_err(|e| status_code(&e))
@@ -457,7 +551,7 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
             // Beta: any failure is a quiet state; nothing is shown to the user about it.
             let Some(cred) = acc.credential(Source::Ea) else { return Ok(None) };
             let gate = acc.sync_lock(Source::Ea);
-            let Ok(_g) = gate.try_lock() else { return Ok(None) };
+            let Some(_g) = free(&gate) else { return Ok(None) };
             let http = UreqHttp::new(Source::Ea).map_err(|e| status_code(&e))?;
             fr::fetch_ea(&http, &cred).map(|l| Some((l, None))).map_err(|e| status_code(&e))
         }
@@ -566,19 +660,30 @@ fn local_steam(app: &AppHandle, cred: &Credential) -> Option<Vec<Friend>> {
 /// Asks every platform that is on and signed in (each at most once per `MIN_GAP`), then tells the UI. Blocking.
 /// `interactive`: the panel is open, so a dead Steam key may be re-read from Steam's own web profile.
 pub fn refresh(app: &AppHandle, interactive: bool) {
+    ask(app, interactive, false);
+}
+
+/// `reread`: the background may re-read a dead Steam key too, now and then.
+fn ask(app: &AppHandle, interactive: bool, reread: bool) {
     let st = app.state::<AppState>();
     let f = &st.friends;
     if !f.enabled() {
         return;
     }
-    let Ok(_run) = f.run.try_lock() else { return };
+    let Some(_run) = free(&f.run) else { return };
     for p in PLATFORMS {
         if !f.platform_on(p) || !f.gate(p) {
             continue;
         }
         let epoch = f.epoch();
-        match fetch_platform(app, p, interactive, epoch) {
-            Ok(Some((list, note))) => f.apply_at(Some(epoch), p, Ok(list), note),
+        let session = interactive || reread && p == "steam" && f.reread_due();
+        match fetch_platform(app, p, session, epoch) {
+            Ok(Some((list, note))) => {
+                if let Some(line) = if p == "steam" { f.lobby_note(&list) } else { None } {
+                    crate::diag::note(&line);
+                }
+                f.apply_at(Some(epoch), p, Ok(list), note);
+            }
             Ok(None) => f.ungate(p), // nothing was read (not signed in, a library sync holds the store): the next try may come soon
             Err(code) => {
                 f.apply_at(Some(epoch), p, Err(code), None);
@@ -656,24 +761,68 @@ fn resolve_art(app: &AppHandle) {
     });
 }
 
+/// Test copies of Hex ask no account by themselves.
+fn never_by_itself() -> bool {
+    std::env::var("HEX_NO_ACCOUNTS").as_deref() == Ok("1")
+}
+
+/// May Hex ask the platforms now without being told to? Not before the setup is done, beside a game or in the background.
+fn may_ask(app: &AppHandle) -> bool {
+    let st = app.state::<AppState>();
+    set_up(&st) && st.friends.enabled() && !st.launch.any_active() && !crate::background::is_background()
+}
+
+fn set_up(st: &AppState) -> bool {
+    st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(Ordering::SeqCst)
+}
+
 pub fn start_background(app: &AppHandle) {
-    if std::env::var("HEX_NO_ACCOUNTS").as_deref() == Ok("1") {
+    if never_by_itself() {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(40));
         loop {
-            let st = app.state::<AppState>();
-            let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(Ordering::SeqCst);
-            if ready && st.friends.enabled() && !st.launch.any_active() && !crate::background::is_background() {
-                refresh(&app, false);
+            let ready = set_up(&app.state::<AppState>());
+            if may_ask(&app) {
+                ask(&app, false, true);
             }
             // who is online is old news after a sleep
             let every = if ready { BACKGROUND_EVERY } else { Duration::from_secs(60) };
             crate::wake::rest(every, Duration::from_secs(60));
         }
     });
+}
+
+/// Hex is on the screen again, or a game ended: what is too old goes from the number at the top at once, and who is online is asked again.
+pub fn nudge(app: &AppHandle) {
+    if !app.state::<AppState>().friends.enabled() {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let f = &app.state::<AppState>().friends;
+        let _ = app.emit(EVENT, f.count());
+        if never_by_itself() {
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(3));
+        if f.old_news() && may_ask(&app) {
+            refresh(&app, false);
+        }
+    });
+}
+
+/// Somebody opens the overlay over a game, beside which Hex asks nobody by itself: who is online is asked then, if the last answer is
+/// old. True: there may be news. Blocking.
+pub fn refresh_if_old(app: &AppHandle) -> bool {
+    let f = &app.state::<AppState>().friends;
+    let ask = f.enabled() && !never_by_itself() && f.old_news();
+    if ask {
+        refresh(app, false);
+    }
+    ask
 }
 
 /// A store account was signed out: its friends leave the disk with it.
@@ -691,6 +840,13 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 fn xbox_profile(app: &AppHandle) -> PathBuf {
     app.state::<AppState>().friends.dir.join("webview").join("friends-xbox")
+}
+
+/// The Microsoft session of the sign-in window goes. `false`: still there, and the next sign-in tries again before it opens.
+fn drop_xbox_session(app: &AppHandle) -> bool {
+    let profile = xbox_profile(app);
+    crate::webprofile::forget(app, &profile, &|host| hex_accounts::hosts::Provider::Xbox.owns(host))
+        && hex_accounts::accounts::remove_session_dir(&profile).is_ok()
 }
 
 fn xbox_sign_in_blocking(app: &AppHandle) -> Result<(), String> {
@@ -732,14 +888,13 @@ fn xbox_code(app: &AppHandle, visible: bool) -> Result<Option<String>, String> {
     let capture: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let closed = Arc::new(AtomicBool::new(false));
     let cap2 = capture.clone();
-    let win = WebviewWindowBuilder::new(app, XBOX_LABEL, WebviewUrl::External(url))
+    let win = crate::webprofile::keep_in(WebviewWindowBuilder::new(app, XBOX_LABEL, WebviewUrl::External(url)), &profile)
         .title("Hex Launcher - Xbox")
         .inner_size(520.0, 760.0)
         .min_inner_size(420.0, 560.0)
         .center()
         .visible(visible)
         .focused(visible)
-        .data_directory(profile)
         .on_navigation(move |u| match xb::nav_decide(u.as_str(), &nonce) {
             xb::Nav::Allow => true,
             xb::Nav::Code(c) => {
@@ -782,6 +937,10 @@ fn xbox_code(app: &AppHandle, visible: bool) -> Result<Option<String>, String> {
 fn xbox_window(app: &AppHandle) -> Result<(), String> {
     use hex_accounts::xbox as xb;
     let st = app.state::<AppState>();
+    // A session left behind by an earlier sign-out would sign the old account straight back in.
+    if st.accounts.named_credential(xb::VAULT_KEY).is_none() && !drop_xbox_session(app) {
+        return Err("profile-locked".into());
+    }
     let Some(code) = xbox_code(app, true)? else { return Ok(()) };
     let http = UreqHttp::for_hosts(xb::API_HOSTS).map_err(|e| e.to_string())?;
     let cred = xb::exchange_code(&http, &code).map_err(|e| status_code(&e).to_string())?;
@@ -848,27 +1007,26 @@ pub async fn friends_get(app: AppHandle, refresh_now: bool) -> CmdResult<View> {
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_count(app: AppHandle) -> Count {
     app.state::<AppState>().friends.count()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_get_config(app: AppHandle) -> ConfigView {
     config_view(&app)
 }
 
-/// `enabled`: the master switch. `platform` + `on`: one platform. Turning something off removes its friends from the disk.
-#[tauri::command]
-pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Option<String>, on: Option<bool>) -> CmdResult<ConfigView> {
+/// `enabled`: the master switch, `invites`: with the consent to invitations. `platform` + `on`: one platform. Turning something off removes its friends from the disk.
+#[tauri::command(async)]
+pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, invites: Option<bool>, platform: Option<String>, on: Option<bool>) -> CmdResult<ConfigView> {
     let st = app.state::<AppState>();
     let f = &st.friends;
     let mut started = false;
     {
         let mut c = lock(&f.cfg);
         if let Some(e) = enabled {
-            started = e && !c.enabled;
-            c.enabled = e;
+            started = c.switch(e, invites == Some(true));
         }
         if let (Some(p), Some(on)) = (platform.as_deref(), on) {
             if !PLATFORMS.contains(&p) {
@@ -883,6 +1041,7 @@ pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Optio
         f.save_cfg(&c);
     }
     if enabled == Some(false) {
+        f.memory.clear();
         f.forget_all();
     }
     if let (Some(p), Some(false)) = (platform.as_deref(), on) {
@@ -897,7 +1056,7 @@ pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Optio
     Ok(config_view(&app))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_link(app: AppHandle, key: String, other: String) -> CmdResult<()> {
     let f = &app.state::<AppState>().friends;
     if !f.link(&key, &other) {
@@ -907,7 +1066,7 @@ pub fn friends_link(app: AppHandle, key: String, other: String) -> CmdResult<()>
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_unlink(app: AppHandle, key: String) -> CmdResult<()> {
     let f = &app.state::<AppState>().friends;
     if !f.unlink(&key) {
@@ -975,19 +1134,23 @@ pub async fn friends_xbox_sign_out(app: AppHandle) -> CmdResult<ConfigView> {
         let _ = st.accounts.remove_named(hex_accounts::xbox::VAULT_KEY);
         *lock(&st.friends.xsts) = None;
         st.friends.forget("xbox");
-        // the Microsoft session of the sign-in window goes too
-        let _ = std::fs::remove_dir_all(xbox_profile(&a2));
+        let gone = drop_xbox_session(&a2);
         let _ = a2.emit(EVENT, st.friends.count());
+        if gone {
+            Ok(())
+        } else {
+            Err("profile-locked".to_string())
+        }
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())??;
     Ok(config_view(&app))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hex_accounts::friends::{FriendGame, Presence};
+    use hex_accounts::friends::FriendGame;
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-friends-{}-{}", name, std::process::id()));
@@ -1004,7 +1167,7 @@ mod tests {
             avatar: None,
             state,
             game: game.map(|t| FriendGame { title: t.into(), appid: None }),
-            lobby: None,
+            ..Friend::default()
         }
     }
 
@@ -1045,6 +1208,143 @@ mod tests {
     }
 
     #[test]
+    fn the_card_waits_for_its_own_switch_and_stays_with_those_who_had_it() {
+        let d = tmp("card");
+        let read = |social: &str| {
+            std::fs::write(d.join("friends.json"), format!(r#"{{"enabled":true,"social":{social}}}"#)).unwrap();
+            Friends::open(&d).social()
+        };
+        assert!(!read("{}").announce);
+        assert!(!read(r#"{"on":false,"announce":true,"muted":[]}"#).announce, "written by an older Hex, never agreed to");
+        assert!(read(r#"{"on":true,"announce":true,"muted":[]}"#).announce, "had it on");
+        assert!(!read(r#"{"on":true,"announce":false,"muted":[]}"#).announce);
+        let f = Friends::open(&d);
+        lock(&f.cfg).switch(false, false);
+        lock(&f.cfg).switch(true, true);
+        assert!(f.social().on && !f.social().announce, "the consent to invitations is not the card");
+        f.set_social(|s| s.announce = true);
+        assert!(f.social().announce);
+        lock(&f.cfg).switch(false, false);
+        lock(&f.cfg).switch(true, true);
+        assert!(!f.social().announce, "friends off takes it back");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// As if the last answer of the platform had come `mins` minutes ago.
+    fn age(f: &Friends, p: &str, mins: i64) {
+        let mut c = lock(&f.cache);
+        let s = c.status.get_mut(p).unwrap();
+        (s.at, s.good) = (now() - mins * 60, now() - mins * 60);
+    }
+
+    fn playing(lobby: u64) -> Friend {
+        let mut anna = fx("steam", "76561198000000002", "Anna", Presence::Online, Some("Deep Rock Galactic"));
+        anna.game.as_mut().unwrap().appid = Some(548430);
+        anna.lobby = Some(lobby);
+        anna
+    }
+
+    #[test]
+    fn a_status_expires_and_the_name_stays() {
+        let d = tmp("old");
+        let f = on(&d);
+        f.set_social(|s| s.on = true);
+        f.apply("steam", Ok(vec![playing(7)]), None);
+        f.apply("epic", Ok(vec![fx("epic", "e1", "Ded", Presence::Unknown, None)]), Some("noPresence"));
+        assert!(f.view().people[0].join.is_some() && f.joinable().len() == 1 && !f.in_the_dark());
+        // five minutes after the last answer a failure changes nothing
+        age(&f, "steam", 5);
+        f.apply("steam", Err("network"), None);
+        assert_eq!(f.count(), Count { enabled: true, in_game: 1, online: 1 });
+        // twenty-five minutes after it, nobody knows any more
+        age(&f, "steam", 25);
+        f.apply("steam", Err("network"), None);
+        let v = f.view();
+        assert_eq!((v.in_game, v.online, v.people.len()), (0, 0, 2));
+        let anna = v.people.iter().find(|p| p.name == "Anna").unwrap();
+        assert_eq!((anna.state, anna.game.is_none(), anna.join.is_none(), anna.accounts.len()), (Presence::Unknown, true, true, 1));
+        assert!(f.joinable().is_empty() && f.in_the_dark(), "that Epic answered says nothing about who is online");
+        assert!(v.people.iter().any(|p| p.name == "Ded"), "no status to lose");
+        // the same without a failure in between
+        f.apply("steam", Ok(vec![playing(7)]), None);
+        assert_eq!(f.count().in_game, 1);
+        age(&f, "steam", 21);
+        assert_eq!(f.count().in_game, 0);
+        // the clock was set back
+        age(&f, "steam", -60);
+        assert_eq!(f.count().in_game, 0);
+        assert!(f.in_the_dark());
+        f.apply("steam", Ok(vec![fx("steam", "1", "Anna", Presence::Unknown, None)]), Some("local"));
+        assert!(f.in_the_dark(), "names from a file");
+        f.cfg.lock().unwrap().off.push("steam".into());
+        assert!(!f.in_the_dark(), "Epic alone never says it");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cache_of_an_older_hex_counts_from_its_last_try_if_that_was_good() {
+        let d = tmp("oldfile");
+        let write = |state: &str, at: i64| {
+            let text = format!(
+                r#"{{"friends":[{{"platform":"steam","id":"1","name":"Anna","avatar":null,"state":"online","game":null}}],"status":{{"steam":{{"state":"{state}","at":{at},"note":null}}}},"at":{at}}}"#
+            );
+            std::fs::write(d.join("friends-cache.json"), text).unwrap();
+            let f = on(&d);
+            let v = f.view();
+            assert_eq!(v.people[0].name, "Anna");
+            // the next failure keeps what is known about the last answer
+            f.apply("steam", Err("network"), None);
+            assert_eq!(f.count().online, v.online);
+            v.online
+        };
+        assert_eq!(write("ok", now() - 60), 1);
+        assert_eq!(write("ok", now() - 3 * 3600), 0);
+        assert_eq!(write("network", now() - 60), 0, "nobody knows when it last answered");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_note_about_sessions_holds_two_numbers_and_is_written_once() {
+        let d = tmp("note");
+        let f = on(&d);
+        let mut alone = playing(0);
+        alone.lobby = None;
+        assert_eq!(f.lobby_note(&[fx("steam", "1", "Anna", Presence::Online, None)]), None, "nobody plays");
+        assert_eq!(f.lobby_note(&[playing(7), alone.clone()]).as_deref(), Some("friends steam: 2 in a game, 1 with a lobby"));
+        assert_eq!(f.lobby_note(&[alone.clone(), playing(8)]), None, "the same numbers");
+        assert_eq!(f.lobby_note(&[alone]).as_deref(), Some("friends steam: 1 in a game, 0 with a lobby"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn coming_back_asks_only_for_old_news_and_a_dead_steam_sign_in_is_read_again_rarely() {
+        let d = tmp("nudge");
+        let f = on(&d);
+        assert!(f.old_news(), "nothing was read yet");
+        f.apply("steam", Ok(vec![]), None);
+        assert!(!f.old_news() && !f.reread_due());
+        age(&f, "steam", 3);
+        assert!(f.old_news());
+        f.apply("steam", Err("network"), None);
+        assert!(!f.old_news() && !f.reread_due(), "a failure is a try, and no sign-in that ran out");
+        f.apply("steam", Err("expired"), None);
+        assert!(f.reread_due());
+        assert!(!f.reread_due(), "not again for hours");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_look_that_panicked_does_not_stop_the_next_ones() {
+        let turn = Mutex::new(());
+        let fell = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _g = free(&turn).unwrap();
+            assert!(free(&turn).is_none(), "somebody has it");
+            panic!("meant to");
+        }));
+        assert!(fell.is_err() && free(&turn).is_some());
+    }
+
+    #[test]
     fn sign_out_and_off_remove_the_friends_from_disk() {
         let d = tmp("disk");
         let f = on(&d);
@@ -1055,8 +1355,15 @@ mod tests {
         f.forget("xbox");
         let text = std::fs::read_to_string(d.join("friends-cache.json")).unwrap();
         assert!(text.contains("Anna") && !text.contains("KnightX"));
+        let left = |name: &str| {
+            let files = std::fs::read_dir(&d).unwrap().flatten().filter_map(|e| std::fs::read_to_string(e.path()).ok());
+            files.filter(|t| t.contains(name)).count()
+        };
+        assert_eq!(left("KnightX"), 0, "nor in a copy of the file");
+        f.apply("steam", Ok(vec![fx("steam", "1", "Anna", Presence::Online, None)]), None);
         f.forget_all();
         assert!(!d.join("friends-cache.json").exists());
+        assert_eq!(left("Anna"), 0);
         assert!(f.view().people.is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -1126,10 +1433,7 @@ mod tests {
         let d = tmp("social");
         let f = Friends::open(&d);
         lock(&f.cfg).enabled = true;
-        let mut anna = fx("steam", "76561198000000002", "Anna", Presence::Online, Some("Deep Rock Galactic"));
-        anna.game.as_mut().unwrap().appid = Some(548430);
-        anna.lobby = Some(109775241005993000);
-        f.apply("steam", Ok(vec![anna]), None);
+        f.apply("steam", Ok(vec![playing(109775241005993000)]), None);
         assert_eq!(f.view().people[0].join, None, "off by default");
         f.set_social(|s| s.on = true);
         let v = f.view();
@@ -1142,8 +1446,14 @@ mod tests {
         }
         // after a restart the switch stays, the session is gone
         let f = Friends::open(&d);
-        assert!(f.social().on && f.social().announce && f.joinable().is_empty());
+        assert!(f.social().on && !f.social().announce && f.joinable().is_empty());
         assert_eq!(f.view().people[0].join, None);
         assert_eq!(f.accounts_of("steam:76561198000000002").unwrap().len(), 1);
+        // friends off takes the consent to invitations back, and on again does not give it by itself
+        let mut c = lock(&f.cfg);
+        assert!(!c.switch(true, false) && c.social.on, "on already");
+        assert!(!c.switch(false, true) && !c.enabled && !c.social.on);
+        assert!(c.switch(true, false) && c.enabled && !c.social.on, "a sign-in is no consent");
+        assert!(!c.switch(true, true) && c.social.on, "friends that came on by a sign-in, then the page of the setup");
     }
 }

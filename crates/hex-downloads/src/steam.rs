@@ -8,12 +8,12 @@ use crate::place::same;
 use crate::steamlog::Log;
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
-    DownloadState, DownloadTarget, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
+    DownloadState, DownloadTarget, DownloadWait, FileEdit, InstalledMark, LaunchCmd, ObservedDownload, Source, SourceError,
 };
 use hex_platform::steam::app_info;
 use hex_sources::steam::{libraries, parse_manifest, Manifest};
 use hex_sources::vdf;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
@@ -27,8 +27,39 @@ pub mod flag {
     pub const UPDATE_STARTED: u32 = 1024;
     pub const UNINSTALLING: u32 = 2048;
 }
+/// A start that is closer than this is "soon", not a time of day.
+const DUE_SOON: i64 = 120;
 /// "Steamworks Common Redistributables": Steam's own helper, not something the user asked for.
 const REDIST: u32 = 228_980;
+
+/// What a result of Steam's scheduler means for the download.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// No connection: Steam goes on by itself.
+    Net,
+    /// The game runs: Steam updates it afterwards.
+    Game,
+    /// Steam is busy with itself and comes back to it.
+    Soon,
+    /// It stays like this until somebody does something.
+    Bad(DownloadIssue),
+}
+
+pub fn verdict(result: &str) -> Verdict {
+    let r = result.trim().to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| r.contains(w));
+    match r.as_str() {
+        "no connection" | "connection timeout" | "no connection to content servers" => Verdict::Net,
+        "application running" => Verdict::Game,
+        "still busy" | "waiting for disk" | "self updating" => Verdict::Soon,
+        _ if has(&["space", "quota"]) => Verdict::Bad(DownloadIssue::NoSpace),
+        _ if has(&["disk write failure", "disk read failure", "corrupt disk"]) => Verdict::Bad(DownloadIssue::DiskError),
+        _ if has(&["missing file permissions"]) => Verdict::Bad(DownloadIssue::NoAccess),
+        _ if has(&["file locked"]) => Verdict::Bad(DownloadIssue::FileLocked),
+        _ if has(&["purchase pending", "not released", "region restricted", "parental control blocked"]) => Verdict::Bad(DownloadIssue::NotAvailable),
+        _ => Verdict::Bad(DownloadIssue::StoreError),
+    }
+}
 
 type Stamp = (Option<SystemTime>, u64);
 type Cached = (Stamp, Option<(Manifest, Progress)>);
@@ -40,6 +71,10 @@ pub struct SteamBackend {
     /// Reading a manifest again only when the file changed keeps a poll at a few `stat` calls.
     cache: Mutex<HashMap<PathBuf, Cached>>,
     log: Mutex<Log>,
+    /// When Steam starts the updates that wait in its queue, as of the last look.
+    due: Mutex<HashMap<u32, i64>>,
+    /// The installed games of the last reading of the manifests; `None`: one of them could not be read.
+    mark: Mutex<Option<InstalledMark>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -58,7 +93,7 @@ struct Found {
 impl SteamBackend {
     pub fn new(root: Option<PathBuf>) -> SteamBackend {
         let log = Log::new(root.as_ref().map(|r| r.join("logs").join("content_log.txt")).unwrap_or_default());
-        SteamBackend { root, keep_running: false, cache: Mutex::default(), log: Mutex::new(log) }
+        SteamBackend { root, keep_running: false, cache: Mutex::default(), log: Mutex::new(log), due: Mutex::default(), mark: Mutex::default() }
     }
 
     pub fn keep_running(mut self, on: bool) -> SteamBackend {
@@ -76,8 +111,11 @@ impl SteamBackend {
     fn manifests(&self) -> Vec<Found> {
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         let (mut out, mut fresh) = (Vec::new(), HashMap::new());
+        let mut mark = self.root.as_ref().map(|_| InstalledMark::new());
         for lib in self.libraries() {
             let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
+            // an empty library is one, too: its last game may have just been removed
+            let mut here = BTreeSet::new();
             for e in rd.flatten() {
                 let n = e.file_name();
                 let n = n.to_string_lossy();
@@ -86,17 +124,35 @@ impl SteamBackend {
                 }
                 let path = e.path();
                 let stamp = e.metadata().map(|m| (m.modified().ok(), m.len())).unwrap_or_default();
-                let got = match cache.remove(&path) {
-                    Some((s, v)) if s == stamp => v,
-                    _ => std::fs::read_to_string(&path).ok().and_then(|t| read_manifest(&t)),
+                let (stamp, got) = match cache.remove(&path) {
+                    Some((s, v)) if s == stamp => (stamp, v),
+                    old => match std::fs::read(&path) {
+                        Ok(b) => (stamp, String::from_utf8(b).ok().and_then(|t| read_manifest(&t))),
+                        // held right now: what was known stays, and the next look reads again
+                        Err(_) => {
+                            mark = None;
+                            old.unwrap_or(((None, 0), None))
+                        }
+                    },
                 };
+                match &got {
+                    Some((m, _)) if m.state_flags & (flag::FULLY_INSTALLED | flag::UNINSTALLING) == flag::FULLY_INSTALLED && m.appid != REDIST => {
+                        here.insert(m.appid.to_string());
+                    }
+                    Some(_) => {}
+                    None => mark = None,
+                }
                 if let Some((m, p)) = &got {
                     out.push(Found { library: lib.clone(), path: path.clone(), m: m.clone(), p: p.clone() });
                 }
                 fresh.insert(path, (stamp, got));
             }
+            if let Some(m) = &mut mark {
+                m.insert(lib, here);
+            }
         }
         *cache = fresh;
+        *self.mark.lock().unwrap_or_else(PoisonError::into_inner) = mark;
         out
     }
 
@@ -268,7 +324,8 @@ impl DownloadBackend for SteamBackend {
             log.stopped();
         }
         let now = SystemTime::now();
-        let mut out = Vec::new();
+        let from = now.duration_since(SystemTime::UNIX_EPOCH).map_or(i64::MAX, |d| d.as_secs() as i64).saturating_add(DUE_SOON);
+        let (mut out, mut due) = (Vec::new(), HashMap::new());
         for f in self.manifests() {
             let (id, flags) = (f.m.appid, f.m.state_flags);
             let l = log.apps.get(&id);
@@ -278,14 +335,19 @@ impl DownloadBackend for SteamBackend {
             if id == REDIST || flags & flag::UNINSTALLING != 0 || (!active && phase.is_none() && flags & flag::FULLY_INSTALLED != 0) {
                 continue;
             }
-            let error = l.and_then(|l| l.error.as_deref()).filter(|_| client_running);
-            let state = match phase {
-                Some(p) => p,
-                None if error.is_some() => DownloadState::Failed,
-                None if flags & flag::UPDATE_PAUSED != 0 || l.is_some_and(|l| l.suspended) => DownloadState::Paused,
-                None if !client_running && flags & flag::UPDATE_STARTED != 0 => DownloadState::Paused,
-                None => DownloadState::Queued,
+            let error = l.and_then(|l| l.error.as_deref()).filter(|_| client_running).map(verdict);
+            let (state, issue, wait) = match (phase, error) {
+                (Some(p), _) => (p, None, None),
+                (_, Some(Verdict::Bad(issue))) => (DownloadState::Failed, Some(issue), None),
+                _ if flags & flag::UPDATE_PAUSED != 0 || l.is_some_and(|l| l.suspended) => (DownloadState::Paused, None, None),
+                (_, Some(Verdict::Net)) => (DownloadState::Queued, None, Some(DownloadWait::NoConnection)),
+                (_, Some(Verdict::Game)) => (DownloadState::Queued, None, Some(DownloadWait::GameRunning)),
+                _ if !client_running && flags & flag::UPDATE_STARTED != 0 => (DownloadState::Paused, None, None),
+                _ => (DownloadState::Queued, None, None),
             };
+            if let Some(at) = l.and_then(|l| l.due_at).filter(|at| client_running && state == DownloadState::Queued && wait.is_none() && *at > from) {
+                due.insert(id, at);
+            }
             let (mut done, mut total, speed) = log.progress(id, now);
             let estimated = state == DownloadState::Downloading && done.is_some_and(|d| d > f.p.done);
             if !estimated && f.p.total > 0 {
@@ -296,16 +358,25 @@ impl DownloadBackend for SteamBackend {
                 title: Some(f.m.name.clone()).filter(|n| !n.is_empty()),
                 kind: if flags & flag::FULLY_INSTALLED != 0 { DownloadKind::Update } else { DownloadKind::Install },
                 state,
-                issue: error.map(|e| if e.to_lowercase().contains("space") { DownloadIssue::NoSpace } else { DownloadIssue::StoreError }),
+                issue,
                 bytes_done: done,
                 bytes_total: total,
                 estimated,
                 speed_bps: speed.filter(|_| state == DownloadState::Downloading),
-                wait: None,
+                wait,
                 folder: Some(f.library),
             });
         }
+        *self.due.lock().unwrap_or_else(PoisonError::into_inner) = due;
         Ok(out)
+    }
+
+    fn installed_mark(&self) -> Option<InstalledMark> {
+        self.mark.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn due_at(&self, native_id: &str) -> Option<i64> {
+        self.due.lock().unwrap_or_else(PoisonError::into_inner).get(&appid(native_id)?).copied()
     }
 
     fn busy_elsewhere(&self) -> bool {
@@ -432,6 +503,28 @@ pub(crate) mod tests {
         SteamBackend::new(Some(main))
     }
 
+    /// Steam closes its file without another change: the look that found it held must not count as the answer.
+    #[cfg(windows)]
+    #[test]
+    fn a_manifest_that_was_in_use_is_read_at_the_next_look() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = Dir::new("steam-held");
+        let b = setup(&d);
+        let rel = "steam/steamapps/appmanifest_5.acf";
+        let held = || std::fs::File::options().read(true).share_mode(0).open(d.0.join(rel)).unwrap();
+        d.put(rel, &manifest(5, 4, "Five"));
+        let hold = held();
+        assert!(!b.is_installed("5"));
+        drop(hold);
+        assert!(b.is_installed("5"));
+        // what was known stays while the new text cannot be read
+        d.put(rel, &(manifest(5, 1026, "Five") + "\n"));
+        let hold = held();
+        assert!(b.is_installed("5"));
+        drop(hold);
+        assert!(!b.is_installed("5"));
+    }
+
     pub fn req(id: u32, action: DownloadAction, target: Option<PathBuf>) -> DownloadRequest {
         DownloadRequest {
             id: format!("steam:{id}"),
@@ -468,6 +561,50 @@ pub(crate) mod tests {
         // Steam is gone: nothing downloads any more
         assert_eq!(find(&b.watch(false).unwrap(), "2").unwrap().state, DownloadState::Paused);
         assert!(b.is_installed("1") && !b.is_installed("2") && !b.is_installed("99"));
+    }
+
+    #[test]
+    fn a_lost_connection_waits_and_a_real_failure_says_which() {
+        let d = Dir::new("steam-verdict");
+        let b = setup(&d);
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1030, "Two"));
+        let log = std::cell::RefCell::new(String::new());
+        let after = |lines: &str| {
+            log.borrow_mut().push_str(lines);
+            d.put("steam/logs/content_log.txt", &log.borrow());
+            let o = b.watch(true).unwrap().remove(0);
+            (o.state, o.wait, o.issue)
+        };
+        let (queued, failed) = (DownloadState::Queued, DownloadState::Failed);
+        let run = "[2026-12-23 04:00:01] AppID 2 App update changed : Running Update,Downloading,\n[2026-12-23 04:00:02] AppID 2 App update changed : None\n";
+        let end =
+            |r: &str, state: &str| format!("{run}[2026-12-23 04:00:03] AppID 2 scheduler finished : removed from schedule (result {r}, state {state}) \n");
+        assert_eq!(after(&end("Connection timeout", "0x41a")), (queued, Some(DownloadWait::NoConnection), None));
+        assert_eq!(after("[2026-12-23 04:00:38] AppID 2 scheduler update : Priority First, 0 seconds\n"), (queued, None, None));
+        assert_eq!(after(&end("Application Running", "0x406")), (queued, Some(DownloadWait::GameRunning), None));
+        assert_eq!(after(&end("Still busy", "0x406")), (queued, None, None));
+        assert_eq!(after(&end("Missing file permissions", "0x406")), (failed, None, Some(DownloadIssue::NoAccess)));
+        assert_eq!(after(&end("Never heard of", "0x406")), (failed, None, Some(DownloadIssue::StoreError)));
+        assert_eq!(b.watch(false).unwrap()[0].issue, None, "Steam is closed: its error says nothing now");
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1542, "Two"));
+        assert_eq!(after(&end("Disk write failure", "0x212")), (failed, None, Some(DownloadIssue::DiskError)));
+        assert_eq!(after(&end("No connection", "0x212")), (DownloadState::Paused, None, None));
+    }
+
+    #[test]
+    fn every_result_has_a_verdict() {
+        for (r, v) in [
+            ("No connection to content servers", Verdict::Net),
+            ("NO CONNECTION", Verdict::Net),
+            ("Waiting for disk", Verdict::Soon),
+            ("Not enough disk space", Verdict::Bad(DownloadIssue::NoSpace)),
+            ("Disk quota exceeded", Verdict::Bad(DownloadIssue::NoSpace)),
+            ("Content file locked", Verdict::Bad(DownloadIssue::FileLocked)),
+            ("Region restricted", Verdict::Bad(DownloadIssue::NotAvailable)),
+            ("No connection lines", Verdict::Bad(DownloadIssue::StoreError)),
+        ] {
+            assert_eq!(verdict(r), v, "{r}");
+        }
     }
 
     #[test]

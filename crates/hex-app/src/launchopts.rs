@@ -82,7 +82,7 @@ pub struct Prefs {
 impl Prefs {
     pub fn open(root: &Path) -> Prefs {
         let path = root.join("launch-options.json");
-        let f = persist::read_json_lenient::<File>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
+        let f = persist::read_json_mended::<File>(&path).ok().and_then(|(v, _)| v).unwrap_or_default();
         Prefs { path, inner: Mutex::new(f) }
     }
     fn lock(&self) -> std::sync::MutexGuard<'_, File> {
@@ -232,6 +232,53 @@ pub fn resolve_exe(dir: &Path, rel: &str) -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
+/// A start GOG lists for a game, by its name: "DirectX 12", "Settings".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedStart {
+    pub name: String,
+    /// As in `exes`.
+    pub exe: String,
+    pub args: String,
+    /// What starts when nothing is chosen.
+    pub primary: bool,
+    #[serde(skip)]
+    cwd: Option<PathBuf>,
+}
+
+const MAX_STARTS: usize = 12;
+
+/// Programs in the game's own folder only. Fewer than two: nothing to choose.
+fn named_starts(dir: &Path, id: &str) -> Vec<NamedStart> {
+    let mut tasks = hex_sources::gog::info(dir, id).map(|i| i.play_tasks).unwrap_or_default();
+    tasks.retain(|t| !t.hidden && (t.kind.is_empty() || t.kind == "FileTask"));
+    tasks.sort_by_key(|t| !t.primary);
+    let mut out: Vec<NamedStart> = Vec::new();
+    for t in tasks {
+        let exe = t.path.replace('\\', "/");
+        let named = (1..=80).contains(&t.name.chars().count()) && !t.name.chars().any(char::is_control);
+        let Ok(args) = clean_args(&t.arguments) else { continue };
+        if !named || exe.contains(':') || resolve_exe(dir, &exe).is_none() || out.iter().any(|o| o.exe.eq_ignore_ascii_case(&exe) && o.args == args) {
+            continue;
+        }
+        let cwd = hex_sources::gog::inside(dir, &t.working_dir).filter(|d| d.is_dir());
+        out.push(NamedStart { name: t.name, primary: t.primary && out.is_empty(), exe, args, cwd });
+        if out.len() == MAX_STARTS {
+            break;
+        }
+    }
+    if out.len() < 2 {
+        out.clear();
+    }
+    out
+}
+
+/// The folder GOG starts the chosen program in: that of the listed start with this program whose arguments stand in front.
+fn named_cwd(starts: Vec<NamedStart>, exe: &str, args: &[String]) -> Option<PathBuf> {
+    let fits = starts.into_iter().filter(|s| s.exe.eq_ignore_ascii_case(exe) && args.starts_with(&split_args(&s.args)));
+    fits.max_by_key(|s| s.args.len()).and_then(|s| s.cwd)
+}
+
 fn pct(s: &str) -> String {
     let mut o = String::new();
     for b in s.bytes() {
@@ -266,8 +313,10 @@ pub fn apply(cmd: LaunchCmd, game: &Game, o: &Opts) -> LaunchCmd {
     }
     if let (Some(rel), Some(dir)) = (o.exe.as_deref().filter(|_| PICKS_EXE), game.install_dir.as_deref()) {
         if let Some(exe) = resolve_exe(dir, rel) {
-            let cwd = exe.parent().map(|p| p.to_string_lossy().into_owned());
-            return LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args: split_args(&o.args), cwd };
+            let args = split_args(&o.args);
+            let listed = if game.source == Source::Gog { named_cwd(named_starts(dir, game.native_id()), rel, &args) } else { None };
+            let cwd = listed.as_deref().or(exe.parent()).map(|p| p.to_string_lossy().into_owned());
+            return LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args, cwd };
         }
     }
     let text = args_text(game, o);
@@ -360,6 +409,8 @@ pub struct LaunchInfo {
     pub exe: Option<String>,
     /// Executables found in the install folder (the picker's list).
     pub exes: Vec<String>,
+    /// The starts GOG lists by name; empty when there is only one.
+    pub tasks: Vec<NamedStart>,
     /// Arguments reach the game without a chosen exe (Steam, direct launches).
     pub args_direct: bool,
     pub can_verify: bool,
@@ -398,7 +449,9 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
                 | Source::Lutris
                 | Source::Crossover
         );
-        let exes = g.install_dir.as_deref().filter(|d| PICKS_EXE && !g.away && d.is_dir() && !own_file).map(list_exes).unwrap_or_default();
+        let dir = g.install_dir.as_deref().filter(|d| PICKS_EXE && !g.away && d.is_dir() && !own_file);
+        let exes = dir.map(list_exes).unwrap_or_default();
+        let tasks = dir.filter(|_| g.source == Source::Gog).map(|d| named_starts(d, g.native_id())).unwrap_or_default();
         let direct = args_direct(&state, &g);
         let uninstall = manage_cmd(&g, Manage::Uninstall).is_some();
         let skip = g.install_dir.as_deref().filter(|_| direct && !own_file).and_then(skip_arg).map(str::to_string);
@@ -408,6 +461,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             args: o.args,
             exe: o.exe,
             exes,
+            tasks,
             args_direct: direct,
             can_verify: g.is_ready() && manage_cmd(&g, Manage::Verify).is_some(),
             can_uninstall: g.is_ready() && (uninstall || crate::itch::has(&app, &id)),
@@ -567,6 +621,70 @@ mod tests {
                 assert!(cwd.unwrap().ends_with("bin"));
             }
             other => panic!("{other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn starts_gog_lists_by_name() {
+        let d = tmp("starts");
+        std::fs::create_dir_all(d.join("bin")).unwrap();
+        for f in ["Racer.exe", "bin/setup.exe", "readme.txt"] {
+            std::fs::write(d.join(f), b"x").unwrap();
+        }
+        let put = |tasks: serde_json::Value| {
+            std::fs::write(d.join("goggame-11.info"), serde_json::json!({ "gameId": "11", "playTasks": tasks }).to_string()).unwrap();
+        };
+        let names = || named_starts(&d, "11").into_iter().map(|s| (s.name, s.exe, s.args, s.primary)).collect::<Vec<_>>();
+        let start = |name: &str, exe: &str, args: &str, primary| (name.to_string(), exe.to_string(), args.to_string(), primary);
+        let good = [
+            serde_json::json!({ "type": "FileTask", "name": "DirectX 12", "path": "Racer.exe", "arguments": "-dx12 -big", "workingDir": "bin" }),
+            serde_json::json!({ "type": "FileTask", "name": "Settings", "path": "bin\\setup.exe", "workingDir": "..\\x" }),
+            serde_json::json!({ "name": "Racer", "path": "Racer.exe", "isPrimary": true, "category": "game" }),
+        ];
+        put(good.clone().into());
+        let want =
+            [start("Racer", "Racer.exe", "", true), start("DirectX 12", "Racer.exe", "-dx12 -big", false), start("Settings", "bin/setup.exe", "", false)];
+        assert_eq!(names(), want);
+        // nothing of these is offered
+        let bad = [
+            serde_json::json!({ "type": "URLTask", "name": "Manual", "path": "Racer.exe", "link": "https://example.com" }),
+            serde_json::json!({ "name": "Out", "path": "..\\Racer.exe" }),
+            serde_json::json!({ "name": "Absolute", "path": "C:\\Windows\\notepad.exe" }),
+            serde_json::json!({ "name": "Stream", "path": "Racer.exe:x.exe" }),
+            serde_json::json!({ "name": "Not there", "path": "none.exe" }),
+            serde_json::json!({ "name": "Text", "path": "readme.txt" }),
+            serde_json::json!({ "name": "Hidden", "path": "Racer.exe", "arguments": "-h", "isHidden": true }),
+            serde_json::json!({ "name": "", "path": "Racer.exe", "arguments": "-n" }),
+            serde_json::json!({ "name": "x".repeat(81), "path": "Racer.exe", "arguments": "-l" }),
+            serde_json::json!({ "name": "Lines", "path": "Racer.exe", "arguments": "-a\n-b" }),
+            serde_json::json!({ "name": "Again", "path": "racer.exe", "arguments": "-dx12 -big" }),
+        ];
+        put(good.iter().chain(&bad).cloned().collect::<Vec<_>>().into());
+        assert_eq!(names().len(), if hex_platform::files::ignores_case(hex_platform::Os::current()) { 3 } else { names().len() });
+        assert!(names().iter().all(|n| want.contains(n)));
+        put(bad.into());
+        assert!(names().is_empty(), "one that is left is no choice");
+        put((0..30).map(|i| serde_json::json!({ "name": format!("{i}"), "path": "Racer.exe", "arguments": format!("-n {i}") })).collect::<Vec<_>>().into());
+        assert_eq!(names().len(), MAX_STARTS);
+
+        // the folder a start is run in
+        put(good.into());
+        let g = game(Source::Gog, "11", Some(&d));
+        let run = |g: &Game, exe: &str, args: &str| {
+            let o = Opts { args: args.into(), exe: Some(exe.into()), ..Default::default() };
+            match apply(LaunchCmd::exe("auto.exe", vec![]), g, &o) {
+                LaunchCmd::Exe { exe, args, cwd } => {
+                    (PathBuf::from(exe).file_name().unwrap().to_string_lossy().into_owned(), args.len(), cwd.map(PathBuf::from))
+                }
+                other => panic!("{other:?}"),
+            }
+        };
+        if PICKS_EXE {
+            assert_eq!(run(&g, "Racer.exe", "-dx12 -big -mine"), ("Racer.exe".into(), 3, Some(d.join("bin"))));
+            assert_eq!(run(&g, "Racer.exe", "-mine"), ("Racer.exe".into(), 1, Some(d.clone())));
+            assert_eq!(run(&g, "bin/setup.exe", ""), ("setup.exe".into(), 0, Some(d.join("bin"))), "a folder outside the game is not used");
+            assert_eq!(run(&game(Source::Steam, "11", Some(&d)), "Racer.exe", "-dx12 -big").2, Some(d.clone()));
         }
         let _ = std::fs::remove_dir_all(&d);
     }

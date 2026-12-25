@@ -51,7 +51,12 @@ pub struct ShopService {
     /// The question for exchange rates.
     rates: Arc<Errand>,
     late: Arc<OnceLock<Listener>>,
+    /// The beginning or end of a giveaway Epic was asked about, how often in vain, and when last.
+    free_asked: Mutex<(i64, usize, i64)>,
 }
+
+/// Seconds until Epic is asked again for a giveaway it has not shown at its hour.
+const FREE_AGAIN: [i64; 3] = [60, 300, 900];
 
 pub fn steam_app_id(key: &str) -> Option<u32> {
     key.strip_prefix("steam:")?.parse().ok()
@@ -205,6 +210,7 @@ impl ShopService {
             fresh: AtomicBool::new(fresh),
             rates: Arc::default(),
             late: Arc::default(),
+            free_asked: Mutex::new((0, 0, 0)),
         }
     }
 
@@ -257,6 +263,25 @@ impl ShopService {
             return Err("the wishlist file could not be read at start".into());
         }
         hex_store::persist::write_json_atomic(&self.wl_path, w).map_err(|e| e.to_string())
+    }
+
+    /// Something the user did: it is on the disk when this is `Ok`, and not done at all when it is not. A file that was held at the start
+    /// is asked for once more before.
+    pub(crate) fn change<T>(&self, f: impl FnOnce(&mut Wishlist) -> T) -> Result<T, String> {
+        let mut w = self.lock();
+        if w.read_only {
+            let now = Wishlist::load(&self.wl_path);
+            if !now.read_only {
+                *w = now;
+            }
+        }
+        let before = w.clone();
+        let r = f(&mut w);
+        if *w == before && !w.read_only && self.wl_path.exists() {
+            return Ok(r);
+        }
+        self.try_save(&w).inspect_err(|_| *w = before)?;
+        Ok(r)
     }
 
     /// Reads the wishlist again (a failed restore has put the old file back).
@@ -379,10 +404,10 @@ impl ShopService {
         if !(currency.is_empty() || (currency.len() == 3 && currency.chars().all(|c| c.is_ascii_uppercase()))) {
             return Err("currency must be a three-letter code".into());
         }
-        let mut w = self.lock();
-        w.settings = ShopSettings { region, currency, ..s };
-        self.save(&w);
-        Ok(w.settings.clone().with_active())
+        self.change(|w| {
+            w.settings = ShopSettings { region, currency, ..s };
+            w.settings.clone().with_active()
+        })
     }
 
     pub fn badge(&self) -> bool {
@@ -604,6 +629,8 @@ impl ShopService {
         })
     }
 
+    /// Games of the store by name. When Steam has none, up to three it takes the term for, marked as a `guess`; the search for pictures by title
+    /// (background work) gets none.
     pub fn search(&self, term: &str, owned: &Owned) -> Vec<StoreItem> {
         let term = term.trim();
         if term.chars().count() < 2 {
@@ -613,14 +640,20 @@ impl ShopService {
             let region = &ctx.settings.region;
             let found = steam::search(ctx, term, region, true);
             let (at, stale) = (found.fetched_at, found.stale);
-            let hits = found.value.unwrap_or_default();
+            let nothing = !stale && found.value.as_ref().is_some_and(Vec::is_empty);
+            let mut hits = found.value.unwrap_or_default();
+            if nothing && !crate::net::is_background() {
+                let guess = |(id, name)| steam::SearchHit { id, name, price: None, image: None };
+                hits.extend(steam::suggest(ctx, term, region).into_iter().map(guess));
+            }
             let wl = self.lock().clone();
             let mut items: Vec<StoreItem> = hits
                 .iter()
                 .take(12)
                 .map(|h| {
                     let price = h.price.as_ref().map(|r| steam::to_price(r, ctx, at, stale));
-                    steam_item(h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)))
+                    let item = steam_item(h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)));
+                    StoreItem { guess: nothing, ..item }
                 })
                 .collect();
             // prices / release dates and the art lookup are independent, so they run side by side
@@ -654,49 +687,42 @@ impl ShopService {
         } else {
             title.to_string()
         };
-        {
-            let mut w = self.lock();
-            w.add(key, &name, self.now());
-            self.save(&w);
-        }
+        self.change(|w| w.add(key, &name, self.now()))?;
         let items = self.with_ctx(false, |ctx| self.wish_items(ctx, owned, false));
         items.into_iter().find(|i| i.item.key == key).ok_or_else(|| "not added".to_string())
     }
 
-    pub fn wishlist_remove(&self, key: &str) {
-        let mut w = self.lock();
-        if w.remove(key) {
-            self.save(&w);
-        }
+    pub fn wishlist_remove(&self, key: &str) -> Result<(), String> {
+        self.change(|w| w.remove(key)).map(drop)
     }
 
     /// Import the public Steam wishlist of the signed-in account. Owned games and games already listed are skipped.
     pub fn import_steam_wishlist(&self, steamid: Option<&str>, owned: &Owned) -> ImportResult {
         let Some(steamid) = steamid else { return ImportResult { added: 0, total: 0, status: ImportStatus::NotSignedIn } };
-        let Ok(ids) = self.with_ctx(true, |ctx| steam::fetch_wishlist(ctx, steamid)) else {
+        let Ok(wished) = self.with_ctx(true, |ctx| steam::fetch_wishlist(ctx, steamid)) else {
             return ImportResult { added: 0, total: 0, status: ImportStatus::Failed };
         };
-        if ids.is_empty() {
+        if wished.is_empty() {
             return ImportResult { added: 0, total: 0, status: ImportStatus::PrivateOrEmpty };
         }
-        let total = ids.len() as u32;
+        let total = wished.len() as u32;
+        let ids: Vec<u32> = wished.iter().map(|w| w.0).collect();
         let metas = self.with_ctx(true, |ctx| steam::meta(ctx, &ids, &ctx.settings.region, ctx.settings.names_lang(), true));
-        let mut added = 0;
-        {
-            let now = self.now();
-            let mut w = self.lock();
-            for id in &ids {
+        let now = self.now();
+        let new = |w: &mut Wishlist| {
+            let mut added = 0;
+            for (id, at) in &wished {
                 let key = format!("steam:{id}");
                 let Some(m) = metas.get(id) else { continue };
-                if owned.check(&key, &m.name).owned {
-                    continue;
-                }
-                if w.add(&key, &m.name, now) {
+                // wished for on Steam long ago, not today; the price history begins today all the same
+                let since = at.filter(|t| *t > 0 && *t <= now).unwrap_or(now);
+                if !owned.check(&key, &m.name).owned && w.add(&key, &m.name, since) {
                     added += 1;
                 }
             }
-            self.save(&w);
-        }
+            added
+        };
+        let Ok(added) = self.change(new) else { return ImportResult { added: 0, total, status: ImportStatus::Failed } };
         self.with_ctx(true, |ctx| self.wish_items(ctx, owned, true));
         ImportResult { added, total, status: ImportStatus::Ok }
     }
@@ -866,24 +892,64 @@ impl ShopService {
             self.rerun.store(true, Ordering::SeqCst);
             return None;
         }
-        // clears the flag even when a pass panics
-        struct Guard<'a>(&'a AtomicBool);
-        impl Drop for Guard<'_> {
-            fn drop(&mut self) {
-                self.0.store(false, Ordering::SeqCst);
-            }
-        }
         let _guard = Guard(&self.refreshing);
         let mut report = self.refresh_pass(owned, home_ready);
         while self.rerun.swap(false, Ordering::SeqCst) {
-            let next = self.refresh_pass(owned, home_ready);
-            report.drops.extend(next.drops);
-            report.wish_free.extend(next.wish_free);
-            report.new_free.extend(next.new_free);
-            report.released.extend(next.released);
-            report.badge = next.badge;
+            report.join(self.refresh_pass(owned, home_ready));
         }
         self.checked_at.store(self.now(), Ordering::SeqCst);
+        Some(report)
+    }
+
+    /// When Epic's free games are worth a question of their own: when a giveaway begins or ends (which may be past), soon again when Epic
+    /// had no news then.
+    pub fn free_next(&self) -> Option<i64> {
+        self.with_ctx(false, |ctx| {
+            let c = epic::free_stored(ctx, &free_args(ctx).0);
+            let again = epic::overdue(&c, ctx.now).and_then(|edge| {
+                let (asked, times, last) = *self.free_asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                match if asked == edge { times } else { 0 } {
+                    0 => Some(edge),
+                    n => FREE_AGAIN.get(n - 1).map(|s| last + s),
+                }
+            });
+            [again, epic::next_edge(&c, ctx.now)].into_iter().flatten().min()
+        })
+    }
+
+    /// Only Epic's free games, for the minute a giveaway begins or ends. `None` when a pass is running: it asks for them too.
+    pub fn refresh_free(&self, owned: &Owned) -> Option<DropReport> {
+        if self.refreshing.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        let guard = Guard(&self.refreshing);
+        let mut report = self.with_ctx(false, |ctx| {
+            let country = free_args(ctx).0;
+            let due = epic::overdue(&epic::free_stored(ctx, &country), ctx.now);
+            let free = self.free_inner(ctx, owned, true);
+            let c = epic::free_stored(ctx, &country);
+            {
+                let mut asked = self.free_asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(edge) = due.filter(|_| epic::overdue(&c, ctx.now) == due) {
+                    *asked = (edge, if asked.0 == edge { asked.1 + 1 } else { 1 }, ctx.now);
+                }
+            }
+            if c.fetched_at == ctx.now {
+                self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|s| s != "epic");
+            }
+            let wishes = self.wish_items(ctx, owned, false);
+            let mut w = self.lock();
+            let (new_free, wish_free) = note_giveaways(&mut w, &free, &wishes, ctx.now);
+            self.save(&w);
+            DropReport { wish_free, new_free, badge: w.badge_since.is_some(), ..Default::default() }
+        });
+        drop(guard);
+        // a whole pass was asked for meanwhile and turned away
+        if self.rerun.swap(false, Ordering::SeqCst) {
+            if let Some(next) = self.refresh_all(owned) {
+                report.join(next);
+            }
+        }
         Some(report)
     }
 
@@ -904,19 +970,9 @@ impl ShopService {
             home_ready();
             self.prefetch_catalog(ctx);
             let wishes = self.wish_items(ctx, owned, true);
-            let free_now: Vec<String> = free.iter().filter(|g| g.state == FreeState::Now && !g.ownership.owned).map(|g| g.key.clone()).collect();
             let mut w = self.lock();
             let drops = w.check_drops(&region, ctx.now);
-            let new_free = w.note_free(&free_now, ctx.now);
-            let mut wish_free = Vec::new();
-            for i in wishes.iter().filter(|i| !i.item.ownership.owned) {
-                let Some(f) = &i.free_now else { continue };
-                if w.note_wish_free(&f.key, f.ends_at, ctx.now) {
-                    let from = i.price_now.as_ref().map_or_else(|| Money::rub(0), |p| p.initial.clone().unwrap_or_else(|| p.money.clone()));
-                    let to = Money::new(0, &from.currency);
-                    wish_free.push(DropInfo { key: f.key.clone(), title: i.item.title.clone(), from, to, target: false });
-                }
-            }
+            let (new_free, wish_free) = note_giveaways(&mut w, &free, &wishes, ctx.now);
             let mut released = Vec::new();
             for i in wishes.iter().filter(|i| !i.item.coming_soon) {
                 let Some(at) = i.item.release_at else { continue };
@@ -928,6 +984,30 @@ impl ShopService {
             DropReport { drops, wish_free, new_free, released, badge: w.badge_since.is_some() }
         })
     }
+}
+
+/// Clears the flag of a running pass, even when the pass panics.
+struct Guard<'a>(&'a AtomicBool);
+impl Drop for Guard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// What is free now and was not told yet: the giveaways, and the wished games among them.
+fn note_giveaways(w: &mut Wishlist, free: &[FreeGame], wishes: &[WishItem], now: i64) -> (Vec<String>, Vec<DropInfo>) {
+    let free_now: Vec<String> = free.iter().filter(|g| g.state == FreeState::Now && !g.ownership.owned).map(|g| g.key.clone()).collect();
+    let new_free = w.note_free(&free_now, now);
+    let mut wish_free = Vec::new();
+    for i in wishes.iter().filter(|i| !i.item.ownership.owned) {
+        let Some(f) = &i.free_now else { continue };
+        if w.note_wish_free(&f.key, f.ends_at, now) {
+            let from = i.price_now.as_ref().map_or_else(|| Money::rub(0), |p| p.initial.clone().unwrap_or_else(|| p.money.clone()));
+            let to = Money::new(0, &from.currency);
+            wish_free.push(DropInfo { key: f.key.clone(), title: i.item.title.clone(), from, to, target: false });
+        }
+    }
+    (new_free, wish_free)
 }
 
 /// Official-store rows of a game page. `gog` / `epic` are `Some` when that store is switched on (its offer may still be missing);

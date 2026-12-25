@@ -38,6 +38,8 @@ pub struct Timeline {
     frames: VecDeque<Present>,
     looks: VecDeque<(u64, Option<u32>)>,
     chain: Option<(Api, u32, u64)>,
+    /// How long another picture has been drawn much more often than that one.
+    behind: u64,
     front: u64,
     away: u64,
     any: bool,
@@ -103,8 +105,23 @@ impl Timeline {
         }
         let Some(best) = by.iter().min_by_key(|(k, n)| (k.0, std::cmp::Reverse(**n), k.1, k.2)).map(|(k, _)| *k) else { return };
         self.any = true;
-        // the same picture as before as long as it is drawn at all
-        let pick = self.chain.filter(|c| c.0 == best.0 && by.contains_key(c)).unwrap_or(best);
+        // the same picture as before: one that stands still for a moment is a freeze, not another picture. It changes when the system has a
+        // better source, or another one goes on without it
+        let has = |c| by.get(&c).copied().unwrap_or(0);
+        let pick = match self.chain {
+            Some(c) if c.0 <= best.0 => {
+                self.behind = if 2 * has(c) < has(best) { self.behind + length } else { 0 };
+                if self.behind < if has(c) == 0 { SEC } else { 3 * SEC } {
+                    c
+                } else {
+                    best
+                }
+            }
+            _ => best,
+        };
+        if pick == best {
+            self.behind = 0;
+        }
         if self.chain.replace(pick).is_some_and(|c| c != pick) {
             self.meter.pause();
         }
@@ -116,7 +133,7 @@ impl Timeline {
         self.settle(u64::MAX);
         let n = self.meter.finish();
         let s = Summary::of(&n);
-        let why = if self.generated || n.frames > 0 && n.paired * 2 > n.frames {
+        let why = if self.generated || s.why == Some(Why::Generated) {
             Why::Generated
         } else if lost {
             Why::Lost

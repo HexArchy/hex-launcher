@@ -551,6 +551,9 @@ pub(crate) fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
 
 /// [`details_appid`] for work after a game: the view does not matter, and nobody is asked, so no title leaves this computer.
 pub(crate) fn known_appid(app: &AppHandle, id: &str) -> Option<u32> {
+    if let Some(a) = battlenet_appid(id) {
+        return Some(a);
+    }
     let state = app.state::<AppState>();
     let st = state.store.lock().ok()?;
     if let Some(n) = id.strip_prefix("steam:") {
@@ -585,10 +588,16 @@ pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
     Some(st.paths().root.join("store-cache"))
 }
 
+/// The Steam app of a Battle.net game that is sold there too. For its page and facts only: [`resolve_appid`] does not know it, because
+/// trophies, accounts and friends are about the copy one has.
+pub(crate) fn battlenet_appid(id: &str) -> Option<u32> {
+    hex_sources::steamtwin::steam_appid(id.strip_prefix("battlenet:")?)
+}
+
 /// The Steam app id for the game page: the library's own, else a Steam store search by title for Epic, EA, Ubisoft, GOG and Xbox
 /// games (cached in `gamelookup`).
 pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
-    if let Some(a) = resolve_appid(app, id) {
+    if let Some(a) = battlenet_appid(id).or_else(|| resolve_appid(app, id)) {
         return Some(a);
     }
     if !on_steam_too(id) {
@@ -600,7 +609,8 @@ pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
     crate::gamelookup::steam_appid(&dir, gated.as_ref().map(|g| g as &dyn hex_shop::net::Http), &title)
 }
 
-/// Only these stores mostly overlap with Steam. Battle.net, Riot and own launchers keep their own pages.
+/// Only these stores mostly overlap with Steam. Riot and own launchers keep their own pages, and so does Battle.net but for
+/// [`battlenet_appid`].
 fn on_steam_too(id: &str) -> bool {
     matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog" | "xbox"))
 }
@@ -641,7 +651,8 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
         return crate::riotinfo::details(&cache_dir(app).ok_or("store unavailable")?, &format!("riot:{p}.live"), lang);
     }
     let dir = cache_dir(app).ok_or("store unavailable")?;
-    if let Some(appid) = details_appid(app, id) {
+    let appid = details_appid(app, id);
+    if let Some(appid) = appid {
         let (path, url) = page_of(&dir, appid, lang);
         let read = move |b: &Value| Some(parse_details(appid, b)).filter(|d| d.has_data);
         if let Some(d) = shown_json(path, DETAILS_TTL, move || get_url(&url).map_err(|e| format!("{e:?}")), read, tell_updated(app, id, "details"))? {
@@ -649,10 +660,12 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
         }
     }
     let Some(title) = title else { return Ok(GameDetails::default()) };
-    // Not on Steam (or no longer): try Wikipedia and Wikidata by title, also without the edition name
-    // ("... Celebration Edition" has no article of its own).
+    // Not on Steam (or no longer, or not in this country): Wikipedia and Wikidata by its number, then by title, also without the edition
+    // name ("... Celebration Edition" has no article of its own). "Diablo" of a console is not the one whose number is known.
+    let known = || if hex_store::group::own_tile(id) { None } else { hex_shop::guides::known_id(&title) };
+    let mut number = appid.map(hex_shop::guides::Id::Steam).or_else(known);
     for t in crate::gamelookup::title_variants(&title) {
-        let d = crate::wikiinfo::details(&dir, &t, lang);
+        let d = crate::wikiinfo::details(&dir, number.take(), &t, lang);
         if d.has_data {
             return Ok(d);
         }
@@ -662,14 +675,40 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
     Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, hex_core::Lang::from_tag(lang).unwrap_or_default()).filter(|d| d.has_data).unwrap_or_default())
 }
 
+/// Steam's documented address first. It leads to the front page of the store instead of the reviews (seen in December 2026); the store's
+/// own pages ask another one, with the same words and the same answer. Once that was needed, it is asked first until Hex is closed.
+pub(crate) fn ask_reviews(get: impl Fn(&str) -> Result<Vec<u8>, String>, appid: u32, lang: &str) -> Result<Vec<u8>, String> {
+    static MOVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering::Relaxed;
+    let ask = |at: &str| {
+        let body = get(&format!("https://store.steampowered.com/{at}/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary"))?;
+        let answer = serde_json::from_slice::<Value>(&body).is_ok_and(|v| v.get("success").is_some());
+        Ok::<_, String>(answer.then_some(body))
+    };
+    let moved = MOVED.load(Relaxed);
+    let [first, second] = if moved { ["ajaxappreviews", "appreviews"] } else { ["appreviews", "ajaxappreviews"] };
+    if let Some(b) = ask(first)? {
+        return Ok(b);
+    }
+    let b = ask(second)?.ok_or("no reviews in the answer")?;
+    MOVED.store(!moved, Relaxed);
+    Ok(b)
+}
+
 fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, String> {
     let Some(appid) = details_appid(app, id) else { return Ok(Reviews::default()) };
     let dir = cache_dir(app).ok_or("store unavailable")?;
     let lang = safe_lang(lang);
-    let url = format!("https://store.steampowered.com/appreviews/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary");
     let path = dir.join(format!("{appid}-reviews-{lang}.json"));
     let read = |b: &Value| Some(parse_reviews(b)).filter(|r| r.has_data);
-    Ok(shown_json(path, REVIEWS_TTL, move || get_url(&url).map_err(|e| format!("{e:?}")), read, tell_updated(app, id, "reviews"))?.unwrap_or_default())
+    Ok(shown_json(
+        path,
+        REVIEWS_TTL,
+        move || ask_reviews(|url| get_url(url).map_err(|e| format!("{e:?}")), appid, lang),
+        read,
+        tell_updated(app, id, "reviews"),
+    )?
+    .unwrap_or_default())
 }
 
 // ------------------------------------------------------------------ library genres (cached appdetails only)
@@ -693,7 +732,7 @@ fn apps_of(st: &hex_store::Store) -> Vec<LibApp> {
     st.games()
         .into_iter()
         .filter(|g| !hex_store::group::own_tile(&g.id)) // see `resolve_appid`
-        .filter_map(|g| appid_for(&g.id, &g.title, &titles).map(|appid| LibApp { appid, installed: g.installed, hidden: g.hidden, id: g.id }))
+        .filter_map(|g| battlenet_appid(&g.id).or_else(|| appid_for(&g.id, &g.title, &titles)).map(|appid| LibApp { appid, installed: g.installed, hidden: g.hidden, id: g.id }))
         .collect()
 }
 
@@ -724,7 +763,18 @@ pub(crate) fn cached_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Ge
     cached_facts(dir, appid, lang)?.genres
 }
 
+/// The game's own page when one is kept, else what the batch said ([`crate::libfacts`]).
 fn cached_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
+    page_facts(dir, appid, lang).or_else(|| {
+        let f = crate::libfacts::kept(dir).get(&appid)?.clone();
+        let (online, with) = together(&f.cats);
+        // no system at all is an answer that does not say
+        let platforms = (f.win || f.mac || f.linux).then_some(Platforms { windows: f.win, mac: f.mac, linux: f.linux, wine: None });
+        Some(Facts { genres: None, online, with, good: f.good_for(lang), platforms })
+    })
+}
+
+fn page_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     let path = dir.join(format!("{appid}-{lang}.json"));
     let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
     let Some(key) = key else { return parse_facts(dir, appid, lang) };
@@ -755,10 +805,15 @@ fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
             })
             .collect()
     });
-    // categories: 1 multiplayer, 20 MMO, 36 and 49 PvP, 47 PvP in the home network; 2 single player; 9, 38 and 48 co-op; 24, 37 and 39 at one screen
-    let has = |ids: &[u64]| {
-        data.get("categories").and_then(Value::as_array).into_iter().flatten().any(|c| c.get("id").and_then(Value::as_u64).is_some_and(|i| ids.contains(&i)))
-    };
+    let cats: Vec<u64> = data.get("categories").and_then(Value::as_array).into_iter().flatten().filter_map(|c| c.get("id")?.as_u64()).collect();
+    let (online, with) = together(&cats);
+    Some(Facts { genres, online, with, good: crate::goodfor::read(data, lang), platforms: parse_platforms(data) })
+}
+
+/// Only with others, and with whom. Categories: 1 multiplayer, 20 MMO, 36 and 49 PvP, 47 PvP in the home network; 2 single player; 9, 38 and
+/// 48 co-op; 24, 37 and 39 at one screen.
+fn together(cats: &[u64]) -> (bool, Option<With>) {
+    let has = |ids: &[u64]| cats.iter().any(|i| ids.contains(i));
     let with = if has(&[24, 37, 39]) {
         Some(With::Local)
     } else if has(&[9, 38, 48]) {
@@ -766,7 +821,7 @@ fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     } else {
         has(&[1, 20, 36, 47, 49]).then_some(With::Online)
     };
-    Some(Facts { genres, online: has(&[1, 20, 36, 49]) && !has(&[2]), with, good: crate::goodfor::read(data, lang), platforms: parse_platforms(data) })
+    (has(&[1, 20, 36, 49]) && !has(&[2]), with)
 }
 
 /// Genres per game id, from the disk cache only (the library filter). Games without a cache entry are absent.
@@ -873,7 +928,7 @@ pub(crate) fn warming() -> bool {
 /// same reading as the genres.
 pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Platforms> {
     let kept = |l: &&str| dir.join(format!("{appid}-{l}.json")).is_file();
-    let lang = std::iter::once(lang).chain(hex_core::Lang::ALL.map(|l| l.steam())).find(kept)?;
+    let lang = std::iter::once(lang).chain(hex_core::Lang::ALL.map(|l| l.steam())).find(kept).unwrap_or(lang);
     cached_facts(dir, appid, lang)?.platforms
 }
 
@@ -920,7 +975,7 @@ fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let keep = name.split_once('-').and_then(|(a, _)| a.parse::<u32>().ok()).is_some_and(|id| library.contains(&id));
-        if keep {
+        if keep || name == crate::libfacts::FILE {
             continue;
         }
         let old = e
@@ -932,6 +987,28 @@ fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
         if old && e.file_type().is_ok_and(|t| t.is_file()) {
             let _ = std::fs::remove_file(e.path());
         }
+    }
+}
+
+/// The facts of the filters for every game without a page, before the pages: a few questions for the whole library. After an error not
+/// again until the next start.
+fn warm_facts(app: &AppHandle, dir: &Path, lib: &[LibApp], library: &std::collections::HashSet<u32>, lang: &str, hidden_now: impl Fn(&str) -> bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static FAILED: AtomicBool = AtomicBool::new(false);
+    let Some(http) = crate::extras::http().filter(|_| !FAILED.load(Ordering::SeqCst)) else { return };
+    let want: Vec<u32> = lib.iter().filter(|t| !dir.join(format!("{}-{lang}.json", t.appid)).exists() && !hidden_now(&t.id)).map(|t| t.appid).collect();
+    let country = hex_shop::offers::country(&crate::shop::shop(app).settings().region);
+    let wait = || {
+        while app.state::<AppState>().launch.any_active() {
+            std::thread::sleep(std::time::Duration::from_secs(15));
+        }
+    };
+    let before = crate::libfacts::kept(dir);
+    if hex_shop::net::as_background(|| crate::libfacts::fill(http, dir, &want, library, &country, now(), wait)).is_err() {
+        FAILED.store(true, Ordering::SeqCst);
+    }
+    if crate::libfacts::kept(dir) != before {
+        let _ = app.emit("genres-updated", 0);
     }
 }
 
@@ -956,10 +1033,12 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
         let Some(dir) = cache_dir(&app) else { return };
         let lang = safe_lang(&lang);
         let lib = library_appids(&app);
-        prune_cache(&dir, &lib.iter().map(|t| t.appid).collect(), now());
+        let library = lib.iter().map(|t| t.appid).collect();
+        prune_cache(&dir, &library, now());
         // a hidden game is looked up only when its page is opened
         let lib: Vec<LibApp> = lib.into_iter().filter(|t| !t.hidden).collect();
         let hidden_now = |id: &str| app.state::<AppState>().store.lock().map_or(true, |s| s.all_hidden(&[id.to_string()]));
+        warm_facts(&app, &dir, &lib, &library, lang, hidden_now);
         let all: Vec<(String, u32)> = lib.iter().map(|t| (t.id.clone(), t.appid)).collect();
         let mut todo: Vec<(u32, bool, String)> = Vec::new();
         for LibApp { id, appid, installed, .. } in lib {
@@ -1041,7 +1120,7 @@ pub async fn get_store_size(app: AppHandle, id: String, lang: String) -> Result<
 }
 
 /// Open an https link on a Steam host in the default browser (trailers that the webview cannot play).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_external(url: String) -> Result<(), String> {
     // Steam's pages and CDNs, or the Riot CDN for a Riot game's trailer.
     let riot = url.starts_with("https://cmsassets.rgpub.io/");
@@ -1078,19 +1157,36 @@ mod tests {
     }
 
     #[test]
+    fn a_battlenet_game_is_known_by_its_steam_number_without_a_steam_copy() {
+        use hex_core::{LauncherInfo, ScannedGame, Source};
+        let d = std::env::temp_dir().join(format!("hex-twin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut st = hex_store::Store::open(hex_store::Paths::new(&d)).unwrap();
+        let game = |id: &str, t: &str| ScannedGame::new(Source::BattleNet, id, t, true);
+        let result = Ok(vec![game("fen_enus", "Diablo IV"), game("wow", "World of Warcraft")]);
+        st.apply_scan(vec![hex_sources::ScanReport { source: Source::BattleNet, info: LauncherInfo { installed: true, exe: None }, result }]).unwrap();
+        assert_eq!(apps_of(&st).into_iter().map(|a| (a.id, a.appid)).collect::<Vec<_>>(), [("battlenet:fen_enus".to_string(), 2_344_520)]);
+        // what trophies and accounts ask goes on knowing nothing
+        assert_eq!(appid_for("battlenet:fen_enus", "Diablo IV", &steam_titles(&st)), None);
+        assert_eq!((battlenet_appid("epic:fen"), battlenet_appid("battlenet:wow")), (None, None));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn prune_keeps_library_store_data_and_fresh_files() {
         let d = std::env::temp_dir().join(format!("hex-prune-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        for f in ["10-english.json", "20-english.json", "20-reviews-english.json", "trophy-x.json"] {
+        for f in ["10-english.json", "20-english.json", "20-reviews-english.json", "trophy-x.json", crate::libfacts::FILE] {
             std::fs::write(d.join(f), b"{}").unwrap();
         }
         let lib: std::collections::HashSet<u32> = [10].into_iter().collect();
         prune_cache(&d, &lib, now());
-        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 4, "fresh files stay");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 5, "fresh files stay");
         prune_cache(&d, &lib, now() + CACHE_KEEP_SECS + 3600);
-        let left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-        assert_eq!(left, vec!["10-english.json".to_string()]);
+        let mut left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["10-english.json", crate::libfacts::FILE]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1174,6 +1270,26 @@ mod tests {
         std::fs::write(d.join("9-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
         assert_eq!(cached_platforms(&d, 9, "russian"), Some(Platforms { windows: true, mac: true, linux: false, wine: None }));
         assert_eq!(cached_platforms(&d, 10, "russian"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_batch_stands_in_until_the_page_is_there() {
+        let d = std::env::temp_dir().join(format!("hex-batch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        write_cache(&d.join(crate::libfacts::FILE), &json!({"9": {"at": 1, "cats": [2, 24], "mac": true, "langs": [8]}, "10": {"at": 1}}));
+        let f = cached_facts(&d, 9, "russian").unwrap();
+        assert_eq!((f.genres, f.with, f.good.sofa, f.good.lang), (None, Some(With::Local), Some(true), Some(true)));
+        assert_eq!(cached_genres(&d, 9, "russian"), None);
+        assert!(cached_platforms(&d, 9, "russian").unwrap().mac);
+        assert_eq!((cached_platforms(&d, 10, "russian"), cached_facts(&d, 10, "russian").unwrap().good), (None, Default::default()));
+        assert!(cached_facts(&d, 11, "russian").is_none());
+        // the page is the whole truth, also where it says less
+        let page = json!({"9": {"success": true, "data": {"categories": [{ "id": 1 }], "platforms": {"windows": true}}}});
+        write_cache(&d.join("9-russian.json"), &page);
+        let f = cached_facts(&d, 9, "russian").unwrap();
+        assert_eq!((f.with, f.good.sofa, f.good.lang, f.platforms.unwrap().mac), (Some(With::Online), Some(false), None, false));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1276,6 +1392,28 @@ mod tests {
         assert!(!parse_details(1, &json!([])).has_data);
         let d = parse_details(1, &json!({"1": {"success": true, "data": {"pc_requirements": []}}}));
         assert!(d.has_data && d.size_bytes.is_none());
+    }
+
+    #[test]
+    fn reviews_are_found_where_the_store_keeps_them_now() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let get = |url: &str| {
+            let at = url.trim_start_matches("https://store.steampowered.com/").split('/').next().unwrap().to_string();
+            asked.borrow_mut().push(at.clone());
+            assert!(url.contains("/42?json=1&language=russian&"));
+            // what Steam does: the documented address ends at the front page of the store
+            Ok(if at == "appreviews" { b"<!DOCTYPE html><html>".to_vec() } else { br#"{"success":1,"reviews":[]}"#.to_vec() })
+        };
+        assert!(ask_reviews(get, 42, "russian").unwrap().starts_with(b"{"));
+        assert!(ask_reviews(get, 42, "russian").is_ok());
+        assert_eq!(*asked.borrow(), ["appreviews", "ajaxappreviews", "ajaxappreviews"], "the front page is loaded once");
+        assert!(ask_reviews(|_| Ok(b"<html>".to_vec()), 42, "russian").is_err());
+        let calls = std::cell::Cell::new(0);
+        let offline = |_: &str| {
+            calls.set(calls.get() + 1);
+            Err("offline".to_string())
+        };
+        assert!(ask_reviews(offline, 42, "russian").is_err() && calls.get() == 1);
     }
 
     #[test]

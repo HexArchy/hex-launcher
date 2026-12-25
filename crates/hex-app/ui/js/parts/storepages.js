@@ -8,13 +8,14 @@ import { setLauncherEnabled, loadAccounts, loadThirdParty, openThirdParty, openL
 import { loadFriendsCfg, setFriendsCfg, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { loadSteamAccounts } from '../steam.js';
 import { askLauncher, offerLabel, offerOf, lacksLauncher, setupRow } from '../getlauncher.js';
-import { ACC_PLATFORMS, accountDetailRows, isBusy, needsSignIn, platformAccounts, storeAccounts, supported } from './accplat.js';
+import { ACC_PLATFORMS, accountDetailRows, gone, isBusy, needsSignIn, platformAccounts, storeAccounts, supported } from './accplat.js';
 import { friendPlatforms } from './friendplats.js';
 import { forgetOptional } from '../views/details.js';
 import { openMenu } from './menu.js';
 import { askText } from './ask.js';
 import { lostRows } from './lost.js';
 import { retroRow } from './retrorow.js';
+import { shelvesRow } from './shelvesrow.js';
 import { toast } from './toast.js';
 
 const isOff = (p) => (state.settings.disabledSources || []).includes(p);
@@ -49,11 +50,11 @@ function storeDesc(p) {
  *   pages: { id: (arg) => rows }, load: { id: async (arg) => false when it failed }, blank: { id: () => true while nothing true can be said },
  *   title: (id, arg) => the name of a page that has none in the dictionary ("set.cat.<id>"), gone: (id, arg) => true when what it shows is no more.
  * A page about one thing is "store-steam": id "store", arg "steam". Where it hangs stands in js/ways.js, the names of its rows in js/settingsindex.js.
- * `s`: { rl, nav, show(page), back(), rerender(), current() the open page with its arg, read(page) again, confirm(anchor, title, label, run), data, partRow, part }.
+ * `s`: { rl, nav, show(page, row), back(), rerender(), current() the open page with its arg, read(page) again, confirm(anchor, title, label, run), data, partRow, part }.
  */
 export function createStorePages(s) {
   const { rl, rerender } = s;
-  const retro = retroRow(rl, rerender);
+  const retro = retroRow(rl, rerender), shelves = shelvesRow(rerender);
   let scanning = false, emu = null, extras = null, who = null, groupsRead = false;   // who: { p, id }, the account whose page is open
 
   const loadEmulators = async () => { emu = await api.emulatorsInfo().catch(() => null); };
@@ -95,9 +96,17 @@ export function createStorePages(s) {
     else show([...first, { label: t('nl.others'), sep: true, run: () => show(other) }], pressedAt);
   }
 
+  /** The page of a store opens on what its row says there is to do: "Sign in" is not the switch that hides the games. */
+  function showStore(p) {
+    s.show('store-' + p);
+    if (isOff(p) || isBusy(p)) return;
+    const over = platformAccounts(p).find(gone);
+    if (over) rl.focusKey('acc-' + over.id); else if (storeValue(p) === t('acc.signIn')) rl.focusKey('add-' + p);
+  }
+
   function stores() {
     const list = storesHere(), e = emulatorsHere(), setup = state.launcherSetup && !list.includes(state.launcherSetup.source) ? setupRow() : null;
-    const row = (id, more) => ({ key: 'nav-store-' + id, kind: 'nav', lead: id, label: sourceName(id), run: () => s.show('store-' + id), ...more });
+    const row = (id, more) => ({ key: 'nav-store-' + id, kind: 'nav', lead: id, label: sourceName(id), run: () => showStore(id), ...more });
     const rows = list.map((p) => row(p, { desc: storeDesc(p), value: storeValue(p), more: launcherFound(launcherInfo(p)) ? quick(p) : null }));
     for (const g of state.thirdParty) {
       const n = g.launchers.length, own = hasPrism(g.id) && !isOff('prism') && launcherGameCount('prism');
@@ -148,6 +157,7 @@ export function createStorePages(s) {
   const steamRows = () => (!extras ? s.partRow('store-steam', 'store-extras', t('set.x.ach')) : [
     { key: 'ach', kind: 'toggle', label: t('set.x.ach'), desc: t('set.x.achHint'), on: !!extras.enabled, run: () => saveExtras({ enabled: !extras.enabled }) },
     { key: 'steam-key', kind: 'action', chev: true, label: t('st.closed'), desc: t('st.closedHint'), value: t(state.steamKeySet || extras.profile ? 'st.closedOn' : 'st.closedNone'), run: closedMenu },
+    ...shelves.rows(),
   ]);
 
   function launcherRow(p) {
@@ -186,7 +196,7 @@ export function createStorePages(s) {
     if (launcherFound(l)) rows.push(showRow(p, t('st.show', { app: sourceName(p) }), gamesCountText(launcherGameCount(p, l.gameCount))));
     rows.push(...friendsRow(p), ...(p === 'steam' ? steamRows() : []), ...launcherRow(p));
     if (state.accLost && ACC_PLATFORMS.includes(p)) rows.push(...lostRows(t('acc.none'), loadAccounts));
-    else rows.push(...storeAccounts(p, { anchor: (k) => rl.el(k), account: (acc) => { who = { p, id: acc.id }; s.show('account-' + p); } }));
+    else rows.push(...storeAccounts(p, { anchor: (k) => rl.el(k), account: (acc) => { who = { p, id: acc.id }; s.show('account-' + p, gone(acc) ? 'act-relogin' : null); } }));
     return rows;
   }
 
@@ -202,7 +212,7 @@ export function createStorePages(s) {
     },
     load: {
       stores: read(async () => { loadSteamAccounts(true); loadFriendsCfg(); await Promise.all([loadEmulators().then(rerender), loadGroups(), loadAccounts()]); }),
-      store: read(async (p) => { if (p === 'steam') await loadExtras(); else if (p === 'emulators') await retro.load(); }),
+      store: read(async (p) => { if (p === 'steam') await Promise.all([loadExtras(), shelves.load()]); else if (p === 'emulators') await retro.load(); }),
     },
     title: (id, one) => (id === 'store' ? (group(one) || { name: sourceName(one) }).name : id === 'account' ? (account(one) || { name: sourceName(one) }).name : ''),
     gone: (id, one) => (id === 'account' ? !account(one) : id === 'store' && groupsRead && !group(one) && one !== 'emulators' && !ACC_PLATFORMS.includes(one) && !launcherInfo(one)),

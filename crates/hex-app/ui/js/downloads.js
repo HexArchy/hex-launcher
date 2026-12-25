@@ -2,8 +2,8 @@
 // `route` says what will be seen of the store client: quiet | clientRestart | clientClosed | clientWindow.
 import { api, onDownloadsChanged } from './ipc.js';
 import { state, set, gameById, isChild, isReady } from './state.js';
-import { t, cap, steamLang } from './i18n.js';
-import { sourceApp, sourceName, fmtSize, fmtDur } from './util.js';
+import { t, cap, steamLang, locale } from './i18n.js';
+import { sourceApp, sourceName, fmtSize, fmtDur, clockText } from './util.js';
 import { openMenu } from './parts/menu.js';
 import { toast } from './parts/toast.js';
 import { unitPx } from './scale.js';
@@ -123,9 +123,11 @@ const isFull = (source) => storeInfo(source)?.level === 'full';
 const hasWindow = (source) => !isFull(source) || storeInfo(source).actions.some((a) => a.action === 'openClient');
 export const canMove = (g) => isReady(g) && !!storeInfo(g.source)?.actions.some((a) => a.action === 'move');
 
+/** Why a download the store keeps to itself does not run: nothing to do for anybody here. */
+const STORE_WAITS = ['noConnection', 'gameRunning'];
 /** What the top bar shows: Hex's own queue and running work. Updates a store has merely planned stay quiet. */
 export function topDownloads() {
-  const list = allDownloads().active.filter((d) => isBusy(d) || (d.own && d.state === 'paused') || (d.state === 'queued' && d.wait !== 'storeQueue'));
+  const list = allDownloads().active.filter((d) => isBusy(d) || (d.own && d.state === 'paused') || (d.state === 'queued' && d.wait !== 'storeQueue' && !(d.external && STORE_WAITS.includes(d.wait))));
   const sized = list.filter((d) => isBusy(d) && d.bytesTotal);
   const total = sized.reduce((n, d) => n + d.bytesTotal, 0), done = sized.reduce((n, d) => n + (d.bytesDone || 0), 0);
   return { n: list.length, part: total ? done / total : null };
@@ -135,12 +137,22 @@ const speed = (bps) => t('dl.speed', { s: fmtSize(bps) });
 
 /** States that say what they are about, for the row of an update or a move does not look different from an install. */
 const OWN_WORDS = { update: ['downloading', 'paused', 'installing', 'next', 'gameRunning', 'otherDownload', 'storeQueue'], move: ['next', 'gameRunning', 'otherDownload'] };
+/** "Steam updates it today at 21:30", or null when the store has not said when, or the time has passed. */
+function dueText(d) {
+  if (d.kind !== 'update' || d.state !== 'queued' || d.wait !== 'storeQueue' || !(d.dueAt * 1000 > Date.now())) return null;
+  const at = new Date(d.dueAt * 1000), next = new Date();
+  next.setDate(next.getDate() + 1);
+  const day = [[new Date(), 'today'], [next, 'tomorrow']].find(([x]) => x.toDateString() === at.toDateString())?.[1] || 'day';
+  return t('dl.u.at.' + day, { app: appOf(d), t: clockText(at), d: at.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) });
+}
 function stateText(d) {
   const app = appOf(d);
+  if (d.wait === 'gameRunning' && d.waitFor) return t('dl.wait.named', { t: d.waitFor });
+  if (d.wait === 'noConnection') return t('dl.wait.noConnection', { app });
   if (d.wait === 'yourAnswer') return t('dl.wait.yourAnswer', { app });
   if (d.wait === 'closingClient') return t('dl.wait.closingClient', { app });
   if (d.kind === 'update' && OWN_WORDS.update.includes(d.state)) return t('dl.u.' + d.state);
-  if (d.state === 'queued') { const w = d.wait || 'next'; return t(OWN_WORDS[d.kind]?.includes(w) ? `dl.${d.kind[0]}.${w}` : 'dl.wait.' + w, { app }); }
+  if (d.state === 'queued') { const w = d.wait || 'next'; return dueText(d) || t(OWN_WORDS[d.kind]?.includes(w) ? `dl.${d.kind[0]}.${w}` : 'dl.wait.' + w, { app }); }
   if (d.kind === 'move' && d.state === 'downloading') return d.wait ? t('dl.wait.' + d.wait, { app }) : t('dl.s.moving');
   return t('dl.s.' + d.state);
 }
@@ -209,16 +221,34 @@ export function retryAction(d) {
   if (d.issue === 'noSpace') return { label: t('dsk.makeRoom'), run: () => makeRoom(d.drive, d.id), ...(d.store && !d.retry ? {} : { more }) };   // the same again fails until something is gone
   if (d.store) return d.retry ? again : null;
   if (d.issue === 'signIn') return { label: t('acc.reLogin'), run: () => import('./actions.js').then((m) => m.accountSignIn(d.source)), more };
-  if (hasWindow(d.source) && ['unknownFormat', 'clientMissing', 'storeError'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient'), more };
+  if (hasWindow(d.source) && ['unknownFormat', 'clientMissing', 'storeError', 'notAvailable'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient'), more };
   return again;
+}
+
+/** The updates a store keeps in its queue and that Hex can have done now without a window of any store. */
+export const updatable = (active) => active.filter((d) => d.kind === 'update' && d.state === 'queued' && d.wait === 'storeQueue' && d.external && !d.store && !d.own
+  && d.actions.some((a) => a.action === 'update' && ['clientRestart', 'quiet'].includes(a.route)));
+
+/** "Update all": one restart for each store that has to be closed for it, said before. */
+export function updateAll(list, el) {
+  const go = async () => {
+    try {
+      const { queued, failed } = await api.downloadsUpdateAll(list.map((d) => d.id));
+      toast([queued ? t('dl.t.all', { n: queued }) : null, failed ? t('dl.t.allFailed', { n: failed }) : null].filter(Boolean).join('  ·  '), failed ? 4200 : undefined);
+    } catch (e) { console.error(e); toast(t('dl.t.allFailed', { n: list.length }), 4200); }
+  };
+  const closes = [...new Set(list.filter((d) => d.actions.some((a) => a.action === 'update' && a.route === 'clientRestart')).map(appOf))];
+  if (!closes.length) return void go();
+  openMenu(el, [{ label: t('ask.cancel'), run: () => {} }, { label: t('dl.all', { n: list.length }), run: go }], { title: t('dl.askAll', { n: list.length }), note: closes.map((app) => t('dl.restartNote', { app })).join('. '), align: 'right' });
 }
 
 /** Sleep or shut down when everything is downloaded: the actions of the screen. */
 export const whenDone = (el) => import('./parts/whendone.js').then((m) => m.whenDone(el)).catch((e) => { console.error(e); toast(t('couch.powerFail')); });
 
-/** Ends a download. What is on the disk already goes with it, so that is asked. */
+/** Stopping asks when something on the disk goes with it. */
+const asks = (d, a) => a.route !== 'clientWindow' && d.kind !== 'move' && d.bytesDone > 0;
 function stop(d, a, el) {
-  if (a.route === 'clientWindow' || d.kind === 'move' || !(d.bytesDone > 0)) return void send(d, 'cancel');
+  if (!asks(d, a)) return void send(d, 'cancel');
   openMenu(el, [{ label: t('ask.cancel'), run: () => {} }, { label: label(d, a), run: () => send(d, 'cancel') }], { title: t('dl.askStop', { s: fmtSize(d.bytesDone) }), align: 'right' });
 }
 
@@ -228,6 +258,8 @@ export function downloadMenu(d, el) {
   const order = [...d.actions].sort((a, b) => (a.action === 'cancel') - (b.action === 'cancel'));
   const list = order.map((a) => ({ label: label(d, a), run: () => (a.action === 'cancel' ? stop(d, a, el) : send(d, a.action)) }));
   if (!list.length) return;
+  // nothing else to choose: a second quick press must not end a download that has not begun
+  if (order[0].action === 'cancel' && order[0].route !== 'clientWindow' && !asks(d, order[0])) list.unshift({ label: t('ask.cancel'), run: () => {} });
   const app = sourceApp(d.source), has = (route) => d.actions.some((a) => a.route === route);
   // a download that could be paused at another moment: say why not now, the store's own window is in the list
   const noPause = d.state === 'downloading' && !d.actions.some((a) => a.action === 'pause') && storeInfo(d.source)?.actions.some((a) => a.action === 'pause');

@@ -437,6 +437,26 @@ pub(crate) fn panel(v: &Value, a: &Around) -> Vec<String> {
             }
             _ => {}
         }
+        let known: &[&str] = match kind {
+            "stack" => &["type", "children"],
+            "heading" => &["type", "text"],
+            "text" | "badge" => &["type", "text", "tone"],
+            "row" => &["type", "label", "value"],
+            "progress" => &["type", "value", "label"],
+            "image" => &["type", "src", "alt"],
+            "button" => &["type", "id", "label"],
+            _ => &["type"],
+        };
+        // only when the piece is lost: a field too many does no harm
+        if !own.is_empty() {
+            const OTHER: [&str; 9] = ["text", "value", "label", "title", "name", "url", "art", "action", "items"];
+            let free: Vec<&str> = known.iter().copied().filter(|k| !o.contains_key(*k)).collect();
+            for k in o.keys().filter(|k| !known.contains(&k.as_str())) {
+                let hint = near(k, free.iter().copied())
+                    .or_else(|| (OTHER.contains(&k.as_str()) && free.len() == 1).then(|| format!("Did you mean \"{}\"?", free[0])));
+                own.extend(hint.map(|h| format!("Hex does not know \"{k}\" here. {h}")));
+            }
+        }
         if let Some(t) = o.get("tone").filter(|t| !t.as_str().is_some_and(|t| ["good", "warn", "bad", "normal"].contains(&t))) {
             own.push(format!("tone is {}: good, warn or bad", said(t)));
         }

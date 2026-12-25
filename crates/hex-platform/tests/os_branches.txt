@@ -1,5 +1,5 @@
 # file, lines with OS code outside of hex-platform, why they stay (tests/os_branches.rs)
-hex-app/src/accounts.rs 5 sign-in windows: how each web engine keeps and drops a profile, tied to a Tauri window
+hex-app/src/accounts.rs 3 sign-in windows: a pop-up that WebView2 leaves empty, tied to a Tauri window
 hex-app/src/addons_dev.rs 1 developer tool for fake drives: Windows lists empty card readers
 hex-app/src/background.rs 10 power mode of our own process and its WebView2
 hex-app/src/customgames.rs 3 version strings of an .exe, read with the Windows API; other systems have none
@@ -8,7 +8,7 @@ hex-app/src/diag.rs 6 the diagnosis reports facts of its own system
 hex-app/src/dialogs.rs 2 hands the HWND of the main window to the platform layer
 hex-app/src/hardware.rs 5 name of processor and graphics card for the requirements check; should become a capability
 hex-app/src/macpads.rs 3 controllers in the web view of macOS
-hex-app/src/main.rs 14 start-up: WebView2 repair, an off-screen test copy that never comes to the front on macOS, the end of the page's process on macOS, pictures of the page in tests on macOS, showing without focus, Dock clicks and full screen of macOS
+hex-app/src/main.rs 14 start-up: WebView2 repair, an unseen test copy that stays in the back on macOS, the end of the page's process on macOS, pictures of the page in tests on macOS, showing without focus, Dock clicks and full screen of macOS
 hex-app/src/mcp.rs 6 the local pipe is a Windows feature; flashing our own task bar button
 hex-app/src/setup.rs 3 where the Vulkan loader lies on each system
 hex-app/src/stage.rs 9 z-order of our own window and the game's; should become a capability
@@ -17,6 +17,7 @@ hex-app/src/storage.rs 1 a Windows path without its long prefix is the real one
 hex-app/src/sysmod.rs 3 tray click habits
 hex-app/src/vibepollo.rs 16 the streaming hosts and their files differ per system
 hex-app/src/webcrash.rs 8 each web engine tells in its own way that it stopped, tied to a Tauri window; the box is a task dialog on Windows
+hex-app/src/webprofile.rs 6 how each web engine keeps and drops a session, tied to a Tauri window
 hex-app/src/webview_block.rs 3 WebView2 exists on Windows only
 hex-app/src/webview_policy.rs 4 WebView2 exists on Windows only
 hex-app/src/webview_rt.rs 9 WebView2 exists on Windows only
@@ -41,6 +42,6 @@ hex-store/src/components.rs 4 a different download per system; unix needs the ex
 hex-store/src/custom.rs 1 an .app bundle is a game of macOS
 hex-store/src/enhance.rs 1 starts the helper without a console window
 hex-store/src/folderscan.rs 3 an .app bundle is a game of macOS; separators of a relative path
-hex-store/src/launch.rs 11 comparing process paths, a hot loop with constants; what the Java of Minecraft is called
+hex-store/src/launch.rs 11 the name of the Java that shows Minecraft, comparing process paths, a hot loop with constants
 hex-store/src/playnite.rs 1 Playnite exists on Windows only
 hex-store/src/sysdir.rs 2 the system folder that programs may be started from

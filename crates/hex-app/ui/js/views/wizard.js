@@ -5,7 +5,7 @@ import { h, ico, enter } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, isOnboarded, launcherGameCount } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadComponents, loadAccounts, copyDetectionReport } from '../actions.js';
-import { loadFriendsCfg, setFriendsCfg, loadSteamKey, askSteamKey } from '../friends.js';
+import { loadFriendsCfg, setFriendsCfg, switchFriends, loadSteamKey, askSteamKey } from '../friends.js';
 import { friendPlatforms } from '../parts/friendplats.js';
 import { accountModel, runAccountAction, accountsSig, sortAccounts, usesStore } from '../parts/accounts.js';
 import { openMenu } from '../parts/menu.js';
@@ -44,7 +44,7 @@ export function mountWizard(root) {
   let prepStarted = false;
   let aiNote = null;                             // 'cancelled' after the user stopped a download
   const draft = { language: null, disabled: new Set(), downloadArt: true, ai: false, fullscreen: false, autostart: false };
-  const fd = { init: false, enabled: true, off: new Set(), seen: false };   // the friends step: applied in commit() only when the step was visited
+  const fd = { init: false, enabled: true, off: new Set(), seen: false, before: null };   // `before`: were friends on when the setup was opened. The friends step: applied in commit() only when the step was visited
   let bySofa = false, sofaFull = true;           // a first start done with a gamepad ends with one switch: full screen
   let lastSig = '';
 
@@ -197,7 +197,7 @@ export function mountWizard(root) {
         const can = plats.some((p) => p.connected);
         return {
           title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
-          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : 'wz.f.need'), on: can && c.enabled, disabled: !can, onToggle: (v) => setFriendsCfg({ enabled: v }).then(() => { if (state.overlay === 'wizard') render(false); }) })), note(t('wz.f.short'), 'quiet')],
+          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : 'wz.f.need'), on: can && c.enabled, disabled: !can, onToggle: (v) => switchFriends(v).then(() => { if (state.overlay === 'wizard') render(false); }) })), note(t('wz.f.short'), 'quiet')],
           foot: [backBtn(), nextBtn()],
         };
       }
@@ -389,9 +389,11 @@ export function mountWizard(root) {
       const any = !!cfg && cfg.platforms.some((p) => p.connected), on = fd.enabled && any;
       for (const p of cfg ? cfg.platforms : []) if (p.connected && p.on === fd.off.has(p.platform)) await setFriendsCfg({ platform: p.platform, on: !fd.off.has(p.platform) });
       // switching off deletes the friends: never only because no account answers now (an expired sign-in) or the answer is not here yet
-      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on)) await setFriendsCfg({ enabled: on });
+      // a sign-in on this very page switched them on: its text about invitations is agreed to all the same. Who had them on before is asked by the
+      // first invitation (an older Hex had a "no" to them)
+      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on || (on && !cfg.social && fd.before === false))) await switchFriends(on);
     }
-    if (patchObj.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
+    if (patchObj.autostart && !state.settings.autostart) toast(t(state.settings.autostartBlocked ? 'auto.blocked' : 'toast.autostartFail'));
     if (draft.winPicked && draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
   }
 
@@ -499,13 +501,13 @@ export function mountWizard(root) {
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false; hereSig = ''; bySofa = false; sofaFull = true;
     mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
     playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0; seen.clear();
-    fd.init = false; fd.seen = false; fd.off = new Set();
+    fd.before = null; fd.init = false; fd.seen = false; fd.off = new Set();
     const first = state.wizardStart;
     if (state.wizardStart && order.includes(state.wizardStart)) step = state.wizardStart;
     state.wizardStart = null;
     set({ prepare: null });
     bring.find().then(() => { if (first === 'bring' && bring.shown()) go('bring'); });
-    loadAccounts(); loadFriendsCfg();
+    loadAccounts(); loadFriendsCfg().then(() => { fd.before = state.friendsCfg ? state.friendsCfg.enabled : null; });
     loadComponents().then(() => { const c = comp(); if (c && (c.state === 'downloading' || (c.state === 'ready' && !isOnboarded()))) draft.ai = true; if (step === 'quality') render(false); });
     api.detectPlaynite()
       .then((p) => { playnite = p && p.found ? p : { found: false }; rebuildOrder(); if (state.overlay === 'wizard') render(false); })

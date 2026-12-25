@@ -16,23 +16,24 @@ is "By number and title"; and when you open the game's page.
 | when | hosts | what is sent |
 |---|---|---|
 | Update check, 10 s after the start and every 6 hours | `github.com`, and where it redirects | nothing about you |
-| Covers and backgrounds in the background, while "Covers from the internet" is on (default) | `store.steampowered.com`, `*.steamstatic.com` | Steam app number |
+| Covers and backgrounds in the background, while "Covers from the internet" is on (default) | `store.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com` | Steam app number; to `api.steampowered.com` up to 100 of them in one request |
 | The Steam app of a game from another store, while "Covers from the internet" is "By number and title" (default) | `store.steampowered.com` | title |
-| Square and wide pictures of all games, Steam games too, same choice | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
+| Square and wide pictures of all games, Steam games too, same choice | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title, for installed Xbox games the name of their package too (to Microsoft) |
 | Covers of itch.io games, while "Covers from the internet" is on | `img.itch.zone` | address of the picture |
-| Genres and facts of the library, in the background | `store.steampowered.com` | app number |
+| Genres and facts of the library, in the background | `store.steampowered.com`, `api.steampowered.com` | app numbers, store country |
 | Age ratings on a child's page "Games for ...", for a parent and only while that page is open; pages Hex does not have yet, one after another, not for hidden games; kept with the other game pages | `store.steampowered.com` | app number |
-| Game page; choosing pictures by hand | `store.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
-| Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title |
-| Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
+| Game page; choosing pictures by hand | `store.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
+| Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title, or the app number |
+| Game page and update notes of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
 | "Mods" of a Steam game with Workshop items, when you open that page; the answer is kept for two weeks | `api.steampowered.com` | numbers of the Workshop items |
 | Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
-| "What changed" on the second screen of a game page, only when you open it; kept for 6 hours | `api.steampowered.com`, `*.steamstatic.com` (pictures inside the notes) | app number |
+| Saves of an installed GOG game (which folders GOG's cloud carries), when you open them, and at the backup after playing if you switched that on; kept for 30 days | `remote-config.gog.com` | the game's public client number, the same for everybody who has the game; no account, no cookies |
+| "What changed" on the second screen of a game page, only when you open it; kept for 6 hours | `api.steampowered.com`, `store.steampowered.com` (the same notes in the language of the interface), `*.steamstatic.com` (pictures inside the notes) | app number |
 | "Guides and maps" of a game, only when you open it; kept for 14 days (Steam) and 30 days (Wikidata) | `www.wikidata.org`, `steamcommunity.com`, `store.steampowered.com` | app number, or the number of the game in Wikidata (for a game of another store, the title first, as on its game page); no account, no cookies |
 | macOS: "On Mac" label. macOS and Linux: "Will it run here" for a game without a version for the system (what your PC is made of is compared on it and never sent) | `www.protondb.com` | app number |
 | Wishlist opened: whether a wished game would run here. Pages Hex does not have yet, one in 15 seconds, at most 60 in a go; your PC is compared on it and never sent | `store.steampowered.com` (macOS and Linux also `www.protondb.com`) | app number |
-| Store tab: 20 s after the start, every 6 hours, and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist and, once a week, of up to 30 games you played most (to choose discounts; hidden games excluded), search text, title |
+| Store tab: 20 s after the start, every 6 hours, when a giveaway of Epic starts or ends (Epic alone), and when you use it; not while a game runs | `store.steampowered.com`, `api.steampowered.com`, `store-site-backend-static.ak.epicgames.com`, `store.epicgames.com`, `catalog.gog.com`, `www.cbr.ru` (exchange rates), `*.steamstatic.com`, `cdn1.epicgames.com`, `cdn2.unrealengine.com`, `images.gog-statics.com` (pictures) | store country, app numbers of the wishlist and, once a week, of up to 30 games you played most (to choose discounts; hidden games excluded), search text, title |
 | Store page, while plati.ru is on (by default only in the CIS) | `plati.market`, `plati.io` | title |
 | Wishlist import, when you ask for it | `api.steampowered.com`, `steamcommunity.com` | the Steam profile |
 | Time to beat (off by default): game page, and the library in the background | `howlongtobeat.com` | title; in the background never hidden games or games you added yourself |
@@ -42,6 +43,9 @@ is "By number and title"; and when you open the game's page.
 | New versions of add-ons: at most once a day, only for signed add-ons that are on and name an address, and when you press "Check now". Off in Settings > Add-ons > Updates | the one address the add-on names for its updates (its page there shows the host) | nothing about you: a plain request, the same from everybody. No list of your add-ons, no version, no id. The host sees that a Hex asked for this add-on, and your IP address |
 | "Report a bug", when you press Send | `hexlauncher.hexarch.me` (the developer) | your text and the diagnostics report, see below |
 
+Facts about games are fetched on your PC and are not part of the package: Wikidata (CC0 1.0), Wikipedia (CC BY-SA 4.0), PCGamingWiki (CC BY-NC-SA 3.0).
+Hex is not affiliated with Valve or any other store.
+
 ## With a sign-in
 
 Each access key goes only to the store it belongs to. You sign in on the store's own page; Hex does not see the password. If a store lets you
@@ -50,14 +54,14 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 | store | hosts | used for |
 |---|---|---|
 | RetroAchievements, only with your own key, entered in Accounts | `retroachievements.org`, pictures from `media.retroachievements.org` | your name there and the key, the console and the number of the game; the checksum of a game file is compared on this PC and not sent |
-| Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com`, `steamcdn-a.akamaihd.net` | owned games, play time, trophies; friends if switched on; which games a friend has if "Invitations and playing together" is on |
+| Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com`, `steamcdn-a.akamaihd.net` | owned games, play time, trophies; friends if switched on; which games a friend has when you invite that friend |
 | Epic Games | `www.epicgames.com`, `account-public-service-prod03`, `catalog-public-service-prod06`, `friends-public-service-prod` (`.ol.epicgames.com`), `library-service.live.use1a.on.epicgames.com` | owned games, play time, friends if switched on |
 | GOG | `login.gog.com`, `auth.gog.com`, `embed.gog.com`, `users.gog.com`, `api.gog.com`, `galaxy-library.gog.com`, `gameplay.gog.com` | owned games, play time |
 | EA (beta) | `www.ea.com`, `myaccount.ea.com`, `signin.ea.com`, `service-aggregation-layer.juno.ea.com` | owned games, play time, friends if switched on |
 | Xbox | `login.live.com`, `user.auth.xboxlive.com`, `xsts.auth.xboxlive.com`, `peoplehub.xboxlive.com`, `images-eds-ssl.xboxlive.com` | friends only |
 | itch.io (optional) | `itch.io` in your browser; `broth.itch.zone` for butler (about 11 MB, only after you start the sign-in); then butler's own requests to itch.io | owned games, installs, updates |
 
-Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes and when the panel opens.
+Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes, when the panel opens and when Hex comes back to the screen. The switch says that an invitation asks Steam for the games of the friend you invite; Hex asks only then, keeps the answer in memory for half an hour and sends no message by itself. Whoever had friends on before is asked with the first invitation. The card that says you can join a friend is off until you switch it on in Settings, System, "Privacy"; it asks nobody anything more, the lists of friends say it already.
 
 Add-ons can reach only the hosts their manifest names, and only after you allow it ([addons.md](addons.md)). An add-on's update address is read by Hex, not by the add-on.
 Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it. With one, Hex would read that one file once a day while an add-on is on (when it cannot be had, again after an hour, then with longer and longer pauses): it also says which add-ons must be stopped. The same plain request from everybody; which add-ons you have is compared on your computer. The switch of the line above turns it off.
@@ -83,6 +87,8 @@ It is on by default because the history and the year would otherwise be silently
 
 With "Watch how smoothly games run" (Settings, Screen and text, off by default, Windows only) Hex also asks Windows at which moments a game of your library showed a picture, while that game runs and only for it. From that it keeps a few numbers of the last time you played it: average, slowest moments,
 stutters. They stay in your profile on this PC, go into no backup and no sync, and are deleted when you switch it off. The game is not opened or changed. Beside a protection against cheating nothing is measured.
+Windows shows this only to accounts of its group "Performance Log Users". Hex puts yours there only after you say yes to a question about it, and to the one of Windows. From the next sign-in on every program of that account can read such data about how the
+computer works, not only Hex. Switching off offers to give the permission back; Windows asks once more, and it ends with your next sign-out. Do that before you uninstall Hex: removing Hex does not.
 
 In a child's profile the counting of time is always on and the watching is not there. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex does that only when you press "Quit game"),
 see programs that are not in the library, or count while Hex is closed. It is an agreement with a reminder, not a lock; for a lock use the family settings of the system.
@@ -119,6 +125,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   and when they change ([SYNC.md](SYNC.md#the-password-of-the-folder)). The password itself is kept nowhere; the key made from it is in the secret store of your system. The full list of what is shared: [SYNC.md](SYNC.md).
 * "Continue on another PC" (off by default) puts copies of the saves of those games into your shared folder, with the name of this computer and how long you played since the last copy. Without a password on that folder they are not encrypted: whoever can open it
   can read them. The name of the game and folders are not written there, a Steam account number only as a checksum; but who knows a game or a number can find out whether it is there. With a password they are sealed like the library; how many there are, how large and when they change can still be seen. A child's profile sends nothing.
+* `xbox-products.json` holds the Microsoft Store numbers of the Xbox games that were ever installed here, so that their page opens at once. On this computer only: in no backup, sync file or report.
 * "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.
 * "Screen and sound" of a game keeps the name and the system id of the display, sound output and power plan you chose (`display-prefs.json`, also in backups, not in sync), and while such a game runs what was set before (`display-restore.json`; under Wayland with the places and scales of all displays). The diagnostics report has the modes, not the names.
 * "Tell my other PCs what is installed here" (off by default) adds the ids of your installed games to this computer's sync file. No folders, files or sizes, and
@@ -133,7 +140,9 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
 
 ## Files of other programs
 
-Hex reads the library files of the other launchers. It changes them only for something you asked for:
+"Collections and favourites from Steam" (Settings, the page of Steam) reads which games are favourites, hidden or in a collection there. This is read on this computer when you open that page or search for the setting; nothing is sent, and Steam's file is never written.
+
+Hex reads the library files of the other launchers (of Ubisoft Connect's saves only the dates, to say when a game was last played). It changes them only for something you asked for:
 
 | you ask for | what changes |
 |---|---|

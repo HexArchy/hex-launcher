@@ -39,15 +39,20 @@ mod hardware;
 mod images;
 mod itch;
 mod launchopts;
+mod libfacts;
+#[cfg(test)]
+mod live_tests;
 mod macpads;
 mod mcp;
 mod media;
+mod menubar;
 mod mods;
 mod news;
 mod notify;
 mod online;
 mod outside;
 mod overlay;
+mod padawake;
 mod padmouse;
 mod phone;
 mod phoneask;
@@ -60,6 +65,7 @@ mod pulse;
 mod redeem;
 mod riotinfo;
 mod saves;
+mod scanturn;
 mod scrub;
 #[cfg(target_os = "macos")]
 mod selfshot;
@@ -73,6 +79,7 @@ mod stage;
 mod state;
 mod stats;
 mod steamentry;
+mod steamshelves;
 mod steamswitch;
 mod storage;
 mod stream;
@@ -90,11 +97,15 @@ mod vibepollo;
 mod wake;
 mod wakeup;
 mod webcrash;
+mod webprofile;
 mod webview_block;
 mod webview_policy;
 mod webview_rt;
 mod wikiinfo;
 mod winstate;
+mod workers;
+mod xboxhelp;
+mod xboxinstall;
 mod yearreview;
 
 use state::AppState;
@@ -144,8 +155,10 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
     let profile = root.join(if dev { "webview-dev" } else { "webview" });
     // The system runtime already failed on this PC once: go straight to the downloaded one.
     let mut using_fixed = false;
+    let mut rights_given = false;
     if webview_rt::preferred() {
         if let Some(d) = webview_rt::fixed_dir() {
+            rights_given = webview_rt::check_rights(&d);
             webview_rt::activate(&d);
             using_fixed = true;
             diag::step(&format!("using downloaded WebView2 {}", webview_rt::VERSION));
@@ -226,7 +239,7 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
     if built.is_none() {
         let report = diag::environment_report();
         last_err = format!("{last_err}\n\n{report}");
-        let ns: Vec<Way> = vec![(latin.clone().or(Some(profile.join("nosandbox"))), true)];
+        let ns = webview_rt::last_ways(&ways, (latin.clone().or(Some(profile.join("nosandbox"))), true), rights_given, &failures.borrow());
         let (b, e) = attempt(&ns);
         if b.is_some() {
             built = b;
@@ -276,10 +289,18 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
             }
         };
         if let Some(d) = dir {
+            let given = webview_rt::check_rights(&d);
             webview_rt::activate(&d);
             diag::step(&format!("retrying with downloaded WebView2 {}", webview_rt::VERSION));
             let fixed_dir = latin.map(|l| l.join("fixed")).unwrap_or_else(|| profile.join("fixed"));
-            let (b2, e2) = attempt(&[(Some(fixed_dir.clone()), false), (Some(fixed_dir), true)]);
+            let before = failures.borrow().len();
+            let sandboxed = [(Some(fixed_dir.clone()), false)];
+            let (mut b2, mut e2) = attempt(&sandboxed);
+            if b2.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                let last = webview_rt::last_ways(&sandboxed, (Some(fixed_dir), true), given, &failures.borrow()[before..]);
+                (b2, e2) = attempt(&last);
+            }
             if b2.is_some() {
                 webview_rt::remember_preferred();
             } else {
@@ -356,6 +377,10 @@ fn main() {
         // The helper beside a running game: no window, one summary at its end.
         std::process::exit(hex_play::run());
     }
+    if args.get(1).map(String::as_str) == Some(frames::FLAG_ACCESS) {
+        // The elevated step of "How games run": one account in or out of one group of Windows.
+        std::process::exit(frames::run_access(args.get(2).map(String::as_str), args.get(3).map(String::as_str)));
+    }
     if vibepollo::has_flag(&args, vibepollo::FLAG_HELPER) {
         // The elevated step of "Add to Vibepollo": no window, only the file work.
         std::process::exit(vibepollo::run_helper(args.get(2).map(String::as_str).unwrap_or(""), args.get(3).map(String::as_str).unwrap_or("")));
@@ -374,6 +399,7 @@ fn main() {
     if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
         vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    workers::start();
     stream::host::ask_at_start(&args);
     // diag::init() runs in `setup` because a second start is stopped by the single-instance plugin before that and must not rotate the log.
     let builder = tauri::Builder::default();
@@ -472,6 +498,7 @@ fn main() {
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
                 sysmod::sync_tray(app.handle(), boot_settings.tray);
+                menubar::sync(app.handle());
                 start_hidden =
                     boot_settings.start_minimized && !came_back && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) && !stream::host::waiting();
             }
@@ -500,13 +527,16 @@ fn main() {
                 let _ = win.show();
             }
             diag::window_shown();
+            if !dev {
+                setup::say_where_it_belongs();
+            }
             #[cfg(target_os = "macos")]
             selfshot::start(&win);
-            state::start_art_pass(app.handle());
             saves::start(app.handle());
+            background::once_seen(app.handle(), start_hidden, state::start_art_pass);
             // a child profile has none of these, so nothing of them works in the background either
             if !family::is_child() {
-                accounts::start_background_sync(app.handle());
+                background::once_seen(app.handle(), start_hidden, accounts::start_background_sync);
                 shop::start_background(app.handle());
                 sync::start_background(app.handle());
                 signins::start_background(app.handle());
@@ -545,6 +575,7 @@ fn main() {
             downloads::downloads_stores,
             downloads::downloads_plan,
             downloads::downloads_request,
+            downloads::downloads_update_all,
             downloads::downloads_clear,
             itch::itch_games,
             addons::addons_list,
@@ -607,6 +638,8 @@ fn main() {
             commands::library_heard,
             commands::play,
             gogstart::play_direct,
+            xboxhelp::xbox_trouble,
+            xboxhelp::open_gaming_services,
             commands::install,
             commands::open_launcher,
             commands::open_folder,
@@ -716,6 +749,7 @@ fn main() {
             stream::stream_start,
             stream::cloud::cloud_start,
             couch::bluetooth_open,
+            setup::autostart_open,
             stream::stream_open,
             stream::stream_site,
             stream::stream_set_mac,
@@ -741,6 +775,7 @@ fn main() {
             sysmod::profiles_list,
             sysmod::profile_create,
             sysmod::profile_delete,
+            sysmod::profile_rename,
             sysmod::profile_switch,
             sysmod::display_info,
             sysmod::display_set_pref,
@@ -764,6 +799,7 @@ fn main() {
             details::get_game_details,
             details::get_game_reviews,
             news::get_game_news,
+            news::get_game_post,
             news::game_updated_since,
             gamehelp::help_places,
             gamehelp::help_open,
@@ -796,6 +832,7 @@ fn main() {
             frames::frames_view,
             frames::frames_set,
             frames::frames_last,
+            frames::frames_allow,
             yearreview::year_review,
             yearreview::year_trophies,
             yearreview::year_picture_save,
@@ -856,7 +893,9 @@ fn main() {
             steamswitch::steam_forget,
             steamentry::steam_entry_status,
             steamentry::steam_entry_set,
-            extras::get_friends,
+            steamshelves::steam_shelves_preview,
+            steamshelves::steam_shelves_take,
+            steamshelves::steam_shelves_undo,
             extras::get_extras_settings,
             extras::set_extras_settings,
             friends::friends_get,
@@ -880,6 +919,7 @@ fn main() {
             padmouse::pad_mouse_view,
             padmouse::pad_mouse_ask,
             padmouse::pad_is_ours,
+            padawake::pad_touched,
             vibepollo::vibepollo_status,
             vibepollo::vibepollo_add,
             vibepollo::vibepollo_remove,

@@ -3,11 +3,13 @@
 // gone, console errors, raw text keys and holes in texts ("undefined", "{n}"), Russian in the English UI. About a minute.
 //   node tools/walk.mjs                               all routes, ru + en
 //   node tools/walk.mjs --routes=settings,downloads --langs=ru --jobs=2 --verbose
+//   node tools/walk.mjs --os=mac                      as on macOS; linux and deck too (system.mjs)
 // Node 22+. The browser profile goes to TEMP. It does not start games: rows named in SKIP are only passed over.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
 import { MORE } from './routes.mjs';
+import { system } from './system.mjs';
 import os from 'node:os';
 
 /** Browsers to run at once: a headless one takes about 1 GB, and other work needs room too. */
@@ -19,7 +21,7 @@ const list = (k, d) => String(arg(k, d)).split(',').filter(Boolean);
 const VERBOSE = !!arg('verbose', false);
 
 const PAGES = ['root', 'stores', 'system', 'region', 'pictures', 'mcp', 'addons', 'addons&aupd&acat', 'notifications', 'devices', 'start', 'screen', 'gamepad', 'library', 'backups', 'profiles', 'net', 'sync', 'sync&syncon', 'phone&phon', 'stream&novp', 'stream&sm&vpgames&syncon', 'stream&smsteam&vpown', 'streamgames&vpgames'];
-const ROUTES = ['settings', 'settings/system&updcheck=newest', 'settings/system&updcheck=none', 'settings/root&child', 'settings/system&child', 'settings/screen&screens', 'friends&nofriends', 'settings/gamepad&nopad', 'settings/stream', 'settings/stream&novp', 'settings/mcplog&mcpon', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&playlate', 'profile/p2&kidparent&freeday&clockahead&playcut', 'settings/phone&phon&kids', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'kidgames&kidparent&agesfail', 'library/all&child', 'search/zzzz&child', 'search/zzzz&offline&fail=shop_search', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'home/8&copies', 'home/0&artedit', 'home/0&saves', 'home/0&saves&syncon', 'page/gog:1207658924&saves&syncon', 'home/0&play=gog:1207658924&svask', 'home/0&play=gog:1207658924&svwait', 'home/0&manage&hasmods', 'library/all&lfgood=pad&sheet', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsothers', 'home/0&gamescreen&gsfail', 'home/0&gamescreen&nodisplay', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/store-emulators&emus&emuwait', 'library/all&emus&sheet', 'folders/review&fsemu', 'storage&emus', 'page/emulators:ps2.lantern-road&emus&emuaway', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
+const ROUTES = ['settings', 'settings/system&updcheck=newest', 'settings/system&updcheck=none', 'settings/root&child', 'settings/system&child', 'settings/screen&screens', 'friends&nofriends', 'settings/gamepad&nopad', 'settings/stream', 'settings/stream&novp', 'settings/mcplog&mcpon', 'profile/default&pinned', 'profile/p1&pinned', 'profile/p2&kidparent', 'profile/p2&kidparent&playlate', 'profile/p2&kidparent&freeday&clockahead&playcut', 'settings/phone&phon&kids', 'settings&child', 'settings/profiles&child', 'kidgames&kidparent', 'kidgames&kidparent&agesfail', 'library/all&child', 'search/zzzz&child', 'search/zzzz&offline&fail=shop_search', ...PAGES.map((p) => 'settings/' + p), 'home/0&manage', 'home/7&manage', 'page/steam:1091500&copies', 'home/0&artedit', 'home/0&saves', 'home/0&saves&syncon', 'page/gog:1207658924&saves&syncon', 'home/0&play=gog:1207658924&svask', 'home/0&play=gog:1207658924&svwait', 'home/0&manage&hasmods', 'library/all&lfgood=pad&sheet', 'home/0&gamescreen', 'home/0&gamescreen&gsset', 'home/0&gamescreen&gsaway', 'home/0&gamescreen&gsothers', 'home/0&gamescreen&gsfail', 'home/0&gamescreen&nodisplay', 'home/0&mods', 'home/0&mods=mo2', 'home/0&mods=warn', 'home/0&mods=gone', 'home/0&mods=long&keys=Enter', 'home/0&mods=modsnone', 'home/0&mods=modsfail', 'home/0&mods=modswait', 'settings/store-emulators&emus&emuwait', 'library/all&emus&sheet', 'folders/review&fsemu', 'storage&emus', 'page/emulators:ps2.lantern-road&emus&emuaway', 'downloads', 'downloads&dlnone', 'storage', 'storage&dskfail',
   'page/1&colls&keys=ContextMenu.ArrowDown.ArrowDown.ArrowDown.Enter', 'page/1&tropins', 'page/1&tmock&trolist', 'page/4&tmock&trolist', 'page/1&tmock&trolist&notrophy', 'trophies&trogone', 'settings/stores&acc=out', 'settings/stores&acc=busy', 'settings/stores&nolauncher=epic', 'settings/stores&emus', 'settings/store-steam&steam', 'settings/store-steam&nosteam&acc=out', 'settings/store-gog', 'settings/store-epic&acc=err', 'settings/store-ea&acc=busy', 'settings/store-epic&nolauncher=epic', 'settings/store-riot', 'settings/store-minecraft', 'settings/store-steam&steam&keys=End.ArrowUp.Enter', 'settings/store-emulators&emus', 'settings/store-emulators&emus&ranokey', 'page/1&help', 'page/1&help&helpnone', 'page/1&help&helpfail', 'page/1&help&helppart', 'page/1&help&phonehere', 'page/1&phnote',
   'library/all/31&gfn&lowram&keys=Enter.ArrowDown', 'settings/gamepad&keys=ArrowDown.Enter.Enter', 'stats', 'stats&month=2026-11', 'stats&year=2026', 'stats&year=2026&yp=8', 'stats&year=2026&yp=0&yrbefore', 'stats&fail=year_', 'stats&year=2026&hang=year_&wait=1', 'trophies&tmock', 'friends&fmock', 'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter.ArrowDown.Enter', 'media&medianone', 'media&favs&phon', 'media&child', 'media&kbd&trimfull&keys=ArrowDown.Enter.ContextMenu.Enter', 'media&kbd&nohdr&keys=ArrowDown.ArrowRight.Enter', 'page/1&artedit',  'arrange&colls&pins', 'padtest', 'edges', 'settings/screen&screens', 'settings/screen&edges=50', 'folders/review', 'library/all&sheet', 'library/hidden', 'library/all&few=0', 'store/wishlist', 'store/free', 'store/deals', 'page/7', 'page/7&room', 'page/7&info', 'page/7&detfail&info', 'page/1&away&info', 'page/1&news=2&ago=90', 'page/1&news', 'store/wishlist&wishsoon',
   // commands that fail (mock.js: &fail=<start of the name>): there must be a text and a way on
@@ -157,7 +159,7 @@ async function walk(b, open, route, lang, put) {
         const home = () => r.place === s.place && r.layers === inSheet;
         const screen = (x) => x.place.split('>')[0];
         while (n < 5 && !home()) { r = await press('B'); n++; if (screen(r) !== screen(s) && screen(a) === screen(s)) break; }
-        if (home() && /osk/.test(a.layers) && r.focus !== s.focus) r = await press('B');   // a list of its own with the keyboard over it: two steps
+        if (home() && /osk/.test(a.layers) && r.focus !== s.focus) r = await press(/>search/.test(s.place) ? 'U' : 'B');   // a list of its own with the keyboard over it: two steps; the search goes on to its first result, the field is above it
         if (!home()) { if (!MOVES.test(s.focus) && !CJK.moves.test(s.focus)) put(`${at}: Back never returns (now ${r.place} ${r.layers})`); await open(); for (let k = 0; k < i; k++) await press('D'); } else {
           if (n > max) put(`${at}: ${n} times Back`);
           if (!r.focus) put(`${at}: the focus is lost after Back`);
@@ -211,14 +213,14 @@ const BLUR = `(async () => {
 })()`;
 
 async function main() {
-  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), at = +arg('port', 0), t0 = Date.now();
-  const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: at, base: '/' }), port = srv.address().port;
+  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), at = +arg('port', 0), sys = system(arg('os')), t0 = Date.now();
+  const srv = await serve(arg('ui', path.join(ROOT, 'crates/hex-app/ui')), { port: at, base: '/' }), port = srv.address().port;
   // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
   const both = langs.length > 1, todo = routes.filter((r) => !r.includes('fakepad')).map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
   const report = new Map();
   let nr = 0, rows = 0;
   const worker = async (n) => {
-    const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: 1920, height: 1080 });
+    const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: 1920, height: 1080, args: sys.args });
     try {
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})()` });
@@ -226,7 +228,7 @@ async function main() {
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;
-        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /night|smsleep|keys=.*\.|manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 + 250 * route.split('keys=')[1]?.split('.').length || 1900 : 900);
+        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${sys.flags}&static&lang=${lang}`, /night|smsleep|keys=.*\.|manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 + 250 * route.split('keys=')[1]?.split('.').length || 1900 : 900);
         try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
         for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
       }

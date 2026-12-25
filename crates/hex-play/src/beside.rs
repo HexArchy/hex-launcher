@@ -255,7 +255,10 @@ impl<'a> Beside<'a> {
 
     fn show(&mut self, live: Option<Live>, pad: Option<&PadFrame>, say: &mut dyn FnMut(Said)) {
         // over a game that owns the screen nothing would be seen, and the keys would be gone
-        let Some(seen) = self.front.filter(|s| !s.exclusive) else { return };
+        let Some(seen) = self.front else { return };
+        if seen.exclusive {
+            return say(Said::Covered);
+        }
         let hand = pad.map_or(Hand::Keys, |p| Hand::Pad(p.family));
         let menu = Menu::new(self.page.clone());
         let wall = (self.wall)();
@@ -564,6 +567,7 @@ mod tests {
             r.desk.desk().front = GAME.map(|s| Seen { exclusive: true, ..s });
             r.key(Key::Call);
             assert!(!r.b.is_open() && r.counts().0 == 1, "nothing can be shown over it, so the keys stay the game's");
+            assert_eq!(r.said.last(), Some(&Said::Covered), "and Hex notes why nothing came");
             r.desk.desk().front = GAME;
             r.key(Key::Call);
             assert!(r.b.is_open());

@@ -47,6 +47,8 @@ struct CacheFile {
     schema_version: u32,
     stores: BTreeMap<String, StoreMeta>,
     epic_catalog: BTreeMap<String, epic::CatalogEntry>,
+    /// App name -> its entry in `epic_catalog`.
+    epic_apps: BTreeMap<String, String>,
     gog_products: BTreeMap<String, gog::ProductEntry>,
     /// Store -> what it said about play time (`playtimes`).
     play_times: BTreeMap<String, playtimes::Times>,
@@ -354,10 +356,16 @@ impl Accounts {
                 if fresh != cred {
                     self.put_checked(s, fresh.clone(), Some(epoch))?;
                 }
-                let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).epic_catalog.clone();
-                let r = epic::fetch_owned(http, &fresh, &mut cache);
+                let (mut cache, mut apps) = {
+                    let c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+                    (c.epic_catalog.clone(), c.epic_apps.clone())
+                };
+                let r = epic::fetch_owned(http, &fresh, &mut cache, &mut apps);
                 if self.epoch(s) == epoch {
-                    self.update_cache(|c| c.epic_catalog = cache);
+                    self.update_cache(|c| {
+                        c.epic_catalog = cache;
+                        c.epic_apps = apps;
+                    });
                 }
                 let mut o = r?;
                 let got = playtimes::epic(http, &fresh, crate::util::now_unix());
@@ -427,6 +435,14 @@ impl Accounts {
         self.save_cache(&c);
     }
 
+    /// Where Epic's cloud finds the saves of a game, in Epic's own words: of the Windows build and of the macOS build. `None`: Epic names
+    /// no folder, or the library was not read yet.
+    pub fn epic_saves(&self, app_name: &str) -> Option<(Option<String>, Option<String>)> {
+        let c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        let e = c.epic_catalog.get(c.epic_apps.get(app_name)?)?;
+        (e.save.is_some() || e.save_mac.is_some()).then(|| (e.save.clone(), e.save_mac.clone()))
+    }
+
     /// First half of "Выйти": bumps the sign-out generation (so a running sync or sign-in stores nothing any more), deletes the
     /// key, forgets the card and this store's name caches. Returns the key that was stored (for the server-side revoke).
     pub fn sign_out_keys(&self, s: Source) -> Result<Option<Credential>> {
@@ -441,7 +457,10 @@ impl Accounts {
         c.stores.insert(s.as_str().to_string(), StoreMeta::default());
         c.play_times.remove(s.as_str());
         match s {
-            Source::Epic => c.epic_catalog.clear(),
+            Source::Epic => {
+                c.epic_catalog.clear();
+                c.epic_apps.clear();
+            }
             Source::Gog => c.gog_products.clear(),
             _ => {}
         }
@@ -452,31 +471,10 @@ impl Accounts {
     }
 
     /// Second half: remove the store's WebView profile folder (that profile IS the session for Steam and EA). The folder may be
-    /// locked for a moment by a closing WebView2: a few retries. `Err` = still there; the next sign-in refuses to start on it
-    /// (`purge_stale_profile`), so the old session can never sign the old account back in.
+    /// locked for a moment by a closing WebView2: a few retries. `Err` = still there; the next sign-in without a key
+    /// tries again and refuses to start on it, so the old session can never sign the old account back in.
     pub fn remove_profile(&self, s: Source) -> Result<()> {
-        let dir = self.profile_dir(s);
-        let mut last = None;
-        for i in 0..8 {
-            match std::fs::remove_dir_all(&dir) {
-                Ok(()) => return Ok(()),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-                Err(e) => {
-                    last = Some(e);
-                    std::thread::sleep(std::time::Duration::from_millis(150 * (i + 1)));
-                }
-            }
-        }
-        Err(AccError::Io(format!("profile folder not removed: {}", last.map(|e| e.kind().to_string()).unwrap_or_default())))
-    }
-
-    /// For a store that has no key: make sure no profile of an earlier account is left (a failed sign-out, a crash).
-    /// `true` = clean. Called before a sign-in window opens and at start.
-    pub fn purge_stale_profile(&self, s: Source) -> bool {
-        if self.credential(s).is_some() || !self.profile_dir(s).exists() {
-            return true;
-        }
-        self.remove_profile(s).is_ok()
+        remove_session_dir(&self.profile_dir(s))
     }
 
     /// "Выйти", both halves in one go (tests, simple callers).
@@ -488,6 +486,22 @@ impl Accounts {
     pub fn login_url(s: Source) -> Option<String> {
         nav::login_url(s)
     }
+}
+
+/// Removes the folder of a sign-in window, waiting for a WebView2 that is still closing. No folder is fine; `Err`: it is still there.
+pub fn remove_session_dir(dir: &Path) -> Result<()> {
+    let mut last = None;
+    for i in 0..8 {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                last = Some(e);
+                std::thread::sleep(std::time::Duration::from_millis(150 * (i + 1)));
+            }
+        }
+    }
+    Err(AccError::Io(format!("profile folder not removed: {}", last.map(|e| e.kind().to_string()).unwrap_or_default())))
 }
 
 #[cfg(all(test, windows))]
@@ -530,6 +544,23 @@ mod tests {
         a.sign_out(Source::Epic).unwrap();
         a.complete_with_code(Source::Epic, "CODE", &h).unwrap();
         assert_eq!(secs(&a), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_folders_of_the_saves_come_with_the_sync_and_go_with_the_sign_out() {
+        let root = tmp("epicsaves");
+        let a = Accounts::open(&root);
+        let h = epic_http();
+        a.complete_with_code(Source::Epic, "CODE", &h).unwrap();
+        assert_eq!(a.epic_saves("Sugar"), None);
+        a.sync(Source::Epic, &h, &SyncHints::default()).unwrap();
+        let a = Accounts::open(&root);
+        assert_eq!(a.epic_saves("Sugar"), Some((Some("{UserDir}/Studio/Cars/{EpicID}".into()), None)));
+        assert_eq!(a.epic_saves("Salt"), Some((None, Some("{AppData}/Studio/Lake".into()))));
+        assert_eq!((a.epic_saves("SugarDlcPack"), a.epic_saves("cat-sugar")), (None, None));
+        a.sign_out(Source::Epic).unwrap();
+        assert_eq!((a.epic_saves("Sugar"), Accounts::open(&root).epic_saves("Sugar")), (None, None));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -591,6 +622,26 @@ mod tests {
         assert!(!kept());
         assert_eq!(acc.info(Source::Epic, true, None).state, AccountState::SignedIn);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_session_that_is_still_held_goes_a_moment_later_or_counts_as_there() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tmp("held").join("friends-xbox");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Cookies"), b"session").unwrap();
+        // as WebView2 has it open for a moment after its window
+        let held = std::fs::File::options().read(true).share_mode(1).open(d.join("Cookies")).unwrap();
+        assert!(std::fs::remove_dir_all(&d).is_err() && d.join("Cookies").exists(), "one try is not enough");
+        assert!(remove_session_dir(&d).is_err(), "held for good: told, so that nobody signs in on it");
+        let free = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+        remove_session_dir(&d).unwrap();
+        free.join().unwrap();
+        assert!(!d.exists());
+        remove_session_dir(&d).unwrap();
     }
 
     #[test]
@@ -733,24 +784,6 @@ mod tests {
         assert_eq!(AccError::Parse("ea-site-changed".into()).code(), "ea-site-changed");
         assert_eq!(AccError::Parse("ea-site-changed: graphql error".into()).code(), "ea-site-changed");
         assert_eq!(AccError::RateLimited.code(), "rate-limited");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn a_leftover_profile_is_purged_when_there_is_no_key() {
-        let d = tmp("purge");
-        let acc = Accounts::open(&d);
-        let p = acc.profile_dir(Source::Steam).join("EBWebView");
-        std::fs::create_dir_all(&p).unwrap();
-        std::fs::write(p.join("Cookies"), b"old session").unwrap();
-        assert!(acc.purge_stale_profile(Source::Steam));
-        assert!(!acc.profile_dir(Source::Steam).exists());
-        // with a key the profile IS the session: untouched
-        let c = steam::credential_from_cookie("76561198000000001%7C%7Ceyj.e30.sig").unwrap();
-        acc.store_credential(Source::Steam, c).unwrap();
-        std::fs::create_dir_all(&p).unwrap();
-        assert!(acc.purge_stale_profile(Source::Steam));
-        assert!(p.exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

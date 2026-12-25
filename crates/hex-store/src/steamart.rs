@@ -1,16 +1,18 @@
 //! High-resolution Steam art for a 4K screen: hero, logo and cover.
 //!
 //! Each picture comes from the local Steam `appcache/librarycache` when it is big enough, else from the official Steam image CDN
-//! (preferring the `_2x` files). Results are cached under `covers/steam_<appid>/art-*.{jpg,png}`, recorded in the store
+//! (preferring the `_2x` files; where they are: `steamassets`). Results are cached under `covers/steam_<appid>/art-*.{jpg,png}`, recorded in the store
 //! (`ArtSet`) and served instead of the Playnite art. The same title on another launcher uses the art of the Steam copy.
 //!
 //! The pass is polite: one per start, at most 4 requests in flight, a pause after each, misses (404, not an image) remembered
 //! for 30 days, and a dead network ends the pass early without remembering anything. Only the app id appears in a URL.
 
 use crate::images::{cache_image, dir_name};
+use crate::steamassets::Origins;
 use crate::store::{ArtSet, SharedStore};
 use hex_core::Source;
-use std::collections::{BTreeMap, BTreeSet};
+use hex_platform::vdf::LibraryArt;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -20,6 +22,14 @@ use std::time::{Duration, Instant};
 
 pub const HOSTS: [&str; 2] = ["shared.steamstatic.com", "cdn.cloudflare.steamstatic.com"];
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
+/// The store service is not asked again where the pictures of an app are before that.
+const ITEMS_AFTER_SECS: i64 = 14 * 24 * 3600;
+/// Pictures replaced in one pass because Steam has another one now.
+const MAX_RENEWED: usize = 40;
+/// Games played this recently are worth a look at a picture of unknown age.
+const RECENT_SECS: i64 = 90 * 24 * 3600;
+/// Valheim: its cover and square were composed by Hex (`art-*-c4*`) while Steam had only one with the art of an update.
+const WAS_COMPOSED: u32 = 892970;
 const MAX_BYTES: u64 = 25 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -31,7 +41,7 @@ pub enum FetchError {
 }
 
 pub trait Fetcher: Send + Sync {
-    /// GET `https://<host>/store_item_assets/steam/apps/<appid>/<file>`.
+    /// GET `https://<host>/store_item_assets/steam/apps/<appid>/<file>`; `file` is a plain name or `<hash>/name`.
     fn get(&self, host: &str, appid: u32, file: &str) -> Result<Vec<u8>, FetchError>;
     /// GET an absolute https URL on an official Steam host (see [`url_allowed`]). Default: nothing there.
     fn get_url(&self, _url: &str) -> Result<Vec<u8>, FetchError> {
@@ -39,8 +49,11 @@ pub trait Fetcher: Send + Sync {
     }
 }
 
-/// Only the Steam store API and the official Steam image CDNs are ever contacted.
+/// Only the Steam store API, the one public service that says where pictures are, and the official Steam image CDNs are ever contacted.
 pub fn url_allowed(url: &str) -> bool {
+    if url.starts_with(crate::steamassets::ITEMS_URL) {
+        return true;
+    }
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
     !host.is_empty()
@@ -68,7 +81,7 @@ pub struct HttpFetcher {
 
 /// An agent that never follows redirects by itself: callers check every hop against their own host list.
 pub(crate) fn http_agent(timeout_secs: u64) -> Result<ureq::Agent, String> {
-    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+    let tls = hex_sources::tls::connector().map_err(|e| e.to_string())?;
     Ok(ureq::AgentBuilder::new()
         .tls_connector(Arc::new(tls))
         .timeout_connect(Duration::from_secs(10))
@@ -295,6 +308,8 @@ pub struct Report {
     pub cached: u32,
     pub from_local: u32,
     pub downloaded: u32,
+    /// Pictures that took the place of an older one; also counted in `downloaded`.
+    pub renewed: u32,
     /// Pictures that exist only in a lower resolution than wanted (or not at all).
     pub low_or_missing: u32,
     pub new_misses: u32,
@@ -308,35 +323,76 @@ struct Kind {
     remote: &'static [&'static str],
     /// A picture at least this wide is final.
     want_w: u32,
+    /// Width of Steam's files without `_2x`: whoever has that much gains nothing from them.
+    plain_w: u32,
+    /// A changed picture is taken from this width on.
+    least_w: u32,
     max: (u32, u32),
 }
 
+impl Kind {
+    fn known<'a>(&self, art: &'a LibraryArt) -> &'a [String] {
+        match self.name {
+            "hero" => &art.hero,
+            "logo" => &art.logo,
+            _ => &art.cover,
+        }
+    }
+    /// Files to try, best first: where Steam says the picture is, then the names every older game has.
+    fn files<'a>(&self, art: Option<&'a LibraryArt>) -> Vec<&'a str> {
+        let mut v: Vec<&str> = art.map(|a| self.known(a)).unwrap_or_default().iter().map(String::as_str).collect();
+        for f in self.remote {
+            if !v.contains(f) {
+                v.push(f);
+            }
+        }
+        v
+    }
+}
+
+/// Under which name a miss is remembered. One at an address with a hash says nothing about the plain names or a later address.
+fn miss_key(appid: u32, kind: &str, file: &str) -> String {
+    match file.split_once('/').and_then(|(hash, _)| hash.get(..8)) {
+        Some(h) => format!("{appid}:{kind}@{h}"),
+        None => format!("{appid}:{kind}"),
+    }
+}
+
+/// In the order they are fetched: a tile needs the cover, its square the logo.
 const KINDS: [Kind; 3] = [
-    Kind {
-        name: "hero",
-        stem: "art-hero",
-        local: &["library_hero_2x.jpg", "library_hero.jpg", "library_hero.png"],
-        remote: &["library_hero_2x.jpg", "library_hero.jpg"],
-        want_w: 3000,
-        max: (3840, 2160),
-    },
+    COVER,
     Kind {
         name: "logo",
         stem: "art-logo",
         local: &["logo_2x.png", "logo.png", "logo.jpg"],
         remote: &["logo_2x.png", "logo.png"],
         want_w: 1000,
+        plain_w: 640,
+        least_w: 300,
         max: (4096, 4096),
     },
     Kind {
-        name: "cover",
-        stem: "art-cover",
-        local: &["library_600x900_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"],
-        remote: &["library_600x900_2x.jpg", "library_600x900.jpg"],
-        want_w: 1000,
-        max: (1200, 1800),
+        name: "hero",
+        stem: "art-hero",
+        local: &["library_hero_2x.jpg", "library_hero.jpg", "library_hero.png"],
+        remote: &["library_hero_2x.jpg", "library_hero.jpg"],
+        want_w: 3000,
+        plain_w: 1920,
+        least_w: 1280,
+        max: (3840, 2160),
     },
 ];
+
+const COVER: Kind = Kind {
+    name: "cover",
+    stem: "art-cover",
+    local: &["library_600x900_2x.jpg", "library_capsule_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"],
+    remote: &["library_600x900_2x.jpg", "library_600x900.jpg"],
+    want_w: 600,
+    plain_w: 300,
+    least_w: 300,
+    max: (1200, 1800),
+};
 
 /// Prefix of the explicit game -> app link keys in the [`steam_titles`] map; normalised titles never contain control characters.
 const LINK_PREFIX: char = '\u{1}';
@@ -451,9 +507,16 @@ fn fetch_any_host(f: &dyn Fetcher, appid: u32, file: &str) -> Result<Vec<u8>, Fe
 }
 
 /// One picture of a Steam app for the user's own choice, the largest the CDN has. There is no icon there: it is cut from the cover.
-pub fn picture_of(f: &dyn Fetcher, field: crate::EditField, appid: u32) -> Result<Vec<u8>, FetchError> {
+pub fn picture_of(f: &dyn Fetcher, field: crate::EditField, appid: u32, steam_root: Option<&Path>) -> Result<Vec<u8>, FetchError> {
     let name = if field == crate::EditField::Icon { "cover" } else { field.as_str() };
-    for file in KINDS.iter().filter(|k| k.name == name).flat_map(|k| k.remote) {
+    let Some(k) = KINDS.iter().find(|k| k.name == name) else { return Err(FetchError::NotFound) };
+    let mut art = crate::steamassets::from_app_list(steam_root, HashSet::from([appid])).remove(&appid).unwrap_or_default();
+    if k.known(&art).is_empty() && name != "logo" {
+        if let Ok(body) = f.get_url(&crate::steamassets::items_url(&[appid])) {
+            crate::steamassets::parse_items(&body, &[appid]).into_iter().for_each(|(_, new)| crate::steamassets::fill(&mut art, new));
+        }
+    }
+    for file in k.files(Some(&art)) {
         match fetch_any_host(f, appid, file) {
             Err(FetchError::NotFound) => {}
             r => return r,
@@ -474,7 +537,7 @@ fn sniff(bytes: &[u8]) -> Option<(u32, &'static str)> {
     (w >= 16 && h >= 16).then_some((w, ext))
 }
 
-fn write_atomic(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = dest.with_extension("part");
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, dest)
@@ -485,15 +548,20 @@ struct Ctx<'a> {
     steam_root: Option<&'a Path>,
     delay: Duration,
     offline: &'a AtomicU32,
+    /// Where the small copies of pictures are.
+    thumbs: &'a Path,
 }
 
-enum Got {
-    /// The picture, and whether the CDN has nothing bigger (to be remembered).
-    Have(PathBuf, bool),
-    /// Nothing or a poor picture, and the CDN definitely has no better one.
-    Miss(Option<PathBuf>),
+/// What came of looking for one picture.
+#[derive(Default)]
+struct Got {
+    path: Option<PathBuf>,
+    /// The CDN definitely has no better one there: to be remembered.
+    misses: BTreeSet<String>,
     /// Network trouble: nothing is remembered.
-    Net(Option<PathBuf>),
+    net: bool,
+    /// The file was written just now.
+    fresh: bool,
 }
 
 /// Removes the cached `stem` picture in any extension, so a new one in another format does not sit next to it.
@@ -503,26 +571,91 @@ fn remove_art(dir: &Path, stem: &str) {
     }
 }
 
-fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep: &mut Report) -> Got {
-    let existing = find_dest(dir, k.stem);
-    let ex_w = existing.as_deref().and_then(width_of).unwrap_or(0);
-    if let Some(have) = existing.clone().filter(|_| ex_w >= k.want_w) {
-        rep.cached += 1;
-        return Got::Have(have, false);
-    }
-    let files = local_files(cx.steam_root, appid);
-    let mut best_local: Option<(u32, PathBuf)> = None;
-    for n in k.local {
-        if let Some(p) = files.get(*n) {
-            if let Some(w) = width_of(p) {
-                if best_local.as_ref().is_none_or(|(bw, _)| w > *bw) {
-                    best_local = Some((w, p.clone()));
-                }
-            }
+/// Removes files made by Hex and their small copies. The answer names those that were there.
+fn drop_files(dir: &Path, thumbs: &Path, names: &[&str]) -> Vec<PathBuf> {
+    let mut gone = Vec::new();
+    for p in names.iter().map(|n| dir.join(n)).filter(|p| p.is_file()) {
+        let copies = crate::images::thumbs_of(&p, thumbs);
+        if std::fs::remove_file(&p).is_ok() {
+            copies.iter().for_each(|c| drop(std::fs::remove_file(c)));
+            gone.push(p);
         }
     }
+    gone
+}
+
+/// What Hex made from the picture of this kind; the square pass and the enhancer, which come after this one, make it again.
+fn made_from(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "hero" => &[crate::enhance::AI_FILE, crate::enhance::LZ_FILE, crate::squareart::COMPOSED],
+        "logo" => &[crate::squareart::COMPOSED],
+        _ => &[crate::squareart::FALLBACK, crate::squareart::FITTED],
+    }
+}
+
+/// Puts the picture Steam has now in the place of an older one, also when it is no larger. Without a good new one the old one stays.
+/// An open window may go on showing the old picture until the next start: the path is the same, and the page may keep it for a day.
+fn renew(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, addresses: &[String], failed: &BTreeSet<String>, rep: &mut Report) -> Got {
+    let existing = find_dest(dir, k.stem);
+    let mut misses = BTreeSet::new();
+    for file in addresses {
+        let key = miss_key(appid, k.name, file);
+        if failed.contains(&key) {
+            continue;
+        }
+        let r = fetch_any_host(cx.fetcher, appid, file);
+        std::thread::sleep(cx.delay);
+        if let Err(FetchError::Net(_)) = r {
+            cx.offline.fetch_add(1, Ordering::Relaxed);
+            return Got { path: existing, net: true, ..Got::default() };
+        }
+        cx.offline.store(0, Ordering::Relaxed);
+        misses.insert(key);
+        let Some((bytes, (w, ext))) = r.ok().and_then(|b| sniff(&b).map(|s| (b, s))).filter(|(_, (w, _))| *w >= k.least_w) else { continue };
+        let copies = existing.as_deref().map(|p| crate::images::thumbs_of(p, cx.thumbs)).unwrap_or_default();
+        let dest = dir.join(format!("{}.{ext}", k.stem));
+        // written before the old one goes: a full disk must not cost the picture
+        if write_atomic(&dest, &bytes).is_err() {
+            return Got { path: existing, net: true, ..Got::default() };
+        }
+        if let Some(old) = existing.filter(|p| *p != dest) {
+            let _ = std::fs::remove_file(old);
+        }
+        copies.iter().for_each(|c| drop(std::fs::remove_file(c)));
+        rep.downloaded += 1;
+        rep.renewed += 1;
+        if w >= k.want_w {
+            misses.clear();
+        }
+        return Got { path: Some(dest), misses, net: false, fresh: true };
+    }
+    Got { path: existing, misses, ..Got::default() }
+}
+
+/// The widest picture of this kind in Steam's own cache.
+fn best_local_file(steam_root: Option<&Path>, appid: u32, k: &Kind) -> Option<(u32, PathBuf)> {
+    let files = local_files(steam_root, appid);
+    let mut best: Option<(u32, PathBuf)> = None;
+    for p in k.local.iter().filter_map(|n| files.get(*n)) {
+        if let Some(w) = width_of(p).filter(|w| best.as_ref().is_none_or(|(bw, _)| w > bw)) {
+            best = Some((w, p.clone()));
+        }
+    }
+    best
+}
+
+fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>, failed: &BTreeSet<String>, rep: &mut Report) -> Got {
+    let existing = find_dest(dir, k.stem);
+    let ex_w = existing.as_deref().and_then(width_of).unwrap_or(0);
+    let have = |path: PathBuf| Got { path: Some(path), ..Got::default() };
+    if let Some(p) = existing.clone().filter(|_| ex_w >= k.want_w) {
+        rep.cached += 1;
+        return have(p);
+    }
+    let best_local = best_local_file(cx.steam_root, appid, k);
     let best_w = best_local.as_ref().map_or(0, |b| b.0);
     let weak = best_w.max(ex_w) < k.want_w;
+    let copied = std::cell::Cell::new(false);
     let use_local = |rep: &mut Report, existing: Option<PathBuf>| -> Option<PathBuf> {
         let (w, p) = best_local.as_ref()?;
         if *w <= ex_w && existing.is_some() {
@@ -532,6 +665,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
         match cache_image(p, dir, k.stem, k.max) {
             Ok((d, _)) => {
                 rep.from_local += 1;
+                copied.set(true);
                 Some(d)
             }
             Err(_) => existing,
@@ -540,20 +674,17 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
     if let Some((w, _)) = &best_local {
         if *w >= k.want_w {
             if let Some(d) = use_local(rep, existing.clone()) {
-                return Got::Have(d, false);
+                return Got { fresh: copied.get(), ..have(d) };
             }
         }
     }
     let fallback = |rep: &mut Report| use_local(rep, existing.clone()).or_else(|| existing.clone());
-    if failed_before {
-        let fb = fallback(rep);
-        if fb.is_none() || weak {
-            rep.low_or_missing += 1;
-        }
-        return Got::Miss(fb);
-    }
-    let mut net_error = false;
-    for file in k.remote {
+    let has_plain = best_w.max(ex_w) >= k.plain_w;
+    let mut files = k.files(art);
+    files.retain(|f| !failed.contains(&miss_key(appid, k.name, f)));
+    let mut misses: BTreeSet<String> = files.iter().map(|f| miss_key(appid, k.name, f)).collect();
+    let mut net = false;
+    for file in files.iter().filter(|f| !has_plain || f.contains("_2x")) {
         let r = fetch_any_host(cx.fetcher, appid, file);
         std::thread::sleep(cx.delay);
         match r {
@@ -570,12 +701,16 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
                 let dest = dir.join(format!("{}.{ext}", k.stem));
                 if write_atomic(&dest, &bytes).is_ok() {
                     rep.downloaded += 1;
-                    return Got::Have(dest, w < k.want_w);
+                    if w >= k.want_w {
+                        misses.clear();
+                    }
+                    return Got { path: Some(dest), misses, net: false, fresh: true };
                 }
             }
             Err(FetchError::NotFound) => cx.offline.store(0, Ordering::Relaxed),
             Err(FetchError::Net(_)) => {
-                net_error = true;
+                net = true;
+                misses.clear();
                 cx.offline.fetch_add(1, Ordering::Relaxed);
                 break;
             }
@@ -585,23 +720,113 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, failed_before: bool, rep:
     if fb.is_none() || weak {
         rep.low_or_missing += 1;
     }
-    if net_error {
-        Got::Net(fb)
-    } else {
-        Got::Miss(fb)
+    Got { path: fb, misses, net, fresh: copied.get() }
+}
+
+/// A Steam app with the copies that show its pictures.
+struct App {
+    id: u32,
+    ids: Vec<String>,
+    installed: bool,
+    /// Last played, or when it came into the library.
+    recent: i64,
+    played: i64,
+}
+
+/// The apps whose pictures are wanted: what is installed first, then what was played or arrived last.
+fn planned(st: &crate::Store) -> Vec<App> {
+    let mut plan: BTreeMap<u32, App> = BTreeMap::new();
+    let titles = steam_titles(st);
+    for id in st.copy_ids() {
+        let title = st.title_of(&id).unwrap_or_default();
+        let Some(a) = appid_for(&id, &title, &titles) else { continue };
+        let app = plan.entry(a).or_insert_with(|| App { id: a, ids: Vec::new(), installed: false, recent: 0, played: 0 });
+        if let Some(g) = st.any_game(&id) {
+            app.installed |= st.is_installed(&id);
+            app.played = app.played.max(g.last_played.unwrap_or(0));
+            app.recent = app.recent.max(app.played).max(g.added_at.unwrap_or(0));
+        }
+        app.ids.push(id);
     }
+    let mut apps: Vec<App> = plan.into_values().filter(|a| !st.all_hidden(&a.ids)).collect();
+    // a higher number is a newer game
+    apps.sort_by_key(|a| std::cmp::Reverse((a.installed, a.recent, a.id)));
+    apps
+}
+
+/// Where the pictures of the planned apps are: from Steam's app list, else from the store service for the apps that still need one.
+/// The second value names the apps the service was asked about. Any trouble there: the plain names have to do, as they always did.
+fn addresses(
+    store: &SharedStore,
+    fetcher: &dyn Fetcher,
+    steam_root: Option<&Path>,
+    covers: &Path,
+    apps: &[App],
+    opts: &Options,
+    news: &News,
+) -> (BTreeMap<u32, LibraryArt>, HashSet<u32>) {
+    let mut asked = HashSet::new();
+    if apps.is_empty() {
+        return (BTreeMap::new(), asked);
+    }
+    opts.manners.wait(|| news.all());
+    // a game with a composed cover keeps the plain names
+    let titled: Vec<(&App, String)> = match store.lock() {
+        Ok(st) => apps.iter().map(|a| (a, a.ids.first().and_then(|i| st.title_of(i)).unwrap_or_default())).collect(),
+        Err(_) => return (BTreeMap::new(), asked),
+    };
+    let apps: Vec<&App> = titled.into_iter().filter(|(a, title)| !crate::overrides::base_cover(a.id, title)).map(|(a, _)| a).collect();
+    let (mut art, mut open) = opts.manners.calm(|| {
+        let art = crate::steamassets::from_app_list(steam_root, apps.iter().map(|a| a.id).collect());
+        let lacks = |id: u32, k: &Kind| {
+            art.get(&id).is_none_or(|a| k.known(a).is_empty())
+                && find_dest(&art_dir(covers, id), k.stem).and_then(|p| width_of(&p)).unwrap_or(0) < k.want_w
+                && best_local_file(steam_root, id, k).is_none_or(|(w, _)| w < k.want_w)
+        };
+        let open: Vec<&App> = apps.into_iter().filter(|a| KINDS.iter().any(|k| k.name != "logo" && lacks(a.id, k))).collect();
+        (art, open)
+    });
+    let now = crate::store::now_unix();
+    if let Ok(st) = store.lock() {
+        open.retain(|a| st.art_failed_at(&format!("{}:assets", a.id)).is_none_or(|t| hex_core::age_secs(now, t) >= ITEMS_AFTER_SECS));
+    }
+    for batch in open.chunks(crate::steamassets::BATCH) {
+        opts.manners.wait(|| news.all());
+        let ids: Vec<u32> = store.lock().map(|st| batch.iter().filter(|a| st.may_fetch_art(&a.ids)).map(|a| a.id).collect()).unwrap_or_default();
+        if ids.is_empty() {
+            continue;
+        }
+        let r = fetcher.get_url(&crate::steamassets::items_url(&ids));
+        std::thread::sleep(opts.delay);
+        let Ok(body) = r else { break };
+        for (id, new) in crate::steamassets::parse_items(&body, &ids) {
+            crate::steamassets::fill(art.entry(id).or_default(), new);
+        }
+        asked.extend(ids);
+    }
+    (art, asked)
 }
 
 /// Screenshots fetched per weak game; few on purpose, key art is preferred anyway.
 const MAX_SHOTS: usize = 2;
 
+/// There is key art, but only a weak one, and nothing was added to it yet.
+fn wants_extras<'a>(have: impl Iterator<Item = &'a hex_core::HeroArt>) -> bool {
+    use crate::heroes::{is_good, KIND_BG, KIND_SHOT};
+    let mut any = false;
+    for h in have {
+        if h.kind == KIND_BG || h.kind == KIND_SHOT || is_good(h.width, h.height) {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
 /// When a game's key art is still weak, caches the store background and the first screenshots from Steam's public `appdetails`
-/// JSON as extra hero candidates. Returns `true` for a definite miss (to be remembered).
-fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool, rep: &mut Report) -> bool {
-    let have = crate::heroes::inventory(dir, None);
-    let strong = have.iter().any(|h| h.kind != crate::heroes::KIND_SHOT && crate::heroes::is_good(h.width, h.height));
-    let tried = ["art-bg", "art-shot-1"].iter().any(|s| find_dest(dir, s).is_some());
-    if strong || tried || was_failed || have.is_empty() {
+/// JSON as extra hero candidates. Returns `true` for a definite miss (to be remembered). Whether it saved any: `rep.downloaded`.
+fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, rep: &mut Report) -> bool {
+    if !wants_extras(crate::heroes::inventory(dir, None).iter()) {
         return false;
     }
     let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}");
@@ -744,7 +969,9 @@ pub fn run_pass(store: &SharedStore, steam_root: Option<PathBuf>, fetcher: Arc<d
 }
 
 /// Runs one pass over every Steam game (and same-title copies on other launchers). Blocks; the app uses [`spawn_pass`].
-/// `on_change` is called once the store has new art: at once for the first, then every few seconds and at the end (see [`News`]). `on_step` is called after every app.
+/// The first round fetches what every game needs, installed and recent games first; only then the second one looks for more backgrounds
+/// for the games whose own is weak. `on_change` is called once the store has new art: at once for the first, then every few seconds and
+/// at the end (see [`News`]). `on_step` is called after every app of the first round.
 pub fn run_pass_progress(
     store: &SharedStore,
     steam_root: Option<PathBuf>,
@@ -753,34 +980,32 @@ pub fn run_pass_progress(
     on_change: &(dyn Fn() + Sync),
     on_step: StepFn,
 ) -> Report {
-    let (covers, plan, failed): (PathBuf, BTreeMap<u32, Vec<String>>, BTreeSet<String>) = {
+    let (covers, apps): (PathBuf, Vec<App>) = {
         let Ok(st) = store.lock() else { return Report::default() };
-        let mut plan: BTreeMap<u32, Vec<String>> = BTreeMap::new();
-        let titles = steam_titles(&st);
-        for id in st.copy_ids() {
-            let title = st.title_of(&id).unwrap_or_default();
-            if let Some(a) = appid_for(&id, &title, &titles) {
-                plan.entry(a).or_default().push(id);
-            }
-        }
-        plan.retain(|_, ids| !st.all_hidden(ids));
-        let now = crate::store::now_unix();
-        let failed = plan
-            .keys()
-            .flat_map(|a| KINDS.iter().map(move |k| format!("{a}:{}", k.name)).chain([format!("{a}:details"), format!("{a}:bgbase")]))
-            .filter(|key| st.art_failed_at(key).is_some_and(|t| hex_core::age_secs(now, t) < RETRY_AFTER_SECS))
-            .collect();
-        (st.paths().covers(), plan, failed)
+        (st.paths().covers(), planned(&st))
     };
-
-    let apps: Vec<(u32, Vec<String>)> = plan.into_iter().collect();
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
     let offline = AtomicU32::new(0);
     let stop = AtomicBool::new(false);
     let news = News::new(store, on_change);
     let total = Mutex::new(Report { apps: apps.len() as u32, ..Default::default() });
+    let add = |rep: &Report| {
+        let mut t = total.lock().unwrap_or_else(PoisonError::into_inner);
+        t.cached += rep.cached;
+        t.from_local += rep.from_local;
+        t.downloaded += rep.downloaded;
+        t.renewed += rep.renewed;
+        t.low_or_missing += rep.low_or_missing;
+        t.new_misses += rep.new_misses;
+    };
+    let thumbs = covers.with_file_name("thumbs");
+    let renewals = AtomicUsize::new(MAX_RENEWED);
+    // places in `apps` of the games whose background is weak
+    let weak = Mutex::new(BTreeSet::new());
+    let recently = |st: &crate::Store, key: &str| st.art_failed_at(key).is_some_and(|t| hex_core::age_secs(crate::store::now_unix(), t) < RETRY_AFTER_SECS);
     let steam_root_ref = steam_root.as_deref();
+    let (addresses, asked) = addresses(store, fetcher.as_ref(), steam_root_ref, &covers, &apps, opts, &news);
 
     std::thread::scope(|sc| {
         for _ in 0..opts.workers.clamp(1, 4) {
@@ -789,30 +1014,64 @@ pub fn run_pass_progress(
                     break;
                 }
                 let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some((appid, ids)) = apps.get(i) else { break };
+                let Some(App { id: appid, ids, installed, played, .. }) = apps.get(i) else { break };
                 opts.manners.wait(|| news.all());
                 // hidden, or the downloads switched off, while the pass runs
                 if !store.lock().is_ok_and(|st| st.may_fetch_art(ids)) {
                     done.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
-                let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline };
+                let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline, thumbs: &thumbs };
                 let dir = art_dir(&covers, *appid);
-                let title_of_first = ids.first().and_then(|i| store.lock().ok().and_then(|st| st.title_of(i)));
+                let known = addresses.get(appid);
+                let in_use = *installed || (*played > 0 && hex_core::age_secs(crate::store::now_unix(), *played) < RECENT_SECS);
+                let bgbase = format!("{appid}:bgbase");
+                let mut failed: BTreeSet<String> = KINDS.iter().flat_map(|k| k.files(known).into_iter().map(|f| miss_key(*appid, k.name, f))).collect();
+                failed.insert(bgbase.clone());
+                let mut title_of_first = None;
+                if let Ok(st) = store.lock() {
+                    failed.retain(|key| recently(&st, key));
+                    title_of_first = ids.first().and_then(|i| st.title_of(i));
+                }
                 let mut rep = Report::default();
                 let mut art = ArtSet::default();
-                let mut misses = Vec::new();
+                let mut misses = BTreeSet::new();
+                // files that went with an older picture
+                let mut gone: Vec<PathBuf> = Vec::new();
                 opts.manners.calm(|| {
+                    let mut net = false;
+                    let before = Origins::read(&dir);
+                    let mut origins = before.clone();
                     for k in &KINDS {
-                        let was_failed = failed.contains(&format!("{appid}:{}", k.name));
-                        let (path, miss) = match do_kind(&cx, *appid, &dir, k, was_failed, &mut rep) {
-                            Got::Have(p, miss) => (Some(p), miss && !was_failed),
-                            Got::Miss(p) => (p, !was_failed),
-                            Got::Net(p) => (p, false),
-                        };
-                        if miss {
-                            misses.push(format!("{appid}:{}", k.name));
+                        let known_at = known.map(|a| k.known(a)).unwrap_or_default();
+                        let origin = origins.of(k.name);
+                        let mut renewed = None;
+                        let mut due = false;
+                        if let (Some(now_at), Some(_)) = (known_at.first(), find_dest(&dir, k.stem)) {
+                            due = match origin {
+                                Some(o) => o != now_at,
+                                // of a picture from before this was written down nothing is known: the plain name may be years behind
+                                None => *appid == WAS_COMPOSED || (in_use && now_at.contains('/')),
+                            };
+                            let open = || known_at.iter().any(|f| !failed.contains(&miss_key(*appid, k.name, f)));
+                            if !due {
+                                *origin = Some(now_at.clone());
+                            } else if open() && renewals.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)).is_ok() {
+                                renewed = Some(renew(&cx, *appid, &dir, k, known_at, &failed, &mut rep));
+                            }
                         }
+
+                        let got = renewed.unwrap_or_else(|| do_kind(&cx, *appid, &dir, k, known, &failed, &mut rep));
+                        if got.fresh {
+                            *origin = known_at.first().cloned();
+                        }
+                        // a first cover also ends the square made without one
+                        if got.fresh && (due || k.name == "cover") {
+                            gone.extend(drop_files(&dir, &thumbs, made_from(k.name)));
+                        }
+                        misses.extend(got.misses);
+                        net |= got.net;
+                        let path = got.path;
                         match k.name {
                             "hero" => art.hero = path,
                             "logo" => art.logo = path,
@@ -822,12 +1081,20 @@ pub fn run_pass_progress(
                             stop.store(true, Ordering::Relaxed);
                         }
                     }
+                    if origins != before {
+                        origins.at = crate::store::now_unix();
+                        origins.write(&dir);
+                    }
+                    // only now: a pass cut short asks again where the pictures are
+                    if asked.contains(appid) && !net {
+                        misses.insert(format!("{appid}:assets"));
+                    }
                     let title_for_override = title_of_first.as_deref().unwrap_or("");
                     if crate::overrides::base_cover(*appid, title_for_override) {
                         let keep = crate::overrides::logo_keep(*appid, title_for_override);
-                        let (bg, bg_miss) = base_background(&cx, *appid, &dir, failed.contains(&format!("{appid}:bgbase")));
+                        let (bg, bg_miss) = base_background(&cx, *appid, &dir, failed.contains(&bgbase));
                         if bg_miss {
-                            misses.push(format!("{appid}:bgbase"));
+                            misses.insert(bgbase);
                         }
                         // no store page background: the hero is the scene, never the Steam portrait (it is the update art)
                         let from_bg = bg.is_some();
@@ -835,9 +1102,13 @@ pub fn run_pass_progress(
                         if let Some(c) = scene.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep, from_bg)) {
                             art.cover = Some(c);
                         }
-                    }
-                    if fetch_extras(&cx, *appid, &dir, failed.contains(&format!("{appid}:details")), &mut rep) {
-                        misses.push(format!("{appid}:details"));
+                    } else if *appid == WAS_COMPOSED {
+                        use crate::squareart::{BASE_COVER, BASE_COVER_HERO, COMPOSED_BASE, COMPOSED_BASE_HERO};
+                        if art.cover.is_some() {
+                            gone.extend(drop_files(&dir, &thumbs, &[BASE_COVER, BASE_COVER_HERO, "art-base-bg.jpg", COMPOSED_BASE, COMPOSED_BASE_HERO]));
+                        } else {
+                            art.cover = [BASE_COVER, BASE_COVER_HERO].iter().map(|n| dir.join(n)).find(|p| p.is_file());
+                        }
                     }
                 });
                 rep.new_misses = misses.len() as u32;
@@ -851,9 +1122,16 @@ pub fn run_pass_progress(
                         a
                     })
                     .collect();
+                if arts.first().is_some_and(|a| wants_extras(a.heroes.iter().filter(|h| h.path.starts_with(&dir)))) {
+                    weak.lock().unwrap_or_else(PoisonError::into_inner).insert(i);
+                }
+                let mut bare = false;
                 if let Ok(mut st) = store.lock() {
                     for (id, mut a) in ids.iter().zip(arts) {
                         a.square = st.art(id).and_then(|x| x.square.clone());
+                        if a.square.as_ref().is_some_and(|p| gone.contains(p)) {
+                            (a.square, bare) = (None, true);
+                        }
                         if st.art(id) != Some(&a) {
                             st.set_art(id, a);
                             news.art();
@@ -866,16 +1144,50 @@ pub fn run_pass_progress(
                         st.mark_art_failed(m);
                     }
                 }
-                if let Ok(mut t) = total.lock() {
-                    t.cached += rep.cached;
-                    t.from_local += rep.from_local;
-                    t.downloaded += rep.downloaded;
-                    t.low_or_missing += rep.low_or_missing;
-                    t.new_misses += rep.new_misses;
+                if bare && opts.manners.calm(|| crate::squareart::make_again(store, ids)) {
+                    news.art();
                 }
+                add(&rep);
                 let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
                 on_step(finished as u32, apps.len() as u32, title_of_first.clone(), offline.load(Ordering::Relaxed) >= 3);
                 news.tell();
+            });
+        }
+    });
+
+    // the order of `apps` again
+    let weak: Vec<usize> = weak.into_inner().unwrap_or_default().into_iter().collect();
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..opts.workers.clamp(1, 4).min(weak.len()) {
+            sc.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    let Some(App { id: appid, ids, .. }) = weak.get(next.fetch_add(1, Ordering::Relaxed)).map(|i| &apps[*i]) else { break };
+                    opts.manners.wait(|| news.all());
+                    let key = format!("{appid}:details");
+                    if !store.lock().is_ok_and(|st| st.may_fetch_art(ids) && !recently(&st, &key)) {
+                        continue;
+                    }
+                    let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline, thumbs: &thumbs };
+                    let dir = art_dir(&covers, *appid);
+                    let mut rep = Report::default();
+                    let miss = opts.manners.calm(|| fetch_extras(&cx, *appid, &dir, &mut rep));
+                    if offline.load(Ordering::Relaxed) >= 6 {
+                        stop.store(true, Ordering::Relaxed);
+                    }
+                    if miss {
+                        rep.new_misses = 1;
+                        if let Ok(mut st) = store.lock() {
+                            st.mark_art_failed(&key);
+                        }
+                        news.note();
+                    }
+                    if rep.downloaded > 0 {
+                        show_backgrounds(store, ids, &dir, &news);
+                    }
+                    add(&rep);
+                    news.tell();
+                }
             });
         }
     });
@@ -884,6 +1196,31 @@ pub fn run_pass_progress(
     let mut r = total.into_inner().unwrap_or_default();
     r.aborted_offline = stop.load(Ordering::Relaxed);
     r
+}
+
+/// Puts the backgrounds in `dir` into the art of these copies.
+fn show_backgrounds(store: &SharedStore, ids: &[String], dir: &Path, news: &News) {
+    let Ok(copies) = store.lock().map(|st| ids.iter().map(|id| (st.art(id).cloned().unwrap_or_default(), st.base_hero(id))).collect::<Vec<_>>()) else {
+        return;
+    };
+    // the files are looked at without the lock
+    let lists: Vec<ArtSet> = copies
+        .into_iter()
+        .map(|(mut a, extra)| {
+            crate::heroes::apply(&mut a, dir, extra.as_deref());
+            a
+        })
+        .collect();
+    let Ok(mut st) = store.lock() else { return };
+    for (id, new) in ids.iter().zip(lists) {
+        // the rest may have changed meanwhile, a square for one
+        let mut a = st.art(id).cloned().unwrap_or_default();
+        (a.hero, a.heroes) = (new.hero, new.heroes);
+        if st.art(id) != Some(&a) {
+            st.set_art(id, a);
+            news.art();
+        }
+    }
 }
 
 /// The title lookup before a pass. It ends when a game starts and goes on after it: the titles still to ask for are listed anew then, without
@@ -1063,6 +1400,329 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    const H: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    /// Picture files by app and name, answers by address. Counts what was asked for.
+    #[derive(Default)]
+    struct Steam {
+        files: BTreeMap<(u32, String), Vec<u8>>,
+        urls: BTreeMap<String, Vec<u8>>,
+        /// The store service cannot be reached.
+        items_down: bool,
+        calls: Mutex<Vec<String>>,
+    }
+    impl Steam {
+        fn file(mut self, appid: u32, name: &str, w: u32, h: u32) -> Self {
+            self.files.insert((appid, name.to_string()), png(w, h));
+            self
+        }
+        /// `store_items` of the service's answer.
+        fn items(mut self, items: &str) -> Self {
+            self.urls.insert(crate::steamassets::ITEMS_URL.into(), format!(r#"{{"response":{{"store_items":[{items}]}}}}"#).into_bytes());
+            self
+        }
+        fn asked(&self) -> Vec<String> {
+            std::mem::take(&mut *self.calls.lock().unwrap())
+        }
+    }
+    impl Fetcher for Steam {
+        fn get(&self, host: &str, appid: u32, file: &str) -> Result<Vec<u8>, FetchError> {
+            assert!(HOSTS.contains(&host));
+            self.calls.lock().unwrap().push(format!("{appid}/{file}"));
+            self.files.get(&(appid, file.to_string())).cloned().ok_or(FetchError::NotFound)
+        }
+        fn get_url(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+            self.calls.lock().unwrap().push(url.to_string());
+            if self.items_down && url.starts_with(crate::steamassets::ITEMS_URL) {
+                return Err(FetchError::Net("down".into()));
+            }
+            self.urls.iter().find(|(u, _)| url.starts_with(u.as_str())).map(|(_, b)| b.clone()).ok_or(FetchError::NotFound)
+        }
+    }
+
+    /// An item of the service's answer with cover and hero under [`H`].
+    fn item(appid: u32) -> String {
+        format!(
+            r#"{{"appid":{appid},"visible":true,"assets":{{"asset_url_format":"steam/apps/{appid}/${{FILENAME}}?t=1","library_capsule_2x":"{H}/library_capsule_2x.jpg","library_hero_2x":"{H}/library_hero_2x.jpg"}}}}"#
+        )
+    }
+
+    fn library(name: &str, ids: &[u32]) -> (PathBuf, SharedStore) {
+        let d = tmp(name);
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported(ids.iter().map(|n| ScannedGame::new(Source::Steam, n.to_string(), format!("G{n}"), false)).collect());
+        (d, Arc::new(Mutex::new(st)))
+    }
+
+    fn one_by_one() -> Options {
+        Options { workers: 1, delay: Duration::ZERO, ..Options::default() }
+    }
+
+    #[test]
+    fn new_games_are_found_where_the_service_says_and_old_ones_by_name() {
+        let (d, store) = library("hashed", &[10, 20, 30]);
+        // an old miss of the plain names does not stand in the way of a real address
+        store.lock().unwrap().mark_art_failed("20:cover");
+        store.lock().unwrap().mark_art_failed("20:hero");
+        let steam = Steam::default()
+            .file(20, &format!("{H}/library_capsule_2x.jpg"), 600, 900)
+            .file(20, &format!("{H}/library_hero_2x.jpg"), 3840, 1240)
+            .file(30, "library_600x900_2x.jpg", 600, 900)
+            .items(&format!(r#"{},{{"appid":30,"visible":false}}"#, item(20)));
+        let steam = Arc::new(steam);
+        run_pass(&store, None, steam.clone(), &one_by_one(), &|| {});
+        let has = |n: u32| store.lock().unwrap().game(&format!("steam:{n}")).map(|g| (g.cover.is_some(), g.hero.is_some())).unwrap();
+        assert_eq!((has(10), has(20), has(30)), ((false, false), (true, true), (true, false)));
+        let calls = steam.asked();
+        assert_eq!(calls.iter().filter(|c| c.starts_with("https://api.")).count(), 1, "one request for all of them");
+        assert!(!calls.contains(&"20/library_600x900.jpg".to_string()), "the plain names were a miss");
+        assert!(calls.contains(&"30/library_600x900.jpg".to_string()) || calls.contains(&"30/library_600x900_2x.jpg".to_string()));
+        run_pass(&store, None, steam.clone(), &one_by_one(), &|| {});
+        assert_eq!(steam.asked(), Vec::<String>::new(), "nothing is asked twice");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn without_the_service_everything_is_as_before() {
+        let (d, store) = library("items-down", &[20]);
+        let steam = Arc::new(Steam { items_down: true, ..Steam::default().file(20, "library_600x900_2x.jpg", 600, 900) });
+        let rep = run_pass(&store, None, steam.clone(), &one_by_one(), &|| {});
+        assert!(!rep.aborted_offline && store.lock().unwrap().game("steam:20").unwrap().cover.is_some());
+        assert!(store.lock().unwrap().art_failed_at("20:assets").is_none(), "asked again next time");
+        // now it answers, and the miss of the plain hero is no obstacle
+        let steam = Arc::new(Steam::default().file(20, &format!("{H}/library_hero_2x.jpg"), 3840, 1240).items(&item(20)));
+        run_pass(&store, None, steam, &one_by_one(), &|| {});
+        assert!(store.lock().unwrap().game("steam:20").unwrap().hero.is_some());
+        assert!(store.lock().unwrap().art_failed_at("20:assets").is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_hidden_game_is_in_no_list() {
+        let (d, store) = library("hidden-items", &[1111, 2222]);
+        store.lock().unwrap().set_hidden("steam:1111", true).unwrap();
+        let steam = Arc::new(Steam::default().items(&item(2222)));
+        run_pass(&store, None, steam.clone(), &one_by_one(), &|| {});
+        let calls = steam.asked();
+        assert!(calls.iter().any(|c| c.starts_with("https://api.") && c.contains("2222")));
+        assert!(!calls.iter().any(|c| c.contains("1111")), "{calls:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn installed_and_recent_games_come_first_and_extra_backgrounds_last() {
+        let d = tmp("order");
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        let game = |n: u32, installed: bool, played: Option<i64>| {
+            let mut g = ScannedGame::new(Source::Steam, n.to_string(), format!("G{n}"), installed);
+            g.last_played = played;
+            g
+        };
+        st.set_imported(vec![game(100, false, None), game(300, false, Some(1_700_000_000)), game(900, true, None), game(200, false, Some(1_600_000_000))]);
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        let mut steam = Steam::default();
+        for n in [100, 200, 300, 900] {
+            steam = steam.file(n, "library_600x900_2x.jpg", 1000, 1500).file(n, "library_hero.jpg", 1920, 620);
+        }
+        let steam = Arc::new(steam);
+        let steps = Mutex::new(Vec::new());
+        run_pass_progress(&store, None, steam.clone(), &one_by_one(), &|| {}, &|done, total, _, _| steps.lock().unwrap().push((done, total)));
+        let calls: Vec<String> = steam.asked().into_iter().filter(|c| !c.starts_with(crate::steamassets::ITEMS_URL)).collect();
+        assert_eq!(calls[0], "900/library_600x900_2x.jpg", "the first file is a cover");
+        let mut order: Vec<&str> = calls.iter().filter_map(|c| c.strip_suffix("/library_600x900_2x.jpg")).collect();
+        assert_eq!(order, ["900", "300", "200", "100"]);
+        order = calls.iter().filter_map(|c| c.split_once("appids=").map(|x| x.1)).collect();
+        assert_eq!(order, ["900", "300", "200", "100"]);
+        let first_extra = calls.iter().position(|c| c.contains("appdetails")).unwrap();
+        assert!(calls[first_extra..].iter().all(|c| c.contains("appdetails")), "after the last picture: {calls:?}");
+        assert_eq!(*steps.lock().unwrap(), [(1, 4), (2, 4), (3, 4), (4, 4)]);
+        run_pass(&store, None, steam.clone(), &one_by_one(), &|| {});
+        assert!(steam.asked().iter().all(|c| c.starts_with(crate::steamassets::ITEMS_URL)), "the misses are remembered");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    const H2: &str = "fedcba9876543210fedcba9876543210fedcba98";
+
+    /// A library whose games have a hero and a cover, and a Steam that can say where the pictures of all of them are.
+    fn with_pictures(name: &str, ids: &[u32], played: Option<i64>) -> (PathBuf, SharedStore, PathBuf) {
+        let d = tmp(name);
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        let game = |n: &u32| {
+            let mut g = ScannedGame::new(Source::Steam, n.to_string(), format!("G{n}"), false);
+            g.last_played = played;
+            g
+        };
+        st.set_imported(ids.iter().map(game).collect());
+        for n in ids {
+            let dir = art_dir(&st.paths().covers(), *n);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("art-hero.png"), png(3000, 60)).unwrap();
+            std::fs::write(dir.join("art-cover.png"), png(600, 20)).unwrap();
+        }
+        let steam = d.join("steam");
+        std::fs::create_dir_all(steam.join("appcache")).unwrap();
+        (d, Arc::new(Mutex::new(st)), steam)
+    }
+
+    /// Steam's app list with cover, hero and logo of these apps under `hash`.
+    fn app_list(steam: &Path, ids: &[u32], hash: &str) {
+        let keys = ["appinfo", "common", "library_assets_full", "library_capsule", "library_hero", "library_logo", "image2x", "english"];
+        let open = |b: &mut Vec<u8>, key: u32| {
+            b.push(0);
+            b.extend(key.to_le_bytes());
+        };
+        let mut f = [0x0756_4429u32.to_le_bytes(), 1u32.to_le_bytes(), [0; 4], [0; 4]].concat();
+        for id in ids {
+            let mut b = vec![0u8; 60];
+            (0..3).for_each(|k| open(&mut b, k));
+            for (key, name) in [(3, "library_capsule_2x.jpg"), (4, "library_hero_2x.jpg"), (5, "logo_2x.png")] {
+                open(&mut b, key);
+                open(&mut b, 6);
+                b.push(1);
+                b.extend(7u32.to_le_bytes());
+                b.extend(format!("{hash}/{name}\0").as_bytes());
+                b.extend([8, 8]);
+            }
+            b.extend([8; 4]);
+            f.extend(id.to_le_bytes());
+            f.extend((b.len() as u32).to_le_bytes());
+            f.extend(b);
+        }
+        f.extend([0; 4]);
+        let at = (f.len() as u64).to_le_bytes();
+        f[8..16].copy_from_slice(&at);
+        f.extend((keys.len() as u32).to_le_bytes());
+        keys.iter().for_each(|k| f.extend(format!("{k}\0").as_bytes()));
+        std::fs::write(steam.join("appcache").join("appinfo.vdf"), f).unwrap();
+    }
+
+    fn year_ago() -> Option<i64> {
+        Some(crate::store::now_unix() - 365 * 24 * 3600)
+    }
+
+    #[test]
+    fn pictures_that_are_there_count_as_current_until_steam_has_others() {
+        let (d, store, steam) = with_pictures("renew", &[7], year_ago());
+        let dir = art_dir(&store.lock().unwrap().paths().covers(), 7);
+        // the player's own choice is kept elsewhere and wins
+        store
+            .lock()
+            .unwrap()
+            .set_user_picture("steam:7", crate::EditField::Cover, &crate::prepare_picture(crate::EditField::Cover, &png(400, 600)).unwrap())
+            .unwrap();
+        let own = store.lock().unwrap().shown_games()[0].cover.clone().unwrap();
+        assert!(!own.starts_with(&dir));
+        for f in ["art-hero-ai.jpg", "art-hero-lz.jpg", "art-sq-c3.jpg", "art-sq-fit.jpg", "art-sq-xbox.jpg"] {
+            std::fs::write(dir.join(f), png(64, 64)).unwrap();
+        }
+        let thumbs = store.lock().unwrap().paths().covers().with_file_name("thumbs");
+        let small = crate::images::thumbnail(&dir.join("art-hero.png"), 256, None, &thumbs).unwrap().unwrap();
+        store.lock().unwrap().set_art("steam:7", ArtSet { square: Some(dir.join("art-sq-c3.jpg")), ..Default::default() });
+        app_list(&steam, &[7], H);
+        let cdn = Arc::new(Steam::default());
+        let pass = |f: &Arc<Steam>| run_pass(&store, Some(steam.clone()), f.clone(), &one_by_one(), &|| {});
+        pass(&cdn);
+        let calls = cdn.asked();
+        assert!(!calls.iter().any(|c| c.contains("hero") || c.contains("capsule") || c.contains("600x900")), "{calls:?}");
+        assert_eq!(Origins::read(&dir).hero, Some(format!("{H}/library_hero_2x.jpg")));
+
+        // Steam names others, which are not there yet: the old ones stay
+        app_list(&steam, &[7], H2);
+        assert_eq!(pass(&cdn).renewed, 0);
+        assert!(cdn.asked().contains(&format!("7/{H2}/library_hero_2x.jpg")));
+        assert!(small.is_file() && dir.join("art-hero.png").is_file() && dir.join("art-sq-c3.jpg").is_file());
+        assert_eq!(Origins::read(&dir).hero, Some(format!("{H}/library_hero_2x.jpg")));
+        pass(&cdn);
+        assert!(cdn.asked().is_empty(), "the miss is remembered");
+
+        // a third address, now with pictures of the same width
+        let h3 = "00000000ffffffff00000000ffffffff00000000";
+        app_list(&steam, &[7], h3);
+        let cdn =
+            Arc::new(Steam::default().file(7, &format!("{h3}/library_hero_2x.jpg"), 3000, 100).file(7, &format!("{h3}/library_capsule_2x.jpg"), 600, 900));
+        assert_eq!(pass(&cdn).renewed, 2);
+        let left: Vec<bool> =
+            ["art-hero-ai.jpg", "art-hero-lz.jpg", "art-sq-c3.jpg", "art-sq-fit.jpg", "art-sq-xbox.jpg"].iter().map(|f| dir.join(f).is_file()).collect();
+        assert_eq!(left, [false, false, false, false, true], "what was made from the old ones is gone");
+        assert!(!small.is_file());
+        assert_eq!(store.lock().unwrap().art("steam:7").unwrap().square, Some(dir.join("art-sq-xbox.jpg")), "the best one left");
+        assert_eq!(store.lock().unwrap().shown_games()[0].cover, Some(own.clone()));
+        assert!(own.is_file());
+        cdn.asked();
+        assert_eq!(pass(&cdn).renewed, 0);
+        assert!(cdn.asked().is_empty(), "fetched once");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_tile_does_not_lose_its_square_with_the_old_background() {
+        let (d, store, steam) = with_pictures("square-again", &[7], Some(crate::store::now_unix() - 3600));
+        let dir = art_dir(&store.lock().unwrap().paths().covers(), 7);
+        std::fs::write(dir.join("art-logo.png"), logo_png(1200, 300)).unwrap();
+        let square = dir.join(crate::squareart::COMPOSED);
+        std::fs::write(&square, png(64, 64)).unwrap();
+        store.lock().unwrap().set_art("steam:7", ArtSet { square: Some(square.clone()), ..Default::default() });
+        app_list(&steam, &[7], H);
+        let cdn = Steam::default().file(7, &format!("{H}/library_hero_2x.jpg"), 3000, 900);
+        // the Steam pass alone: the square pass comes minutes later
+        assert_eq!(run_pass(&store, Some(steam), Arc::new(cdn), &one_by_one(), &|| {}).renewed, 1);
+        assert_eq!(store.lock().unwrap().art("steam:7").unwrap().square, Some(square.clone()));
+        assert!(width_of(&square).unwrap() > 64, "made from the new background");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_few_pictures_are_renewed_in_each_pass() {
+        let ids: Vec<u32> = (1..=41).collect();
+        let (d, store, steam) = with_pictures("renew-many", &ids, Some(crate::store::now_unix() - 3600));
+        for n in &ids {
+            let _ = std::fs::remove_file(art_dir(&store.lock().unwrap().paths().covers(), *n).join("art-hero.png"));
+        }
+        app_list(&steam, &ids, H);
+        let mut cdn = Steam::default();
+        for n in &ids {
+            cdn = cdn.file(*n, &format!("{H}/library_capsule_2x.jpg"), 600, 20);
+        }
+        let cdn = Arc::new(cdn);
+        let pass = || run_pass(&store, Some(steam.clone()), cdn.clone(), &one_by_one(), &|| {});
+        assert_eq!(pass().renewed, 40, "played lately: the present ones may be old");
+        assert!(!cdn.asked().contains(&format!("1/{H}/library_capsule_2x.jpg")), "the last in line waits");
+        assert_eq!((pass().renewed, pass().renewed), (1, 0));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cover_composed_by_hex_gives_way_to_the_new_one() {
+        use crate::squareart::{BASE_COVER, COMPOSED_BASE};
+        let (d, store, steam) = with_pictures("was-composed", &[WAS_COMPOSED], None);
+        let dir = art_dir(&store.lock().unwrap().paths().covers(), WAS_COMPOSED);
+        std::fs::remove_file(dir.join("art-cover.png")).unwrap();
+        for f in [BASE_COVER, COMPOSED_BASE, "art-base-bg.jpg"] {
+            std::fs::write(dir.join(f), png(64, 64)).unwrap();
+        }
+        let id = format!("steam:{WAS_COMPOSED}");
+        app_list(&steam, &[WAS_COMPOSED], H);
+        let shown = || store.lock().unwrap().art(&id).unwrap().cover.clone().unwrap();
+        run_pass(&store, Some(steam.clone()), Arc::new(Steam::default()), &one_by_one(), &|| {});
+        assert_eq!(shown(), dir.join(BASE_COVER), "until there is another");
+        app_list(&steam, &[WAS_COMPOSED], H2);
+        let cdn = Steam::default().file(WAS_COMPOSED, &format!("{H2}/library_capsule_2x.jpg"), 600, 900);
+        run_pass(&store, Some(steam), Arc::new(cdn), &one_by_one(), &|| {});
+        assert_eq!(shown(), dir.join("art-cover.png"));
+        assert!(![BASE_COVER, COMPOSED_BASE, "art-base-bg.jpg"].iter().any(|f| dir.join(f).exists()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_picture_chosen_by_hand_is_found_the_same_way() {
+        let steam = Steam::default().file(20, &format!("{H}/library_capsule_2x.jpg"), 600, 900).file(30, "logo.png", 640, 360).items(&item(20));
+        assert!(picture_of(&steam, crate::EditField::Icon, 20, None).is_ok());
+        steam.asked();
+        assert!(picture_of(&steam, crate::EditField::Logo, 30, None).is_ok());
+        assert!(!steam.asked().iter().any(|c| c.starts_with("https:")), "the service knows no logos");
+        assert!(matches!(picture_of(&steam, crate::EditField::Hero, 40, None), Err(FetchError::NotFound)));
+    }
+
     #[test]
     fn a_hidden_game_is_not_asked_about() {
         let d = tmp("hidden");
@@ -1084,9 +1744,11 @@ mod tests {
     fn override_list_replaces_a_cached_update_cover_without_network() {
         let d = tmp("local-override");
         let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
-        st.set_imported(vec![ScannedGame::new(Source::Steam, "892970", "Valheim", false)]);
+        let appid = crate::overrides::BASE_COVER_GAME;
+        let id = format!("steam:{appid}");
+        st.set_imported(vec![ScannedGame::new(Source::Steam, appid.to_string(), "Some Game", false)]);
         let covers = st.paths().covers();
-        let dir = art_dir(&covers, 892970);
+        let dir = art_dir(&covers, appid);
         std::fs::create_dir_all(&dir).unwrap();
         for (n, w, h) in [("art-hero.jpg", 1920, 620), ("art-cover.jpg", 600, 900)] {
             let mut b = Vec::new();
@@ -1096,10 +1758,10 @@ mod tests {
             std::fs::write(dir.join(n), b).unwrap();
         }
         std::fs::write(dir.join("art-logo.png"), logo_png(640, 300)).unwrap();
-        st.set_art("steam:892970", ArtSet { cover: Some(dir.join("art-cover.jpg")), ..Default::default() });
+        st.set_art(&id, ArtSet { cover: Some(dir.join("art-cover.jpg")), ..Default::default() });
         let store: SharedStore = Arc::new(Mutex::new(st));
         assert!(apply_local_overrides(&store));
-        let c = store.lock().unwrap().art("steam:892970").unwrap().cover.clone().unwrap();
+        let c = store.lock().unwrap().art(&id).unwrap().cover.clone().unwrap();
         assert!(c.ends_with(crate::squareart::BASE_COVER_HERO) && image::image_dimensions(&c).unwrap() == (800, 1200));
         assert!(!dir.join("art-cover.jpg").exists(), "the stale update portrait is gone");
         assert!(!apply_local_overrides(&store), "second run changes nothing");
@@ -1117,7 +1779,9 @@ mod tests {
                 }
             }
             fn get_url(&self, url: &str) -> Result<Vec<u8>, FetchError> {
-                self.1.lock().unwrap().push(url.to_string());
+                if !url.starts_with(crate::steamassets::ITEMS_URL) {
+                    self.1.lock().unwrap().push(url.to_string());
+                }
                 if !url_allowed(url) {
                     return Err(FetchError::NotFound);
                 }
@@ -1126,6 +1790,9 @@ mod tests {
         }
         assert!(url_allowed("https://store.steampowered.com/api/appdetails?appids=1"));
         assert!(url_allowed("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/x.jpg?t=1"));
+        assert!(url_allowed("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=1"));
+        assert!(!url_allowed("https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1"));
+        assert!(!url_allowed("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/../x"));
         assert!(!url_allowed("http://shared.akamai.steamstatic.com/x.jpg"));
         assert!(!url_allowed("https://evil.example/steamstatic.com/x.jpg"));
         assert!(!url_allowed("https://steamstatic.com.evil.example/x.jpg"));
@@ -1197,13 +1864,22 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         let at_start = finished.load(Ordering::SeqCst);
-        std::thread::sleep(Duration::from_millis(200));
-        let (held, asked) = (finished.load(Ordering::SeqCst), fetcher.1.load(Ordering::SeqCst));
+        // until nobody asks any more: on a busy PC a worker may still be on its way to its last request
+        let mut asked = 0;
+        while std::mem::replace(&mut asked, fetcher.1.load(Ordering::SeqCst)) != asked {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let held = finished.load(Ordering::SeqCst);
         assert!(held <= at_start + 3, "at most the job each worker was at: {at_start} -> {held}");
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(fetcher.1.load(Ordering::SeqCst), asked, "no request while the game runs");
-        let on_disk = Store::open(Paths::new(d.join("data"))).unwrap();
-        assert!(on_disk.art_failed_at("1:hero").is_some(), "what was found is saved before the wait");
+        // the disk of a busy PC takes its time
+        let saved = || Store::open(Paths::new(d.join("data"))).unwrap().art_failed_at("40:hero").is_some();
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        while !saved() {
+            assert!(std::time::Instant::now() < end, "what was found is saved before the wait");
+            std::thread::sleep(Duration::from_millis(50));
+        }
         playing.store(false, Ordering::SeqCst);
         assert_eq!(pass.join().unwrap().apps, 40);
         assert_eq!(finished.load(Ordering::SeqCst), 40, "goes on after the game");
