@@ -687,6 +687,18 @@ mod tests {
     }
 
     #[test]
+    fn a_look_is_no_end() {
+        let (tx, rx) = channel();
+        assert_eq!(ended(&rx), None);
+        (0..3).for_each(|_| tx.send(Word::Look).unwrap());
+        assert_eq!(ended(&rx), None, "asked to look, the game goes on");
+        (tx.send(Word::Look).unwrap(), tx.send(Word::Over).unwrap());
+        assert_eq!(ended(&rx), Some(true));
+        drop(tx);
+        assert_eq!(ended(&rx), Some(false), "switched off: nothing is kept");
+    }
+
+    #[test]
     fn choices_come_before_the_last_word() {
         let mut got = Vec::new();
         let text = "{\"say\":\"opened\"}\n{\"say\":\"volume\",\"percent\":40}\n{\"secs\":9,\"why\":\"short\"}\n";

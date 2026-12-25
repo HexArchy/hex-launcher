@@ -530,6 +530,8 @@ mod tests {
             person("same name", Presence::Unknown, Some(("The Game™", None))),
             person("other", Presence::Online, Some(("Else", Some(8)))),
             person("up", Presence::Online, None),
+            // what the list of friends makes of a status that is older than twenty minutes
+            person("long ago", Presence::Unknown, None),
         ];
         let v = crate::friends::View { enabled: true, social: false, muted: vec![], people, platforms: vec![], in_game: 0, online: 0, updated_at: 1000 };
         let all = mates(&v, "The Game", "steam:7");

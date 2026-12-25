@@ -24,8 +24,8 @@ use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE
 
 const NINTENDO_VID: u16 = 0x057E;
 const SWITCH_PRO: u16 = 0x2009;
-/// Looking for new pads: asking an empty XInput slot takes long, and so does the list of HID devices. Only where the system does not tell
-/// of new devices, and for a while after it has told of one: XInput knows a pad a moment later.
+/// Looking for new pads: asking an empty XInput slot takes long, and so does the list of HID devices. With [`PadSession::wake_by`]
+/// only for a while after the system has told of a new device: XInput knows a pad a moment later.
 const RESCAN: Duration = Duration::from_secs(2);
 const LATE: Duration = Duration::from_secs(5);
 
@@ -246,7 +246,13 @@ impl PadSession for Session {
         told && self.scanned.is_some() && self.hid.is_empty() && self.slots == [false; 4] && Instant::now() >= self.until
     }
 
+    /// Only who wants to sleep lets the system tell; everybody else looks every two seconds.
     fn wake_by(&mut self, bell: Bell) {
+        if self.hotplug.is_none() {
+            // told first, looked after: what comes in between is not missed. A pad that is just waking up is there a moment later
+            self.hotplug = Hotplug::new();
+            self.until = Instant::now() + LATE;
+        }
         if let Some(h) = &self.hotplug {
             *h.told.bell.lock().unwrap_or_else(PoisonError::into_inner) = Some(bell);
         }
@@ -260,8 +266,7 @@ impl PadReader for WinPads {
         Support::Partial("Xbox, Sony and Switch Pro pads, and every pad that is there as an Xbox one")
     }
     fn open(&self) -> Result<Box<dyn PadSession>> {
-        // told first, looked after: what comes in between is not missed. A pad that is just waking up is there a moment later
-        Ok(Box::new(Session { hid: Vec::new(), slots: [false; 4], scanned: None, next: 0, hotplug: Hotplug::new(), until: Instant::now() + LATE }))
+        Ok(Box::new(Session { hid: Vec::new(), slots: [false; 4], scanned: None, next: 0, hotplug: None, until: Instant::now() }))
     }
 }
 
@@ -314,5 +319,11 @@ mod tests {
         assert!(!s.sleeps(), "it may take a moment to be there");
         s.hotplug = None;
         assert!(!s.sleeps(), "nobody would tell");
+        // as the pointer of the pad and the look after a game have it: nothing is registered, and new pads are looked for all the time
+        s.scanned = Some(Instant::now() - RESCAN);
+        s.read();
+        assert!(s.hotplug.is_none() && s.scanned.unwrap().elapsed() < RESCAN);
+        s.wake_by(Bell::new(|| {}));
+        assert!(s.hotplug.is_some() && !s.sleeps());
     }
 }

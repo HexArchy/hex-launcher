@@ -1119,6 +1119,7 @@ false, no row is there, nothing starts, and not even `ingame.json` is read. With
 * **Kept:** `<data>/ingame.json`, for every profile of this PC: a grown-up sets it for a child too. Not in backups or the sync.
 * **A protected game** (`guarded`: Riot's, or files of such a protection in every copy on this PC) has no row while the overlay is off, and while it is on one that says why it stays closed.
 * **UI:** `parts/ingamerow.js` (page of Settings, which then also holds the switch "How games run"; row in the menu of a game's page), mock `mockingame.js` (`&ingame`, `&ingameon`, `&guarded`, with `&frames` the counter).
+* **What it costs while it is off:** nothing is asked, read or registered. Direct2D, Direct3D, DirectComposition and DirectWrite are loaded when something is drawn for the first time (`/DELAYLOAD` in `hex-app/build.rs`; as ordinary imports they cost every start of Hex and of the helper 3 to 4 ms and 1.4 MB). New pads are announced by the system only to a session that wants to sleep (`PadSession::wake_by`).
 * **Without a window:** `cargo run --release -p hex-play --example overlay_shots -- <folder> [picture of a game]` draws every state into PNG files; `-- cost <width> <height>` opens, steps and closes in memory (`surface::rehearsal`) and says memory, times and how often it woke up. The swap chains and the compositor of a real window are not in these numbers.
 
 

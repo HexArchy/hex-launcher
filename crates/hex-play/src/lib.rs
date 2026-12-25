@@ -184,7 +184,7 @@ pub fn read_frames(source: &dyn FrameSource, pids: Receiver<Vec<u32>>, look: Dur
 fn measure(source: &dyn FrameSource, mut beside: Beside, input: &Mail, look: Duration, say: &mut dyn FnMut(Said)) -> Option<Summary> {
     let (mut reading, mut stats, mut of) = (Reading::Not, true, Vec::new());
     let mut looked = Instant::now();
-    let guard = guard::Guard::new(|| std::process::exit(3));
+    let mut guard = None;
     loop {
         // the frames keep their own pace, whatever the overlay needs; without frames there is no pace at all
         let left = matches!(reading, Reading::On { .. }).then(|| look.saturating_sub(looked.elapsed()));
@@ -230,7 +230,7 @@ fn measure(source: &dyn FrameSource, mut beside: Beside, input: &Mail, look: Dur
         }
         if beside.is_wanted() {
             beside.step(Instant::now(), reading.live(), say);
-            guard.beat(beside.is_open());
+            guard.get_or_insert_with(|| guard::Guard::new(|| std::process::exit(3))).beat(beside.is_open());
         }
     }
     reading.finish(&of)
