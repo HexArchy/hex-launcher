@@ -56,6 +56,12 @@ test('A list of rows: "Actions" only for a row that has some, no A for a row tha
   assert.deepEqual(list(row({ dataset: { kind: 'item' } })), { back: 'hint.back' });
 });
 
+test('The menu and the settings say where sound and power are, a deeper page keeps its three', () => {
+  const at = (hidden) => bar({ overlay: 'settings' }, h('div', { id: 'settings' }, h('div', { class: 'st-tabs', hidden })));
+  assert.deepEqual(at(false), { accept: 'hint.select', tabs: 'hint.tabs', system: 'hint.system', back: 'hint.back' });
+  assert.deepEqual(at(true), { accept: 'hint.select', back: 'hint.back' });
+});
+
 test('Moving a row: the bar has the arrows and "done", nothing about leaving', () => {
   const at = (cls) => bar({ overlay: 'arrange' }, h('div', { id: 'arrange', class: cls }));
   assert.deepEqual(at(''), { accept: 'hint.select', menu: 'set.h.move', back: 'hint.back' });

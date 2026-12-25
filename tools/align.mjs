@@ -36,6 +36,7 @@ const GRID = [
   { sel: '.st-row .st-d', fs: 28 },
   { sel: '.st-head, .fr-h', fs: 28, fw: 600 },
   { sel: '.fs-panel, .fr-panel', w: 960, r: 0 },
+  { sel: '.cm-box', w: 960 },
   { sel: '.fs-title, .fr-title', fs: 60, fw: 400 },
   { sel: '.ask-box h2', fs: 48, fw: 600 },
   { sel: '#app > :not(.friends, .storepage) :not(.dsk-games) > .empty', centre: 0 },

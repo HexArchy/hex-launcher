@@ -276,7 +276,7 @@ Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets codi
 | Page left / right | | LT / RT | L2 / R2 |
 | What to play? (Home) · Filters (library) | `F2` | View | Create |
 | Menu and settings | `Ctrl ,` | Menu | Options |
-| System menu: volume, sleep … | `F10` | right stick click | R3 |
+| Sound and power: volume, sleep … | `F10` | right stick click | R3 |
 | Mark a game · mark all · undo (library) | `Space` · `Ctrl A` · `Ctrl Z` | undo: left stick click | undo: L3 |
 | Full screen | `F11` | | |
 

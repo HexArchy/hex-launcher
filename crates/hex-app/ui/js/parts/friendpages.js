@@ -59,7 +59,7 @@ export function makeFriendPages(ui) {
       kids.push(a.canChat ? ui.row(t('soc.writeIn', { p: n }), other(p, a), () => ui.open(a, 'chat'), { key }) : ui.row(t('soc.appOf', { p: n }), t('soc.appChat'), () => ui.open(a, 'client'), { key }));
     }
     const mine = g ? ownedGameFor(g) : null;
-    if (mine) kids.push(ui.row(t('fr.openGame'), '', () => pageFromOverlay(mine.id, { friend: p.key, straight: ui.straight() }), { key: 'game', chev: true }));
+    if (mine) kids.push(ui.row(t('menu.page'), '', () => pageFromOverlay(mine.id, { friend: p.key, straight: ui.straight() }), { key: 'game', chev: true }));
     if (!ways.length) kids.push(ui.note(t('soc.noWrite', { p: p.accounts.map((a) => platformName(a.platform)).join(', ') })));
     return { title: p.name, sub: g ? t('soc.plays', { g: g.title }) : p.state ? t('fr.st.' + p.state) : '', kids };
   }

@@ -1,7 +1,7 @@
 /* System menu (js/parts/couch.js): a panel at the right edge over any screen. Sits above dialogs and the on-screen keyboard. */
 .couch { position: absolute; inset: 0; z-index: 64; background: rgba(4, 6, 10, .55); opacity: 0; transition: opacity var(--dur-fast) ease; }
 .couch.shown { opacity: 1; }
-.cm-box { position: absolute; right: calc(40 * var(--u)); top: calc(40 * var(--u)); bottom: calc(40 * var(--u)); width: calc(860 * var(--u)); padding: calc(56 * var(--u)) calc(36 * var(--u)) calc(36 * var(--u));
+.cm-box { position: absolute; right: calc(40 * var(--u)); top: calc(40 * var(--u)); bottom: calc(40 * var(--u)); width: var(--w-panel); padding: calc(56 * var(--u)) calc(36 * var(--u)) calc(36 * var(--u));
   display: flex; flex-direction: column; border-radius: var(--r-box); background: #1e2025; box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .5);
   transform: translate3d(calc(60 * var(--u)), 0, 0); transition: transform var(--dur-sheet) var(--ease); }
 .couch.shown .cm-box { transform: none; }
@@ -22,6 +22,7 @@
 .cm-n { display: block; margin-top: calc(2 * var(--u)); overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-note); font-weight: 400; line-height: 1.2; color: var(--text-quiet); }
 .cm-row.on .cm-n { color: #444; }
 .cm-go .ico { display: block; width: calc(36 * var(--u)); height: calc(36 * var(--u)); transform: rotate(-90deg); opacity: .7; }
+.cm-more .ico { transform: none; }
 /* the bar is thin, the area that takes the pointer is not */
 .cm-track { position: relative; flex: 1; height: calc(56 * var(--u)); touch-action: none; cursor: pointer; }
 .cm-track::before, .cm-fill { content: ""; position: absolute; left: 0; right: 0; top: calc(23 * var(--u)); height: calc(10 * var(--u)); border-radius: calc(5 * var(--u)); background: rgba(255, 255, 255, .22); }
@@ -47,7 +48,7 @@
 .gn-any { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
 /* one focus on screen: the ring below goes out; the hint bar and messages stay readable */
 html.couch-open .ringable::after { opacity: 0 !important; }
-html.couch-open .hints { z-index: 65; left: calc((100% - 900 * var(--u)) / 2); max-width: calc(100% - 980 * var(--u)); }   /* beside the panel, not across its edge */
+html.couch-open .hints { z-index: 65; left: calc((100% - var(--w-panel) - 40 * var(--u)) / 2); max-width: calc(100% - var(--w-panel) - 120 * var(--u)); }   /* beside the panel, not across its edge */
 html.couch-open .toast { z-index: 66; }
 button.clock { border-radius: var(--r-pic); padding: calc(12 * var(--u)) calc(16 * var(--u)); margin-right: calc(-16 * var(--u)); position: relative; transition: background-color 160ms ease; }
 button.clock:hover { background: rgba(255, 255, 255, .16); }

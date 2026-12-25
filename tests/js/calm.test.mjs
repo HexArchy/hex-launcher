@@ -84,6 +84,14 @@ test('a card follows the same rule', () => {
   card.close();
 });
 
+test('two cards side by side: Down goes to Cancel below them, Up back to the card one came from', () => {
+  const card = holdCard({ title: 'pair', pair: true, focus: 0, buttons: ['a', 'b', 'no'].map((x) => [x, () => {}]), back() {} });
+  const on = () => app.querySelector('.prompt').querySelectorAll('.cbtn').findIndex((b) => b.names.has('focus')), go = (...cmds) => { cmds.forEach((c) => promptCommand(c)); return on(); };
+  assert.deepEqual([go(), go('up'), go('down'), go('down'), go('up')], [0, 0, 2, 2, 0]);
+  assert.deepEqual([go('right', 'down'), go('up'), go('right')], [2, 1, 2]);
+  card.close();
+});
+
 test('every menu that can come late or by itself says which, and nobody has a time of his own', () => {
   // file -> words of the menus in it. EVENT: nobody pressed. WAIT: the answer to a press
   const EVENT = { 'getlauncher.js': ["'gl.signIn'", 'issueText(v), align'], 'actions.js': ["title: t('gog.late'), onclose", "t('quit.ask')"], 'mcp.js': ["'mcp.ask'"], 'parts/goodnight.js': ['byItself: true, title, full'], 'views/gamescreen.js': ["'gs.ask'"] };

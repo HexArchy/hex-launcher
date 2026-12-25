@@ -58,7 +58,7 @@ test('from the page of a game to the friend: on Join, or on the invitation when 
   await open({ friend: KATE, top: true });
   assert.deepEqual([title(), on()], ['Kate', 'Invite to a game']);
   await open({ friend: KATE });
-  assert.equal(on(), state.games.some((g) => g.id === 'steam:1245620') ? 'Open game' : 'Invite to a game', 'back from the page of the game as before');
+  assert.equal(on(), state.games.some((g) => g.id === 'steam:1245620') ? 'Game page' : 'Invite to a game', 'back from the page of the game as before');
   await open({ on: 'f-' + KATE });
   assert.deepEqual([title(), on()], ['Friends', 'Kate']);
   await open({ friend: 'steam:1', top: true });
@@ -121,6 +121,32 @@ test('who is offline says since when, who was there last comes first', async () 
   assert.equal(sub(pavel), 'Offline', 'Steam did not say');
   assert.equal(sub(all.find((r) => text(r) === 'Frosty')), t('fr.st.unknown'));
   assert.ok(all.indexOf(ivan) < all.findIndex((r) => text(r) === 'Olga') && all.findIndex((r) => text(r) === 'Olga') < all.indexOf(pavel));
+});
+
+test('the panel goes with its slide backwards, and at once when another page takes its place', async () => {
+  await open();
+  set({ overlay: null }); await wait(5);
+  assert.deepEqual([root.hidden, root.inert], [false, true]);
+  set({ overlay: 'friends' }); await wait(250);
+  assert.deepEqual([root.hidden, root.inert], [false, false], 'opened again meanwhile');
+  set({ overlay: null }); await wait(250);
+  assert.equal(root.hidden, true);
+  await open();
+  set({ overlay: 'stats' }); await wait(5);
+  assert.equal(root.hidden, true);
+  set({ overlay: null }); await wait(5);
+});
+
+test('the menu offers to speak of everyone again only while the cards are on', async () => {
+  const cfg = state.friendsCfg;
+  for (const announce of [true, false]) {
+    await open();
+    state.friendsCfg = { ...cfg, social: true, muted: 2, announce };
+    view.command('menu');
+    assert.equal(menu().includes(t('soc.mutedMenu', { n: 2 })), announce);
+    closeMenu();
+  }
+  state.friendsCfg = cfg;
 });
 
 test('a short list has nothing to find', async () => {

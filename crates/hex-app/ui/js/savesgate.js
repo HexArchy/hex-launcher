@@ -64,7 +64,7 @@ function side(c, newer) {
 
 async function choose(g, r) {
   const [a, b] = r.cards.map((c) => (c.bytes && c.at) || 0), last = a && b && a !== b ? (b > a ? 1 : 0) : -1;
-  const v = await card({ title: t('svt.askTitle'), text: t('svt.askText'), pair: true, focus: Math.max(0, last), buttons: r.cards.slice(0, 2).map((c, i) => [side(c, i === last), i + 1]) });
+  const v = await card({ title: t('svt.askTitle'), text: t('svt.askText'), pair: true, focus: Math.max(0, last), buttons: r.cards.slice(0, 2).map((c, i) => [side(c, i === last), i + 1]).concat([[t('ask.cancel'), false]]) });
   if (!v) return false;
   const slow = setTimeout(() => toast(t('svt.putting')), 700);
   try { await api.savesChoose(g.id, r.token, v === 2); } catch (e) { console.error(e); clearTimeout(slow); return { state: 'wait', why: String(e), label: '' }; }
@@ -75,7 +75,7 @@ async function choose(g, r) {
 async function wait(g, r) {
   const pc = r.label || t('svt.other'), coming = PENDING.includes(r.why);
   const text = r.why === 'busy' ? t('svt.busyText') : coming ? t('svt.comingText') : r.why === 'newer' ? t('svt.newerText') : FOREIGN.includes(r.why) ? t('svt.foreignText') : t('sv.e.' + (CODES.includes(r.why) ? r.why : 'io'));
-  const v = await card({ title: r.why === 'busy' ? t('sv.e.busy') : coming ? t('svt.coming', { pc }) : t('svt.cannot', { pc }), text, buttons: [[t('ask.cancel'), false], [t('svt.anyway'), true]] }, coming && (async (end, over) => {
+  const v = await card({ title: r.why === 'busy' ? t('sv.e.busy') : coming ? t('svt.coming', { pc }) : t('svt.cannot', { pc }), text, buttons: [[t('svt.anyway'), true], [t('ask.cancel'), false]], focus: 1 }, coming && (async (end, over) => {
     while (!over()) {
       await new Promise((res) => setTimeout(res, POLL));
       if (over()) return;
