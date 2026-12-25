@@ -95,3 +95,18 @@ test('Start over a screen: from the other tab Back leads there too, and two scre
   await back();
   assert.equal(state.overlay, null);
 });
+
+test('the bell, a note, the place it leads to: Back is the note, and Back again leaves to where the bell was', async () => {
+  set({ overlay: null, screen: 'home' });
+  await from(null, 'notifications');
+  await wait(100);
+  root.querySelectorAll('.st-row').find((r) => r.dataset.key === 'note-3').click();
+  await wait(60);
+  assert.equal(state.overlay, null, 'the store');
+  const { backToOverlay } = await import(ui + 'js/state.js');
+  assert.ok(backToOverlay());
+  await wait(120);
+  assert.ok(keys().includes('note-3'));
+  await back();
+  assert.equal(state.overlay, null, 'not the menu, which was never opened');
+});
