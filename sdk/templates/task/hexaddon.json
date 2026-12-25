@@ -1,0 +1,14 @@
+{
+  "$schema": "./hexaddon.schema.json",
+  "id": "dev.example.my-addon",
+  "name": "My add-on",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "author": "Your name",
+  "description": "Tells you when something new is there",
+  "entry": "main.js",
+  "permissions": ["background", "notifications", "storage", "net:api.example.com"],
+  "contributes": {
+    "tasks": [{ "id": "look", "everyMinutes": 60 }]
+  }
+}
