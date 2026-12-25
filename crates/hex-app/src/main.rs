@@ -90,6 +90,7 @@ mod vibepollo;
 mod wake;
 mod wakeup;
 mod webcrash;
+mod webprofile;
 mod webview_block;
 mod webview_policy;
 mod webview_rt;

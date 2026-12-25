@@ -25,6 +25,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// (15, 1, 0); all zero when it cannot be read.
+pub fn version() -> (u32, u32, u32) {
+    static KNOWN: std::sync::OnceLock<(u32, u32, u32)> = std::sync::OnceLock::new();
+    *KNOWN.get_or_init(|| crate::hardware::version(&unix::run_capture("/usr/bin/sw_vers", &["-productVersion"], Duration::from_secs(3)).unwrap_or_default()))
+}
+
 pub fn parts() -> Parts {
     let env = PathEnv::from_process();
     let paths = resolve(Os::Macos, &env, Path::is_dir);
@@ -391,10 +397,10 @@ impl SystemInfo for MacSystem {
         unix::free_bytes(path)
     }
     fn hardware(&self) -> Result<crate::hardware::Hardware> {
-        use crate::hardware::{mac_gpus, one_line, version, Hardware};
+        use crate::hardware::{mac_gpus, one_line, Hardware};
         let ask = |program: &str, args: &[&str]| unix::run_capture(program, args, Duration::from_secs(8)).unwrap_or_default();
         Ok(Hardware {
-            os_version: version(&ask("/usr/bin/sw_vers", &["-productVersion"])),
+            os_version: self::version(),
             cpu: one_line(&ask("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"])),
             ram_bytes: self.total_ram_bytes().ok(),
             gpus: mac_gpus(&ask("/usr/sbin/system_profiler", &["SPDisplaysDataType", "-json"])),
