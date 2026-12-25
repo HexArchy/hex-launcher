@@ -8,6 +8,7 @@ pub mod cpu;
 pub mod gpu;
 pub mod rank;
 pub mod req;
+pub mod riot;
 pub mod words;
 
 use rank::{meets, Maker, Rank};
