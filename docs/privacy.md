@@ -42,6 +42,9 @@ is "By number and title"; and when you open the game's page.
 | New versions of add-ons: at most once a day, only for signed add-ons that are on and name an address, and when you press "Check now". Off in Settings > Add-ons > Updates | the one address the add-on names for its updates (its page there shows the host) | nothing about you: a plain request, the same from everybody. No list of your add-ons, no version, no id. The host sees that a Hex asked for this add-on, and your IP address |
 | "Report a bug", when you press Send | `hexlauncher.hexarch.me` (the developer) | your text and the diagnostics report, see below |
 
+Facts about games are fetched on your PC and are not part of the package: Wikidata (CC0 1.0), Wikipedia (CC BY-SA 4.0), PCGamingWiki (CC BY-NC-SA 3.0).
+Hex is not affiliated with Valve or any other store.
+
 ## With a sign-in
 
 Each access key goes only to the store it belongs to. You sign in on the store's own page; Hex does not see the password. If a store lets you
