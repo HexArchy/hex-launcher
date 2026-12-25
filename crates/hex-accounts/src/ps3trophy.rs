@@ -6,7 +6,7 @@
 //! 0x60 bytes, in them at 0 the number, at 4 whether it is earned, and at 16 the time in microseconds since the year 1.
 //! All of it is another program's: sizes and counts are capped, and anything odd is left out.
 
-use crate::trophies::{assemble, clean, GameTrophies, Raw, Tier};
+use crate::trophies::{assemble, by_id, clean, GameTrophies, Raw, Tier};
 use crate::trophypage::unescape;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -139,8 +139,8 @@ fn folder(hdds: &[PathBuf], set: &str) -> Option<PathBuf> {
     best.map(|b| b.1)
 }
 
-/// The trophies of a game whose own files name `sets`. `None`: it was never started in RPCS3, or it has none.
-pub fn read(hdds: &[PathBuf], sets: &[String], lang: &str) -> Option<GameTrophies> {
+/// The entries of the lists, secrets with their names where they have one, and the metal of each.
+fn entries(hdds: &[PathBuf], sets: &[String], lang: &str) -> (Vec<Raw>, HashMap<String, Tier>) {
     let mut raws = Vec::new();
     let mut grades: HashMap<String, Tier> = HashMap::new();
     for set in sets.iter().take(8) {
@@ -173,10 +173,22 @@ pub fn read(hdds: &[PathBuf], sets: &[String], lang: &str) -> Option<GameTrophie
             });
         }
     }
+    (raws, grades)
+}
+
+/// Name and description of one trophy, also of a secret.
+pub fn text_of(hdds: &[PathBuf], sets: &[String], lang: &str, id: &str) -> Option<(String, String)> {
+    entries(hdds, sets, lang).0.into_iter().find(|r| r.id == id).map(|r| (r.name, r.desc))
+}
+
+/// The trophies of a game whose own files name `sets`. `None`: it was never started in RPCS3, or it has none.
+pub fn read(hdds: &[PathBuf], sets: &[String], lang: &str) -> Option<GameTrophies> {
+    let (raws, grades) = entries(hdds, sets, lang);
     if raws.is_empty() {
         return None;
     }
-    let mut g = assemble(0, "rpcs3", raws, &HashMap::new(), &HashMap::new());
+    let looks = by_id(&raws);
+    let mut g = assemble(0, "rpcs3", raws, &looks, &HashMap::new());
     for t in &mut g.items {
         t.tier = grades.get(&t.id).copied().unwrap_or(Tier::Common);
         t.graded = true;
@@ -258,7 +270,9 @@ mod tests {
         assert_eq!((first.name.as_str(), first.at, first.tier), ("Первый", Some(1_700_000_000), Tier::Common));
         assert!(first.icon.as_ref().is_some_and(|p| p.ends_with("TROP001.PNG")));
         assert_eq!((all.name.as_str(), all.tier, all.unlocked), ("All & more", Tier::UltraRare, false));
-        assert!(secret.hidden && secret.name.is_empty() && secret.desc.is_empty() && secret.icon.is_none());
+        assert!(secret.hidden && secret.name.is_empty() && secret.desc.is_empty() && secret.icon.is_none() && secret.can_show);
+        let text = text_of(std::slice::from_ref(&h.0), &["NPWR00001_00".into()], "russian", &secret.id);
+        assert_eq!(text, Some(("Secret".into(), "Spoiler".into())), "only when it is asked for");
         assert_eq!(h.read("english").unwrap().items[0].name, "First");
     }
 

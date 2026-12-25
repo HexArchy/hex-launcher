@@ -356,7 +356,7 @@ const ru = {
   'rd.today': 'сегодня', 'rd.tomorrow': 'завтра', 'rd.days': 'через {n} {u}', 'rd.year': 'в {y} году', 'rd.quarter': 'в {q} квартале {y}', 'rd.month': '{m} {y}',
   'rd.months': 'в январе|в феврале|в марте|в апреле|в мае|в июне|в июле|в августе|в сентябре|в октябре|в ноябре|в декабре',
   'store.wsort.best': 'сначала выгодные', 'store.wsort.release': 'по дате выхода',
-  'news.since': '{n} {u} с вашей последней игры', 'news.sinceMany': 'Больше {n} {u} с вашей последней игры', 'news.sinceU': 'обновление|обновления|обновлений', 'news.here': 'Здесь вы играли в последний раз, {date}',
+  'news.since': '{n} {u} с тех пор, как вы играли', 'news.sinceMany': 'Больше {n} {u} с тех пор, как вы играли', 'news.sinceU': 'обновление|обновления|обновлений', 'news.here': 'Здесь вы играли в последний раз, {date}',
   'left.title': 'На чём вы остановились', 'left.last': 'Последний сеанс: {date}, {d}',
   'note.release': 'Вышла игра из желаемого: {title}',
 };
@@ -1023,6 +1023,7 @@ export const trophywords = (() => {
 // Strings of the marked trophies, RetroAchievements and the trophies of RPCS3 (js/trophies.js, views/gametro.js, parts/retrorow.js); i18n.js adds them to its two dictionaries.
 const ru = {
   'tro.pin': 'Закрепить', 'tro.unpin': 'Открепить', 'tro.pinned': 'Закреплён', 'tro.next': 'Дальше: {n}', 'tro.pinsFull': 'Закрепить можно пять трофеев игры. Сначала открепите один',
+  'tro.show': 'Показать, что это', 'tro.showHint': 'Нажмите, чтобы узнать, что это',
   'tro.grade.ultraRare': 'Платина', 'tro.grade.veryRare': 'Золото', 'tro.grade.rare': 'Серебро', 'tro.grade.common': 'Бронза',
   'tro.gone': 'Чтобы видеть новые трофеи, войдите в Steam', 'u.platinum': 'платина|платины|платин',
   'ra.key': 'Мой ключ RetroAchievements', 'ra.keyHint': 'Трофеи игр эмуляторов. Ключ остаётся на этом ПК', 'ra.on': 'Трофеи игр эмуляторов: {u}', 'ra.bad': 'Сайт больше не принимает этот ключ. Введите новый',
@@ -1032,6 +1033,7 @@ const ru = {
 };
 const en = {
   'tro.pin': 'Pin', 'tro.unpin': 'Unpin', 'tro.pinned': 'Pinned', 'tro.next': 'Next: {n}', 'tro.pinsFull': 'You can pin five trophies of a game. Unpin one first',
+  'tro.show': 'Show what it is', 'tro.showHint': 'Press to see what it is',
   'tro.grade.ultraRare': 'Platinum', 'tro.grade.veryRare': 'Gold', 'tro.grade.rare': 'Silver', 'tro.grade.common': 'Bronze',
   'tro.gone': 'Sign in to Steam to see new trophies', 'u.platinum': 'platinum|platinums|platinums',
   'ra.key': 'My RetroAchievements key', 'ra.keyHint': 'Trophies of emulated games. The key stays on this PC', 'ra.on': 'Trophies of emulated games: {u}', 'ra.bad': 'The site no longer accepts this key. Enter a new one',
@@ -1994,10 +1996,10 @@ const ru = {
   'lo.loadFail': 'Не удалось получить параметры запуска',
   'verify.steam': 'Steam проверяет файлы «{t}»', 'verify.page': 'Открыл «{t}» в {app}: проверка файлов в меню игры', 'verify.fail': 'Не удалось запустить проверку файлов',
   'uninstall.askFrom': 'Удалить «{t}» с диска {d}?', 'uninstall.askGame': 'Удалить «{t}»?',
-  'uninstall.askIn': 'Удалить «{t}» в {app}?', 'uninstall.askWin': 'Удалить «{t}» в параметрах Windows?', 'uninstall.openWin': 'Открыть параметры Windows', 'mg.uninstallIn': 'Удаляется в {app}',
+  'uninstall.askIn': 'Удалить «{t}» в {app}?', 'uninstall.askWin': 'Удалить «{t}» в параметрах Windows?', 'uninstall.openWin': 'Открыть параметры Windows', 'mg.uninstallIn': 'Откроет {app}: удалить игру нужно там',
   'uninstall.nextHex': 'Файлы игры не вернуть.', 'uninstall.nextSetup': 'Откроется программа удаления игры.', 'uninstall.nextWin': 'Там нажмите «Удалить»', 'uninstall.nextClient': '{app} попросит подтверждение.', 'uninstall.nextMenu': 'Удаление там: в меню игры',
   'uninstall.do': 'Удалить игру', 'uninstall.client': '{app} спросит подтверждение: «{t}»',
-  'uninstall.win': 'Открыл «{t}» в параметрах Windows: нажмите там «Удалить»', 'mg.uninstallWin': 'Удаляется в параметрах Windows',
+  'uninstall.win': 'Открыл «{t}» в параметрах Windows: нажмите там «Удалить»', 'mg.uninstallWin': 'Откроет параметры Windows: удалить игру нужно там',
   'uninstall.page': 'Открыл «{t}» в {app}: удаление в меню игры', 'uninstall.fail': 'Не удалось запустить удаление',
   // statistics
   'stats.title': 'Статистика', 'set.cat.stats': 'Статистика',
@@ -2010,7 +2012,7 @@ const ru = {
   'wp.why.left': 'До конца сюжета примерно {h}', 'wp.why.usual': 'Обычно играете около {n} за раз', 'wp.why.last': 'Последний раз играли: {when}', 'wp.why.played': 'Уже наиграно {h}', 'wp.why.playedHex': 'Через Hex Launcher наиграно {h}',
   'wp.why.playing': 'Отмечена как «Играю»', 'wp.why.story': 'Сюжет примерно на {h}', 'wp.why.planned': 'У вас в планах', 'wp.why.like': 'Жанр «{g}», как у {t}', 'wp.why.neverInst': 'Установлена, но ни разу не запускалась', 'wp.why.never': 'Ни разу не запускалась', 'wp.why.neverHex': 'Через Hex Launcher ещё не запускалась',
   'wp.fail': 'Не удалось подобрать игры', 'wp.noLibrary': 'В библиотеке пока нет игр', 'wp.allRefused': 'Вы отложили все подходящие игры', 'wp.showAgain': 'Показать их снова', 'wp.none.continue': 'Начатых игр нет', 'wp.none.new': 'Неначатых игр нет', 'wp.none.any': 'Выбирать не из чего: всё пройдено или брошено', 'wp.showAny': 'Показать любые',
-  'stats.tabHistory': 'История', 'hist.night': 'с полуночи', 'hist.more': 'Более ранние дни: на странице «По месяцам»', 'hist.game': 'Последние сеансы', 'hist.viaHex': 'Через Hex Launcher',
+  'stats.tabHistory': 'История', 'hist.night': 'с полуночи', 'hist.more': 'Более ранние дни: на странице «По месяцам»', 'hist.game': 'Последние сеансы', 'hist.viaHex': 'Всего через Hex',
   'stats.prevMonth': 'Месяц раньше', 'stats.nextMonth': 'Месяц позже',
   'stats.noMonth': '{m}: игр не было', 'stats.loadFail': 'Не удалось загрузить статистику', 'stats.min': 'мин', 'stats.none': 'не играли',
   // свои игры, картинки по названию
@@ -2590,7 +2592,7 @@ const en = {
   'wp.why.left': 'About {h} of the story left', 'wp.why.usual': 'You usually play about {n} at a time', 'wp.why.last': 'Last played: {when}', 'wp.why.played': '{h} played so far', 'wp.why.playedHex': '{h} played via Hex Launcher',
   'wp.why.playing': 'Marked as "Playing"', 'wp.why.story': 'The story takes about {h}', 'wp.why.planned': 'On your planned list', 'wp.why.like': '{g}, like {t}', 'wp.why.neverInst': 'Installed, never started', 'wp.why.never': 'Never started', 'wp.why.neverHex': 'Not started from Hex Launcher yet',
   'wp.fail': 'Could not pick games', 'wp.noLibrary': 'There are no games in the library yet', 'wp.allRefused': 'You have put off every game that fits', 'wp.showAgain': 'Show them again', 'wp.none.continue': 'No games in progress', 'wp.none.new': 'No unstarted games', 'wp.none.any': 'Nothing to pick from: everything is completed or dropped', 'wp.showAny': 'Show anything',
-  'stats.tabHistory': 'History', 'hist.night': 'from midnight', 'hist.more': 'Earlier days are on the "By month" page', 'hist.game': 'Latest sessions', 'hist.viaHex': 'Via Hex Launcher',
+  'stats.tabHistory': 'History', 'hist.night': 'from midnight', 'hist.more': 'Earlier days are on the "By month" page', 'hist.game': 'Latest sessions', 'hist.viaHex': 'Total via Hex',
   'stats.prevMonth': 'Earlier month', 'stats.nextMonth': 'Later month',
   'stats.noMonth': '{m}: no games played', 'stats.loadFail': 'Could not load the statistics', 'stats.min': 'min', 'stats.none': 'not played',
   // custom games, pictures by title

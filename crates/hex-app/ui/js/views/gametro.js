@@ -1,10 +1,12 @@
 // One game's trophies (overlay): a list with categories (all / earned / not earned) and a sort.
 // Opened from the game page and from the trophies overview. LB / RB switch the category. Every row shows all there is to know; only one that
-// is still to earn opens something, its menu (pin, search for help).
+// is still to earn opens something, its menu (pin, search for help; what a hidden one is, only when asked).
 import { h, ico, enter, softTop } from '../dom.js';
+import { api } from '../ipc.js';
+import { toast } from '../parts/toast.js';
 import { state, set, subscribe, isChild, backFromMenu } from '../state.js';
 import { t, locale } from '../i18n.js';
-import { TIERS, pinsOf, pinnedOf, togglePinned, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf, forgetTrophies, dayOf } from '../trophies.js';
+import { TIERS, pinsOf, pinnedOf, togglePinned, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf, forgetTrophies, dayOf, tlang } from '../trophies.js';
 import { openMenu } from '../parts/menu.js';
 import { emptyState } from '../parts/empty.js';
 import { openTrophyHelp } from '../gamehelp.js';
@@ -34,6 +36,7 @@ export function mountGameTrophies(root) {
   let data = null, pins = [], loading = false, failed = false, my = 0;
   let cat = 'all', sort = 'default';
   let zone = 'list', ti = 0, ri = 0;
+  let told = new Map();   // the hidden trophies the player asked about, until the screen is left
   let tbtns = [], rows = [];   // focusable: the row of categories / the trophy rows (or the one empty-state action)
 
   function leave() {
@@ -89,6 +92,16 @@ export function mountGameTrophies(root) {
     if (i >= 0) ri = i;
     render(); paint(true);
   }
+  /** What a hidden trophy is: asked for one at a time. */
+  async function tell(x) {
+    const id = ctx.id;
+    let r = null;
+    try { r = await api.showTrophy(id, x.id, tlang()); } catch (e) { console.error(e); }
+    if (id !== ctx.id || !data || state.overlay !== 'gametro') return;
+    if (!r) { toast(t('tro.loadFail')); return; }
+    told.set(x.id, r);
+    render(); paint(true);
+  }
   let places = {};   // category -> the row one was on
   function setCat(k) { if (k === cat) return; places[cat] = ri; cat = k; ti = CATS.indexOf(k); ri = places[k] || 0; render(); }
   function openSort(anchor) {
@@ -113,19 +126,22 @@ export function mountGameTrophies(root) {
     tools.append(tool(s, () => openSort(s)));
   }
 
-  function trophyRow(x) {
-    const secret = x.hidden && !x.unlocked, pinned = !x.unlocked && pins.includes(x.id), known = !secret && !!x.name;
+  function trophyRow(one) {
+    const hid = one.hidden && !one.unlocked, said = hid && told.get(one.id), x = said ? { ...one, ...said, hidden: false } : one;
+    const secret = hid && !said, pinned = !x.unlocked && pins.includes(x.id), known = !secret && !!x.name;
     const sub = x.unlocked ? (x.at ? dayOf(x.at) : '') : pinned ? t('tro.pinned') : '';
-    const desc = secret ? t('tro.hiddenHint') : x.desc || '';
-    // earned, or nobody may know yet what it is: a row to read, as in Settings
-    const opens = !x.unlocked && (known || pinned);
+    const desc = secret ? t(x.canShow ? 'tro.showHint' : 'tro.hiddenHint') : x.desc || '';
+    const web = known && !isChild();   // a child has no way to the open web
+    // a hidden one is not pinned, also when it was shown: its name would stand on the game page and on other PCs
+    const acts = [...(secret && x.canShow ? [{ label: t('tro.show'), run: () => tell(x) }] : []), ...(pinned || (known && !hid) ? [{ label: t(pinned ? 'tro.unpin' : 'tro.pin'), run: () => togglePin(x) }] : [])];
+    // earned, or nobody can say yet what it is: a row to read, as in Settings
+    const opens = !x.unlocked && (web || acts.length > 0);
     const b = h('button', { class: 'gtro-r ringable' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), type: 'button', 'data-kind': opens ? null : 'item', 'aria-description': x.unlocked ? null : t('tro.locked') },
       trophyIcon(x),
       h('span', { class: 'gtro-rb' }, h('b', null, trophyName(x)), desc ? h('span', { class: 'gtro-d' }, desc) : null,
         h('span', { class: 'gtro-m' }, h('span', { class: 'trar' }, h('em', null, rarityText(x))), sub ? h('span', { class: 'gtro-at' }, sub) : null)));
     if (!opens) return rowReg(b, null);
-    const pin = { label: t(pinned ? 'tro.unpin' : 'tro.pin'), run: () => togglePin(x) };
-    const run = () => openTrophyHelp(ctx.id, x, b, { pin, web: known && !isChild() });   // a child has no way to the open web
+    const run = () => openTrophyHelp(ctx.id, x, b, { acts, web });
     b.addEventListener('click', () => { ri = rows.findIndex((r) => r.el === b); zone = 'list'; run(); paint(false); });
     return rowReg(b, run);
   }
@@ -173,7 +189,7 @@ export function mountGameTrophies(root) {
       if (on && data && backFromMenu()) { root.hidden = false; render(); requestAnimationFrame(() => root.classList.add('shown')); }   // the same place
       else if (on && prev !== 'gametro') {
         root.hidden = false;
-        cat = 'all'; sort = 'default'; zone = 'list'; ti = 0; ri = 0; places = {}; scroller.scrollTop = 0;
+        cat = 'all'; sort = 'default'; zone = 'list'; ti = 0; ri = 0; places = {}; told = new Map(); scroller.scrollTop = 0;
         load();
         requestAnimationFrame(() => root.classList.add('shown'));
       } else if (!on) { root.hidden = true; root.classList.remove('shown'); }

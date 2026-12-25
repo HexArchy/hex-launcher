@@ -1035,7 +1035,7 @@ ui:stats.tabHistory 0e7696
 ui:hist.night 573132
 ui:hist.more ced3d7
 ui:hist.game f218c7
-ui:hist.viaHex b5a45e
+ui:hist.viaHex 9e8ef3
 ui:stats.prevMonth 1f9eba
 ui:stats.nextMonth 05f414
 ui:stats.noMonth 2cd026
@@ -2897,6 +2897,8 @@ ui:tro.unpin ee3c71
 ui:tro.pinned f20c87
 ui:tro.next fb6f59
 ui:tro.pinsFull 914b22
+ui:tro.show ba2c5f
+ui:tro.showHint 42c5e0
 ui:tro.grade.ultraRare 5a9850
 ui:tro.grade.veryRare 6249df
 ui:tro.grade.rare a0b43d

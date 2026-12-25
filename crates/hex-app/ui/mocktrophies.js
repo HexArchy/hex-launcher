@@ -33,7 +33,7 @@ function icon(seed, on) {
 const tierOf = (p) => (p == null ? 'common' : p < 5 ? 'ultraRare' : p < 15 ? 'veryRare' : p < 50 ? 'rare' : 'common');
 
 /** A game's trophies. `mode`: 'platinum' = all earned; otherwise a share from the title. */
-function trophiesFor(game, lang, NOW, mode) {
+function trophiesFor(game, lang, NOW, mode, open = false) {
   const bank = lang === 'english' ? EN : RU;
   const hs = hash(game.title + game.id);
   const n = 18 + (hs % 30);
@@ -50,7 +50,7 @@ function trophiesFor(game, lang, NOW, mode) {
       icon: icon(hash(game.id + 'i' + i), unlocked), at: unlocked ? NOW - (i * 2 + 1 + (hs % 5)) * DAY - (i * 977) % 80000 : null,
     });
   }
-  for (const t of items) if (t.hidden && !t.unlocked) { t.name = ''; t.desc = ''; }
+  for (const t of items) if (t.hidden && !t.unlocked) { t.canShow = true; if (!open) { t.name = ''; t.desc = ''; } }
   items.sort((a, b) => (b.unlocked - a.unlocked) || (a.unlocked ? (b.at || 0) - (a.at || 0) : (a.hidden - b.hidden) || (b.rarity - a.rarity)) || (a.id < b.id ? -1 : 1));
   const unlockedN = items.filter((x) => x.unlocked).length;
   return { appid: 1, unlocked: unlockedN, total: n, percent: Math.floor(unlockedN * 100 / n), platinum: unlockedN === n, source: 'token', items };
@@ -82,6 +82,11 @@ export function makeTrophyCommands({ games, find, NOW }) {
       return [...(pins[id] || [])];
     },
     set_trophy_pins: async ({ id, pins: p }) => { if (p.length > 5) throw 'too many trophies'; pins[id] = [...p]; },
+    show_trophy: async ({ id, trophy, lang }) => {
+      const g = find(id) || { id, title: 'Game ' + id };
+      const x = trophiesFor(g, lang, NOW, modeOf(g), true).items.find((y) => y.id === trophy);
+      return x ? { name: x.name, desc: x.desc } : null;
+    },
     retro_account: async () => retroView(),
     set_retro_account: async ({ user, key }) => {
       await sleep(600);

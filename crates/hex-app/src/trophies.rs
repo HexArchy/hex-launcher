@@ -15,7 +15,7 @@ use hex_accounts::{AccError, UreqHttp};
 use hex_core::Source;
 use hex_shop::net::RateGate;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::OnceLock;
@@ -198,7 +198,8 @@ fn local_trophies(app: &AppHandle, appid: u32, lang: &str, raws: Vec<Raw>, ask: 
             write_meta(mp.as_deref(), &before, &meta);
         }
     }
-    tr::assemble(appid, "local", raws, &HashMap::new(), &meta.global)
+    let looks = tr::by_id(&raws);
+    tr::assemble(appid, "local", raws, &looks, &meta.global)
 }
 
 /// Picks between the network answer and the local one for a game. The public profile page may be partial and an old copy
@@ -727,6 +728,33 @@ pub async fn get_trophies(app: AppHandle, id: String, lang: String) -> CmdResult
         let appid = resolve_appid(&app, &id)?;
         let w = who(&app, true)?;
         load_game(&app, &w, appid, safe_lang(&lang))
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Serialize)]
+pub struct TrophyText {
+    name: String,
+    desc: String,
+}
+
+/// What a hidden trophy is, for a player who asked: `get_trophies` keeps it back. Only from the disk; `null`: nothing here has a name for it.
+#[tauri::command]
+pub async fn show_trophy(app: AppHandle, id: String, trophy: String, lang: String) -> CmdResult<Option<TrophyText>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let lang = safe_lang(&lang);
+        let text = if hex_store::group::own_tile(&id) {
+            crate::emutrophies::text_of(&app, &id, &trophy, lang)
+        } else {
+            let appid = resolve_appid(&app, &id)?;
+            let (mut meta, _) = kept_meta(None, meta_path(&app, appid, lang).as_deref(), appid, lang);
+            meta.schema.remove(&trophy).map(|s| (s.name, s.desc)).filter(|x| !x.0.is_empty()).or_else(|| {
+                let l = local_ctx(&app, who(&app, false).map(|w| w.steamid).as_deref());
+                local_raw(&l, appid, lang)?.into_iter().find(|r| r.id == trophy).map(|r| (r.name, r.desc))
+            })
+        };
+        text.filter(|x| !x.0.is_empty()).map(|(name, desc)| TrophyText { name, desc })
     })
     .await
     .map_err(|e| e.to_string())

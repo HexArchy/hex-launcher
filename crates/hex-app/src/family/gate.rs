@@ -109,6 +109,7 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("get_trophies", Arg::Game),
     ("get_trophy_pins", Arg::Game),
     ("set_trophy_pins", Arg::Game),
+    ("show_trophy", Arg::Game),
     ("get_stats", Arg::Free),
     ("play_history", Arg::Free),
     ("game_sessions", Arg::Game),

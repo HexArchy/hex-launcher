@@ -300,6 +300,7 @@ export const own = {
   library_hltb: async () => ({ enabled: false, hours: {} }),
   get_trophies: async () => null,
   get_trophy_pins: async () => [],
+  show_trophy: async () => null,
   steam_shelves_preview: async () => null,
   retro_account: async () => ({ user: null, refused: false, possible: false }),
   get_accounts: async () => [],

@@ -126,6 +126,12 @@ fn ps3(app: &AppHandle, g: &EmuGame, lang: &str) -> Option<GameTrophies> {
     Some(t)
 }
 
+/// Name and description of one trophy, also of a secret. Only RPCS3's lists have secrets.
+pub fn text_of(app: &AppHandle, id: &str, trophy: &str, lang: &str) -> Option<(String, String)> {
+    let g = one(app, id).filter(|g| g.system() == "ps3")?;
+    ps3trophy::text_of(&drives(app), &hex_sources::emulators::trophy_sets(g.files.first()?), lang, trophy)
+}
+
 // ---- RetroAchievements
 
 fn game_path(dir: &Path, a: &Account, g: &EmuGame) -> Option<PathBuf> {
