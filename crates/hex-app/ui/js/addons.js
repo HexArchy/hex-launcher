@@ -218,20 +218,6 @@ export async function deliver(id, name, data) {
 /** Drops the running code of an addon; the next question starts the new one. */
 export function restart(id) { const b = boxes.get(id); if (b) killBox(b, 'reloaded'); }
 
-/** Tells the developer when entries of an answer were dropped: otherwise a tile that does not appear is a riddle. */
-export function note(a, method, raw, kept) {
-  if (!state.addonDev) return;
-  const given = Array.isArray(raw) ? raw : raw && Array.isArray(raw.items) ? raw.items : null;
-  const say = (text) => api.addonsDevNote(a.id, 'warn', method + ': ' + text).catch(() => {});
-  if (!given) say('the answer is not a list ([...] or { items: [...] })');
-  else if (given.length > kept.length) {
-    const lost = given.find((x) => !kept.some((k) => k.id === (x && x.id)));
-    say(`${given.length - kept.length} of ${given.length} entries were dropped, for example ${String(JSON.stringify(lost)).slice(0, 200)}. An entry needs an id (letters, digits, . _ : -), a title, and where required a launch target Hex allows.`);
-  }
-  const bad = kept.find((k) => k.refused);
-  if (bad) say(`the link of "${bad.id}" is not opened: it does more than show a page. To start a game of the library answer { game: "<id>" } on the tile or { play: "<id>" } (needs games.read)`);
-}
-
 // ---------------------------------------------------------------- list, content
 
 // Off until the user turns a row on in "Arrange Home". An add-on that runs from its author's folder shows its row at once: they are there to look at it.
@@ -458,7 +444,6 @@ async function askAddon(a) {
         const raw = await invoke(a.id, 'home.section', { section: s.id, lang: lang() });
         const items = await api.addonsSanitize(a.id, 'tiles', raw);
         secs[`addon:${a.id}:${s.id}`] = { addon: a.id, title: loc(s.title), items: items.map((it) => toGame(a, 'home', s.id, it)) };
-        note(a, 'home.section', raw, items);
       } catch (e) { console.warn('addon', a.id, 'home.section', e && e.message); }
     }
   }
@@ -477,7 +462,6 @@ async function askAddon(a) {
         const raw = await invoke(a.id, 'library.games', { source: s.id, lang: lang() });
         const items = await api.addonsSanitize(a.id, 'games', raw);
         for (const it of items) lib.push(toGame(a, 'lib', s.id, it));
-        note(a, 'library.games', raw, items);
       } catch (e) { console.warn('addon', a.id, 'library.games', e && e.message); }
     }
   }
