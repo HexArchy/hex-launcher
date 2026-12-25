@@ -413,10 +413,16 @@ pub fn prompts_view() -> Vec<Prompt> {
     with(|d| d.shown.clone())
 }
 
+/// Without a question [`prompt_show`] opens the store itself, and a child may not do that (`open_launcher` in `family/gate.rs`).
+fn may_show(asked: &[Prompt], source: Source, child: bool) -> bool {
+    !child || asked.iter().any(|p| p.source == source)
+}
+
 /// The user wants to see the question. False: the system kept Hex in front (the window blinks in the taskbar).
 #[tauri::command(async)]
 pub fn prompt_show(app: AppHandle, source: Source) -> CmdResult<bool> {
-    if off() {
+    let child = crate::family::is_child();
+    if off() || !with(|d| may_show(&d.shown, source, child)) {
         return Ok(false);
     }
     let (kind, window, game) = with(|d| {
@@ -557,6 +563,14 @@ mod tests {
         assert!(up);
         assert_eq!(list.iter().map(|(w, r)| (w.id, *r)).collect::<Vec<_>>(), [(10, Role::Client), (20, Role::Installer)]);
         assert!(!store_windows(&f, Source::Epic, &procs).1);
+    }
+
+    #[test]
+    fn a_child_opens_no_store_through_a_question_that_nobody_asked() {
+        let asked = [Prompt { source: Source::Steam, id: None, title: None, kind: Kind::Agreement, can_show: true }];
+        assert!(may_show(&asked, Source::Steam, true), "the question of the game the child started");
+        assert!(!may_show(&asked, Source::Epic, true) && !may_show(&[], Source::Steam, true));
+        assert!(may_show(&[], Source::Epic, false), "everybody else: the store opens");
     }
 
     fn eyes(before: Option<Vec<u64>>) -> LaunchEyes {
