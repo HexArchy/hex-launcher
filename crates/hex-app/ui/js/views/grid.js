@@ -36,14 +36,14 @@ export function placed(el, i, n) {
   el.setAttribute('aria-posinset', String(i + 1)); el.setAttribute('aria-setsize', String(n));
 }
 
-const QUICK_MS = 125;
+const QUICK_MS = 125, HELD_MS = 600;   // a held button counts also where a step takes long: a slow PC gains the most
 let movedAt = -1e9, was = null, quick = false;
 /** Is the mark being held through the tiles? Asked with the tile it goes to. Then nothing fades: a ring that takes 160 ms to appear is never seen
  *  on a tile that has the focus for 33, and every fade is a layer of its own for that long. The mouse always gets the soft change. */
 export function quickTo(id) {
   const now = performance.now();
   if (id === was) return quick && now - movedAt < QUICK_MS;
-  quick = state.input !== 'mouse' && now - movedAt < QUICK_MS;
+  quick = state.input !== 'mouse' && now - movedAt < (state.held ? HELD_MS : QUICK_MS);
   was = id; movedAt = now;
   return quick;
 }

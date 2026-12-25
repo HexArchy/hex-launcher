@@ -24,6 +24,8 @@ import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } fr
 import { idleInput } from './parts/idle.js';
 import { goToNext, canGoNext } from './undo.js';
 
+let again = false;   // the button of the pad that fires is held
+
 const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#topbar', '#store-tabs'], storepage: [], page: [] };
 const FOCUSABLE = 'button:not([disabled])';
 /** Steps of their own, which Start does not leave for the menu. */
@@ -116,6 +118,7 @@ export function mountInput(v) {   // v: the mounted views by name
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */
   const ARROWS = new Set(['up', 'down', 'left', 'right']);
   function dispatch(cmd, repeat) {
+    state.held = !!repeat || again;
     const handled = run(cmd, repeat);
     followSoon();   // the browser's focus goes where the ring went
     return handled;
@@ -433,7 +436,7 @@ function mountGamepad(dispatch, root, stick) {
       const bit = 1 << i;
       if (!(mask & bit) || !MAP[i]) continue;
       if (!(heldMask & bit)) { heldMask |= bit; downAt[i] = t; if (act) noteActive(act); dueAt[i] = fire(MAP[i]) ? t + FIRST_REPEAT : Infinity; }
-      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i]); }
+      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); again = true; fire(MAP[i]); again = false; }
     }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
