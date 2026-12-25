@@ -85,6 +85,7 @@ mod tests {
         "friends_count",
         "friends_xbox_cancel",
         "haptic",
+        "launch_give_up",
         "mcp_answer",
         "mcp_get",
         "network_gone",
