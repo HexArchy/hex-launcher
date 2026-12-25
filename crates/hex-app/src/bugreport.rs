@@ -183,10 +183,23 @@ fn known(app: &AppHandle) -> Result<Known, String> {
     Ok(Known { games, ids, people, computers, names })
 }
 
+/// How many games lack a picture. Numbers only.
+fn pictures_line(games: &[hex_core::Game], download: bool, misses: usize) -> String {
+    let without = |f: fn(&hex_core::Game) -> bool| games.iter().filter(|g| f(g)).count();
+    format!(
+        "pictures: no cover {}, no background {}, no logo {}, no square {}, download {}, {misses} misses remembered",
+        without(|g| g.cover.is_none()),
+        without(|g| g.hero.is_none()),
+        without(|g| g.logo.is_none()),
+        without(|g| g.square.is_none()),
+        if download { "on" } else { "off" }
+    )
+}
+
 fn diagnostics_text(app: &AppHandle) -> Result<String, String> {
     let mut scrub = Scrubber::new(known(app)?);
     let state = app.state::<AppState>();
-    let (settings, counts, root, warnings, installed) = {
+    let (settings, counts, root, warnings, installed, pictures) = {
         let st = state.store.lock().map_err(err)?;
         let games = st.games();
         let mut counts: BTreeMap<String, (u32, u32)> = BTreeMap::new();
@@ -195,7 +208,8 @@ fn diagnostics_text(app: &AppHandle) -> Result<String, String> {
             e.0 += 1;
             e.1 += g.installed as u32;
         }
-        (st.settings(), counts, st.paths().root.clone(), st.open_warnings().to_vec(), games.iter().filter(|g| g.installed).count())
+        let pictures = pictures_line(&games, st.settings().download_art, st.art_misses());
+        (st.settings(), counts, st.paths().root.clone(), st.open_warnings().to_vec(), games.iter().filter(|g| g.installed).count(), pictures)
     };
     let mut out = String::new();
     out.push_str(&format!(
@@ -211,6 +225,7 @@ fn diagnostics_text(app: &AppHandle) -> Result<String, String> {
     for (s, (n, i)) in &counts {
         out.push_str(&format!("  {s}: {n} ({i} installed)\n"));
     }
+    out.push_str(&format!("{pictures}\n"));
     // A store whose games are missing above is either not found here or found without games.
     out.push_str("\nlaunchers found:\n");
     for src in &state.sources {
@@ -266,6 +281,17 @@ mod tests {
         // every choice that is written out must still be a choice from a fixed list
         let d = plain_settings(serde_json::to_value(hex_core::Settings::default()).unwrap());
         assert!(!d.to_string().contains("<set>"), "a new text setting: is its value safe to send? {d}");
+    }
+
+    #[test]
+    fn missing_pictures_are_counted_and_not_named() {
+        let mut g = hex_core::Game::merge(hex_core::ScannedGame::new(hex_core::Source::Steam, "570", "Secret Game", true), &Default::default());
+        let bare = g.clone();
+        g.cover = Some("C:\\Users\\Ivan\\cover.jpg".into());
+        g.square = g.cover.clone();
+        let line = pictures_line(&[g, bare], true, 7);
+        assert_eq!(line, "pictures: no cover 1, no background 2, no logo 2, no square 1, download on, 7 misses remembered");
+        assert!(pictures_line(&[], false, 0).contains("download off"));
     }
 
     #[test]

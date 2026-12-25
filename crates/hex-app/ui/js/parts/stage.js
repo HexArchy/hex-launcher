@@ -108,9 +108,12 @@ async function heroArt(game, w = innerWidth, tall = innerHeight) {
   return { img, place };
 }
 
+/** What a window above the launch screen waits for: a pre-launcher, Steam's launch-arguments question, a client on the game's page, a store's question. */
+export const preText = (pre, source) => (pre === 'steam' ? t('stage.preSteam') : pre === 'game' ? t('stage.preGame') : pre === 'play' ? t('stage.prePlay', { app: sourceShort(source) })
+  : promptTitle(pre === 'store' ? 'window' : pre, source));
+
 function statusText(game, phase) {
-  // a pre-launcher or Steam's launch-arguments question is above the screen and waits for the user
-  if (st && st.id === game.id && st.pre) return st.pre === 'steam' ? t('stage.preSteam') : st.pre === 'game' ? t('stage.preGame') : promptTitle(st.pre === 'store' ? 'window' : st.pre, st.preOf || game.source);
+  if (st && st.id === game.id && st.pre) return preText(st.pre, st.preOf || game.source);
   if (st && st.id === game.id && st.wake) return t('play.waking', { app: sourceShort(st.wake) });
   if (phase === 'stuck') return t('play.stuck');
   if (st && st.id === game.id && st.from) return t('sm.stage', { pc: st.from });

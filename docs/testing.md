@@ -181,6 +181,12 @@ Read the ids anew before every step, they change. `logs\startup.log` has a line 
 6. A page that does not answer: in a debug build F12, console, `while (true) {}`, then click into the page a few times. The log has the first report and "lost: false";
    the second one loads the page again. A loop of ten seconds instead must not do that.
 
+## Where the pictures come from (by hand, before a release)
+
+`cargo run -p hex-store --example art_all_stores -- --check` asks each source of pictures (Steam, Microsoft, PlayStation) about a few well-known games and
+prints one line per source: found / asked, smallest width. Fewer than 100 requests, about a minute, no sign-in, no data folder, not in CI. Exit code 1: a source
+found nothing at all, or a cover of Steam is under 600 px wide. PlayStation only warns.
+
 ## Performance harness (`hex-perf`)
 
 `crates/hex-perf` drives the same selftest build as `hex-e2e` (off-screen, never activated, own data folder) and measures it: frame pacing, long tasks,
