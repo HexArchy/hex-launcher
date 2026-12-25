@@ -31,7 +31,7 @@ export function makeCouchCommands({ emit } = {}) {
     couch_later: async ({ action }) => { plan = action; at = null; log('later', action); },
     couch_timer: async ({ minutes }) => { plan = 'sleep'; at = Date.now() / 1000 + minutes * 60; log('timer', minutes); },
     couch_volume: async ({ volume, muted: m }) => { if (volume != null) cur().volume = volume; if (m != null) muted = m; log('volume', volume, m); },
-    couch_output: async ({ id }) => { outs.forEach((o) => { o.current = o.id === id; }); log('output', id); return audio(); },
+    couch_output: async ({ id }) => { if (!outs.some((o) => o.id === id)) throw 'not found: sound output'; outs.forEach((o) => { o.current = o.id === id; }); log('output', id); return audio(); },
     couch_power: async ({ action, withGame }) => { log('power', action, withGame); if (flag('powerfail')) throw 'access denied'; },
   };
 }

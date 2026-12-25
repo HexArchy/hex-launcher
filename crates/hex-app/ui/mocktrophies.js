@@ -98,7 +98,7 @@ export function makeTrophyCommands({ games, find, NOW }) {
       const o = { available: true, publicGone: flag('trogone'), scanning: flag('tscan') && mode !== 'view-done', scanDone: flag('tscan') ? Math.min(6, sets.length) : 0, scanTotal: flag('tscan') ? sets.length + 4 : 0,
         totals: { ultraRare: 0, veryRare: 0, rare: 0, common: 0 }, earned: 0, platinums: 0, recent: [], games: [] };
       for (const [g, s] of sets) {
-        for (const t of s.items.filter((x) => x.unlocked)) { o.earned++; o.totals[t.tier]++; o.recent.push({ gameId: g.id, game: g.title, name: t.name, icon: t.icon, tier: t.tier, rarity: t.rarity, at: t.at }); }
+        for (const t of s.items.filter((x) => x.unlocked)) { o.earned++; o.totals[t.tier]++; o.recent.push({ gameId: g.id, game: g.title, name: t.name, icon: t.icon, tier: t.tier, rarity: t.rarity, graded: !!t.graded, at: t.at }); }
         if (s.platinum) o.platinums++;
         o.games.push({ gameId: g.id, title: g.title, unlocked: s.unlocked, total: s.total, percent: s.percent, platinum: s.platinum });
       }

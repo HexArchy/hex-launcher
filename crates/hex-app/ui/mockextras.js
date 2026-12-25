@@ -116,7 +116,7 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       if (flag('nopcgw') || !(STEAMISH(id) || (find(id) && find(id).source === 'steam'))) return null;
       const t = (find(id) || { title: 'Game' }).title.replace(/[^\w ]/g, '').replace(/ /g, '');
       return { title: t, url: 'https://www.pcgamingwiki.com/wiki/' + t, saves: ['%APPDATA%\\' + t + '\\<user id>', '%USERPROFILE%\\Documents\\' + t + '\\Saves'],
-        cloud: ['Steam'], hdr: 'true', ultrawide: 'hackable', controller: 'full' };
+        cloud: ['Steam'], hdr: 'true', ultrawide: 'hackable', controller: 'full', saveRows: [] };
     },
     get_hltb: async ({ id, title }) => {
       await sleep(600);

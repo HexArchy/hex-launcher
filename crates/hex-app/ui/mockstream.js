@@ -39,12 +39,12 @@ export function makeStreamCommands({ games, emit }) {
       if (flag('smfail')) throw 'noMoonlight';
       if (!id || how === 'steam') return;
       emit('game-state', { id, state: 'launching' });
-      setTimeout(() => { emit('stage', { id, phase: 'game' }); emit('game-state', { id, state: 'running' }); }, 2500);
+      setTimeout(() => { emit('stage', { id, phase: 'game', reason: '' }); emit('game-state', { id, state: 'running' }); }, 2500);
       setTimeout(() => { emit('stage', { id, phase: 'back', reason: 'exit' }); emit('game-state', { id, state: 'stopped' }); }, 9000);
     },
     stream_open: async () => {},
     stream_site: async () => {},
-    cloud_start: async ({ id }) => { await sleep(100); if (flag('gfngone')) throw 'noCloud'; return view.cloud.games.includes(id); },
+    cloud_start: async ({ id }) => { await sleep(100); if (flag('gfngone') || !view.cloud) throw 'noCloud'; return view.cloud.games.includes(id); },
     bluetooth_open: async () => {},
     stream_set_mac: async ({ pc, mac }) => {
       if (mac && !/^([0-9a-f]{2}[:.\- ]?){5}[0-9a-f]{2}$/i.test(mac.trim())) throw 'badMac';

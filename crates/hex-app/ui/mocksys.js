@@ -47,6 +47,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
   };
   const family = makeFamilyCommands({ emit, NOW, library, profiles: { create, list: () => profiles, add: (p) => profiles.push(p), open: (id) => { profiles = profiles.map((p) => ({ ...p, active: p.id === id })); } } });
   onFamily(family);
+  const views = () => profiles.map((p) => ({ ...p, child: family.f.kids.has(p.id) }));
 
   // design-time: #...&notify delivers a new note 4 s after start
   if (flag('notify')) setTimeout(() => { notes.unshift({ id: nextId++, kind: 'free', key: 'epic:live', title: 'Hades II Demo', body: '', at: Math.floor(Date.now() / 1000), read: false }); emit('notes-changed', unread()); }, 4000);
@@ -62,7 +63,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     },
     export_diagnostics: async () => { await sleep(400); return 'C:\\Users\\you\\.hex-launcher\\backups\\hex-diagnostics-20261212-120000.txt'; },
     bug_report_preview: async () => { await sleep(200); return { version: '0.4.9', os: 'Windows 11 Pro build 26300', diagnostics: REPORT }; },
-    send_bug_report: async ({ text }) => { await sleep(700); if (flag('offline')) throw new Error('report not sent: io'); return '20261214-021500-' + (String(text || '').length % 10) + 'a3f9c'; },
+    send_bug_report: async ({ text }) => { await sleep(700); if (flag('offline')) throw 'report not sent: io'; return '20261214-021500-' + (String(text || '').length % 10) + 'a3f9c'; },
     ...makeBackupCommands({ NOW, getSettings, setSettings }),
     ...makeSyncCommands({ emit, NOW }),
     ...makeSigninCommands({ emit, NOW }),
@@ -71,17 +72,17 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     notes_list: async () => ({ items: notes.map((n) => ({ ...n })), unread: unread() }),
     notes_read: async ({ id }) => { notes.forEach((n) => { if (id == null || n.id === id) n.read = true; }); emit('notes-changed', unread()); return unread(); },
     notes_clear: async () => { notes = []; emit('notes-changed', 0); },
-    profiles_list: async () => profiles.map((p) => ({ ...p })),
+    profiles_list: async () => views(),
     ...family.commands,
-    profile_create: async ({ name }) => { create(name); return profiles.map((p) => ({ ...p })); },
+    profile_create: async ({ name }) => { create(name); return views(); },
     profile_delete: async ({ id, pin }) => {
       const p = profiles.find((x) => x.id === id);
       if (!p || p.id === 'default' || p.active) throw 'cannot delete';
       family.remove(id, pin);
       profiles = profiles.filter((x) => x.id !== id);
-      return profiles.map((x) => ({ ...x }));
+      return views();
     },
-    profile_switch: async ({ id, pin }) => { family.allow(id, pin); profiles = profiles.map((p) => ({ ...p, active: p.id === id })); location.reload(); },
+    profile_switch: async ({ id, pin }) => { if (!profiles.some((p) => p.id === id)) throw 'unknown profile'; family.allow(id, pin); profiles = profiles.map((p) => ({ ...p, active: p.id === id })); location.reload(); },
     ...makeScreenCommands(() => library().games),
     quit_app: async () => {},
     // design-time: #linux / #macos show what an OS without the Windows-only parts looks like
@@ -105,7 +106,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     speak_aloud: async ({ text }) => { if (flag('voice')) (window.__spoken = window.__spoken || []).push(text); return flag('voice'); },
     // design-time: #bigscreen = started with --big-screen, &playasked=<id> = by the shortcut of a game
     get_launch_mode: async () => ({ bigScreen: flag('bigscreen'), noSound: false, play: (/&playasked=([^&]+)/.exec(location.hash) || [])[1] || null }),
-    shortcut_make: async ({ id }) => { if (flag('cutfail')) throw 'no desktop folder'; return library().games.find((g) => g.id === id).title; },
+    shortcut_make: async ({ id }) => { if (flag('cutfail')) throw 'no desktop folder'; const g = library().games.find((x) => x.id === id && x.installed); if (!g) throw 'unknown game'; return g.title; },
     enter_big_screen_cmd: async () => { if (getSettings().bigScreenOnPad) emit('big-screen', { launch: false }); },
     // design-time: #nopad = no pad Hex can drive itself, #xpad = an Xbox pad; the page falls back to the Gamepad API on false
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },
