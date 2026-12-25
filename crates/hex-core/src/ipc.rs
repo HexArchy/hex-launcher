@@ -71,9 +71,13 @@ pub fn summarize_launchers(games: &[Game], detected: &[(Source, LauncherInfo)]) 
     Source::ALL
         .iter()
         .filter_map(|&src| {
-            let mine = games.iter().filter(|g| g.source == src && !g.hidden);
+            // a tile with copies from two stores is a game of both
+            let mine = games.iter().filter(|g| !g.hidden).filter_map(|g| match g.source == src {
+                true => Some(g.installed),
+                false => g.copies.iter().filter(|c| c.source == src).map(|c| c.installed).reduce(|a, b| a || b),
+            });
             let game_count = mine.clone().count() as u32;
-            let installed_count = mine.filter(|g| g.installed).count() as u32;
+            let installed_count = mine.filter(|installed| *installed).count() as u32;
             let launcher_installed = detected.iter().any(|(s, i)| *s == src && i.installed);
             if (matches!(src, Source::Custom | Source::Thirdparty | Source::Emulators | Source::Heroic | Source::Lutris | Source::Crossover | Source::Prism)
                 && game_count == 0)
@@ -196,6 +200,19 @@ mod tests {
 
     fn g(src: Source, id: &str, inst: bool, hidden: bool) -> Game {
         Game::merge(ScannedGame::new(src, id, id, inst), &UserState { hidden, ..Default::default() })
+    }
+
+    #[test]
+    fn a_game_from_two_stores_counts_for_both() {
+        let mut two = g(Source::Steam, "1", true, false);
+        let copy = |source, id: &str, installed| crate::CopyRef { id: id.into(), source, installed, away: false };
+        two.copies = vec![copy(Source::Steam, "steam:1", true), copy(Source::Gog, "gog:1", false), copy(Source::Gog, "gog:2", true)];
+        let count = |games: &[Game], src| summarize_launchers(games, &[]).into_iter().find(|l| l.source == src).map(|l| (l.game_count, l.installed_count));
+        assert_eq!(count(&[two.clone()], Source::Steam), Some((1, 1)));
+        assert_eq!(count(&[two.clone()], Source::Gog), Some((1, 1)));
+        assert_eq!(count(&[two.clone()], Source::Epic), Some((0, 0)));
+        two.hidden = true;
+        assert_eq!(count(&[two], Source::Gog), Some((0, 0)));
     }
 
     #[test]
