@@ -18,6 +18,9 @@ use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source
 use hex_platform::packages::{self, AppPackage};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError, RwLock};
+use std::time::Instant;
 
 const XBOX_APP: &str = "Microsoft.GamingApp_8wekyb3d8bbwe";
 const GAMING_SERVICES: &str = r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Package";
@@ -129,6 +132,13 @@ pub struct GameConfig {
     pub apps: Vec<String>,
     /// Logo files relative to the game folder, biggest first.
     pub logos: Vec<String>,
+    /// Its number in the Microsoft Store.
+    pub store_id: Option<String>,
+}
+
+/// The number of a game in the Microsoft Store (`9NZTKMP36L8J`): it goes into a link.
+pub fn valid_product_id(id: &str) -> bool {
+    id.len() == 12 && id.starts_with('9') && id.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
 pub fn parse_config(xml: &str) -> Option<GameConfig> {
@@ -144,6 +154,7 @@ pub fn parse_config(xml: &str) -> Option<GameConfig> {
                     c.apps.push(attr(t.attrs, "Id").unwrap_or_else(|| "Game".into()));
                 }
             }
+            "StoreId" => c.store_id = Some(t.text.trim().to_ascii_uppercase()).filter(|s| valid_product_id(s)),
             "ShellVisuals" => {
                 c.title = attr(t.attrs, "DefaultDisplayName");
                 c.logos = ["Square480x480Logo", "Square150x150Logo", "StoreLogo"].iter().filter_map(|n| attr(t.attrs, n)).collect();
@@ -234,6 +245,8 @@ pub fn clean_title(title: &str) -> String {
 /// What the PC says, so the decisions can be tested with fixture files.
 pub trait Pc {
     fn packages(&self) -> Vec<AppPackage>;
+    /// One of them, by its full name.
+    fn package(&self, full_name: &str) -> Option<AppPackage>;
     /// Full names of a family installed right now.
     fn registered(&self, family: &str) -> Vec<String>;
     fn drives(&self) -> Vec<PathBuf>;
@@ -247,6 +260,9 @@ struct RealPc;
 impl Pc for RealPc {
     fn packages(&self) -> Vec<AppPackage> {
         packages::installed()
+    }
+    fn package(&self, full_name: &str) -> Option<AppPackage> {
+        packages::one(full_name)
     }
     fn registered(&self, family: &str) -> Vec<String> {
         packages::registered(family)
@@ -267,6 +283,8 @@ impl Pc for RealPc {
 pub struct Found {
     pub game: ScannedGame,
     pub app: String,
+    /// Its number in the Microsoft Store, where its files say it.
+    pub product: Option<String>,
 }
 
 fn read_in(dir: &Path, name: &str) -> Option<String> {
@@ -325,6 +343,43 @@ fn logo_file(dir: &Path, logos: &[String]) -> Option<PathBuf> {
     })
 }
 
+/// The app id that starts a game, out of the ids Windows knows; the config decides between several (a server or editor beside the game).
+fn pick_app(config: Option<&GameConfig>, manifest: Option<&Manifest>, p: &AppPackage) -> Option<String> {
+    let known: Vec<&String> = manifest.iter().flat_map(|m| &m.apps).chain(p.apps.iter().map(|a| &a.id)).collect();
+    let wanted = config.iter().flat_map(|c| &c.apps);
+    let app = wanted.clone().find(|a| known.contains(a)).or_else(|| known.first().copied()).or_else(|| wanted.clone().next())?;
+    app.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c)).then(|| app.clone())
+}
+
+fn manifest_in(dir: &Path) -> Option<String> {
+    read_in(dir, "AppxManifest.xml").or_else(|| read_in(dir, "appxmanifest.xml"))
+}
+
+/// The app id of one installed game, from its own package alone. `None`: its folder does not say enough, [`discover`] has to look.
+fn app_id(pc: &dyn Pc, family: &str) -> Option<String> {
+    if !packages::valid_family(family) {
+        return None;
+    }
+    let p = pc.registered(family).iter().filter_map(|full| pc.package(full)).find(|p| !p.is_resource())?;
+    let root = p.root.as_deref()?;
+    let config = read_in(root, "MicrosoftGame.config").and_then(|x| parse_config(&x));
+    let manifest = manifest_in(root).and_then(|x| parse_manifest(&x))?;
+    // several to choose from (or none shown), and the file that decides is not readable here: the game's other folder may have it
+    if config.is_none() && manifest.apps.len() != 1 {
+        return None;
+    }
+    pick_app(config.as_ref(), Some(&manifest), &p)
+}
+
+/// What starts an installed game: the quick way, else by reading everything.
+fn start_app(pc: &dyn Pc, family: &str) -> Result<String, SourceError> {
+    // a package that is not registered for this user is in no list either
+    if pc.registered(family).is_empty() {
+        return Err(gone(family));
+    }
+    app_id(pc, family).or_else(|| discover(pc).into_iter().find(|f| f.game.native_id == family && !f.app.is_empty()).map(|f| f.app)).ok_or_else(|| gone(family))
+}
+
 /// Installed games, without sizes.
 pub fn discover(pc: &dyn Pc) -> Vec<Found> {
     let all = pc.packages();
@@ -335,79 +390,82 @@ pub fn discover(pc: &dyn Pc) -> Vec<Found> {
     report::note(format!("packages known to Gaming Services: {}", services.len()));
     let mut out: Vec<Found> = Vec::new();
     for p in all.iter().filter(|p| !p.is_resource()) {
-        let id = p.identity();
-        let Some(family) = p.family().filter(|f| packages::valid_family(f)) else { continue };
-        // Windows' own parts (publisher cw5n1h2txyewy) are never games
-        if NOT_GAMES.iter().any(|n| id.starts_with(n)) || family.ends_with("_cw5n1h2txyewy") {
-            continue;
-        }
-        let folder = folders.get(&id.to_lowercase());
-        // The package stays registered while its drive is away, but what tells a game from an app is on the drive. Without a title:
-        // the library keeps it if it knew it as a game.
-        if folder.is_none() && p.root.as_deref().is_some_and(is_away) {
-            report::dropped(id, "its drive is not connected (kept if it is a known game)");
-            if pc.registered(&family).iter().any(|f| f.eq_ignore_ascii_case(&p.full_name)) && !out.iter().any(|f| f.game.native_id == family) {
-                let mut game = ScannedGame::new(Source::Xbox, family, "", true);
-                game.install_dir = p.root.clone();
-                out.push(Found { game, app: String::new() });
+        let folder = folders.get(&p.identity().to_lowercase());
+        if let Some(f) = found(pc, p, folder, &services) {
+            if !out.iter().any(|o| o.game.native_id == f.game.native_id) {
+                out.push(f);
             }
-            continue;
         }
-        let dirs: Vec<&Path> = folder.map(|f| f.0.as_path()).into_iter().chain(p.root.as_deref()).collect();
-        let config = dirs.iter().find_map(|d| read_in(d, "MicrosoftGame.config"));
-        if config.as_ref().is_some_and(|x| parse_config(x).is_none()) {
-            report::problem("MicrosoftGame.config", "unknown format");
-        }
-        let config = config.and_then(|x| parse_config(&x));
-        let in_services = services.iter().any(|s| s.eq_ignore_ascii_case(&p.full_name));
-        let title_protocol = p.apps.iter().flat_map(|a| &a.protocols).any(|x| is_title_protocol(x));
-        let xbox_live = || dirs.iter().any(|d| d.join("xboxservices.config").is_file());
-        if config.is_none() && !in_services && !title_protocol && folder.is_none() && !xbox_live() {
-            continue; // an ordinary app
-        }
-        let name = folder.map_or(id, |f| f.1.as_str());
-        let manifest = dirs.iter().find_map(|d| read_in(d, "AppxManifest.xml").or_else(|| read_in(d, "appxmanifest.xml"))).and_then(|x| parse_manifest(&x));
-        if manifest.is_none() && !dirs.is_empty() {
-            report::problem("AppxManifest.xml of an Xbox game", "missing, unreadable or in an unknown format");
-        }
-        let registered = pc.registered(&family);
-        if !registered.iter().any(|f| f.eq_ignore_ascii_case(&p.full_name)) {
-            report::dropped(name, "not installed any more, or an older version");
-            continue;
-        }
-        // the ids Windows knows; the config decides between several (a server or editor beside the game)
-        let known: Vec<&String> = manifest.iter().flat_map(|m| &m.apps).chain(p.apps.iter().map(|a| &a.id)).collect();
-        let wanted = config.iter().flat_map(|c| &c.apps);
-        let app = wanted.clone().find(|a| known.contains(a)).or_else(|| known.first().copied()).or_else(|| wanted.clone().next()).cloned();
-        let Some(app) = app.filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c))) else {
-            report::dropped(name, "add-on: nothing to start");
-            continue;
-        };
-        let title = config
-            .iter()
-            .filter_map(|c| c.title.as_deref())
-            .chain(manifest.iter().filter_map(|m| m.title.as_deref()))
-            .chain(p.name.as_deref())
-            .chain(p.apps.iter().filter_map(|a| a.name.as_deref()))
-            .find_map(|t| pc.text(p, t))
-            .or_else(|| folder.map(|f| f.1.clone()))
-            // `Publisher.GameName` is all that is left of a package whose texts are gone
-            .unwrap_or_else(|| id.rsplit('.').next().unwrap_or(id).to_string());
-        let Some(dir) = dirs.first() else {
-            report::dropped(name, "no install folder");
-            continue;
-        };
-        if out.iter().any(|f| f.game.native_id == family) {
-            continue;
-        }
-        let mut g = ScannedGame::new(Source::Xbox, family, clean_title(&title), true);
-        g.install_dir = Some(dir.to_path_buf());
-        let logos: Vec<String> = config.into_iter().flat_map(|c| c.logos).chain(manifest.into_iter().flat_map(|m| m.logos)).collect();
-        g.icon = dirs.iter().find_map(|d| logo_file(d, &logos));
-        out.push(Found { game: g, app });
     }
     out.sort_by_key(|f| f.game.title.to_lowercase());
     out
+}
+
+/// The game that a package is, if it is one. `folder`: its Xbox game folder and what that is called.
+fn found(pc: &dyn Pc, p: &AppPackage, folder: Option<&(PathBuf, String)>, services: &[String]) -> Option<Found> {
+    let id = p.identity();
+    let family = p.family().filter(|f| packages::valid_family(f))?;
+    // Windows' own parts (publisher cw5n1h2txyewy) are never games
+    if NOT_GAMES.iter().any(|n| id.starts_with(n)) || family.ends_with("_cw5n1h2txyewy") {
+        return None;
+    }
+    let is_registered = || pc.registered(&family).iter().any(|f| f.eq_ignore_ascii_case(&p.full_name));
+    // The package stays registered while its drive is away, but what tells a game from an app is on the drive. Without a title:
+    // the library keeps it if it knew it as a game.
+    if folder.is_none() && p.root.as_deref().is_some_and(is_away) {
+        report::dropped(id, "its drive is not connected (kept if it is a known game)");
+        if !is_registered() {
+            return None;
+        }
+        let mut game = ScannedGame::new(Source::Xbox, family, "", true);
+        game.install_dir = p.root.clone();
+        return Some(Found { game, app: String::new(), product: None });
+    }
+    let dirs: Vec<&Path> = folder.map(|f| f.0.as_path()).into_iter().chain(p.root.as_deref()).collect();
+    let config = dirs.iter().find_map(|d| read_in(d, "MicrosoftGame.config"));
+    if config.as_ref().is_some_and(|x| parse_config(x).is_none()) {
+        report::problem("MicrosoftGame.config", "unknown format");
+    }
+    let config = config.and_then(|x| parse_config(&x));
+    let in_services = services.iter().any(|s| s.eq_ignore_ascii_case(&p.full_name));
+    let title_protocol = p.apps.iter().flat_map(|a| &a.protocols).any(|x| is_title_protocol(x));
+    let xbox_live = || dirs.iter().any(|d| d.join("xboxservices.config").is_file());
+    if config.is_none() && !in_services && !title_protocol && folder.is_none() && !xbox_live() {
+        return None; // an ordinary app
+    }
+    let name = folder.map_or(id, |f| f.1.as_str());
+    let manifest = dirs.iter().find_map(|d| manifest_in(d)).and_then(|x| parse_manifest(&x));
+    if manifest.is_none() && !dirs.is_empty() {
+        report::problem("AppxManifest.xml of an Xbox game", "missing, unreadable or in an unknown format");
+    }
+    if !is_registered() {
+        report::dropped(name, "not installed any more, or an older version");
+        return None;
+    }
+    let Some(app) = pick_app(config.as_ref(), manifest.as_ref(), p) else {
+        report::dropped(name, "add-on: nothing to start");
+        return None;
+    };
+    let title = config
+        .iter()
+        .filter_map(|c| c.title.as_deref())
+        .chain(manifest.iter().filter_map(|m| m.title.as_deref()))
+        .chain(p.name.as_deref())
+        .chain(p.apps.iter().filter_map(|a| a.name.as_deref()))
+        .find_map(|t| pc.text(p, t))
+        .or_else(|| folder.map(|f| f.1.clone()))
+        // `Publisher.GameName` is all that is left of a package whose texts are gone
+        .unwrap_or_else(|| id.rsplit('.').next().unwrap_or(id).to_string());
+    let Some(dir) = dirs.first() else {
+        report::dropped(name, "no install folder");
+        return None;
+    };
+    let mut g = ScannedGame::new(Source::Xbox, family, clean_title(&title), true);
+    g.install_dir = Some(dir.to_path_buf());
+    let product = config.as_ref().and_then(|c| c.store_id.clone());
+    let logos: Vec<String> = config.into_iter().flat_map(|c| c.logos).chain(manifest.into_iter().flat_map(|m| m.logos)).collect();
+    g.icon = dirs.iter().find_map(|d| logo_file(d, &logos));
+    Some(Found { game: g, app, product })
 }
 
 /// The sizes of its games are measured by the app when no game runs (`hex_store::diskuse`): Windows does not state them.
@@ -447,6 +505,70 @@ fn gone(family: &str) -> SourceError {
     SourceError::Other(format!("game not found: {family}"))
 }
 
+/// Store numbers by family, of every game that was ever seen here: a removed one can be installed again.
+static PRODUCTS: RwLock<BTreeMap<String, String>> = RwLock::new(BTreeMap::new());
+/// Counts the changes of [`PRODUCTS`].
+static LEARNED: AtomicU64 = AtomicU64::new(0);
+const MANY: usize = 2000;
+
+/// True: something was new or different.
+fn take_in(map: &mut BTreeMap<String, String>, pairs: impl IntoIterator<Item = (String, String)>) -> bool {
+    let mut new = false;
+    for (family, id) in pairs {
+        let room = map.len() < MANY || map.contains_key(&family);
+        if room && packages::valid_family(&family) && valid_product_id(&id) && map.get(&family) != Some(&id) {
+            map.insert(family, id);
+            new = true;
+        }
+    }
+    new
+}
+
+pub fn learn(pairs: impl IntoIterator<Item = (String, String)>) {
+    if take_in(&mut PRODUCTS.write().unwrap_or_else(PoisonError::into_inner), pairs) {
+        LEARNED.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+pub fn product_of(family: &str) -> Option<String> {
+    PRODUCTS.read().unwrap_or_else(PoisonError::into_inner).get(family).cloned()
+}
+
+/// All of them, and a number that is another one after every change.
+pub fn products() -> (u64, BTreeMap<String, String>) {
+    let map = PRODUCTS.read().unwrap_or_else(PoisonError::into_inner);
+    (LEARNED.load(Ordering::SeqCst), map.clone())
+}
+
+/// How often something was learned.
+pub fn learned() -> u64 {
+    LEARNED.load(Ordering::SeqCst)
+}
+
+/// The game's page in the Store. Microsoft recommends the link with the number; the one with the family is deprecated and still works.
+fn store_page(family: &str, product: Option<&str>) -> String {
+    match product.filter(|id| valid_product_id(id)) {
+        Some(id) => format!("ms-windows-store://pdp/?ProductId={id}"),
+        None => format!("ms-windows-store://pdp/?PFN={family}"),
+    }
+}
+
+/// Games whose install page was asked for through Hex, by family, and when.
+static ASKED: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+
+fn asked_lock() -> std::sync::MutexGuard<'static, BTreeMap<String, Instant>> {
+    ASKED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The installs somebody asked for in Hex. The Store says nothing about how far they are.
+pub fn asked() -> Vec<(String, Instant)> {
+    asked_lock().iter().map(|(f, t)| (f.clone(), *t)).collect()
+}
+
+pub fn forget(family: &str) {
+    asked_lock().remove(family);
+}
+
 impl LibrarySource for XboxSource {
     fn id(&self) -> Source {
         Source::Xbox
@@ -457,12 +579,14 @@ impl LibrarySource for XboxSource {
         LauncherInfo { installed: !app.is_empty(), exe: None }
     }
     fn scan(&self) -> Result<Vec<ScannedGame>, SourceError> {
-        Ok(discover(&RealPc).into_iter().map(|f| f.game).collect())
+        let all = discover(&RealPc);
+        learn(all.iter().filter_map(|f| Some((f.game.native_id.clone(), f.product.clone()?))));
+        Ok(all.into_iter().map(|f| f.game).collect())
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         let family = game.native_id();
-        let f = discover(&RealPc).into_iter().find(|f| f.game.native_id == family && !f.app.is_empty()).ok_or_else(|| gone(family))?;
-        Ok(packages::shell_cmd(format!(r"shell:AppsFolder\{family}!{}", f.app)))
+        let app = start_app(&RealPc, family)?;
+        Ok(packages::shell_cmd(format!(r"shell:AppsFolder\{family}!{app}")))
     }
     /// The game's Microsoft Store page, which offers the install.
     fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
@@ -470,7 +594,10 @@ impl LibrarySource for XboxSource {
         if !cfg!(windows) || !packages::valid_family(family) {
             return Err(SourceError::Unsupported("no Microsoft Store page".into()));
         }
-        Ok(packages::shell_cmd(format!("ms-windows-store://pdp/?PFN={family}")))
+        if !game.installed {
+            asked_lock().insert(family.to_string(), Instant::now());
+        }
+        Ok(packages::shell_cmd(store_page(family, product_of(family).as_deref())))
     }
     /// The Xbox app; without it the Microsoft Store, which its games came from.
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
@@ -520,6 +647,34 @@ mod tests {
     }
 
     #[test]
+    fn the_store_number_makes_the_link_and_nothing_else_gets_into_it() {
+        let with = |id: &str| parse_config(&CONFIG.replace("9NCONTOSO000", id)).unwrap().store_id;
+        assert_eq!(parse_config(CONFIG).unwrap().store_id.as_deref(), Some("9NCONTOSO000"));
+        assert_eq!(parse_config("<Game/>").unwrap().store_id, None);
+        assert_eq!(with(" 9nztkmp36l8j "), Some("9NZTKMP36L8J".into()));
+        for bad in ["9NZTKMP36L8", "BNZTKMP36L8J", "9NZTKMP36L&amp;", "9NZTKMP36L 8", "9NZTKMP36L8JX", ""] {
+            assert_eq!(with(bad), None, "{bad}");
+        }
+        assert!(valid_product_id("9NZTKMP36L8J") && !valid_product_id("9NZTKMP36L8&"));
+        let family = "Contoso.Racer_8wekyb3d8bbwe";
+        assert_eq!(store_page(family, Some("9NZTKMP36L8J")), "ms-windows-store://pdp/?ProductId=9NZTKMP36L8J");
+        assert_eq!(store_page(family, None), "ms-windows-store://pdp/?PFN=Contoso.Racer_8wekyb3d8bbwe");
+        assert_eq!(store_page(family, Some("9&x")), store_page(family, None));
+    }
+
+    #[test]
+    fn store_numbers_are_kept_and_bounded() {
+        let pair = |f: &str, id: &str| [(f.to_string(), id.to_string())];
+        let mut m = BTreeMap::new();
+        assert!(take_in(&mut m, pair("Contoso.Racer_x", "9NZTKMP36L8J")));
+        assert!(!take_in(&mut m, pair("Contoso.Racer_x", "9NZTKMP36L8J")), "known");
+        assert!(!take_in(&mut m, pair("Contoso Racer", "9NZTKMP36L8J")) && !take_in(&mut m, pair("Contoso.Cards_x", "short")));
+        take_in(&mut m, (0..MANY).map(|n| (format!("Contoso.G{n}_x"), "9NZTKMP36L8J".to_string())));
+        assert_eq!(m.len(), MANY);
+        assert!(take_in(&mut m, pair("Contoso.Racer_x", "9NZTKMP36L8K")), "a known one can still change");
+    }
+
+    #[test]
     fn gaming_root() {
         let file = |n: u32, names: &str| [b"RGBX".to_vec(), n.to_le_bytes().to_vec(), names.encode_utf16().flat_map(u16::to_le_bytes).collect()].concat();
         assert_eq!(parse_gaming_root(&file(1, "XboxGames\0")), ["XboxGames"]);
@@ -547,16 +702,23 @@ mod tests {
         packages: Vec<AppPackage>,
         services: Vec<String>,
         gone: Vec<String>,
+        /// How often everything was read.
+        whole: std::cell::Cell<u32>,
     }
     impl Pc for Fake {
         fn packages(&self) -> Vec<AppPackage> {
+            self.whole.set(self.whole.get() + 1);
             self.packages.clone()
+        }
+        fn package(&self, full_name: &str) -> Option<AppPackage> {
+            self.packages.iter().find(|p| p.full_name == full_name).cloned()
         }
         fn registered(&self, family: &str) -> Vec<String> {
             let of = |p: &&AppPackage| p.family().as_deref() == Some(family) && !self.gone.contains(&p.full_name);
             self.packages.iter().filter(of).map(|p| p.full_name.clone()).collect()
         }
         fn drives(&self) -> Vec<PathBuf> {
+            self.whole.set(self.whole.get() + 1);
             vec![self.dir.join("d")]
         }
         fn gaming_services(&self) -> Vec<String> {
@@ -610,6 +772,7 @@ mod tests {
             services: vec!["Contoso.Listed_1.0.0.0_x64__abcdefgh12345".into()],
             gone: vec!["Contoso.Racer_1.0.0.0_x64__8wekyb3d8bbwe".into()],
             dir: dir.clone(),
+            whole: Default::default(),
         };
         let found = discover(&pc);
         let got: Vec<(&str, &str, &str)> = found.iter().map(|f| (f.game.title.as_str(), f.game.native_id.as_str(), f.app.as_str())).collect();
@@ -628,14 +791,80 @@ mod tests {
     }
 
     #[test]
+    fn a_start_reads_one_package_and_says_the_same_as_the_whole_list() {
+        let dir = std::env::temp_dir().join(format!("hex-xbox-start-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = |full: &str| dir.join("WindowsApps").join(full);
+        let pkg = |full: &str, apps: &[&str]| AppPackage {
+            root: Some(folder(full)),
+            name: Some("x".into()),
+            apps: apps.iter().map(|a| PackageApp { id: a.to_string(), ..Default::default() }).collect(),
+            full_name: full.into(),
+        };
+        // a GDK game with an editor beside it, a UWP game, one whose folder cannot be read, one with two entries and no word on which
+        let (racer, cards) = ("Contoso.Racer_2.0.0.0_x64__8wekyb3d8bbwe", "Contoso.Cards_1.0.0.0_x64__abcdefgh12345");
+        let (listed, two) = ("Contoso.Listed_1.0.0.0_x64__abcdefgh12345", "Contoso.Two_1.0.0.0_x64__abcdefgh12345");
+        put(folder(racer).join("MicrosoftGame.config"), CONFIG);
+        put(folder(racer).join("appxmanifest.xml"), MANIFEST);
+        put(folder(cards).join("AppxManifest.xml"), UWP);
+        put(folder(cards).join("xboxservices.config"), "{}");
+        put(folder(two).join("AppxManifest.xml"), MANIFEST);
+        let pc = Fake {
+            packages: vec![
+                pkg("Contoso.Racer_2.0.0.0_neutral_split.scale-150_8wekyb3d8bbwe", &[]),
+                pkg(racer, &["Editor", "Game"]),
+                pkg(cards, &["App"]),
+                pkg(listed, &["App"]),
+                pkg(two, &["Editor", "Game"]),
+            ],
+            services: vec![listed.into(), two.into()],
+            gone: vec![],
+            dir: dir.clone(),
+            whole: Default::default(),
+        };
+        let all = discover(&pc);
+        let of = |family: &str| all.iter().find(|f| f.game.native_id == family).unwrap().app.clone();
+        for (family, app, quick) in [
+            ("Contoso.Racer_8wekyb3d8bbwe", "Game", true),
+            ("Contoso.Cards_abcdefgh12345", "App", true),
+            ("Contoso.Listed_abcdefgh12345", "App", false),
+            ("Contoso.Two_abcdefgh12345", "Editor", false),
+        ] {
+            pc.whole.set(0);
+            assert_eq!((start_app(&pc, family).unwrap().as_str(), of(family).as_str()), (app, app));
+            assert_eq!(pc.whole.get() == 0, quick, "{family}");
+        }
+        pc.whole.set(0);
+        for family in ["Contoso.Removed_abcdefgh12345", "a b\" /x_y"] {
+            assert_eq!(start_app(&pc, family).unwrap_err().to_string(), gone(family).to_string());
+        }
+        assert_eq!(pc.whole.get(), 0, "nothing to look for");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_package_on_a_missing_drive_is_left_to_the_library() {
         let Some(root) = hex_platform::drives::unused_root() else { return };
         let pkg = |full: &str| AppPackage { root: Some(root.join("WindowsApps").join(full)), name: Some("x".into()), apps: vec![], full_name: full.into() };
         let (racer, removed) = ("Contoso.Racer_2.0.0.0_x64__8wekyb3d8bbwe", "Contoso.Cards_1.0.0.0_x64__abcdefgh12345");
         let dir = std::env::temp_dir().join("hex-xbox-no-such-folder");
-        let pc = Fake { dir, packages: vec![pkg(racer), pkg(removed)], services: vec![], gone: vec![removed.into()] };
+        let pc = Fake { dir, packages: vec![pkg(racer), pkg(removed)], services: vec![], gone: vec![removed.into()], whole: Default::default() };
         let found = discover(&pc);
         assert_eq!(found.iter().map(|f| (f.game.native_id.as_str(), f.game.title.as_str())).collect::<Vec<_>>(), [("Contoso.Racer_8wekyb3d8bbwe", "")]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_install_asked_for_here_is_remembered_until_it_is_told() {
+        let game = |family: &str, installed| Game::merge(ScannedGame::new(Source::Xbox, family, "Racer", installed), &Default::default());
+        let is_asked = |family: &str| asked().iter().any(|(f, _)| f == family);
+        let (new, here) = ("Contoso.Asked_8wekyb3d8bbwe", "Contoso.Here_8wekyb3d8bbwe");
+        XboxSource.install_cmd(&game(new, false)).unwrap();
+        XboxSource.install_cmd(&game(here, true)).unwrap();
+        assert!(XboxSource.install_cmd(&game("a b\" /x_y", false)).is_err() && !is_asked("a b\" /x_y"));
+        assert!(is_asked(new) && !is_asked(here), "one that is there already will not come");
+        forget(new);
+        assert!(!is_asked(new));
     }
 
     #[test]
