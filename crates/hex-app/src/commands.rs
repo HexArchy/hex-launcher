@@ -887,10 +887,12 @@ pub struct DataNotice {
 
 #[tauri::command(async)]
 pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>> {
-    let st = state.store.lock().map_err(err)?;
+    Ok(data_notices(&*state.store.lock().map_err(err)?))
+}
+
+pub(crate) fn data_notices(st: &hex_store::Store) -> Vec<DataNotice> {
     let recovered = crate::backup::recovery_notice().map(|(kind, file)| DataNotice { kind: kind.into(), file });
-    Ok(st
-        .open_warnings()
+    st.open_warnings()
         .iter()
         .map(|w| {
             let kind = ["restored-from-backup", "mended"].iter().position(|k| w.starts_with(k)).map_or("reset", |i| ["restored", "mended"][i]);
@@ -904,7 +906,7 @@ pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>
             DataNotice { kind: kind.into(), file }
         })
         .chain(recovered)
-        .collect())
+        .collect()
 }
 
 /// "Quit game": `force == false` asks the game's windows to close (WM_CLOSE); `force == true` ends the game's own

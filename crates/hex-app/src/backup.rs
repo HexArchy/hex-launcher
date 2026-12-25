@@ -679,9 +679,9 @@ pub fn recover_at_start(root: &Path) -> Result<(), String> {
             }
         }
     };
-    crate::diag::step(&format!("an interrupted restore: {kind}"));
-    // relative to the data folder: the page shows no full path
+    // relative to the data folder: no full path leaves it
     let dir = dir.strip_prefix(root).unwrap_or(&dir).to_string_lossy().replace('\\', "/");
+    crate::diag::step(&format!("an interrupted restore: {kind}, what it replaced is in {dir}"));
     *RECOVERED.lock().unwrap_or_else(|e| e.into_inner()) = Some((kind, dir));
     Ok(())
 }
