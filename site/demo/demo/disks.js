@@ -87,6 +87,8 @@ export function makeDisks({ games, find, emit, changed, NOW, ru }) {
       say('download');
       return 'quiet';
     },
+    // the demo stores have no updates of their own waiting
+    downloads_update_all: async () => ({ queued: 0, failed: 0 }),
     downloads_clear: async () => { recent = []; push(); },
     get_store_size: async ({ id }) => { const g = find(id); return g && !g.installed ? g.wantBytes || null : null; },
 
