@@ -387,6 +387,8 @@ impl AddonHost {
         }
         let (data, copy) = (self.data_file(id), self.data_file(id).with_extension("json.prev"));
         let _ = if copy.exists() { std::fs::rename(&copy, &data) } else { std::fs::remove_file(&data) };
+        // it may be of the version that failed
+        let _ = std::fs::remove_file(crate::storage::copy_of(&data));
         let old = package::read_folder(&self.root().join(id)).ok().map(|p| p.manifest);
         let mut g = self.lock();
         Self::forget_running(&mut g, id);
@@ -559,7 +561,5 @@ impl AddonHost {
 
 /// Written next to its place and moved there, so that a power cut leaves no half of a file.
 fn save_file(file: &Path, bytes: &[u8]) -> Result<(), String> {
-    let tmp = file.with_extension("part");
-    let done = std::fs::create_dir_all(file.parent().unwrap_or(file)).and_then(|()| std::fs::write(&tmp, bytes)).and_then(|()| std::fs::rename(&tmp, file));
-    done.map_err(|e| e.to_string())
+    std::fs::create_dir_all(file.parent().unwrap_or(file)).and_then(|()| crate::storage::write_whole(file, bytes)).map_err(|e| e.to_string())
 }

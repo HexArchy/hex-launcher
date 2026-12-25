@@ -20,10 +20,10 @@ is "By number and title"; and when you open the game's page.
 | The Steam app of a game from another store, while "Covers from the internet" is "By number and title" (default) | `store.steampowered.com` | title |
 | Square and wide pictures of all games, Steam games too, same choice | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title, for installed Xbox games the name of their package too (to Microsoft) |
 | Covers of itch.io games, while "Covers from the internet" is on | `img.itch.zone` | address of the picture |
-| Genres and facts of the library, in the background | `store.steampowered.com` | app number |
+| Genres and facts of the library, in the background | `store.steampowered.com`, `api.steampowered.com` | app numbers, store country |
 | Age ratings on a child's page "Games for ...", for a parent and only while that page is open; pages Hex does not have yet, one after another, not for hidden games; kept with the other game pages | `store.steampowered.com` | app number |
 | Game page; choosing pictures by hand | `store.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
-| Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title |
+| Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title, or the app number |
 | Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
 | "Mods" of a Steam game with Workshop items, when you open that page; the answer is kept for two weeks | `api.steampowered.com` | numbers of the Workshop items |
@@ -41,6 +41,9 @@ is "By number and title"; and when you open the game's page.
 | Windows: WebView2 is missing or does not start | `go.microsoft.com`, `msedge.sf.dl.delivery.mp.microsoft.com` | nothing about you |
 | New versions of add-ons: at most once a day, only for signed add-ons that are on and name an address, and when you press "Check now". Off in Settings > Add-ons > Updates | the one address the add-on names for its updates (its page there shows the host) | nothing about you: a plain request, the same from everybody. No list of your add-ons, no version, no id. The host sees that a Hex asked for this add-on, and your IP address |
 | "Report a bug", when you press Send | `hexlauncher.hexarch.me` (the developer) | your text and the diagnostics report, see below |
+
+Facts about games are fetched on your PC and are not part of the package: Wikidata (CC0 1.0), Wikipedia (CC BY-SA 4.0), PCGamingWiki (CC BY-NC-SA 3.0).
+Hex is not affiliated with Valve or any other store.
 
 ## With a sign-in
 

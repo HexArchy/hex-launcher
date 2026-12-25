@@ -547,10 +547,15 @@ impl Store {
     }
 
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
-        let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
+        let (lib, w1) = persist::read_json_all_ways::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
         let settings_doubtful = settings.is_none() || w2.is_some();
-        let lib = lib.unwrap_or_default().with_later();
+        let mut lib = lib.unwrap_or_default().with_later();
+        let mended = w1.as_ref().is_some_and(|w| w.starts_with("mended"));
+        if mended {
+            // what was left out was not taken back by the user: sync fills it in again from the other PCs
+            lib.extra.remove(crate::libsync::REV);
+        }
         let checks = persist::read_json::<CoverCheckFile>(&paths.cover_checks()).ok().flatten().unwrap_or_default();
         let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
         let mut settings = settings.map(|f| settings_from_disk(f.settings).clamped());
@@ -565,7 +570,7 @@ impl Store {
         let measured = crate::diskuse::SizeCache::load(&paths.disk_sizes()).games;
         let bell: Arc<Bell> = Arc::default();
         let out = LibraryOut { path: paths.library(), bell: bell.clone(), turn: Mutex::new(()), made: AtomicU64::new(0), saved: AtomicU64::new(0) };
-        Ok(Store {
+        let s = Store {
             paths,
             lib,
             images,
@@ -584,7 +589,12 @@ impl Store {
             changes: AtomicU64::new(0),
             view: View::All,
             last_batch: None,
-        })
+        };
+        if mended {
+            // without that number also at the next start, whatever happens in this one
+            let _ = s.write_library();
+        }
+        Ok(s)
     }
 
     pub fn paths(&self) -> &Paths {
@@ -2921,6 +2931,56 @@ mod tests {
         let st2 = Store::open(Paths::new(&d)).unwrap();
         assert_eq!(st2.games().len(), 2);
         assert_eq!(st2.game("steam:11").unwrap().playtime_secs, 10);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_value_of_another_shape_does_not_cost_the_library() {
+        let d = tmp("mended");
+        std::fs::create_dir_all(&d).unwrap();
+        let game = |id: &str| ScannedGame::new(Source::Steam, id, "Doom", true);
+        let lib = serde_json::json!({
+            "schemaVersion": 1,
+            "syncRev": 9,
+            "scanned": { "steam:1": game("1"), "steam:2": game("2") },
+            "user": {
+                "steam:1": { "favorite": "yes", "playtimeSecs": 7200, "note": "my note", "sessions": [{ "start": 100, "secs": 3600 }, { "start": "?", "secs": 1 }], "newer": 5 },
+                "steam:2": { "hidden": true, "playtimeSecs": 60 },
+            },
+            "collections": ["Shooters", 7],
+            "firstSeen": { "steam:1": "today", "steam:2": 5 },
+        });
+        std::fs::write(d.join("library.json"), lib.to_string()).unwrap();
+        let s = Store::open(Paths::new(&d)).unwrap();
+        assert!(s.open_warnings()[0].starts_with("mended: "));
+        let (a, b) = (&s.lib.user["steam:1"], &s.lib.user["steam:2"]);
+        assert_eq!((a.favorite, a.playtime_secs, a.note.as_deref(), a.sessions.len()), (false, 7200, Some("my note"), 1));
+        assert!(!s.lib.extra.contains_key("syncRev"), "sync does not take what was left out for a removal");
+        assert!(a.extra.contains_key("newer") && b.hidden && b.playtime_secs == 60);
+        assert_eq!((s.lib.scanned.len(), s.lib.collections.len(), s.lib.first_seen.len()), (2, 1, 1));
+        // nothing was saved in that session
+        drop(s);
+        let s = Store::open(Paths::new(&d)).unwrap();
+        assert!(s.open_warnings().is_empty() && !s.lib.extra.contains_key("syncRev"));
+        assert_eq!((s.lib.scanned.len(), s.lib.user["steam:1"].playtime_secs), (2, 7200));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Each game must not be tried together with all the others.
+    #[test]
+    fn a_large_library_is_mended_in_time() {
+        let d = tmp("mendlarge");
+        std::fs::create_dir_all(&d).unwrap();
+        let games: serde_json::Map<_, _> =
+            (0..2000).map(|i| (format!("steam:{i}"), serde_json::to_value(ScannedGame::new(Source::Steam, i.to_string(), "Doom", true)).unwrap())).collect();
+        let mut user: serde_json::Map<_, _> = (0..2000).map(|i| (format!("steam:{i}"), serde_json::json!({ "playtimeSecs": i }))).collect();
+        user["steam:7"]["favorite"] = "yes".into();
+        std::fs::write(d.join("library.json"), serde_json::json!({ "schemaVersion": 1, "scanned": games, "user": user }).to_string()).unwrap();
+        let t = std::time::Instant::now();
+        let s = Store::open(Paths::new(&d)).unwrap();
+        let took = t.elapsed();
+        assert_eq!((s.lib.scanned.len(), s.lib.user.len(), s.lib.user["steam:7"].playtime_secs), (2000, 2000, 7));
+        assert!(took.as_secs() < 5, "{took:?}");
         let _ = std::fs::remove_dir_all(&d);
     }
 

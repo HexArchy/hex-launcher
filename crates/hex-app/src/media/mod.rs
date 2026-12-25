@@ -194,7 +194,9 @@ fn adopt_backdrops(root: &Path, st: &mut hex_store::Store) {
     if !list.is_file() {
         return;
     }
-    let old = persist::read_json_lenient::<Old>(&list).ok().and_then(|r| r.0).unwrap_or_default();
+    // held by another program: it says which picture belongs to which game, so it waits for the next start
+    let Ok((old, _)) = persist::read_json_lenient::<Old>(&list) else { return };
+    let old = old.unwrap_or_default();
     let dir = root.join("backdrops");
     let mut left = false;
     for (id, p) in old.backdrops.iter().filter(|(_, p)| p.parent() == Some(dir.as_path()) && p.is_file()) {
@@ -613,6 +615,13 @@ mod tests {
         std::fs::write(d.join("media.json"), serde_json::json!({ "backdrops": { "steam:1": file, "steam:2": d.join("other.png") } }).to_string()).unwrap();
         let mut st = hex_store::Store::open(hex_store::Paths::new(&d)).unwrap();
         st.set_imported(vec![hex_core::ScannedGame::new(hex_core::Source::Steam, "1", "Doom", false)]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _scanner = std::fs::File::options().read(true).share_mode(4).open(d.join("media.json")).unwrap();
+            adopt_backdrops(&d, &mut st);
+            assert!(file.is_file());
+        }
         adopt_backdrops(&d, &mut st);
         let g = st.library().games.remove(0);
         assert_eq!(g.edited, ["hero"]);

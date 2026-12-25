@@ -259,6 +259,25 @@ impl ShopService {
         hex_store::persist::write_json_atomic(&self.wl_path, w).map_err(|e| e.to_string())
     }
 
+    /// Something the user did: it is on the disk when this is `Ok`, and not done at all when it is not. A file that was held at the start
+    /// is asked for once more before.
+    pub(crate) fn change<T>(&self, f: impl FnOnce(&mut Wishlist) -> T) -> Result<T, String> {
+        let mut w = self.lock();
+        if w.read_only {
+            let now = Wishlist::load(&self.wl_path);
+            if !now.read_only {
+                *w = now;
+            }
+        }
+        let before = w.clone();
+        let r = f(&mut w);
+        if *w == before && !w.read_only && self.wl_path.exists() {
+            return Ok(r);
+        }
+        self.try_save(&w).inspect_err(|_| *w = before)?;
+        Ok(r)
+    }
+
     /// Reads the wishlist again (a failed restore has put the old file back).
     pub fn reload(&self) -> Result<(), String> {
         let new = Wishlist::load(&self.wl_path);
@@ -379,10 +398,10 @@ impl ShopService {
         if !(currency.is_empty() || (currency.len() == 3 && currency.chars().all(|c| c.is_ascii_uppercase()))) {
             return Err("currency must be a three-letter code".into());
         }
-        let mut w = self.lock();
-        w.settings = ShopSettings { region, currency, ..s };
-        self.save(&w);
-        Ok(w.settings.clone().with_active())
+        self.change(|w| {
+            w.settings = ShopSettings { region, currency, ..s };
+            w.settings.clone().with_active()
+        })
     }
 
     pub fn badge(&self) -> bool {
@@ -654,20 +673,13 @@ impl ShopService {
         } else {
             title.to_string()
         };
-        {
-            let mut w = self.lock();
-            w.add(key, &name, self.now());
-            self.save(&w);
-        }
+        self.change(|w| w.add(key, &name, self.now()))?;
         let items = self.with_ctx(false, |ctx| self.wish_items(ctx, owned, false));
         items.into_iter().find(|i| i.item.key == key).ok_or_else(|| "not added".to_string())
     }
 
-    pub fn wishlist_remove(&self, key: &str) {
-        let mut w = self.lock();
-        if w.remove(key) {
-            self.save(&w);
-        }
+    pub fn wishlist_remove(&self, key: &str) -> Result<(), String> {
+        self.change(|w| w.remove(key)).map(drop)
     }
 
     /// Import the public Steam wishlist of the signed-in account. Owned games and games already listed are skipped.
@@ -681,22 +693,19 @@ impl ShopService {
         }
         let total = ids.len() as u32;
         let metas = self.with_ctx(true, |ctx| steam::meta(ctx, &ids, &ctx.settings.region, ctx.settings.names_lang(), true));
-        let mut added = 0;
-        {
-            let now = self.now();
-            let mut w = self.lock();
+        let now = self.now();
+        let new = |w: &mut Wishlist| {
+            let mut added = 0;
             for id in &ids {
                 let key = format!("steam:{id}");
                 let Some(m) = metas.get(id) else { continue };
-                if owned.check(&key, &m.name).owned {
-                    continue;
-                }
-                if w.add(&key, &m.name, now) {
+                if !owned.check(&key, &m.name).owned && w.add(&key, &m.name, now) {
                     added += 1;
                 }
             }
-            self.save(&w);
-        }
+            added
+        };
+        let Ok(added) = self.change(new) else { return ImportResult { added: 0, total, status: ImportStatus::Failed } };
         self.with_ctx(true, |ctx| self.wish_items(ctx, owned, true));
         ImportResult { added, total, status: ImportStatus::Ok }
     }

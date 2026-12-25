@@ -1864,10 +1864,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         let at_start = finished.load(Ordering::SeqCst);
-        // each worker may end its job, on a busy PC that takes a while
-        let mut asked = usize::MAX;
-        while asked != fetcher.1.load(Ordering::SeqCst) {
-            asked = fetcher.1.load(Ordering::SeqCst);
+        // until nobody asks any more: on a busy PC a worker may still be on its way to its last request
+        let mut asked = 0;
+        while std::mem::replace(&mut asked, fetcher.1.load(Ordering::SeqCst)) != asked {
             std::thread::sleep(Duration::from_millis(200));
         }
         let held = finished.load(Ordering::SeqCst);
