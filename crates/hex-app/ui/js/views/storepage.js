@@ -267,6 +267,7 @@ export function mountStorePage(root) {
     paintFocus(scrollIt);
   }
   function paintFocus(scrollIt) {
+    if (inDetails) return;   // a late answer builds the page anew under the details: the mark is theirs
     rows.forEach((r, i) => r.el.classList.toggle('is-focus', i === f));
     main.classList.toggle('is-focus', f === -1 && !main.hidden);
     more.classList.toggle('is-focus', f === -2 && !more.hidden);
