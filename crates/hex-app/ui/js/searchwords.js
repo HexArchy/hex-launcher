@@ -36,7 +36,7 @@ export const WORDS = {
   // launchers and accounts
   'st.add': 'установить поставить скачать новый магазин epic gog steam install download new store',
   'sh.row': 'избранное скрытые игры коллекции категории стим перенести импорт favourites favorites hidden games collections categories steam import',
-  'st.closed': 'ключ api steam key стим скрытый профиль достижения друзья не видны hidden profile achievements friends',
+  'st.closed': 'ключ api steam key стим закрытый_профиль private_profile скрытый профиль достижения друзья не видны hidden profile achievements friends',
   'set.lib.now': 'лаунчеры launchers сканировать обновить_список обновить_библиотеку поиск найти игры не видит не нашёл нет_игр мало_игр не_все_игры новые игра_пропала игра_исчезла game_disappeared game_gone rescan refresh scan find missing games new',
   'ran.row': 'низкий low фпс fps кадры кадров статтеры рывки фризы лаги тормозит дёргается плавность производительность статистика frames stutter lag smooth performance statistics fps_counter',
   'set.d.outside': 'замечать слежение notice outside track count time',

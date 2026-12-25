@@ -116,11 +116,11 @@ export function createSigninPage({ rl, show, isPage, rerender }) {
         if (s.todo.length) {
           rows.push({ key: 'h-todo', kind: 'head', label: t('sg.todo') });
           s.todo.forEach((i) => rows.push({ key: 'todo-' + i.store, kind: 'action', lead: i.store, label: sourceName(i.store), desc: i.name || '', value: t('acc.signIn'), run: () => signIn(i.store) }));
-          rows.push({ key: 'todo-all', kind: 'action', label: t('sg.todoAll'), run: () => act(() => api.signinShareSkip(null)) });
+          rows.push({ key: 'todo-all', kind: 'action', icon: 'close', label: t('sg.todoAll'), run: () => act(() => api.signinShareSkip(null)) });
         }
         if (s.links.length) {
           rows.push({ key: 'h-links', kind: 'head', label: t('sg.links') });
-          s.links.forEach((l) => rows.push({ key: 'link-' + l.id, kind: 'action', chev: true, label: nameOf(l), desc: linkText(l), run: () => linkMenu(l) }));
+          s.links.forEach((l) => rows.push({ key: 'link-' + l.id, kind: 'action', danger: true, label: nameOf(l), desc: linkText(l), run: () => linkMenu(l) }));
         }
         if (!s.pending) rows.push({ key: 'offer', kind: 'info', quiet: true, label: s.offer.length ? t('sg.offer', { text: offerText() }) : offerText() });
       }

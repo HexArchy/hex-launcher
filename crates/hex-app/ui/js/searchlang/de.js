@@ -109,7 +109,7 @@ export default {
     'upd.check': 'aktualisierung version neu',
     'fam.add.kid': 'kindersicherung kind kinder einschränken',
     'st.add': 'installieren shop neu',
-    'st.closed': 'schlüssel verborgenes_profil freunde trophäen fehlen',
+    'st.closed': 'schlüssel verborgenes_profil freunde trophäen fehlen privates_profil',
     'set.lib.now': 'launcher aktualisieren scannen spiel_fehlt keine_spiele findet_nicht',
     'ran.row': 'fps bilder ruckeln ruckler lag leistung statistik',
     'set.d.outside': 'erkennen ohne_hex zeit zählen',

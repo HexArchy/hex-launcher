@@ -109,7 +109,7 @@ export default {
     'upd.check': 'atualização versão nova',
     'fam.add.kid': 'controle_parental criança crianças limites',
     'st.add': 'instalar loja nova',
-    'st.closed': 'chave perfil_oculto amigos troféus',
+    'st.closed': 'chave perfil_oculto amigos troféus perfil_privado',
     'set.lib.now': 'launchers atualizar escanear falta_um_jogo não_encontra',
     'ran.row': 'fps quadros engasgos travadas lag desempenho estatísticas',
     'set.d.outside': 'detectar sem_hex contar tempo',

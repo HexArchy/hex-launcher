@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, feature, takeOverlayAt, returnTo, isChild } from '../state.js';
+import { state, set, subscribe, feature, takeOverlayAt, returnTo, isChild, gameById } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadAccounts, loadComponents } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
@@ -49,6 +49,11 @@ const shownRows = (rows, page) => {
   return isChild() ? left.filter((r, i) => r.kind !== 'head' || (left[i + 1] && left[i + 1].kind !== 'head')) : left;
 };
 
+/** What an assistant asked about, for people: the game or the words it looked for. The log keeps the arguments as they came (JSON, cut when long). */
+function askedFor(note) {
+  try { const a = JSON.parse(note), g = a.id && gameById(a.id); return g ? g.title : [a.text, a.term].find((x) => typeof x === 'string') || ''; } catch { return ''; }
+}
+
 export function mountSettings(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => goBack() }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('set.title'));
@@ -66,7 +71,7 @@ export function mountSettings(root) {
   const topKey = {};   // section of the first screen -> the entry used last, as long as Hex runs
   const below = { rl, show: (p) => open(p), isPage: (p) => page === p, rerender: () => { if (page === 'devices' || (page && !TOPS.includes(parentOf(page)))) render(); } };
   const sync = createSyncPage(below), signins = createSigninPage(below);
-  const away = createStreamPages({ rl, show: (p) => open(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
+  const away = createStreamPages({ rl, show: (p) => open(p), jump: (p) => jump(p), back: () => goBack(), rerender: () => { if (page === 'stream' || page === 'streamgames') render(); } });
   const phone = createPhonePage({ rl, isPage: (p) => page === p, rerender: () => { if (page === 'phone') render(); } });
   let wantKey = null;   // the row a link points at; its page may still be loading
   let cameFrom = null;   // { page, overlay, at }: this page was opened from there (the results of the search, the bell), and Back returns there
@@ -143,9 +148,11 @@ export function mountSettings(root) {
   const outside = (p) => (cameFrom && cameFrom.page === p && !cameFrom.below ? { overlay: cameFrom.overlay, at: cameFrom.at } : null);
   const outAgain = () => returnTo(cameFrom);
   const goBack = () => {
+    if (page === 'streamgames' && away.leave()) return;
     if (cameFrom && page === cameFrom.page && cameFrom.below) {
       const { below, before } = cameFrom;
       cameFrom = before; page = below.page; rl.fi = 0; render(true); rl.focusKey(below.key);
+      if (page === 'stream') away.load();   // sync may have been switched on there
       return;
     }
     if (cameFrom && (page ? page === cameFrom.page : TOPS.includes(cameFrom.page))) { outAgain(); return; }
@@ -279,11 +286,12 @@ export function mountSettings(root) {
       const n = state.notes;
       // the choice itself is on the page about the start of Hex, with the other things Hex does while nobody looks
       const tell = isChild() || !feature('notifications') ? [] : [{ key: 'nav-notices', kind: 'nav', label: t('set.n.toast'), run: () => jump('start', 'notices') }];
-      if (!n.items.length) return [...tell, ...(lost.has('notifications') ? pageLost('notifications', t('set.n.fail')) : [{ key: 'none', kind: 'info', label: t('set.n.none') }]), { key: 'about', kind: 'info', quiet: true, label: t('set.n.about') }];
+      const last = tell.length ? [{ key: 'h-tell', kind: 'head', label: t('set.title') }, ...tell] : [];
+      if (!n.items.length) return [...(lost.has('notifications') ? pageLost('notifications', t('set.n.fail')) : [{ key: 'none', kind: 'info', label: t('set.n.none') }]), { key: 'about', kind: 'info', quiet: true, label: t('set.n.about') }, ...last];
       seen(n.items);
       return [
         ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x, jump, outside('notifications')) })),
-        ...(tell.length ? [{ key: 'h-tell', kind: 'head', label: t('set.title') }, ...tell] : []),
+        ...last,
         ...awayRows([{ key: 'clear', label: t('set.n.clearIt'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) }]),
       ];
     },
@@ -313,15 +321,14 @@ export function mountSettings(root) {
         rows.push({ key: 'log', kind: 'nav', label: t('set.mcp.log'), desc: t('set.mcp.logHint'), run: () => open('mcplog') });
         if (m.trusted.length) rows.push({ key: 'forget', kind: 'action', label: t('set.mcp.forget'), desc: t('set.mcp.trusted', { names: m.trusted.join(', ') }), run: () => mcpSet({ forget: true }) });
       }
-      rows.push({ key: 'note', kind: 'info', quiet: true, label: t('set.mcp.note', { v: m.protocol }) });
-      if (m.enabled) rows.push(...awayRows([{ key: 'revoke', label: t('set.mcp.revokeAll'), desc: t('set.mcp.revokeHint'), run: () => confirm(rl.el('revoke'), t('set.mcp.revokeAsk'), t('set.mcp.revokeDo'), () => mcpSet({ revoke: true })) }], t('set.mcp.off2')));
+      if (m.enabled) rows.push({ key: 'note', kind: 'info', quiet: true, label: t('set.mcp.note', { v: m.protocol }) }, ...awayRows([{ key: 'revoke', label: t('set.mcp.revokeAll'), desc: t('set.mcp.revokeHint'), run: () => confirm(rl.el('revoke'), t('set.mcp.revokeAsk'), t('set.mcp.revokeDo'), () => mcpSet({ revoke: true })) }], t('set.mcp.off2')));
       return rows;
     },
 
     mcplog: () => {
       const rows = [];
       if (!data.mcpLog.length) rows.push({ key: 'none', kind: 'info', label: t('set.mcp.logEmpty') });
-      data.mcpLog.forEach((e, i) => rows.push({ key: 'e-' + i, kind: 'info', label: t('mcp.t.' + e.tool) === 'mcp.t.' + e.tool ? e.tool : t('mcp.t.' + e.tool), desc: noteAge({ at: e.at }) + ' · ' + e.client + (e.note ? ' · ' + e.note : ''), value: e.tool.startsWith('mcp_') || e.tool === 'revoke' ? '' : t('mcp.o.' + e.outcome) }));
+      data.mcpLog.forEach((e, i) => rows.push({ key: 'e-' + i, kind: 'item', label: t('mcp.t.' + e.tool) === 'mcp.t.' + e.tool ? e.tool : t('mcp.t.' + e.tool), desc: [noteAge({ at: e.at }), e.client === 'settings' ? '' : e.client, askedFor(e.note)].filter(Boolean).join('  ·  '), value: e.tool.startsWith('mcp_') || e.tool === 'revoke' ? '' : t('mcp.o.' + e.outcome) }));
       if (data.mcpLog.length) rows.push(...awayRows([{ key: 'clear', label: t('set.mcp.logClear'), run: () => confirm(rl.el('clear'), t('set.mcp.logClearAsk'), t('set.mcp.logClear'), async () => { try { await api.mcpAuditClear(); data.mcpLog = []; } catch (e) { console.error(e); } render(); }) }]));
       return rows;
     },

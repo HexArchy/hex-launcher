@@ -87,7 +87,7 @@ export default {
     'upd.check': '升级 版本 新版本',
     'fam.add.kid': '家长控制 小孩 限制 防沉迷',
     'st.add': '添加商店 安装 下载 新商店',
-    'st.closed': '密钥 私密 看不到好友 看不到奖杯',
+    'st.closed': '密钥 私密 看不到好友 看不到奖杯 未公开',
     'set.lib.now': '扫描 刷新 找不到游戏 游戏不见了 缺少',
     'ran.row': '帧率 帧数 卡 掉帧 性能 统计',
     'set.d.outside': '游戏时长 外部 记录',

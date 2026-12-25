@@ -8,12 +8,13 @@ import { lostRows } from './lost.js';
 import { openMenu } from './menu.js';
 import { askText } from './ask.js';
 import { toast } from './toast.js';
+import { gameThumb } from './art.js';
 
 const MAX_GAMES = 40;   // hex-app/src/stream/host.rs
 const GOOD_ID = /^[\w:.\-!+{}]{1,160}$/;
 
-/** `rl` = the settings row list; `show(page)` opens a settings page; `rerender()` redraws it; `back()` leaves the second page. */
-export function createStreamPages({ rl, show, rerender, back }) {
+/** `rl` = the settings row list; `show(page)` opens a settings page, `jump(page)` one that hangs elsewhere; `rerender()` redraws it; `back()` leaves the second page. */
+export function createStreamPages({ rl, show, jump, rerender, back }) {
   let busy = '', note = '', lost = false, reading = false;
   let picked = null;   // the games of the second page while they are being chosen
 
@@ -94,31 +95,45 @@ export function createStreamPages({ rl, show, rerender, back }) {
     if (!v.client && !v.others && !(s.host && s.host.installed)) return rows;
     rows.push({ key: 'h-know', kind: 'head', label: t('sm.know') });
     if (v.sync) rows.push({ key: 'tell', kind: 'toggle', label: t('sm.tell'), desc: t(busy === 'tell' ? 'set.d.working' : 'sm.tellHint'), on: v.tell, run: () => flipTell(v) });
-    else rows.push({ key: 'nosync', kind: 'info', quiet: true, label: t('sm.noSync') });
+    else rows.push({ key: 'nosync', kind: 'info', quiet: true, label: t('sm.noSync') }, { key: 'nav-sync', kind: 'nav', label: t('set.cat.sync'), run: () => jump('sync') });
     return rows;
   }
 
   // ---- single games
   const games = () => state.games.filter((g) => g.installed && !g.addon && !g.hidden && GOOD_ID.test(g.id)).sort((a, b) => a.title.localeCompare(b.title, locale()));
+  /** What the ticks change on the list of the host. */
+  function changed() {
+    const had = (state.streaming && state.streaming.host && state.streaming.host.games) || [];
+    return picked ? { add: [...picked].filter((id) => !had.includes(id)).length, del: had.filter((id) => !picked.has(id)).length } : { add: 0, del: 0 };
+  }
+  async function save() {
+    const { add, del } = changed();
+    if (!add && !del) { back(); return; }
+    const ok = await act('games', async () => { const r = await api.streamHostGames([...picked]); setStreamHost(r.status); note = t('sm.gamesDone', { name: r.status.name }); });
+    if (ok) { picked = null; toast(note, 7000); back(); }
+  }
+  /** On the way out: true while the page stays. It asks and does not save by itself, because the system may want an administrator's yes for it. */
+  function leave() {
+    if (busy === 'games') return true;   // the save leads out by itself
+    const { add, del } = changed();
+    if (!add && !del) return false;
+    openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('kg.save'), run: save }, { label: t('kg.drop'), run: () => { picked = null; back(); } }], { title: t('sm.leaveAsk'), index: 1 });
+    return true;
+  }
   function gamesPage() {
     const host = state.streaming && state.streaming.host;
     if (!host || !host.found) return [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }];
     const list = games(), own = new Set(list.map((g) => g.id));
     if (!picked) picked = new Set(host.games.filter((id) => own.has(id)));
-    const add = [...picked].filter((id) => !host.games.includes(id)).length, del = host.games.filter((id) => !picked.has(id)).length;
-    const save = async () => {
-      if (!add && !del) { back(); return; }
-      const ok = await act('games', async () => { const r = await api.streamHostGames([...picked]); setStreamHost(r.status); note = t('sm.gamesDone', { name: r.status.name }); });
-      if (ok) { picked = null; toast(note, 7000); back(); }
-    };
+    const { add, del } = changed();
     const flip = (id) => { if (picked.has(id)) picked.delete(id); else if (picked.size >= MAX_GAMES) { toast(t('sm.tooMany', { n: MAX_GAMES })); return; } else picked.add(id); rerender(); };
     if (!list.length && !host.games.length) return [{ key: 'none', kind: 'info', quiet: true, label: t('sm.gamesNone') }];
     return [
       { key: 'intro', kind: 'info', label: t('sm.gamesIntro') },
-      { key: 'save', kind: 'action', label: t('sm.save'), desc: add || del ? '' : t('sm.saveNone'), value: busy === 'games' ? t('set.d.working') : [add ? '+' + add : '', del ? '−' + del : ''].filter(Boolean).join('  '), run: save },
-      ...list.map((g) => ({ key: 'g-' + g.id, kind: 'toggle', label: g.title, on: picked.has(g.id), run: () => flip(g.id) })),
+      { key: 'save', kind: 'action', icon: 'check', label: t('sm.save'), desc: add || del ? '' : t('sm.saveNone'), value: busy === 'games' ? t('set.d.working') : [add ? '+' + add : '', del ? '−' + del : ''].filter(Boolean).join('  '), run: save },
+      ...list.map((g) => ({ key: 'g-' + g.id, kind: 'toggle', ...gameThumb(g), label: g.title, on: picked.has(g.id), run: () => flip(g.id) })),
     ];
   }
 
-  return { load, page, gamesPage };
+  return { load, page, gamesPage, leave };
 }

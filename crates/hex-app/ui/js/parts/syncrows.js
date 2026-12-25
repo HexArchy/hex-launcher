@@ -71,10 +71,10 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
     { label: t('sync.p.off'), run: () => openUp('lock', t('sync.p.offTitle'), t('sync.p.offNote'), t('sync.p.off')) },
   ], { title: t('sync.p.enter') });
   function lockRow() {
-    if (ASKS.includes(s.error)) return { key: 'lost', kind: 'action', label: t('sync.forgot'), desc: t('sync.lostHint'), run: () => setPassword(t('sync.lostTitle'), t('sync.lostText')) };
+    if (ASKS.includes(s.error)) return { key: 'lost', kind: 'action', chev: true, label: t('sync.forgot'), desc: t('sync.lostHint'), run: () => setPassword(t('sync.lostTitle'), t('sync.lostText')) };
     if (s.error === 'passwordGone') return null;
     const desc = !s.protected ? 'sync.lockHint' : s.askAgain ? 'sync.lockAgain' : 'sync.lockOn';
-    return { key: 'lock', kind: 'toggle', label: t('sync.lock'), desc: t(desc), on: s.protected, run: () => (s.protected ? lockMenu() : setPassword(t('sync.lock'), t('sync.p.newHint'))) };
+    return { key: 'lock', kind: 'action', chev: true, label: t('sync.p.enter'), desc: t(desc), value: t(s.protected ? 'sync.lockSet' : 'sync.lockNone'), run: () => (s.protected ? lockMenu() : setPassword(t('sync.lock'), t('sync.p.newHint'))) };
   }
 
   /** One line for the whole state: what is, since when, and the one thing that helps when something is wrong. */
@@ -82,11 +82,11 @@ export function createSyncPage({ rl, show, isPage, rerender }) {
     const again = () => act(() => api.syncNow());
     const row = (label, desc, run = again) => ({ key: 'now', kind: 'action', label, desc, value: s.lastOk ? fmtLastPlayed(s.lastOk) : '', run });
     if (busy || (s.running && !lost)) return { ...row(t('sync.st.run'), ''), value: '' };
-    const bad = (e, desc, run) => ({ ...row(errorText(e), desc, run), value: s.lastOk ? t('sync.st.last', { d: midSentence(fmtLastPlayed(s.lastOk)) }) : '' });
-    if (ASKS.includes(s.error)) return bad(s.error, t(s.error === 'passwordChanged' ? 'sync.act.enterNew' : 'sync.act.enter'), enter);   // an old one would open what somebody put back
+    const bad = (e, desc, run, chev = false) => ({ ...row(errorText(e), desc, run), chev, value: s.lastOk ? t('sync.st.last', { d: midSentence(fmtLastPlayed(s.lastOk)) }) : '' });
+    if (ASKS.includes(s.error)) return bad(s.error, t(s.error === 'passwordChanged' ? 'sync.act.enterNew' : 'sync.act.enter'), enter, true);   // an old one would open what somebody put back
     if (s.error === 'passwordGone') return bad(s.error, t('sync.act.gone'), () => openUp('now', t('sync.e.passwordGone'), t('sync.p.goneNote'), t('sync.p.goneGo')));
     if (s.error === 'lockWait') return row(t('sync.st.wait'), t('sync.act.wait'));
-    if (s.error) return ['noFolder', 'inHex', 'otherProfile'].includes(s.error) ? bad(s.error, t('sync.act.folder'), () => chooseMenu('now')) : bad(s.error, t('sync.act.again'));
+    if (s.error) return ['noFolder', 'inHex', 'otherProfile'].includes(s.error) ? bad(s.error, t('sync.act.folder'), () => chooseMenu('now'), true) : bad(s.error, t('sync.act.again'));
     if (s.newer) return row(t('sync.st.new'), t('sync.act.new'));
     if (s.away || s.waiting) return row(t('sync.st.wait'), t('sync.act.wait'));
     return row(t(s.lastOk ? 'sync.st.ok' : 'sync.st.soon'), t(s.open ? 'sync.act.open' : 'sync.act.now'));
