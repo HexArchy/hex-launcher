@@ -95,6 +95,7 @@ mod webview_policy;
 mod webview_rt;
 mod wikiinfo;
 mod winstate;
+mod workers;
 mod yearreview;
 
 use state::AppState;
@@ -374,6 +375,7 @@ fn main() {
     if vibepollo::has_flag(&args, vibepollo::FLAG_BIG) {
         vibepollo::LAUNCH_BIG.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    workers::start();
     stream::host::ask_at_start(&args);
     // diag::init() runs in `setup` because a second start is stopped by the single-instance plugin before that and must not rotate the log.
     let builder = tauri::Builder::default();
@@ -502,11 +504,11 @@ fn main() {
             diag::window_shown();
             #[cfg(target_os = "macos")]
             selfshot::start(&win);
-            state::start_art_pass(app.handle());
             saves::start(app.handle());
+            background::once_seen(app.handle(), start_hidden, state::start_art_pass);
             // a child profile has none of these, so nothing of them works in the background either
             if !family::is_child() {
-                accounts::start_background_sync(app.handle());
+                background::once_seen(app.handle(), start_hidden, accounts::start_background_sync);
                 shop::start_background(app.handle());
                 sync::start_background(app.handle());
                 signins::start_background(app.handle());

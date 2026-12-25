@@ -531,7 +531,7 @@ pub async fn mcp_revoke(app: AppHandle, state: State<'_, AppState>) -> CmdResult
 }
 
 /// Forgets "always allow" only, the token stays.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mcp_forget_clients(app: AppHandle, state: State<'_, AppState>) -> View {
     let mcp = state.mcp.clone();
     mcp.cfg.lock().unwrap_or_else(|p| p.into_inner()).always.clear();
@@ -540,12 +540,12 @@ pub fn mcp_forget_clients(app: AppHandle, state: State<'_, AppState>) -> View {
     view(&mcp)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mcp_audit(state: State<'_, AppState>, limit: Option<usize>) -> Vec<AuditEntry> {
     state.mcp.audit.recent(limit.unwrap_or(50).min(300))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mcp_audit_clear(app: AppHandle, state: State<'_, AppState>) {
     state.mcp.audit.clear();
     changed(&app);

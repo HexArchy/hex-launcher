@@ -853,13 +853,13 @@ pub fn friends_count(app: AppHandle) -> Count {
     app.state::<AppState>().friends.count()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_get_config(app: AppHandle) -> ConfigView {
     config_view(&app)
 }
 
 /// `enabled`: the master switch. `platform` + `on`: one platform. Turning something off removes its friends from the disk.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Option<String>, on: Option<bool>) -> CmdResult<ConfigView> {
     let st = app.state::<AppState>();
     let f = &st.friends;
@@ -897,7 +897,7 @@ pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Optio
     Ok(config_view(&app))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_link(app: AppHandle, key: String, other: String) -> CmdResult<()> {
     let f = &app.state::<AppState>().friends;
     if !f.link(&key, &other) {
@@ -907,7 +907,7 @@ pub fn friends_link(app: AppHandle, key: String, other: String) -> CmdResult<()>
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_unlink(app: AppHandle, key: String) -> CmdResult<()> {
     let f = &app.state::<AppState>().friends;
     if !f.unlink(&key) {

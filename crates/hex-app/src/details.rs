@@ -1042,7 +1042,7 @@ pub async fn get_store_size(app: AppHandle, id: String, lang: String) -> Result<
 }
 
 /// Open an https link on a Steam host in the default browser (trailers that the webview cannot play).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_external(url: String) -> Result<(), String> {
     // Steam's pages and CDNs, or the Riot CDN for a Riot game's trailer.
     let riot = url.starts_with("https://cmsassets.rgpub.io/");
