@@ -544,7 +544,7 @@ export const texts = {
   'store.regionUnknown': 'регіон не вказано',
   'store.addWish': 'У бажане',
   'store.removeWish': 'Прибрати з бажаного',
-  'store.offline': 'Немає зв\'язку з крамницею: показано збережені дані',
+  'store.offline': 'Немає зв\'язку: показано збережені дані',
   'store.loading': 'Завантажую...',
   'bk.listFail': 'Не вдалося прочитати папку копій',
   'store.pageFail': 'Не вдалося завантажити сторінку гри',

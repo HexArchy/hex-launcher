@@ -544,7 +544,7 @@ export const texts = {
   'store.regionUnknown': 'nie podano regionu',
   'store.addWish': 'Dodaj do listy życzeń',
   'store.removeWish': 'Usuń z listy życzeń',
-  'store.offline': 'Brak połączenia ze sklepem: widać zapisane dane',
+  'store.offline': 'Brak połączenia: widać zapisane dane',
   'store.loading': 'Wczytywanie...',
   'bk.listFail': 'Nie udało się odczytać folderu kopii zapasowych',
   'store.pageFail': 'Nie udało się wczytać strony gry',

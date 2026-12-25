@@ -544,7 +544,7 @@ export const texts = {
   'store.regionUnknown': '지역 표시 없음',
   'store.addWish': '찜 목록에 추가',
   'store.removeWish': '찜 목록에서 제거',
-  'store.offline': '스토어에 연결할 수 없어 저장된 데이터를 표시합니다',
+  'store.offline': '연결되어 있지 않아 저장된 데이터를 표시합니다',
   'store.loading': '불러오는 중…',
   'bk.listFail': '백업 폴더를 읽을 수 없습니다',
   'store.pageFail': '게임 페이지를 불러올 수 없습니다',

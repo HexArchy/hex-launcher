@@ -544,7 +544,7 @@ export const texts = {
   'store.regionUnknown': '未注明地区',
   'store.addWish': '加入愿望单',
   'store.removeWish': '移出愿望单',
-  'store.offline': '无法连接到商店：显示的是已保存的数据',
+  'store.offline': '没有连接：显示的是已保存的数据',
   'store.loading': '正在加载…',
   'bk.listFail': '无法读取备份文件夹',
   'store.pageFail': '无法加载游戏页面',

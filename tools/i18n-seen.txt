@@ -541,7 +541,7 @@ ui:store.regionsOf b2dc89
 ui:store.regionUnknown 471815
 ui:store.addWish a56ea8
 ui:store.removeWish 252a6e
-ui:store.offline 3a81d0
+ui:store.offline 2d6579
 ui:store.loading 47d2a5
 ui:bk.listFail 574e54
 ui:store.pageFail 2b8960
@@ -785,7 +785,7 @@ ui:note.free 2da8d9
 ui:note.found 195192
 ui:note.foundMore f36a9d
 ui:note.signin 761ed4
-ui:note.update 61bb58
+ui:note.update 5d67bb
 ui:note.updateHint 3d3126
 ui:set.p.theme efb52e
 ui:set.p.accent a3cb77

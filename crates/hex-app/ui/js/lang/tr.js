@@ -544,7 +544,7 @@ export const texts = {
   'store.regionUnknown': 'bölge belirtilmemiş',
   'store.addWish': 'İstek listesine ekle',
   'store.removeWish': 'İstek listesinden çıkar',
-  'store.offline': 'Mağazaya ulaşılamıyor: kayıtlı veriler gösteriliyor',
+  'store.offline': 'Bağlantı yok: kayıtlı veriler gösteriliyor',
   'store.loading': 'Yükleniyor...',
   'bk.listFail': 'Yedek klasörü okunamadı',
   'store.pageFail': 'Oyun sayfası yüklenemedi',

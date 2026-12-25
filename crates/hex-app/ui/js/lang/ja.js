@@ -544,7 +544,7 @@ export const texts = {
   'store.regionUnknown': '地域の記載なし',
   'store.addWish': 'ウィッシュリストに追加',
   'store.removeWish': 'ウィッシュリストから削除',
-  'store.offline': 'ストアに接続できません。保存済みのデータを表示しています',
+  'store.offline': '接続がありません。保存済みのデータを表示しています',
   'store.loading': '読み込んでいます…',
   'bk.listFail': 'バックアップフォルダーを読み取れませんでした',
   'store.pageFail': 'ゲームページを読み込めませんでした',

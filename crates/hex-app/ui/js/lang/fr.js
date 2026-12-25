@@ -544,7 +544,7 @@ export const texts = {
   'store.regionUnknown': 'région non précisée',
   'store.addWish': 'Ajouter aux souhaits',
   'store.removeWish': 'Retirer des souhaits',
-  'store.offline': 'Boutique injoignable : données enregistrées affichées',
+  'store.offline': 'Pas de connexion : données enregistrées affichées',
   'store.loading': 'Chargement…',
   'bk.listFail': 'Impossible de lire le dossier des copies',
   'store.pageFail': 'Impossible de charger la page du jeu',

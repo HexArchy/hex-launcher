@@ -544,7 +544,7 @@ export const texts = {
   'store.regionUnknown': 'Region nicht angegeben',
   'store.addWish': 'Auf die Wunschliste',
   'store.removeWish': 'Von Wunschliste entfernen',
-  'store.offline': 'Shop nicht erreichbar: Gespeicherte Daten werden gezeigt',
+  'store.offline': 'Keine Verbindung: Gespeicherte Daten werden gezeigt',
   'store.loading': 'Wird geladen…',
   'bk.listFail': 'Der Backup-Ordner konnte nicht gelesen werden',
   'store.pageFail': 'Die Spielseite konnte nicht geladen werden',

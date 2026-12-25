@@ -544,7 +544,7 @@ export const texts = {
   'store.regionUnknown': 'región sin indicar',
   'store.addWish': 'Añadir a deseados',
   'store.removeWish': 'Quitar de deseados',
-  'store.offline': 'Sin conexión con la tienda: se muestran datos guardados',
+  'store.offline': 'Sin conexión: se muestran datos guardados',
   'store.loading': 'Cargando…',
   'bk.listFail': 'No se pudo leer la carpeta de copias de seguridad',
   'store.pageFail': 'No se pudo cargar la página del juego',
