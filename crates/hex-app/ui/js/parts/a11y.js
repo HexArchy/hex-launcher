@@ -27,9 +27,16 @@ export function top() {
   }
   const card = document.querySelector('.joincard .focus');
   if (card) return card.closest('.joincard');
+  return page();
+}
+/** The open screen or overlay, or the viewer that lies over it inside of it. */
+export function page() {
   const base = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
   return base && base.querySelector(NESTED) || base;
 }
+
+/** The keyboard on the screen is open, and nothing lies over it that asks first. */
+export const oskHasKeys = (layer) => root.classList.contains('osk-open') && !layer.matches('#goodnight, #couch, #stage, .upd, .upd-full');
 
 /** The element that carries the visible focus in a layer. */
 function marked(layer) {
@@ -97,7 +104,7 @@ function follow() {
   if (seen) seen.takeRecords();   // what the key changed is seen now, not once more in a moment
   enterLayer(layer);
   const ae = document.activeElement, own = ae && ae !== document.body ? ae : null;
-  if (root.classList.contains('osk-open') && !layer.matches('#couch, #stage, .upd, .upd-full')) {   // the field keeps the focus, the key under the ring is its active descendant
+  if (oskHasKeys(layer)) {   // the field keeps the focus, the key under the ring is its active descendant
     const key = own && isField(own) && document.querySelector('.osk .on, .osk .focus');
     if (key) { key.id ||= 'a11y-k' + ++nr; if (own.getAttribute('aria-activedescendant') !== key.id) { own.setAttribute('aria-activedescendant', key.id); tell(key); } }
     return;

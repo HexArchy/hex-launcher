@@ -20,7 +20,7 @@ import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, cachedScrollers, MARK } from './nav.js';
 import { isInHead, enterHead, headCommand } from './backarrow.js';
 import { mountTouch } from './touch.js';
-import { followSoon, offMark, strayFocus, tabInside } from './parts/a11y.js';
+import { followSoon, offMark, strayFocus, tabInside, page as layerNow } from './parts/a11y.js';
 import { padKindOf, confirmsRight, createPads, pacer, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
 import { goToNext, canGoNext } from './undo.js';
@@ -156,14 +156,13 @@ export function mountInput(v) {   // v: the mounted views by name
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay, tile = state.focusId;
     const handled = dispatchInner(cmd, repeat);
     if (!layer || screen !== state.screen || overlay !== state.overlay || tile !== state.focusId || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
-    if (changedSince(before, layer)) return handled;
+    if (isInHead() || changedSince(before, layer)) return handled;   // on the arrow at the top nothing scrolls away under it
     if (edgeScroll(layer, cmd)) return true;
     if (cmd !== 'left' || repeat) return handled;
     if (overlay === 'friends') return v.friends.command('back');   // a panel at the right edge, without an arrow: Left is out of it
     if (enterHead(layer)) syncZone();
     return handled;
   }
-  const layerNow = () => (state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active'));
 
   // no key was pressed here, so the mode stays; only the focus must be seen
   remote = (cmd) => { if (state.input === 'mouse') setMode('kbd', true); root.classList.add('kbd'); return dispatch(cmd); };
