@@ -26,7 +26,7 @@ pub struct MadeUp {
     pub settings: Vec<(String, Value)>,
     pub games: Vec<Value>,
     web: Map<String, Value>,
-    online: bool,
+    pub online: bool,
     /// How often a page with `inTurn` was asked for.
     turns: RefCell<HashMap<String, usize>>,
 }

@@ -124,7 +124,8 @@ as text. `{ "status", "body" }` is another status, `null` a site that does not a
 Without `web` every page answers `{}`, which is what "nothing found" looks like.
 
 * `--set token=abc` sets a setting for one run, `--web <file.json>` adds pages from another file, `--lang de` asks in another language.
-* `--online` asks the real web, as Hex would.
+* `--online` asks the real web, as Hex would. The actions of a store that change something (install, update, move, uninstall) are then left out: they would really
+  happen.
 * An add-on that asks the web is tried a second time without any network. If it fails then, that is a warning.
 
 The code runs on your computer, outside the walls of Hex: test your own add-ons with it, not somebody else's.

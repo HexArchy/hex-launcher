@@ -237,7 +237,9 @@ fn handover(dir: &Path, a: &Args) -> Result<bool, String> {
 // ---------------------------------------------------------------- the add-on
 
 fn new(dir: &Path, a: &Args) -> Result<bool, String> {
-    let from_dir = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // `new .`: the folder one stands in has a name, too
+    let whole = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let from_dir = whole.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let name = a.get("name").unwrap_or(&from_dir);
     let id = a.get("id").map_or_else(|| author::id_for(name), str::to_string);
     let template = a.get("template").unwrap_or(if a.has("theme") { "theme" } else { "row" });

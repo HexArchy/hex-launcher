@@ -467,8 +467,14 @@ fn check_code(p: &package::Package, r: &mut Report) {
             break;
         }
     }
-    let bare_fetch = code.match_indices("fetch(").find(|(i, _)| !code[..*i].ends_with(|c: char| c == '.' || c == '_' || c == '$' || c.is_alphanumeric()));
-    if let Some((i, _)) = bare_fetch {
+    let bare =
+        |name: &str| code.match_indices(name).map(|x| x.0).find(|i| !code[..*i].ends_with(|c: char| c == '.' || c == '_' || c == '$' || c.is_alphanumeric()));
+    if let Some(i) = bare("eval(").or_else(|| bare("new Function(")) {
+        let hint =
+            "The sandbox makes no code out of text. Read data with JSON.parse; a bundler has a setting that writes plain code (devtool: false in webpack).";
+        r.add_at(Level::Warning, entry, line(i), None, "eval and new Function do not work", Some(hint.into()));
+    }
+    if let Some(i) = bare("fetch(") {
         r.add_at(
             Level::Warning,
             entry,
@@ -606,10 +612,13 @@ mod tests {
     fn a_silent_contribution_and_a_missing_permission_are_warnings() {
         let m = r#"{ "id": "dev.t.x", "name": "X", "version": "1.0.0", "apiVersion": 2, "author": "a", "entry": "main.js", "permissions": ["home.sections", "events.games"],
             "contributes": { "homeSections": [{ "id": "a", "title": "A" }], "events": ["game.started"] } }"#;
-        let r = check("warn", &[("hexaddon.json", m), ("main.js", "const x = await fetch('https://a.com'); hex.storage.get('a');"), ("types.d.ts", "")]);
+        let r = check(
+            "warn",
+            &[("hexaddon.json", m), ("main.js", "const x = await fetch('https://a.com'); hex.storage.get('a');\nmy.eval('1'); eval('1');"), ("types.d.ts", "")],
+        );
         let t = text(&r);
         assert!(r.ok, "{t}");
-        for needle in ["home.section'", "game.started'", "fetch() is not available", "hex.storage without"] {
+        for needle in ["home.section'", "game.started'", "fetch() is not available", "hex.storage without", "eval and new Function"] {
             assert!(t.contains(needle), "{needle} in\n{t}");
         }
         let good = "hex.on('home.section', () => []); hex.events.on('game.started', () => {});";

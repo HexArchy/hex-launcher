@@ -300,11 +300,14 @@ impl<'a> Trial<'a> {
 
     /// Serves the add-on's calls until it sends `kind` (and `id`), as the page of Hex does.
     fn wait(&mut self, ms: u64, kind: &str, id: u64) -> Result<Value, String> {
-        let end = Instant::now() + Duration::from_millis(ms);
+        let mut end = Instant::now() + Duration::from_millis(ms);
         loop {
             let left = end.saturating_duration_since(Instant::now());
             let Some(node) = &self.node else { return Err("it does not run any more".into()) };
-            let m = match node.from.recv_timeout(left) {
+            // asked while the page before was still under way: Hex loads those side by side, and here they come one after the other
+            let ready = node.from.try_recv().ok();
+            let beside = ready.is_some();
+            let m = match ready.map_or_else(|| node.from.recv_timeout(left), Ok) {
                 Ok(m) => m,
                 Err(RecvTimeoutError::Timeout) => {
                     self.node = None;
@@ -318,11 +321,15 @@ impl<'a> Trial<'a> {
             match text(&m, "t") {
                 "call" => {
                     self.calls += 1;
+                    let since = Instant::now();
                     let (method, params) = (text(&m, "method").to_string(), m.get("params").cloned().unwrap_or(json!({})));
                     let mut reply = match self.serve(&method, &params) {
                         Ok(v) => json!({ "ok": true, "value": v }),
                         Err((code, message)) => json!({ "ok": false, "error": { "code": code, "message": message } }),
                     };
+                    if beside && method == "net.fetch" {
+                        end += since.elapsed();
+                    }
                     reply["t"] = json!("reply");
                     reply["id"] = m["id"].clone();
                     if let Some(n) = &mut self.node {
@@ -759,6 +766,13 @@ impl<'a> Trial<'a> {
         let own = find(&|g| g["installed"] == json!(true));
         let old = find(&|g| g["updateAvailable"] == json!(true));
         let skip = |me: &Self, what: &str, why: &str| me.say("skipped", &format!("store.{what}: {why}"));
+        if self.up.online {
+            // it would really install and uninstall something, in the account whose key was given
+            for what in ["install", "update", "move", "uninstall"].into_iter().filter(|w| has(w)) {
+                skip(self, what, "with --online it would really happen. Press it in Hex, or test without --online");
+            }
+        }
+        let has = |c: &str| has(c) && (!self.up.online || matches!(c, "launch" | "progress"));
         if has("install") {
             match &free {
                 None => skip(self, "install", "every game of the answer is installed"),
