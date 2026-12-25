@@ -3,10 +3,10 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt, screenFromOverlay } from '../state.js';
+import { gameThumb } from '../parts/art.js';
 import { t } from '../i18n.js';
 import { sourceApp } from '../util.js';
 import { createRows } from '../parts/rows.js';
-import { rowPicture, onLostPicture } from '../parts/art.js';
 import { lostRows } from '../parts/lost.js';
 import { emptyPage } from '../parts/empty.js';
 import { allDownloads, describe, progressText, downloadMenu, retryAction, isBusy, readDownloads, reloadStores, updatable, updateAll } from '../downloads.js';
@@ -25,11 +25,11 @@ export function mountDownloads(root) {
     const to = state.downloadsFrom;
     set({ overlay: to && to.overlay, overlayAt: to && to.at, settingsPage: to && to.overlay === 'settings' ? 'downloads' : null });
   };
-  onLostPicture(list, () => render());
+  const picture = (d) => { const g = !d.own && !d.store && gameById(d.id); return g ? gameThumb(g) : {}; };
 
   function row(d, sec) {
     const key = sec + d.id;
-    const r = { key, kind: 'action', lead: d.store ? 'addon' : d.source, label: d.title, desc: describe(d), ...rowPicture(!d.own && !d.store && gameById(d.id)) };
+    const r = { key, kind: 'action', lead: d.store ? 'addon' : d.source, label: d.title, desc: describe(d), ...picture(d) };
     const asks = !d.store && state.prompts.find((p) => p.source === d.source && (p.id === d.id || (!p.id && d.wait === 'yourAnswer')));
     if (asks) return { ...r, desc: promptTitle(asks.kind, asks.source), value: showLabel(asks), run: () => showPrompt(asks) };
     if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, ...(a.page ? { kind: 'nav' } : {}), value: a.label, chev: !a.label, opens: a.opens, run: () => a.run(rl.el(key)), more: a.more && (() => a.more(rl.el(key))) } : r; }

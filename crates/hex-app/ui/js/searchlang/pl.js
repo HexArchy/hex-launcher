@@ -109,7 +109,7 @@ export default {
     'upd.check': 'aktualizacja wersja nowa',
     'fam.add.kid': 'kontrola_rodzicielska dziecko dzieci ograniczenia',
     'st.add': 'zainstalować sklep nowy',
-    'st.closed': 'klucz ukryty_profil znajomi trofea',
+    'st.closed': 'klucz ukryty_profil znajomi trofea prywatny_profil',
     'set.lib.now': 'launchery odświeżyć skanować brak_gry nie_widzi nie_znalazł',
     'ran.row': 'fps klatki przycina przycięcia lagi wydajność statystyki',
     'set.d.outside': 'wykrywać bez_hex liczyć czas',

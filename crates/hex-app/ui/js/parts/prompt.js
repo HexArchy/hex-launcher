@@ -12,6 +12,7 @@ import { isStageOpen } from './stage.js';
 
 let root = null, now = null, f = 0;   // now: { kind: 'prompt' | 'licence', key, btns, text?, back }
 let quiet = () => false;              // these cards come by themselves (menu.js, `calm`); a licence starts on its text and needs none
+let early = () => false;              // the first moment of a licence: a second press of Play does not mark "No"
 let done = null;                      // resolves the licence
 let wait = 0;                         // timer, only while a question cannot be shown yet
 const hidden = new Set();             // questions the user has put away
@@ -93,6 +94,7 @@ export function askLicence(title, text) {
     open({ kind: 'licence', key: 'licence', text: body, back: () => end(false), btns: [button(t('pr.lic.yes'), () => end(true)), button(t('pr.lic.no'), () => end(false), 'ghost')] }, head,
       [h('h2', null, head), h('p', null, t('pr.lic.hint')), body]);
     body.scrollTop = 0;
+    early = calm();
   });
 }
 
@@ -107,7 +109,7 @@ export function promptCommand(cmd) {
   else if (now.pair && step) { const end = now.btns.length - 1; if (step > 0 && f < end) { now.from = f; f = end; } else if (step < 0 && f === end) f = now.from ?? end - 1; }
   else if (cmd === 'left') f = f < 0 ? now.btns.length - 1 : Math.max(0, f - 1);
   else if (cmd === 'right') f = f < 0 ? now.btns.length - 1 : Math.min(now.btns.length - 1, f + 1);
-  else if (cmd === 'accept' && f >= 0) { now.btns[f].click(); return true; }
+  else if (cmd === 'accept') { if (f >= 0) { now.btns[f].click(); return true; } if (!early()) f = now.btns.length - 1; }   // from the text it goes to "No", it answers nothing
   paint();
   return true;
 }

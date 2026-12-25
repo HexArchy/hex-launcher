@@ -109,7 +109,7 @@ export default {
     'upd.check': 'mise_à_jour version nouvelle',
     'fam.add.kid': 'contrôle_parental enfant enfants limites',
     'st.add': 'installer boutique nouvelle',
-    'st.closed': 'clé profil_masqué amis trophées',
+    'st.closed': 'clé profil_masqué amis trophées profil_privé',
     'set.lib.now': 'launchers actualiser scanner jeu_manquant ne_trouve_pas',
     'ran.row': 'fps images saccades lag performances statistiques',
     'set.d.outside': 'repérer sans_hex compter temps',

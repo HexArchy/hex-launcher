@@ -1,5 +1,5 @@
 // The PS5-style row list shared by Settings and the game "Управление игрой" screen: keyed rows that are patched in place
-// (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
+// (switches animate, focus survives live updates). Row: { key, kind, label, desc, value, thumb (picture; `letter` stands in until there is one, the mark of a `lead` for one that does not load) | lead (launcher id) | avatar (Steam account), on, chev, sub, bar, run }.
 // kinds: tile (a small tile with an `icon`; only at the start of a list, COLS in a row, the list is a grid then) | nav | action | item (focusable text, does nothing) | toggle | radio | account | info (not focusable) | card (what the page is about: picture, label, desc; not focusable) | head (section title, not focusable) | block (an element of the page's own, `node`, always the same one; not focusable).
 // An action says more with `chev` (it lets choose: a menu, a field), `danger` (it takes something away, after a question) or `locked` (it asks for the PIN first).
 import { h, ico, enter, softTop, reducedMotion } from '../dom.js';
@@ -25,6 +25,8 @@ let filter = null;
 export const filterRows = (fn) => { filter = fn; };
 export const leftRows = (rows) => (filter ? filter(rows) : rows);
 
+const noPic = new Set();   // pictures that did not load
+
 export function createRows(list) {
   let rows = [], fIdx = [], fi = 0, sig = '', tiles = 0, col = 0;   // tiles: how many the list starts with; col: the column to return to
   const els = new Map();   // key -> element
@@ -47,7 +49,14 @@ export function createRows(list) {
     return el;
   }
 
+  /** A picture; with a `lead` its mark takes the place when it does not load. */
+  function thumbOf(el, r) {
+    const img = h('img', { class: 'st-thumb', src: r.thumb, alt: '', draggable: 'false', loading: 'lazy', decoding: 'async', dataset: { shape: r.shape || '' } });
+    if (r.lead) img.addEventListener('error', () => { noPic.add(r.thumb); const now = rowOf(el); if (now) fill(el, now); });
+    return img;
+  }
   function fill(el, r) {
+    if (r.lead && noPic.has(r.thumb)) r = { ...r, thumb: null };
     el.dataset.key = r.key;
     el.dataset.kind = r.kind;
     el.classList.toggle('sub', !!r.sub);
@@ -59,7 +68,7 @@ export function createRows(list) {
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
     const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.icon ? 'ic:' + r.icon : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
-    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? r.thumb === 'none' ? h('span', { class: 'st-thumb', dataset: { shape: r.shape || '' } }) : h('img', { class: 'st-thumb', src: r.thumb, alt: '', draggable: 'false', dataset: { shape: r.shape || '' } }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true', dataset: { shape: r.shape || '' } }, r.letter) : r.icon ? ico(r.icon) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
+    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? r.thumb === 'none' ? h('span', { class: 'st-thumb', dataset: { shape: r.shape || '' } }) : thumbOf(el, r) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true', dataset: { shape: r.shape || '' } }, r.letter) : r.icon ? ico(r.icon) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
     const mk = el.querySelector('.st-mk'), mkKey = r.mark ? r.mark.steamId || r.mark : '';   // whose value it is: a launcher id or an account
     if (mkKey !== (mk.dataset.src || '')) { mk.dataset.src = mkKey; mk.replaceChildren(...(mkKey ? [r.mark.steamId ? avatarEl(r.mark) : launcherMark(r.mark)] : [])); }

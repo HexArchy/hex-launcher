@@ -87,7 +87,7 @@ export default {
     'upd.check': 'güncelle sürüm yeni_sürüm yükselt',
     'fam.add.kid': 'ebeveyn_denetimi çocuklar sınır kısıtlama',
     'st.add': 'mağaza_ekle yükle indir yeni_mağaza',
-    'st.closed': 'api anahtar gizli arkadaşlar_görünmüyor kupalar_görünmüyor',
+    'st.closed': 'api anahtar gizli arkadaşlar_görünmüyor kupalar_görünmüyor gizli_profil',
     'set.lib.now': 'kütüphane_boş oyunlar_görünmüyor tara yenile bul oyun_yok eksik_oyunlar görmüyor yeni_oyunlar',
     'ran.row': 'fps kare donma takılma kasma akıcılık performans yavaş istatistik',
     'set.d.outside': 'süre_say dışarıdan takip',

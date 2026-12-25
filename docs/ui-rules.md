@@ -58,7 +58,7 @@ The name of a game stands once at its tile: under it when it has a picture (in t
 
 A message (`toast()`) stands in the strip of the hint bar, where no screen has a control, and the bar gives way meanwhile; the button in it shows the key that does the same.
 
-A list of games has a picture in front of every name: `gameIcon()` (`js/parts/art.js`) shows the mark of the store when the game has none. A list that scrolls fades out at its edge (`softTop()` in `js/dom.js`), it is never cut through a row. Where rows are left below and none lies across the edge, a list of `createRows()` shows the small arrow of Home there by itself.
+A list of games has a picture in front of every name: `gameIcon()`, in a row of `js/parts/rows.js` `gameThumb()` (both `js/parts/art.js`), shows the mark of the store when the game has none. A list that scrolls fades out at its edge (`softTop()` in `js/dom.js`), it is never cut through a row. Where rows are left below and none lies across the edge, a list of `createRows()` shows the small arrow of Home there by itself.
 
 The menu of a row opens at the right, by the value it changes, and leaves the names of the rows in sight. The menu of a game never covers the game's large name: it stands beside it or above it. A choice of one of several starts on the one that is ticked, by itself (`openMenu`).
 
