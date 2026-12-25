@@ -1,4 +1,4 @@
-// The endurance of the interface: one headless Edge on the mocks and a player who presses quickly and without sense, thousands of times, with a pad, the
+// The endurance of the interface: one headless Edge on the mocks and a player who presses quickly and without sense, a thousand times a minute, with a pad, the
 // keyboard and the mouse, while games start and end, downloads run, questions come, the network goes and the library is suddenly empty or huge.
 // After every few presses it looks at what must always hold (see `check` and `goHome` below). About a minute.
 //   node tools/monkey.mjs                       a new seed, about a minute
@@ -20,7 +20,7 @@ const SEED = +arg('seed', Date.now() % 1e6), SECS = +arg('secs', 60), SHRINK = +
 const WORLDS = ['home/0', 'home/0&many&dlall&fon', 'home/0&child&kids', 'home/0&few=0', 'home/0&offline&nonet', 'settings', 'home/0&colls&pins&longplay', 'page/1&tmock', 'library/all&huge', 'store/deals', 'friends&fmock&social',
   'home/0&kidparent', 'media&favs', 'downloads&dlall', 'search/an', 'stats', 'whatplay', 'storage', 'home/0&manage', 'settings/profiles&kidparent', 'store/catalog', 'home/0&few=1', 'trophies&tmock', 'page/0&info', 'settings/stores&emus',
   'home/0&fail=get_stats.trophies_.media_.friends_.shop_', 'home/0&playfail', 'home/0&prelaunch', 'home/0&nostart', 'arrange&colls&pins', 'settings/system', 'library/all&colls', 'stats&histp', 'home/0&macos', 'home/0&linux&deck', 'home/0&onegame', 'settings/sync&syncon', 'settings/phone&phon', 'store/wishlist', 'home/0&mods', 'home/0&saves&syncon', 'home/0&gamescreen', 'page/1&help', 'settings/addons', 'home/8&copies'];
-const PRESSES = 150;
+const PRESSES = 220;
 
 const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, V: 8, S: 9, L3: 10, R3: 11, U: 12, D: 13, L: 14, R: 15 };
 /** What the player likes, with weights: enough "yes" to get deep, enough "back" to come out again. */
@@ -324,20 +324,20 @@ async function next(rnd, p, stretch) {
   if (/upd-full.*last/.test(s?.where)) return ['say:update-end', 'check'];   // here Hex would close for its installer
   const pick = (list) => { let r = rnd() * list.reduce((n, [, w]) => n + w, 0); for (const [k, w] of list) if ((r -= w) < 0) return k; return list[0][0]; };
   const out = [], r = rnd();
-  const device = r < .5 ? 'pad' : r < .82 ? 'key' : 'mouse';
-  for (let i = 3 + Math.floor(rnd() * 8); i > 0; i--) {
+  const device = r < .36 ? 'pad' : r < .88 ? 'key' : 'mouse';
+  for (let i = 4 + Math.floor(rnd() * 12); i > 0; i--) {
     if (device === 'pad') { const q = rnd(); out.push(q < .04 ? `stick:${rnd() < .5 ? -1 : 1}*${80 + Math.floor(rnd() * 160)}` : q < .08 ? `pad:${pick([['D', 3], ['R', 2], ['U', 1], ['L', 1]])}*${350 + Math.floor(rnd() * 250)}` : 'pad:' + pick(PADS)); } else if (device === 'key') { const k = pick(KEYS); out.push('key:' + (k === ' ' ? 'Space' : k)); } else {
       const q = rnd(), at = rnd() < .85 && !out.length ? await p.h.call(`__mk.target(${rnd()}) || 0`) : null, [x, y] = at || [Math.floor(rnd() * 1920), Math.floor(rnd() * 1080)];
       out.push(q < .55 ? `click:${x},${y}` : q < .7 ? `right:${x},${y}` : q < .85 ? `move:${x},${y}` : `wheel:${x},${y},${rnd() < .6 ? 300 : -300}`);
       if (out.length > 1 && q < .7) out[out.length - 1] = `move:${x},${y}`;   // where the next click goes is only known when the last one is done
       if (i > 2) i = 2;
     }
-    if (rnd() < .08) out.push('wait:' + Math.floor(rnd() * 250));
+    if (rnd() < .05) out.push('wait:' + Math.floor(rnd() * 200));
   }
   if (rnd() < .16) out.push('say:' + EVENTS[Math.floor(rnd() * EVENTS.length)]);
   out.push('check');
   if (rnd() < .3) { const hs = await p.h.call('__mk.hints()') || []; if (hs.length) out.push('hint:' + hs[Math.floor(rnd() * hs.length)], 'check'); }
-  if (stretch > 0 && stretch % 6 === 0) out.push('home');
+  if (stretch > 0 && stretch % 7 === 0) out.push('home');
   return out;
 }
 

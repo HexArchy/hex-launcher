@@ -154,3 +154,16 @@ test('a hundred trophies come in pieces, all of them', async () => {
   assert.equal(n(), 60);
   p.end();
 });
+
+test('opened again it starts at its top, with the ring there', async () => {
+  const p = open(true, () => about('words'), { game_sessions: () => played, get_game_news: () => [{ at: 1, title: 'Patch', lead: '' }] });
+  await sleep(300);
+  const first = p.ring();
+  p.det.command('down'); p.det.command('down');
+  assert.notEqual(p.ring(), first);
+  p.det.reset();
+  p.det.open(p.game);
+  await sleep(50);
+  assert.equal(p.ring(), first);
+  p.end();
+});
