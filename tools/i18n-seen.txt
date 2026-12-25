@@ -339,11 +339,6 @@ ui:toast.hidden 35f2e4
 ui:toast.unhidden ae87f7
 ui:toast.fav 0f08ac
 ui:toast.unfav 3e9a32
-ui:notice.undone b8ad5c
-ui:notice.undoLost 2f89c5
-ui:notice.mended b540f0
-ui:notice.restored 5bdc64
-ui:notice.reset ec4973
 ui:toast.refreshed a23ace
 ui:toast.upToDate ce29b7
 ui:toast.refreshFail 9dad9a
@@ -2439,7 +2434,7 @@ ui:fam.freeDays 2571e9
 ui:fam.freeWhich 37b498
 ui:fam.freeBoth 01a726
 ui:fam.today e529e6
-ui:fam.played 4e348f
+ui:fam.played 0c268a de=4e348f es=4e348f fr=4e348f ja=4e348f ko=4e348f pl=4e348f pt-BR=4e348f tr=4e348f uk=4e348f zh-CN=4e348f
 ui:fam.playedLeft f23a10
 ui:fam.over cbb415
 ui:fam.calm 8feab3

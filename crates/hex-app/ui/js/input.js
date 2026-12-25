@@ -224,7 +224,7 @@ export function mountInput(v) {   // v: the mounted views by name
       }
       if (cmd === 'up') { if (!repeat) enterFrom(zi, -1); return true; }
       if (cmd === 'down') { if (!enterFrom(zi, 1)) leaveZone(); return true; }
-      if (cmd === 'accept') { ae.click(); return true; }
+      if (cmd === 'accept') { ae.click(); if (ae.closest('.tabs')) leaveZone(); return true; }   // Games, Store: into the section, as LB / RB do
       if (cmd === 'back') { leaveZone(); return true; }
       return false;
     }
