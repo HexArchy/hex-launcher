@@ -85,6 +85,8 @@ export const texts = {
   'launch.stuckTitle': 'Gra się nie uruchomiła',
   'launch.never': 'Gra „{t}” się nie uruchomiła',
   'launch.why.launcher': 'Launcher tej gry nie jest zainstalowany',
+  'launch.why.saves': 'Trwa przywracanie zapisów: poczekaj minutę',
+  'launch.why.unknown': 'Hex nie wie, czym uruchomić tę grę: otwórz ją w jej launcherze',
   'launch.why.file': 'Nie znaleziono pliku gry: dysk jest odłączony albo grę usunięto',
   'launch.why.denied': 'Windows nie pozwolił na uruchomienie',
   'stage.label': 'Uruchamianie „{t}”',
