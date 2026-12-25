@@ -679,6 +679,9 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 * Native ids: Steam appid; Epic `AppName`; EA offer id (`Origin.OFR.x.y`, else `content-<id>`); Riot `<product>.<patchline>` (`valorant.live`);
   GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`);
   Xbox package family name (`Contoso.Racer_8wekyb3d8bbwe`).
+* Epic's per-user launcher (`epic.rs`, `read_log`, also used by `hex-downloads`): the last line of an install in `installations.jsonl` counts. An install with a
+  `parentInstallationId` or `isFab` is no game. `complete:false` after a complete line of the same folder, with the game's files still there, is an update: the game stays installed.
+  Names: `cache\<environment>\catalog-cache.json`, `import-scan\v1-items`, the classic launcher, the folder.
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
   EA `origin2://game/launch/?offerIds=<content ids of the installed copy, else the offer>&autoDownload=1` (also its install); Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
   GOG `GalaxyClient.exe /launchViaAutostart /gameId=<id> /command=runGame /path=<folder>` only with the setting `gogGalaxy` (off by default), Galaxy on the PC and no launch options of the game's own (`gogstart.rs`: when no game comes the user is asked, nothing starts by itself), else the exe from the registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `Battle.net.exe --exec="launch CODE"` (asked again while the client is starting), test realms and WoW Classic by their page (`--game= --gamepath= --productcode=`);

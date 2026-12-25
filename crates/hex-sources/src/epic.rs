@@ -1,7 +1,7 @@
 //! Epic Games adapter: read-only. Installed games come from `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests\*.item`
 //! (the classic launcher) and from the per-user launcher (installed under `%LocalAppData%\Epic Games\Launcher`), which keeps
 //! its installs in `installations.jsonl` of its data folder (`HKCU\Software\Epic Games\EpicGamesLauncher\AppDataPath`, by
-//! default `%LocalAppData%\com.epicgames.eglv2`); owned titles from the classic launcher's catalog cache
+//! default `%LocalAppData%\com.epicgames.eglv2`; names from `cache\<environment>\catalog-cache.json` there); owned titles from the classic launcher's catalog cache
 //! (`Data\Catalog\catcache.bin`) when it exists. Launching goes through the `com.epicgames.launcher://` protocol; nothing is
 //! executed here.
 
@@ -10,9 +10,13 @@ use crate::report;
 use crate::util::{exe_from_command, in_reach, is_away, program_data, read_text, win_path};
 use base64::Engine;
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
+use serde::de::IgnoredAny;
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 #[derive(Debug, Default, Clone)]
 pub struct EpicSource {
@@ -368,6 +372,111 @@ impl InstallLog {
     }
 }
 
+/// One item of the per-user launcher's catalogue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CatItem {
+    title: Option<String>,
+    addon: bool,
+}
+type CatFile = BTreeMap<String, CatItem>;
+
+/// Larger files of the launcher are left alone, and so are folders beyond this many.
+const CATALOG_MAX: u64 = 32 * 1024 * 1024;
+const CATALOG_FOLDERS: usize = 8;
+
+/// `{"items":{"<item id>":{"item":{"title":..,"mainGameItem":..}}}}`; `None`: something else.
+fn parse_user_catalog(bytes: &[u8]) -> Option<CatFile> {
+    // a value of another kind than expected is skipped, not the end of the file
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Loose<T> {
+        Is(T),
+        Other(IgnoredAny),
+    }
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Main {
+        Id(String),
+        Item(BTreeMap<String, IgnoredAny>),
+        Other(IgnoredAny),
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Item {
+        title: Option<Loose<String>>,
+        main_game_item: Option<Main>,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Entry {
+        item: Option<Item>,
+        main_game_item: Option<Main>,
+    }
+    #[derive(Deserialize)]
+    struct File {
+        items: BTreeMap<String, Entry>,
+    }
+    let names_one = |m: &Option<Main>| match m {
+        Some(Main::Id(s)) => !s.is_empty(),
+        Some(Main::Item(m)) => !m.is_empty(),
+        Some(Main::Other(_)) | None => false,
+    };
+    let clean = |t: Loose<String>| match t {
+        Loose::Is(s) => Some(s.trim().to_string()).filter(|s| (1..=300).contains(&s.chars().count()) && !s.chars().any(char::is_control)),
+        Loose::Other(_) => None,
+    };
+    let file: File = serde_json::from_slice(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes)).ok()?;
+    let one = |e: Entry| {
+        let beside = names_one(&e.main_game_item);
+        let (title, within) = e.item.map_or((None, false), |i| (i.title.and_then(clean), names_one(&i.main_game_item)));
+        CatItem { title, addon: beside || within }
+    };
+    Some(file.items.into_iter().map(|(id, e)| (id, one(e))).collect())
+}
+
+/// The per-user launcher's catalogue, `cache\<environment>\catalog-cache.json`: the names of its games. A file is read again only when
+/// it changed. The later file counts more, so `prod` stands last.
+fn user_catalog(root: &Path) -> Vec<Arc<CatFile>> {
+    const NAME: &str = "catalog-cache.json";
+    type Seen = BTreeMap<PathBuf, (SystemTime, u64, Option<Arc<CatFile>>)>;
+    static SEEN: Mutex<Seen> = Mutex::new(BTreeMap::new());
+    let dirs = std::fs::read_dir(root.join("cache")).into_iter().flatten().flatten();
+    let mut files: Vec<(bool, PathBuf)> =
+        dirs.map(|e| (e.file_name().eq_ignore_ascii_case("prod"), e.path().join(NAME))).filter(|(_, p)| p.is_file()).collect();
+    files.sort();
+    files.drain(..files.len().saturating_sub(CATALOG_FOLDERS));
+    let mut out = Vec::new();
+    for (_, p) in files {
+        report::path("per-user launcher catalogue", &p);
+        let Some((at, len)) = std::fs::metadata(&p).ok().and_then(|m| Some((m.modified().ok()?, m.len()))) else { continue };
+        if len > CATALOG_MAX {
+            report::problem(NAME, "too large");
+            continue;
+        }
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let known = seen.get(&p).filter(|(t, n, _)| (*t, *n) == (at, len)).map(|s| s.2.clone());
+        let read = match known {
+            Some(k) => k,
+            None => match std::fs::read(&p) {
+                Ok(b) => {
+                    let read = parse_user_catalog(&b).map(Arc::new);
+                    seen.insert(p, (at, len, read.clone()));
+                    read
+                }
+                Err(e) => {
+                    report::unreadable(NAME, &e);
+                    continue;
+                }
+            },
+        };
+        match read {
+            Some(c) => out.push(c),
+            None => report::problem(NAME, "unknown format"),
+        }
+    }
+    out
+}
+
 /// What the launcher's copy of a classic manifest (`import-scan\v1-items\*.item`) says about an app.
 #[derive(Default)]
 struct ItemCopy {
@@ -376,8 +485,8 @@ struct ItemCopy {
     exe: Option<String>,
 }
 
-/// The installs of the per-user launcher as games. Titles, sizes and the DLC filter come from the launcher's copy of the
-/// classic manifests when it has one. A game without a title has an empty one: `scan` looks further.
+/// The installs of the per-user launcher as games. Titles come from its catalogue, else like the sizes from its copy of the classic
+/// manifests; both also say what is an add-on. A game without a title has an empty one: `scan` looks further.
 fn scan_user_data(root: &Path) -> Result<Vec<ScannedGame>, SourceError> {
     let file = root.join("installations.jsonl");
     if !report::path("per-user launcher installs", &file) {
@@ -419,15 +528,22 @@ fn scan_user_data(root: &Path) -> Result<Vec<ScannedGame>, SourceError> {
             report::dropped(&i.app, why);
         }
     }
+    let catalog = user_catalog(root);
     let mut out = Vec::new();
     for i in log.installed() {
         if skip.contains(&i.app) || i.app.starts_with("UE_") {
             report::dropped(&i.app, "DLC or engine (per-user launcher)");
             continue;
         }
+        let named: Vec<&CatItem> = catalog.iter().rev().filter_map(|c| c.get(&i.item)).collect();
+        if named.first().is_some_and(|c| c.addon) {
+            report::dropped(&i.app, "DLC / add-on (the launcher's catalogue)");
+            continue;
+        }
         let dir = win_path(&i.dir);
         let m = meta.remove(&i.app).unwrap_or_default();
-        let mut g = ScannedGame::new(Source::Epic, i.app.clone(), m.title.unwrap_or_default(), false);
+        let title = named.iter().find_map(|c| c.title.clone()).or(m.title);
+        let mut g = ScannedGame::new(Source::Epic, i.app.clone(), title.unwrap_or_default(), false);
         if installed_in(&dir) {
             g.installed = true;
             g.install_dir = Some(dir);

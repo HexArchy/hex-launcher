@@ -55,6 +55,67 @@ fn only_games_of_the_log_are_games() {
 }
 
 #[test]
+fn games_carry_names_and_never_ids() {
+    let pc = Pc::new("names");
+    let id = "0123456789abcdef0123456789abcdef";
+    let title = || {
+        let games = pc.scan();
+        let g = games.iter().find(|g| g.native_id == id).cloned();
+        if let Some(g) = &g {
+            let g = Game::merge(g.clone(), &hex_core::UserState::default());
+            let link = EpicSource::with_roots(pc.0.join("classic"), pc.0.join("user")).launch_cmd(&g).unwrap();
+            assert_eq!(link, LaunchCmd::uri(format!("com.epicgames.launcher://apps/n%3Ai%3A{id}?action=launch&silent=true")));
+        }
+        g.map(|g| g.title)
+    };
+    let cat = |env: &str, items: serde_json::Value| pc.put(&format!("user/cache/{env}/catalog-cache.json"), &serde_json::json!({ "items": items }).to_string());
+    pc.put("games/Moss Garden/g.exe", "x");
+    let line = serde_json::json!({"installationId": "1", "artifactId": id, "namespace": "n", "itemId": "i", "dir": pc.dir("Moss Garden")});
+    pc.after(&[line]);
+    assert_eq!(title().as_deref(), Some("Moss Garden"), "no name anywhere: the folder's");
+    pc.put(
+        "classic/Manifests/a.item",
+        &serde_json::json!({"AppName": id, "DisplayName": "Moss Garden: Classic", "InstallLocation": pc.dir("none")}).to_string(),
+    );
+    assert_eq!(title().as_deref(), Some("Moss Garden: Classic"));
+    pc.put("user/import-scan/v1-items/a.item", &serde_json::json!({"AppName": id, "DisplayName": "Moss Garden: Copy"}).to_string());
+    assert_eq!(title().as_deref(), Some("Moss Garden: Copy"));
+    cat("stage", serde_json::json!({"i": {"item": {"title": "Test build"}}}));
+    cat("prod", serde_json::json!({"i": {"item": {"title": " Moss Garden II ", "mainGameItem": null}}, "x": {"item": {"title": 5}}, "y": {}}));
+    cat("zeta", serde_json::json!({"i": {"item": {"title": "Another test build"}}}));
+    assert_eq!(title().as_deref(), Some("Moss Garden II"));
+    cat("prod", serde_json::json!({"i": {"item": {"title": "two\nlines"}}}));
+    assert_eq!(title().as_deref(), Some("Another test build"), "no name to be shown: the next best");
+    std::fs::remove_file(pc.0.join("classic/Manifests/a.item")).unwrap();
+    for main in
+        [serde_json::json!({"item": {"title": "Extra", "mainGameItem": {"id": "m"}}}), serde_json::json!({"item": {"title": "Extra"}, "mainGameItem": "m"})]
+    {
+        cat("prod", serde_json::json!({ "i": main }));
+        assert_eq!(title(), None, "an add-on");
+    }
+}
+
+#[test]
+fn a_catalogue_that_cannot_be_used_costs_only_the_names() {
+    let pc = Pc::new("catalogue");
+    let dir = pc.0.join("user");
+    let file = "user/cache/prod/catalog-cache.json";
+    let problems = || report::problems_of(|| assert!(user_catalog(&dir).is_empty()));
+    assert!(problems().is_empty(), "none is there");
+    for bad in ["", "[]", "{\"items\":[1]}", "{\"other\":{}}", "{\"items\":{\"i\":"] {
+        pc.put(file, bad);
+        assert_eq!(problems(), ["catalog-cache.json: unknown format"], "{bad}");
+    }
+    assert_eq!(problems(), ["catalog-cache.json: unknown format"], "said every time, not only when the file is read");
+    // only its length is looked at
+    std::fs::File::options().write(true).open(pc.0.join(file)).unwrap().set_len(CATALOG_MAX + 1).unwrap();
+    assert_eq!(problems(), ["catalog-cache.json: too large"]);
+    let bom = "\u{feff}{\"items\":{\"i\":{\"item\":{\"title\":\"Moss\"}}}}";
+    let want = CatItem { title: Some("Moss".into()), addon: false };
+    assert_eq!(parse_user_catalog(bom.as_bytes()), Some(BTreeMap::from([("i".to_string(), want)])));
+}
+
+#[test]
 fn reading_the_log() {
     let log = read_log(LOG);
     assert_eq!((log.header_version, log.installs.len()), (Some(1), 5));
