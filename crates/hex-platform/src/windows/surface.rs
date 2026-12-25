@@ -12,7 +12,7 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
 use windows::core::{w, Interface, HSTRING};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, COLORREF, HANDLE, HMODULE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_F};
 use windows::Win32::Graphics::Direct2D::{
     D2D1CreateFactory, ID2D1Brush, ID2D1DeviceContext5, ID2D1Factory, ID2D1RenderTarget, ID2D1SolidColorBrush, D2D1_DRAW_TEXT_OPTIONS_CLIP,
@@ -54,9 +54,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::Shell::{SHCreateMemStream, SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetWindowThreadProcessId, IsWindow, MsgWaitForMultipleObjectsEx,
-    PeekMessageW, RegisterClassW, SetForegroundWindow, ShowWindow, TranslateMessage, HTTRANSPARENT, MA_NOACTIVATE, MSG, MWMO_INPUTAVAILABLE, PM_REMOVE,
-    QS_ALLINPUT, SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WM_HOTKEY, WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    PeekMessageW, RegisterClassW, SetForegroundWindow, SetLayeredWindowAttributes, ShowWindow, TranslateMessage, HTTRANSPARENT, LWA_ALPHA, MA_NOACTIVATE, MSG,
+    MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WM_HOTKEY, WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 fn failed(what: &'static str) -> impl Fn(windows::core::Error) -> PlatformError {
@@ -523,20 +523,32 @@ fn style(focus: bool) -> WINDOW_EX_STYLE {
     }
 }
 
+/// The window itself, not shown yet. Whoever gets it destroys it.
+fn frame(area: Area, focus: bool) -> windows::core::Result<HWND> {
+    // SAFETY: plain calls with locals that outlive them; class name and procedure are static.
+    unsafe {
+        let me = GetModuleHandleW(None)?.into();
+        // a second registration fails and changes nothing
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: me, lpszClassName: w!("HexOverlay"), ..Default::default() });
+        let dpi = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let (w, h) = (area.width as i32, area.height as i32);
+        let made = CreateWindowExW(style(focus), w!("HexOverlay"), w!("Hex"), WS_POPUP, area.left, area.top, w, h, None, None, Some(me), None);
+        SetThreadDpiAwarenessContext(dpi);
+        let window = made?;
+        // Windows shows a layered window only once its opacity was said ("Window Features"); without it nobody would see why the keys are gone
+        SetLayeredWindowAttributes(window, COLORREF(0), 255, LWA_ALPHA).inspect_err(|_| {
+            let _ = DestroyWindow(window);
+        })?;
+        Ok(window)
+    }
+}
+
 impl Window {
     fn new(area: Area, focus: bool) -> windows::core::Result<Window> {
         let gpu = Gpu::new()?;
-        // SAFETY: plain calls with locals that outlive them; class name and procedure are static; the window is destroyed in `drop`, or here
-        // when something after it fails.
+        // SAFETY: plain calls on objects this value owns; the window is destroyed in `drop`, or here when something after it fails.
         unsafe {
-            let me = GetModuleHandleW(None)?.into();
-            // a second registration fails and changes nothing
-            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: me, lpszClassName: w!("HexOverlay"), ..Default::default() });
-            let dpi = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-            let (w, h) = (area.width as i32, area.height as i32);
-            let made = CreateWindowExW(style(focus), w!("HexOverlay"), w!("Hex"), WS_POPUP, area.left, area.top, w, h, None, None, Some(me), None);
-            SetThreadDpiAwarenessContext(dpi);
-            let window = made?;
+            let window = frame(area, focus)?;
             let hang = || {
                 let comp: IDCompositionDevice = DCompositionCreateDevice(&gpu.device.cast::<IDXGIDevice>()?)?;
                 let target = comp.CreateTargetForHwnd(window, true)?;
@@ -630,6 +642,14 @@ const STEER: [(i32, u16, Key); 6] = [
 ];
 const CALL: i32 = 1;
 
+/// An arrow that is held goes on. Enter does not: held a moment too long it would walk from the card to the friend and join him.
+fn held(k: Key) -> HOT_KEY_MODIFIERS {
+    match k {
+        Key::Yes | Key::No => MOD_NOREPEAT,
+        _ => HOT_KEY_MODIFIERS(0),
+    }
+}
+
 /// Set once, it lets one wait through.
 struct Event(HANDLE);
 // SAFETY: a handle of an event may be used from any thread; it is closed when nobody has it any more.
@@ -670,11 +690,11 @@ impl Keys for HotKeys {
         if std::mem::replace(&mut self.steer, on) == on {
             return;
         }
-        for (id, key, _) in STEER {
+        for (id, key, what) in STEER {
             // SAFETY: hot keys of this thread.
             let _ = unsafe {
                 if on {
-                    RegisterHotKey(None, id, HOT_KEY_MODIFIERS(0), u32::from(key))
+                    RegisterHotKey(None, id, held(what), u32::from(key))
                 } else {
                     UnregisterHotKey(None, id)
                 }
@@ -728,6 +748,7 @@ mod tests {
     use super::*;
     use std::time::Instant;
     use windows::Win32::Graphics::Dxgi::DXGI_ERROR_NOT_CURRENTLY_AVAILABLE;
+    use windows::Win32::UI::WindowsAndMessaging::{GetLayeredWindowAttributes, IsWindowVisible};
 
     fn sheet((width, height): (u32, u32), items: Vec<Item>) -> Sheet {
         Sheet { part: Part::Panel, at: Area { left: 0, top: 0, width, height }, columns: None, items }
@@ -819,6 +840,27 @@ mod tests {
         });
         k.wait(None);
         assert!(t.elapsed() < Duration::from_secs(20) && k.take().is_empty());
+    }
+
+    #[test]
+    fn a_key_that_is_held_chooses_once() {
+        let once: Vec<Key> = STEER.iter().map(|k| k.2).filter(|k| held(*k) == MOD_NOREPEAT).collect();
+        assert_eq!(once, [Key::Yes, Key::No]);
+    }
+
+    /// Made and never shown: Windows would keep it invisible for good without an opacity.
+    #[test]
+    fn the_window_has_an_opacity() {
+        let window = frame(Area { left: 0, top: 0, width: 8, height: 8 }, false).unwrap();
+        let (mut alpha, mut how) = (0, Default::default());
+        // SAFETY: a window of this thread and two locals.
+        unsafe {
+            let known = GetLayeredWindowAttributes(window, None, Some(&mut alpha), Some(&mut how));
+            assert!(!IsWindowVisible(window).as_bool());
+            DestroyWindow(window).unwrap();
+            known.unwrap();
+        }
+        assert_eq!((alpha, how), (255, LWA_ALPHA));
     }
 
     #[test]

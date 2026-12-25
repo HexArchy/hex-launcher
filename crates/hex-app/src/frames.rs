@@ -2,7 +2,8 @@
 //!
 //! While a game runs that Hex started or noticed, and only with the switch on, the helper `hex-launcher --frames` (`crates/hex-play`)
 //! reads its frames from the system. This file starts it, tells it the process numbers of the game, ends it with the game and keeps the
-//! one summary it gives back (the same helper shows Hex's own overlay, `overlay/ingame.rs`, and is started for that alone as well): the last one of every game, in `<profile>/frames.json`, on this PC only. The game itself is never touched.
+//! one summary it gives back: the last one of every game, in `<profile>/frames.json`, on this PC only. The game itself is never touched. The same
+//! helper shows Hex's own overlay (`overlay/ingame.rs`) and is started for that alone as well.
 //!
 //! Beside a protection against cheating nothing is measured at all: whether they mind a listener is not known, and the risk is the person's account.
 
@@ -25,7 +26,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub const EVENT_CHANGED: &str = "frames-changed";
 /// How often Hex looks which processes the game has.
 const LOOK: Duration = Duration::from_secs(5);
-
 /// How long the helper may take to sum up; it needs a second or two.
 const LAST_WORD: Duration = Duration::from_secs(8);
 /// The helper takes no more numbers in a line.
@@ -148,6 +148,11 @@ pub fn on_game_state(app: &AppHandle, id: &str, state: GameRunState) {
     }
 }
 
+/// A switch was changed: a game that runs already gets its helper now and not at its next start.
+pub fn again(app: &AppHandle) {
+    crate::phone::playing().into_iter().filter(|(_, runs)| *runs).for_each(|(id, _)| begin(app, &id));
+}
+
 fn begin(app: &AppHandle, id: &str) {
     let Some(state) = app.try_state::<AppState>() else { return };
     let stats = is_usable() && book(&state).is_ok_and(Book::is_on);
@@ -184,7 +189,7 @@ fn begin(app: &AppHandle, id: &str) {
 
 /// None: nothing is to be kept. `stats`: the switch is on; the overlay does without numbers.
 fn measure(app: &AppHandle, id: &str, stats: bool, stop: &Receiver<bool>) -> Option<Summary> {
-    let since = hex_store::now_unix();
+    let since = hex_store::now_unix() - crate::phone::played(id).as_secs() as i64;
     beside(app, id, stats, since, stop).filter(|_| stats)
 }
 
@@ -412,13 +417,14 @@ pub fn frames_view(state: State<'_, AppState>) -> Result<View, String> {
 
 /// Off ends a measuring at once and forgets every number.
 #[tauri::command(async)]
-pub fn frames_set(state: State<'_, AppState>, on: bool) -> Result<View, String> {
+pub fn frames_set(app: AppHandle, state: State<'_, AppState>, on: bool) -> Result<View, String> {
     if on && !is_usable() {
         return Err("not here".into());
     }
     book(&state)?.set(on)?;
     if !on {
         *run() = None;
+        again(&app); // the overlay goes on without numbers
     }
     view(&state)
 }

@@ -1457,7 +1457,7 @@ export const ingame = (() => {
 const ru = {
   'set.cat.ingame': 'Hex поверх игры', 'ing.pageHint': 'Друзья, трофеи и громкость, не выходя из игры',
   'ing.on': 'Открывать Hex поверх игр', 'ing.onHint': 'Сам ничего не показывает, только по кнопке. Если Hex видит у игры защиту от читов, он не открывается',
-  'ing.call': 'Чем открывать', 'ing.callHint': 'Или Ctrl+Shift+H на клавиатуре', 'ing.callMiddle': 'Ту же кнопку могут ждать Steam и Game Bar. Или Ctrl+Shift+H на клавиатуре',
+  'ing.call': 'Чем открывать', 'ing.callHint': 'Держать полсекунды. Или Ctrl+Shift+H на клавиатуре', 'ing.callMiddle': 'Ту же кнопку могут ждать Steam и Game Bar. Или Ctrl+Shift+H на клавиатуре',
   'ing.call.both': 'Две кнопки меню вместе', 'ing.call.middle': 'Кнопка в середине геймпада',
   'ing.counter': 'Показывать кадры в секунду', 'ing.counterHint': 'Одна строка в углу экрана, обновляется раз в секунду. Может стоить игре нескольких кадров',
   'ing.corner': 'Угол для кадров', 'ing.corner.topLeft': 'Сверху слева', 'ing.corner.topRight': 'Сверху справа', 'ing.corner.bottomLeft': 'Снизу слева', 'ing.corner.bottomRight': 'Снизу справа',
@@ -1467,7 +1467,7 @@ const ru = {
 const en = {
   'set.cat.ingame': 'Hex over games', 'ing.pageHint': 'Friends, trophies and volume without leaving the game',
   'ing.on': 'Open Hex over games', 'ing.onHint': 'It shows nothing by itself, only at your press. Where Hex sees anti-cheat, it stays closed',
-  'ing.call': 'How to open it', 'ing.callHint': 'Or Ctrl+Shift+H on the keyboard', 'ing.callMiddle': 'Steam and Game Bar may want the same button. Or Ctrl+Shift+H on the keyboard',
+  'ing.call': 'How to open it', 'ing.callHint': 'Hold for half a second. Or Ctrl+Shift+H on the keyboard', 'ing.callMiddle': 'Steam and Game Bar may want the same button. Or Ctrl+Shift+H on the keyboard',
   'ing.call.both': 'Both menu buttons together', 'ing.call.middle': 'The button in the middle of the controller',
   'ing.counter': 'Show frames per second', 'ing.counterHint': 'One line in a corner, renewed once a second. It may cost the game a few frames',
   'ing.corner': 'Corner for the frames', 'ing.corner.topLeft': 'Top left', 'ing.corner.topRight': 'Top right', 'ing.corner.bottomLeft': 'Bottom left', 'ing.corner.bottomRight': 'Bottom right',

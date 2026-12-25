@@ -392,7 +392,7 @@ export const api = {
   /** Steam's overlay for one game (src/overlay/others.rs): `{ offered, game: { off, steamOpen } | null }`. */
   overlayInfo: (id) => call('overlay_info', { id }),
   overlaySet: (id, off) => call('overlay_set', { id, off: !!off }),
-  /** Hex's own overlay (src/overlay/ingame.rs): `{ offered, on, call, counter, corner }`; for one game `{ offered, choice: true | false | null, all }`. */
+  /** Hex's own overlay (src/overlay/ingame.rs): `{ offered, on, call, counter, corner }`; for one game `{ offered, guarded, choice: true | false | null, all }`. */
   ingameView: () => call('ingame_view'),
   ingameSet: (change) => call('ingame_set', { change }),
   ingameGame: (id) => call('ingame_game', { id }),

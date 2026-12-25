@@ -398,6 +398,7 @@ pub fn ingame_set(app: AppHandle, change: Change) -> Result<View, String> {
         p.counter = change.counter.unwrap_or(p.counter);
         p.corner = change.corner.unwrap_or(p.corner);
     })?;
+    crate::frames::again(&app);
     Ok(view(&app))
 }
 
@@ -406,7 +407,7 @@ pub fn ingame_set(app: AppHandle, change: Change) -> Result<View, String> {
 pub struct GameView {
     /// False: no row for this game.
     offered: bool,
-    /// Every copy of it has a protection against cheating Hex can see: the row says so instead of offering a choice that never holds.
+    /// Every copy on this PC has a protection against cheating Hex can see: the row says so instead of offering a choice that never holds.
     guarded: bool,
     /// `None`: as for all games.
     choice: Option<bool>,
@@ -422,10 +423,17 @@ fn game_view(state: &AppState, id: &str) -> Result<GameView, String> {
     if !is_usable() {
         return Ok(GameView { offered: false, guarded: false, choice: None, all: false });
     }
-    let guarded = copies(state, id)?.iter().all(|g| g.source == Source::Riot || g.install_dir.as_deref().is_some_and(is_guarded));
+    let guarded = are_guarded(&copies(state, id)?);
     let p = book().lock();
     // where it is off anyway there is nothing to explain
     Ok(GameView { offered: !guarded || p.for_game(id), guarded, choice: p.games.get(id).copied(), all: p.on })
+}
+
+/// A copy that is only owned has no files to look at, and says nothing about the one that is played.
+fn are_guarded(copies: &[hex_core::Game]) -> bool {
+    let here = |g: &&hex_core::Game| g.source == Source::Riot || g.install_dir.is_some();
+    let guarded = |g: &hex_core::Game| g.source == Source::Riot || g.install_dir.as_deref().is_some_and(is_guarded);
+    copies.iter().any(|g| here(&g)) && copies.iter().filter(here).all(guarded)
 }
 
 /// The same look as before a game is watched (`crate::frames`), kept for a while: the menu asks at every visit of a page.
@@ -448,12 +456,13 @@ pub fn ingame_game(state: State<'_, AppState>, id: String) -> Result<GameView, S
 }
 
 #[tauri::command(async)]
-pub fn ingame_game_set(state: State<'_, AppState>, id: String, choice: Option<bool>) -> Result<GameView, String> {
+pub fn ingame_game_set(app: AppHandle, state: State<'_, AppState>, id: String, choice: Option<bool>) -> Result<GameView, String> {
     let ids: Vec<String> = copies(&state, &id)?.into_iter().map(|g| g.id).collect();
     if !is_usable() || ids.is_empty() {
         return Err("not here".into());
     }
     book().change(|p| p.choose(&ids, choice))?;
+    crate::frames::again(&app);
     game_view(&state, &id)
 }
 
@@ -562,6 +571,15 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(is_guarded(&dir), "not looked through again at every visit");
         assert!(!is_guarded(&dir.join("other")));
+        let copy = |source, at: Option<&Path>| {
+            let mut s = hex_core::ScannedGame::new(source, "1", "G", at.is_some());
+            s.install_dir = at.map(Into::into);
+            hex_core::Game::merge(s, &hex_core::UserState::default())
+        };
+        let (here, owned, free) = (copy(Source::Steam, Some(&dir)), copy(Source::Epic, None), copy(Source::Gog, Some(&dir.join("other"))));
+        assert!(are_guarded(&[here.clone(), owned.clone()]), "the copy that is only owned is not the one that is played");
+        assert!(!are_guarded(&[here, free]) && !are_guarded(&[owned]) && !are_guarded(&[]));
+        assert!(are_guarded(&[copy(Source::Riot, None)]));
     }
 
     #[test]
