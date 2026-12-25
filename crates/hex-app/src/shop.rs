@@ -389,6 +389,11 @@ fn next_pass(age: i64, free_in: Option<i64>, spread: i64) -> i64 {
     free_in.map_or(whole, |s| whole.min(s.max(0) + spread))
 }
 
+/// Whether the whole pass is due: by its age, or because the last look at it was without a network (`missed`) and now there is one.
+fn whole_due(age: i64, missed: bool, offline: bool) -> bool {
+    age >= REFRESH_EVERY.as_secs() as i64 || (missed && !offline)
+}
+
 /// 5 to 60 seconds.
 fn spread() -> i64 {
     let mut b = [0u8; 1];
@@ -411,6 +416,7 @@ pub fn start_background(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(20));
+        let mut missed = false;
         loop {
             let st = app.state::<AppState>();
             let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(std::sync::atomic::Ordering::SeqCst);
@@ -422,11 +428,12 @@ pub fn start_background(app: &AppHandle) {
             } else if playing {
                 Duration::from_secs(300)
             } else {
-                if age() >= REFRESH_EVERY.as_secs() as i64 {
+                if whole_due(age(), missed, crate::online::offline()) {
                     run_refresh(&app);
                 } else if shop(&app).free_next().is_some_and(|t| t <= hex_store::now_unix()) {
                     run_refresh_free(&app);
                 }
+                missed = crate::online::offline();
                 let free_in = shop(&app).free_next().map(|t| t - hex_store::now_unix());
                 Duration::from_secs(next_pass(age(), free_in, spread()).unsigned_abs())
             };
@@ -463,7 +470,7 @@ mod tests {
 
     #[test]
     fn a_pass_comes_when_a_giveaway_changes_and_no_later_than_every_six_hours() {
-        use super::{next_pass, spread};
+        use super::{next_pass, spread, whole_due};
         const H: i64 = 3600;
         assert_eq!(next_pass(0, None, 9), 6 * H);
         assert_eq!(next_pass(H, None, 9), 5 * H);
@@ -471,6 +478,9 @@ mod tests {
         assert_eq!(next_pass(H, Some(8 * H), 9), 5 * H);
         assert_eq!(next_pass(0, Some(-3), 9), 9, "a giveaway began while this pass was running");
         assert_eq!(next_pass(20 * H, None, 9), 60, "the pass did not come about: soon again, not at once");
+        assert!(whole_due(6 * H, false, false) && !whole_due(6 * H - 1, false, false));
+        assert!(whole_due(5, true, false), "the network is back: a pass that found none does not count");
+        assert!(!whole_due(5, true, true), "still none: not again every minute");
         assert!((0..200).all(|_| (5..=60).contains(&spread())));
     }
 
