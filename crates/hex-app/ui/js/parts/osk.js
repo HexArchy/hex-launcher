@@ -69,8 +69,8 @@ function draw() {
     });
     box.append(line);
   });
-  // symbols and Done are keys right above the line; Back closes the keyboard and leaves the text
-  const tips = [['accept', 'osk.hType'], ['menu', 'osk.hDel'], ...(kind === 'number' ? [] : [['search', 'osk.hSpace']]), ['back', 'hint.close']];
+  // symbols are a key right above the line; Done is far from the letters, so its button is told; Back closes the keyboard and leaves the text
+  const tips = [['accept', 'osk.hType'], ['menu', 'osk.hDel'], ...(kind === 'number' ? [] : [['search', 'osk.hSpace']]), ['settings', 'osk.done'], ['back', 'hint.close']];
   const how = kind === 'text' && isCjk(lang()) ? h('p', { class: 'osk-how' }, t('osk.ime')) : null;
   el.replaceChildren(...[how, box, h('div', { class: 'osk-hint' }, hintNodes(tips, 'pad', state.padKind))].filter(Boolean));
   r = Math.min(r, grid.length - 1); c = Math.min(c, grid[r].length - 1);
