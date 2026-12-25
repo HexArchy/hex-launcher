@@ -565,6 +565,7 @@ function markQuit(id, my, on) {
   if (state.running[id]) set({ running: { ...state.running } });   // repaints the Play buttons
 }
 
+/** True: it has closed. */
 export async function quitGame(id) {
   const g = gameById(id);
   if (!g || quitting.has(id) || !state.running[id] || isOutside(id)) return;
@@ -584,13 +585,18 @@ export async function quitGame(id) {
       await sleep(500);
       let left = 1;
       try { left = await api.gameProcessCount(copy); } catch { /* keep waiting */ }
-      if (!left || !state.running[id] || quitting.get(id) !== my) return;   // closed, or even started again meanwhile
+      if (!left || !state.running[id] || quitting.get(id) !== my) return true;   // closed, or even started again meanwhile
     }
     openMenu(null, [
       { label: t('ask.cancel'), run: () => {} },
       { label: t('quit.force'), run: () => forceQuit(id) },
     ], { title: t('quit.ask'), byItself: true });
   } finally { markQuit(id, my, false); }
+}
+
+/** Closes it to make room for another game: true when it is over for the backend too, which then does not refuse the next start. */
+export async function quitForNext(id) {
+  return !!await quitGame(id) && (!state.running[id] || await api.gameEndNow(started.get(id) || id, false).catch((e) => { console.error(e); return false; }));
 }
 
 async function forceQuit(id) {
