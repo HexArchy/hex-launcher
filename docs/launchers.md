@@ -24,7 +24,7 @@ cancel with the setup's window still open it stays held until that window is gon
 A failure stands on top of Downloads, and its first action is the one that helps: free up space, the official page when the address is gone, try again
 otherwise. After a wrong signature there is no "try again", only Close and the official page.
 
-The PC stays awake (and "sleep when everything is downloaded" waits) while a setup is downloaded and checked, and for at most an hour while its window is open.
+The PC stays awake (and "Sleep when downloads are done" waits) while a setup is downloaded and checked, and for at most an hour while its window is open.
 A setup that waits to be opened holds nothing.
 
 Code: table `crates/hex-downloads/src/clients/table.rs`, the way through it `service.rs` beside it, system part `crates/hex-platform/src/setups.rs`,
@@ -67,15 +67,15 @@ Only the official page is opened, and Hex says so:
 | Steam | `cdn.akamai.steamstatic.com/client/installer/steam.dmg` | MXGJJ98X76 (Valve Corporation) |
 | Epic | `launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher.dmg` | 96DBZ92D3Y (Epic Games International) |
 
-GOG, Battle.net, EA, Riot, itch.io, Heroic and CrossOver open their page. Both images were downloaded, marked, attached unseen and checked on a Mac
+GOG, Battle.net, EA, Riot, itch.io, Game Jolt, Prism Launcher, Heroic (also for Amazon) and CrossOver open their page. Both images were downloaded, marked, attached unseen and checked on a Mac
 (macOS 27.2) on 24 December 2026; neither was opened in Finder. The full `--strict` of `codesign` refuses Epic's program because of Finder's notes on its files, so
 only its check of links is asked for.
 
 ## Linux
 
-Programs come from the distribution or Flathub, so Hex opens the page there: Steam, Heroic (also for Epic, GOG and Amazon), Lutris (also for EA, Ubisoft, Battle.net and Rockstar), Prism Launcher, itch.
+Programs come from the distribution or Flathub, so Hex opens the page there: Steam, Heroic (also for Epic, GOG and Amazon), Lutris (also for EA, Ubisoft, Battle.net and Rockstar), Prism Launcher. For itch and Game Jolt it opens their own page.
 
 ## When an address or a name changes
 
-The download ends with "The setup is no longer at its address" or "was not signed by its maker", and the official page is one press away. Then check the new
+The download ends with "The setup is no longer at its address" or "The file is not from the maker", and the official page is one press away. Then check the new
 file as above (`cargo test -p hex-downloads real_addresses -- --ignored --nocapture` does it for the whole table and runs nothing) and change the line in `table.rs` and here.

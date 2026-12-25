@@ -401,7 +401,7 @@ const ru = {
   'soc.copied': 'Текст скопирован', 'soc.copiedOpen': 'Текст скопирован: вставьте его в чат', 'soc.copyFail': 'Не удалось скопировать текст', 'soc.checkFail': 'Не удалось проверить игру',
   'soc.m.same': 'Приглашаю поиграть в {g} в {a}.', 'soc.m.cross': 'Приглашаю поиграть в {g}. У меня игра в {a}, играть вместе можно и из {b}.', 'soc.m.store': 'Приглашаю поиграть в {g}. Чтобы играть вместе, игра нужна в {p}.', 'soc.m.plain': 'Приглашаю поиграть в {g}. У меня игра в {a}.', 'soc.m.account': 'Понадобится аккаунт {a}.', 'soc.m.join': 'Присоединиться ко мне: {l}',
   'soc.j.now': 'Играет в {g}. Можно присоединиться', 'soc.j.later': 'Позже', 'soc.j.focus': 'К карточке',
-  'soc.e.gone': 'Присоединиться уже нельзя: сессия закрыта или закончилась', 'soc.e.busy': 'Сначала закройте игру, которая сейчас запущена', 'soc.e.install': 'Сначала установите игру из Steam', 'soc.e.steam': 'Steam сейчас не отвечает. Попробуйте позже', 'soc.e.expired': 'Войдите в Steam снова', 'soc.e.any': 'Не удалось присоединиться',
+  'soc.e.gone': 'Присоединиться уже нельзя: сессия закрыта или закончилась', 'soc.e.busy': 'Сначала закройте игру, которая сейчас запущена', 'soc.closeAsk': 'Закрыть «{t}» и присоединиться?', 'soc.closeDo': 'Закрыть и присоединиться', 'soc.e.install': 'Сначала установите игру из Steam', 'soc.e.steam': 'Steam сейчас не отвечает. Попробуйте позже', 'soc.e.expired': 'Войдите в Steam снова', 'soc.e.any': 'Не удалось присоединиться',
   'soc.set': 'Говорить, когда можно присоединиться',
   'soc.setCardHint': 'Карточка, когда друг в Steam открыл сессию в игре, которая у вас есть. Не во время игры',
 };
@@ -429,7 +429,7 @@ const en = {
   'soc.copied': 'Text copied', 'soc.copiedOpen': 'Text copied: paste it into the chat', 'soc.copyFail': 'Could not copy the text', 'soc.checkFail': 'Could not check the game',
   'soc.m.same': 'I invite you to play {g} on {a}.', 'soc.m.cross': 'I invite you to play {g}. I have it on {a}, and we can play together from {b} too.', 'soc.m.store': 'I invite you to play {g}. To play together we need it on {p}.', 'soc.m.plain': 'I invite you to play {g}. I have it on {a}.', 'soc.m.account': 'You will need a {a} account.', 'soc.m.join': 'Join me: {l}',
   'soc.j.now': 'Playing {g}. You can join', 'soc.j.later': 'Later', 'soc.j.focus': 'To the card',
-  'soc.e.gone': 'It is too late to join: the session is closed or over', 'soc.e.busy': 'Close the game that is running first', 'soc.e.install': 'Install the game from Steam first', 'soc.e.steam': 'Steam does not answer right now. Try again later', 'soc.e.expired': 'Sign in to Steam again', 'soc.e.any': 'Could not join',
+  'soc.e.gone': 'It is too late to join: the session is closed or over', 'soc.e.busy': 'Close the game that is running first', 'soc.closeAsk': 'Close "{t}" and join?', 'soc.closeDo': 'Close and join', 'soc.e.install': 'Install the game from Steam first', 'soc.e.steam': 'Steam does not answer right now. Try again later', 'soc.e.expired': 'Sign in to Steam again', 'soc.e.any': 'Could not join',
   'soc.set': 'Tell me when I can join',
   'soc.setCardHint': 'A card when a Steam friend opens a session in a game you have. Not while you play',
 };
@@ -1520,6 +1520,33 @@ const en = {
 return { ru, en };
 })();
 
+// ==== ingame
+export const ingame = (() => {
+// Strings of Hex's own overlay over a running game (src/overlay/ingame.rs, js/parts/ingamerow.js); i18n.js adds them to its two dictionaries.
+// What stands over the game itself is in src/texts.rs.
+const ru = {
+  'set.cat.ingame': 'Hex поверх игры', 'ing.pageHint': 'Друзья, трофеи и громкость, не выходя из игры',
+  'ing.on': 'Открывать Hex поверх игр', 'ing.onHint': 'Сам ничего не показывает, только по кнопке. Если Hex видит у игры защиту от читов, он не открывается',
+  'ing.call': 'Чем открывать', 'ing.callHint': 'Держать полсекунды. Или Ctrl+Shift+H на клавиатуре', 'ing.callMiddle': 'Ту же кнопку могут ждать Steam и Game Bar. Или Ctrl+Shift+H на клавиатуре',
+  'ing.call.both': 'Две кнопки меню вместе', 'ing.call.middle': 'Кнопка в середине геймпада',
+  'ing.counter': 'Показывать кадры в секунду', 'ing.counterHint': 'Одна строка в углу экрана, обновляется раз в секунду. Может стоить игре нескольких кадров',
+  'ing.corner': 'Угол для кадров', 'ing.corner.topLeft': 'Сверху слева', 'ing.corner.topRight': 'Сверху справа', 'ing.corner.bottomLeft': 'Снизу слева', 'ing.corner.bottomRight': 'Снизу справа',
+  'ing.game': 'Hex поверх этой игры', 'ing.allYes': 'Как для всех игр: да', 'ing.allNo': 'Как для всех игр: нет', 'ing.yes': 'Да', 'ing.no': 'Нет',
+  'ing.guarded': 'Недоступно: у игры защита от читов', 'ing.guardedWhy': 'Как такая защита отнесётся к окну поверх игры, неизвестно, поэтому Hex здесь не открывается',
+};
+const en = {
+  'set.cat.ingame': 'Hex over games', 'ing.pageHint': 'Friends, trophies and volume without leaving the game',
+  'ing.on': 'Open Hex over games', 'ing.onHint': 'It shows nothing by itself, only at your press. Where Hex sees anti-cheat, it stays closed',
+  'ing.call': 'How to open it', 'ing.callHint': 'Hold for half a second. Or Ctrl+Shift+H on the keyboard', 'ing.callMiddle': 'Steam and Game Bar may want the same button. Or Ctrl+Shift+H on the keyboard',
+  'ing.call.both': 'Both menu buttons together', 'ing.call.middle': 'The button in the middle of the controller',
+  'ing.counter': 'Show frames per second', 'ing.counterHint': 'One line in a corner, renewed once a second. It may cost the game a few frames',
+  'ing.corner': 'Corner for the frames', 'ing.corner.topLeft': 'Top left', 'ing.corner.topRight': 'Top right', 'ing.corner.bottomLeft': 'Bottom left', 'ing.corner.bottomRight': 'Bottom right',
+  'ing.game': 'Hex over this game', 'ing.allYes': 'As for all games: yes', 'ing.allNo': 'As for all games: no', 'ing.yes': 'Yes', 'ing.no': 'No',
+  'ing.guarded': 'Not available: this game has anti-cheat', 'ing.guardedWhy': 'Nobody can say how anti-cheat takes a window over the game, so Hex does not open here',
+};
+return { ru, en };
+})();
+
 // ==== dltruth: what a download waits for and why it failed
 export const dltruth = (() => {
 const ru = {
@@ -1551,8 +1578,8 @@ const ru = {
   'st.add': 'Добавить лаунчер…', 'st.addHint': 'Установить или войти в магазин', 'st.which': 'Какой лаунчер добавить?', 'st.wait': 'Жду вход…',
   'st.forGames': 'Чтобы видеть купленные игры', 'st.forFriends': 'Чтобы видеть купленные игры и друзей',
   'dl.after': 'Когда всё скачается', 'dl.after.nothing': 'Ничего не делать', 'dl.after.sleep': 'Уснуть', 'dl.after.shutdown': 'Выключить компьютер', 'dl.after.none': 'Сейчас ничего не скачивается', 'dl.after.set.sleep': 'Компьютер уснёт, когда всё скачается', 'dl.after.set.shutdown': 'Компьютер выключится, когда всё скачается',
-  'couch.later.sleep': 'Уснуть после загрузок', 'couch.later.shutdown': 'Выключить после загрузок', 'couch.later.off.sleep': 'Не засыпать после них', 'couch.later.off.shutdown': 'Не выключать после них', 'couch.later.on': 'после загрузок',
-  'couch.timer': 'Уснуть через', 'couch.timer.at': 'в {t}', 'couch.timer.off': 'Отменить таймер сна', 'night.timer': 'Таймер сна', 'night.no': 'Не сейчас', 'night.game': 'Идёт игра. Всё равно уснуть?',
+  'couch.later.sleep': 'Уснуть после загрузок', 'couch.later.shutdown': 'Выключить после загрузок', 'couch.later.off.sleep': 'Не засыпать после загрузок', 'couch.later.off.shutdown': 'Не выключать после загрузок', 'couch.later.on': 'после загрузок',
+  'couch.timer': 'Уснуть через', 'couch.timer.at': 'в {t}', 'couch.timer.off': 'Отменить таймер сна', 'night.timer': 'Таймер сна', 'night.no': 'Не сейчас', 'night.game': 'Идёт игра. Всё равно уснуть?', 'night.gameOff': 'Идёт игра. Всё равно выключить компьютер?',
   'note.stayed.sleep': 'Компьютер не уснул: {why}', 'note.stayed.shutdown': 'Компьютер не выключился: {why}', 'note.why.game': 'была запущена игра', 'note.why.step': 'загрузка так и не закончила установку', 'note.why.writing': 'Hex Launcher ещё записывал файлы', 'note.why.refused': 'система не разрешила',
   'play.back': 'Вернуться в игру', 'play.backFail': 'Не удалось перейти в игру. Выберите её окно сами', 'play.stillCloses': '«{t}» ещё закрывается. Попробуйте через несколько секунд',
   'upn.first': 'Сначала обновление', 'upn.now': 'Обновляется', 'upn.part': 'Обновление {p}%', 'upn.left': 'Ещё {t}', 'upn.label': 'Обновление', 'upn.before': 'Перед игрой',
@@ -1586,7 +1613,7 @@ const en = {
   'st.forGames': 'To see the games you own', 'st.forFriends': 'To see the games you own and your friends',
   'dl.after': 'When everything is downloaded', 'dl.after.nothing': 'Do nothing', 'dl.after.sleep': 'Sleep', 'dl.after.shutdown': 'Shut down the computer', 'dl.after.none': 'Nothing is downloading now', 'dl.after.set.sleep': 'The computer sleeps when everything is downloaded', 'dl.after.set.shutdown': 'The computer shuts down when everything is downloaded',
   'couch.later.sleep': 'Sleep when downloads are done', 'couch.later.shutdown': 'Shut down when downloads are done', 'couch.later.off.sleep': 'Do not sleep afterwards', 'couch.later.off.shutdown': 'Do not shut down afterwards', 'couch.later.on': 'after downloads',
-  'couch.timer': 'Sleep in', 'couch.timer.at': 'at {t}', 'couch.timer.off': 'Turn off the sleep timer', 'night.timer': 'Sleep timer', 'night.no': 'Not now', 'night.game': 'A game is running. Sleep anyway?',
+  'couch.timer': 'Sleep in', 'couch.timer.at': 'at {t}', 'couch.timer.off': 'Turn off the sleep timer', 'night.timer': 'Sleep timer', 'night.no': 'Not now', 'night.game': 'A game is running. Sleep anyway?', 'night.gameOff': 'A game is running. Shut down anyway?',
   'note.stayed.sleep': 'The PC stayed awake because {why}', 'note.stayed.shutdown': 'The PC stayed on because {why}', 'note.why.game': 'a game was running', 'note.why.step': 'a download never finished installing', 'note.why.writing': 'Hex Launcher was still writing files', 'note.why.refused': 'the system did not allow it',
   'play.back': 'Back to game', 'play.backFail': 'Could not switch to the game. Choose its window yourself', 'play.stillCloses': '"{t}" is still closing. Try again in a few seconds',
   'upn.first': 'Update first', 'upn.now': 'Updating', 'upn.part': 'Updating {p}%', 'upn.left': '{t} left', 'upn.label': 'Update', 'upn.before': 'Before you play',
@@ -1901,7 +1928,7 @@ const ru = {
   'set.n.readAll': 'Отметить всё прочитанным', 'set.n.clearAsk': 'Очистить все уведомления?', 'set.n.clearDo': 'Очистить',
   'set.n.none': 'Пока ничего нового', 'set.n.new': 'Новое', 'set.n.about': 'Здесь видно, когда игра из желаемого дошла до вашей цены, появилась бесплатная, нашлись новые игры или вышло обновление.',
   'note.price': 'Цена на «{title}» опустилась до желаемой: {price}', 'note.free': 'Бесплатно: {title}', 'note.found': 'Найдена новая игра: {title}', 'note.foundMore': 'Найдены новые игры: {title} и ещё {n}',
-  'note.signin': '{p}: войдите снова. Игры остаются в библиотеке', 'note.update': 'Доступно обновление: {v}', 'note.updateHint': 'Проверяю обновление...',
+  'note.signin': '{p}: войдите снова. Игры остаются в библиотеке', 'note.update': 'Обновление Hex Launcher: {v}', 'note.updateHint': 'Проверяю обновление...',
   'set.p.theme': 'Тема', 'set.p.accent': 'Цвет выделения',
   'set.p.wall': 'Обои', 'set.p.wallNone': 'Из игр',
   'set.p.wallFolder': 'Открыть папку с обоями…', 'set.p.wallFolderHint': 'Положите туда картинку и откройте этот пункт снова',
@@ -2481,7 +2508,7 @@ const en = {
   'set.n.readAll': 'Mark all as read', 'set.n.clearAsk': 'Clear all notifications?', 'set.n.clearDo': 'Clear',
   'set.n.none': 'Nothing new yet', 'set.n.new': 'New', 'set.n.about': 'Here you see when a wishlist game reaches your price, a game is free, new games are found or an update is out.',
   'note.price': 'Price of "{title}" reached your target: {price}', 'note.free': 'Free now: {title}', 'note.found': 'New game found: {title}', 'note.foundMore': 'New games found: {title} and {n} more',
-  'note.signin': '{p}: sign in again. Your games stay in the library', 'note.update': 'Update available: {v}', 'note.updateHint': 'Checking the update...',
+  'note.signin': '{p}: sign in again. Your games stay in the library', 'note.update': 'Hex Launcher update: {v}', 'note.updateHint': 'Checking the update...',
   'set.p.theme': 'Theme', 'set.p.accent': 'Highlight colour',
   'set.p.wall': 'Wallpaper', 'set.p.wallNone': 'From your games',
   'set.p.wallFolder': 'Open the wallpapers folder…', 'set.p.wallFolderHint': 'Put a picture there, then open this item again',
@@ -2856,6 +2883,7 @@ Object.assign(ru, calm.ru); Object.assign(en, calm.en);
 Object.assign(ru, system.ru); Object.assign(en, system.en);
 Object.assign(ru, outside.ru); Object.assign(en, outside.en);
 Object.assign(ru, overlay.ru); Object.assign(en, overlay.en);
+Object.assign(ru, ingame.ru); Object.assign(en, ingame.en);
 Object.assign(ru, stream.ru); Object.assign(en, stream.en);
 Object.assign(ru, year.ru); Object.assign(en, year.en);
 Object.assign(ru, gamehelp.ru); Object.assign(en, gamehelp.en);

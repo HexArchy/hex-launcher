@@ -1,5 +1,5 @@
 // Mock of the system menu commands, see crates/hex-app/src/couch.rs. Nothing real is ever changed.
-// Design-time: #nosound, #onesound (one output, nothing to switch), #laptop (battery), #lowbattery, #offline, #nopad, #xpad, #padlow (a pad runs empty), #nosleep, #powerfail, #gamerun (a game is running), #timerset (the sleep timer runs), #timernight / #timergame (its last minute / its question over a game after a moment), #dlnow (something downloads: sleep can wait for it), #dlnight / #dloff (the countdown to sleep / shut down after a moment).
+// Design-time: #nosound, #onesound (one output, nothing to switch), #laptop (battery), #lowbattery, #offline, #nopad, #xpad, #padlow (a pad runs empty), #nosleep, #powerfail, #gamerun (a game is running), #timerset (the sleep timer runs), #timernight / #timergame (its last minute / its question over a game after a moment), #offgame (the same question for a shutdown after the downloads), #dlnow (something downloads: sleep can wait for it), #dlnight / #dloff (the countdown to sleep / shut down after a moment).
 
 const flag = (f) => location.hash.includes(f);
 
@@ -11,6 +11,7 @@ export function makeCouchCommands({ emit } = {}) {
   let plan = flag('timerset') ? 'sleep' : null, at = plan && Math.round(Date.now() / 1000) + 3600;
   if (emit && flag('timernight')) setTimeout(() => emit('couch-later', { action: 'sleep', left: 60, timer: true }), 1500);
   if (emit && flag('timergame')) setTimeout(() => emit('couch-later', { action: 'sleep', left: 0, ask: true }), 1500);
+  if (emit && flag('offgame')) setTimeout(() => emit('couch-later', { action: 'shutdown', left: 0, ask: true }), 1500);
   if (emit && (flag('dlnight') || flag('dloff'))) setTimeout(() => emit('couch-later', { action: flag('dloff') ? 'shutdown' : 'sleep', left: 60 }), 1500);
   const log = (...a) => { (window.__couch = window.__couch || []).push(a); };
   return {

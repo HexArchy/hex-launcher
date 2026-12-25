@@ -39,10 +39,11 @@ pub enum Capability {
     Shortcuts,
     VendorSetups,
     Frames,
+    Overlay,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 31] = [
+    pub const ALL: [Capability; 32] = [
         Capability::SecretStore,
         Capability::Paths,
         Capability::ProcessLauncher,
@@ -74,6 +75,7 @@ impl Capability {
         Capability::Shortcuts,
         Capability::VendorSetups,
         Capability::Frames,
+        Capability::Overlay,
     ];
 }
 

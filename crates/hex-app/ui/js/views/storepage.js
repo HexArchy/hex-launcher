@@ -40,7 +40,7 @@ export function mountStorePage(root) {
   const headFace = h('span', { class: 'pface' });
   const headName = h('span', { class: 'ptitle' });
   const head = h('div', { class: 'sphead' }, h('span', { class: 'ptile' }, headFace), headName);
-  const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('sp.hint'), onclick: () => openDetails() }, ico('chevron'));
+  const peek = h('button', { class: 'peek', type: 'button', tabindex: '-1', 'aria-label': t('sp.hint'), onclick: () => openDetails() }, ico('chevron'));
   const det = createDetails({ onUp: () => closeDetails(), onOpenItem: (it) => { closeDetails(); openStorePage(it.key, it.title, it); } });
   const back = h('button', { class: 'st-back pback ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => self.command('back') }, ico('back'));
   root.append(left, right, peek, head, det.el, back);

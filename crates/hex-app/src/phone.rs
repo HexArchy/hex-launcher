@@ -161,6 +161,11 @@ pub fn playing() -> Vec<(String, bool)> {
     lock(&PLAYING).iter().map(|(id, since)| (id.clone(), since.is_some())).collect()
 }
 
+/// How long this game runs already; nothing for one that does not.
+pub fn played(id: &str) -> Duration {
+    lock(&PLAYING).iter().find(|(i, _)| i == id).and_then(|(_, since)| *since).map(|s| s.elapsed()).unwrap_or_default()
+}
+
 /// The launch service told that a game starts, runs or ended.
 pub fn on_game_state(id: &str, state: GameRunState) {
     {

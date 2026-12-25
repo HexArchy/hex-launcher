@@ -147,8 +147,15 @@ export function createHomeRows({ onActivate, onMenu, onFocus, onExit }) {
     const ri = rows.findIndex((x) => x.id === rowEl.dataset.id);
     return ri < 0 ? null : { ri, i: +b.dataset.i };
   };
-  el.addEventListener('click', (e) => { const x = hit(e); if (!x) return; if (x.ri === r && x.i === (foc.get(rows[r].id) || 0)) activate(); else focusAt(x.ri, x.i); });
-  el.addEventListener('dblclick', (e) => { const x = hit(e); if (x) { focusAt(x.ri, x.i); activate(); } });
+  let begun = false;   // the first click has only marked a tile, and its row slides: the second one means that tile, whatever lies under it by now
+  el.addEventListener('click', (e) => {
+    if (e.detail > 1) return;
+    const x = hit(e);
+    begun = false;
+    if (!x) return;
+    if (x.ri === r && x.i === (foc.get(rows[r].id) || 0)) activate(); else { focusAt(x.ri, x.i); begun = true; }
+  });
+  el.addEventListener('dblclick', () => { if (begun) activate(); begun = false; });
   el.addEventListener('contextmenu', (e) => { const x = hit(e); if (!x) return; e.preventDefault(); focusAt(x.ri, x.i); menu({ x: e.clientX, y: e.clientY }); });
 
   return {
