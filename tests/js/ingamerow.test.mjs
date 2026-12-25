@@ -33,6 +33,17 @@ test('with it the row names what holds for this game', async () => {
   assert.equal(ingameItem('riot:1'), null);
 });
 
+test('a protected game says why instead of offering a choice', async () => {
+  answer = { offered: true, guarded: true, choice: null, all: true };
+  await open('steam:10');
+  const bar = document.createElement('div'), real = document.getElementById;
+  document.getElementById = (id) => (id === 'toast' ? bar : real.call(document, id));
+  const item = ingameItem('steam:10');
+  assert.equal(item.desc, 'Недоступно: у игры защита от читов');
+  try { item.run(); } finally { document.getElementById = real; }
+  assert.match(bar.textContent, /Hex здесь не открывается/);
+});
+
 test('the page has four rows, two of them only with numbers', async () => {
   let v = { offered: true, on: false, call: 'both', counter: null, corner: 'topLeft' };
   api.ingameView = async () => v;

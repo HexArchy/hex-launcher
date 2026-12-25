@@ -61,6 +61,7 @@ async function choose(id, choice) {
 export function ingameItem(id) {
   const v = known.id === id && !isChild() ? known.v : null;
   if (!v || !v.offered) return null;
+  if (v.guarded) return { label: t('ing.game'), desc: t('ing.guarded'), run: () => toast(t('ing.guardedWhy')) };
   const all = t(v.all ? 'ing.allYes' : 'ing.allNo'), now = v.choice == null ? null : v.choice;
   const name = (c) => (c == null ? all : t(c ? 'ing.yes' : 'ing.no'));
   return { label: t('ing.game'), desc: name(now), run: () => openSub([null, true, false].map((c) => ({ label: name(c), check: now === c, run: () => choose(id, c) })), t('ing.game')) };

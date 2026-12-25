@@ -25,8 +25,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub const EVENT_CHANGED: &str = "frames-changed";
 /// How often Hex looks which processes the game has.
 const LOOK: Duration = Duration::from_secs(5);
-/// Every so many looks (a minute) the overlay gets its page anew, so that it opens with the right one.
-const PAGE_EVERY: u32 = 12;
+
 /// How long the helper may take to sum up; it needs a second or two.
 const LAST_WORD: Duration = Duration::from_secs(8);
 /// The helper takes no more numbers in a line.
@@ -225,9 +224,8 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<bo
     };
     helper.say(&Tell::Setup(Box::new(setup.clone())));
     helper.page(&setup);
-    let (mut told, mut looks) = (Vec::new(), 0);
+    let mut told = Vec::new();
     loop {
-        looks += 1;
         let new = crate::overlay::ingame::setup(app, id, given);
         if new != setup {
             if !given && !new.open {
@@ -237,8 +235,6 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<bo
             helper.say(&Tell::Setup(Box::new(new.clone())));
             helper.page(&new);
             setup = new;
-        } else if looks % PAGE_EVERY == 0 {
-            helper.page(&setup);
         }
         if guard_runs() {
             helper.kill();
@@ -315,10 +311,11 @@ impl Helper {
         std::thread::spawn(move || {
             let last = out.and_then(|o| {
                 listen(BufReader::new(o), |s| {
-                    if s == Said::Opened {
+                    if matches!(s, Said::Soon | Said::Opened) {
                         write_page(&input, &app, &id, since);
                     }
-                    crate::overlay::ingame::act(&app, &id, s);
+                    let input = input.clone();
+                    crate::overlay::ingame::act(&app, &id, s, move |a| write_told(&input, &Tell::Answer(a)));
                 })
             });
             let _ = tx.send(last);

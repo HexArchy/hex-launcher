@@ -3,7 +3,11 @@
 
 use crate::texts::T;
 use hex_core::Source;
-use hex_play::wire::{Button, Card, Kind, Page, Sound};
+use hex_play::menu::ALL;
+use hex_play::wire::{Button, Can, Card, Kind, Line, Page, Sound};
+
+/// Longer names and titles than fit into a line; a page has to stay well below what the helper reads at once.
+const LONG: usize = 80;
 
 /// One friend who can be seen right now.
 #[derive(Debug, Clone, PartialEq)]
@@ -12,6 +16,8 @@ pub struct Mate {
     pub game: Option<String>,
     /// Plays what runs here.
     pub same: bool,
+    pub who: u64,
+    pub can: Vec<Can>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -58,22 +64,30 @@ pub fn page(f: &Facts, say: Say) -> Page {
     Page { cards, buttons: buttons.into_iter().filter(|b| b.1).map(|b| b.0).collect(), sound: f.sound }
 }
 
+fn short(s: &str) -> String {
+    match s.char_indices().nth(LONG) {
+        Some((i, _)) => format!("{}…", s[..i].trim_end()),
+        None => s.into(),
+    }
+}
+
 fn friends(f: &Facts, say: Say) -> Option<Card> {
     if f.child || f.friends.is_empty() {
         return None;
     }
     let mut all: Vec<&Mate> = f.friends.iter().collect();
     all.sort_by_key(|m| (!m.same, m.game.is_none(), m.name.to_lowercase()));
-    let names = |list: &[&Mate]| list.iter().take(3).map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ");
+    let names = |list: &[&Mate]| list.iter().take(3).map(|m| short(&m.name)).collect::<Vec<_>>().join(", ");
     let same = all.iter().filter(|m| m.same).count();
     let online = |n: usize| say(T::in_online, &[("n", &n.to_string())]);
     let (head, note) = match same {
         0 => (online(all.len()), names(&all)),
-        1 => (say(T::in_same_one, &[("name", &all[0].name)]), if all.len() > 1 { online(all.len()) } else { String::new() }),
+        1 => (say(T::in_same_one, &[("name", &short(&all[0].name))]), if all.len() > 1 { online(all.len()) } else { String::new() }),
         n => (names(&all[..n]), say(T::in_same, &[])),
     };
     let does = |m: &Mate| if m.same { say(T::in_same, &[]) } else { m.game.clone().unwrap_or_else(|| say(T::in_there, &[])) };
-    let lines = all.iter().map(|m| (m.name.clone(), does(m))).collect();
+    let line = |m: &&Mate| Line { name: short(&m.name), note: short(&does(m)), who: m.who, can: m.can.clone() };
+    let lines = all.iter().take(ALL).map(line).collect();
     Some(Card { kind: Kind::Friends, title: say(T::in_friends, &[]), head, note, ran: false, lines })
 }
 
@@ -90,9 +104,9 @@ fn trophies(f: &Facts, say: Say) -> Option<Card> {
         kind: Kind::Trophies,
         title: say(T::in_trophies, &[]),
         head: say(T::in_of, &[("n", &n), ("m", &m)]),
-        note: w.last.first().map(|(name, _)| say(T::in_latest, &[("name", name)])).unwrap_or_default(),
+        note: w.last.first().map(|(name, _)| say(T::in_latest, &[("name", &short(name))])).unwrap_or_default(),
         ran: false,
-        lines: w.last.iter().map(|(name, at)| (name.clone(), when(at))).collect(),
+        lines: w.last.iter().map(|(name, at)| Line { name: short(name), note: when(at), ..Line::default() }).collect(),
     })
 }
 
@@ -127,7 +141,7 @@ mod tests {
         fill(t(Lang::Ru, key), v)
     }
     fn mate(name: &str, game: Option<&str>, same: bool) -> Mate {
-        Mate { name: name.into(), game: game.map(Into::into), same }
+        Mate { name: name.into(), game: game.map(Into::into), same, who: 0, can: vec![] }
     }
     fn full(source: Source) -> Facts {
         Facts {
@@ -203,15 +217,21 @@ mod tests {
         is(card(&child, Today), "Осталось 40 мин", "");
         let p = page(&child, &ru);
         assert!(p.cards.iter().all(|c| !c.ran), "no word on how the game runs, and no numbers of it");
-        assert_eq!(page(&f, &ru).cards[1].lines, [("Первый перевал".to_string(), "Сегодня".to_string()), ("Другой".into(), String::new())]);
+        let lines: Vec<(String, String)> = page(&f, &ru).cards.remove(1).lines.into_iter().map(|l| (l.name, l.note)).collect();
+        assert_eq!(lines, [("Первый перевал".to_string(), "Сегодня".to_string()), ("Другой".into(), String::new())]);
     }
 
     #[test]
     fn it_fits_into_a_line_of_the_helper() {
         let mut f = full(Source::Steam);
-        f.friends = (0..40).map(|i| mate(&format!("{}{i}", "\u{202e}\"\\\n".repeat(30)), Some(&"я".repeat(200)), false)).collect();
+        let can = vec![Can::Join, Can::Invite, Can::Write];
+        let one = |i| Mate { who: u64::MAX, can: can.clone(), ..mate(&format!("{}{i}", "\u{202e}\"\\\n".repeat(30)), Some(&"я".repeat(200)), i == 1000) };
+        // so many friends online that the line would end the helper
+        f.friends = (0..2000).map(one).collect();
         let p = page(&f, &ru);
+        assert!(p.cards[0].lines.len() == ALL && p.cards[0].lines[0].name.chars().count() <= LONG + 1);
+        assert_eq!(p.cards[0].lines[0].note, "В этой же игре", "who plays the same is never cut off");
         let line = serde_json::to_string(&hex_play::wire::Tell::Page(p)).unwrap();
-        assert!(!line.contains('\n') && line.len() < 64 * 1024, "{}", line.len());
+        assert!(!line.contains('\n') && line.len() < 40 * 1024, "{}", line.len());
     }
 }

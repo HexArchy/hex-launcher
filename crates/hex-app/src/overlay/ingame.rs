@@ -1,18 +1,21 @@
 //! Hex's own overlay over a running game: what the person has set, what the helper (`crates/hex-play`) is told, and what happens when
-//! something is chosen in it. The helper is started and ended by `crate::frames`, never beside a protection against cheating.
+//! something is chosen in it. The helper is started and ended by `crate::frames`, never beside a protection against cheating Hex can see.
 //!
 //! Off from the start. The choices are kept for this PC (`<data>/ingame.json`), not for a profile: a grown-up sets them for a child too.
 
 use super::cards::{page, Facts, Mate, Won};
 use crate::state::AppState;
 use crate::texts::{say, T};
-use hex_core::{LaunchCmd, Source};
-use hex_play::wire::{Call, Confirm, Corner, Page, Said, Setup, Sound, Words};
+use hex_accounts::friends::{self as fr, Person};
+use hex_core::Source;
+use hex_play::wire::{Answer, Call, Can, Confirm, Corner, Page, Said, Setup, Sound, Words};
 use hex_store::persist;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The trial over real games (`crates/hex-play/examples/overlay_trial.rs`) is not answered yet. Until then no row shows it and nothing starts it.
@@ -25,6 +28,8 @@ const EVENT_PICTURES: &str = "ingame-pictures";
 /// A list of friends older than this says nothing about now; it is asked for every ten minutes.
 const FRIENDS_OLD: i64 = 25 * 60;
 const GAMES: usize = 5000;
+/// The overlay says "no answer" by then; what comes later changes nothing any more.
+const PATIENCE: Duration = Duration::from_secs(11);
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -149,6 +154,12 @@ fn words(say: &dyn Fn(T) -> String) -> Words {
         quit_ask: say(T::in_quit_ask),
         quit_note: say(T::in_quit_note),
         quit_stay: say(T::in_quit_stay),
+        join: say(T::in_join),
+        invite: say(T::in_invite),
+        write: say(T::in_write),
+        of: say(T::in_of),
+        wait: say(T::in_wait),
+        silent: say(T::in_silent),
     }
 }
 
@@ -194,25 +205,119 @@ fn mates(v: &crate::friends::View, title: &str, id: &str, now: i64) -> Vec<Mate>
     let mine = hex_sources::normalize_title(title);
     let same =
         |g: &hex_accounts::friends::FriendGame| g.appid.is_some() && g.appid == appid || !mine.is_empty() && hex_sources::normalize_title(&g.title) == mine;
+    let can = |p: &Person| {
+        // joining and inviting are switched on in Friends; the invitation goes through a chat that a link can open
+        let join = v.social && p.join.is_some() && appid.is_some() && p.game.as_ref().is_some_and(|g| g.appid == appid);
+        let chat = p.accounts.iter().any(|a| a.can_chat);
+        [(Can::Join, join), (Can::Invite, v.social && chat), (Can::Write, chat)].into_iter().filter(|c| c.1).map(|c| c.0).collect()
+    };
     v.people
         .iter()
         .filter(|p| p.game.is_some() || p.state.is_up())
-        .map(|p| Mate { name: p.name.clone(), game: p.game.as_ref().map(|g| g.title.clone()), same: p.game.as_ref().is_some_and(same) })
+        .map(|p| Mate {
+            name: p.name.clone(),
+            game: p.game.as_ref().map(|g| g.title.clone()),
+            same: p.game.as_ref().is_some_and(same),
+            who: who(&p.key),
+            can: can(p),
+        })
         .collect()
 }
 
+/// The helper gets no account number of a friend, only this.
+fn who(key: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    key.hash(&mut h);
+    h.finish().max(1)
+}
+
+fn person(app: &AppHandle, of: u64) -> Result<Person, String> {
+    app.state::<AppState>().friends.view().people.into_iter().find(|p| who(&p.key) == of).ok_or_else(|| "this friend is gone".into())
+}
+
 /// Something was chosen over the game. Every one of these is also a command of the page, and the family's rules for it hold here too.
-pub fn act(app: &AppHandle, id: &str, said: Said) {
-    let r = done(app, id, said);
-    if let Err(e) = r {
-        crate::diag::step(&format!("overlay, {said:?}: {e}"));
+/// `answer`: how the open overlay hears what became of it.
+pub fn act(app: &AppHandle, id: &str, said: Said, answer: impl Fn(Answer) + Send + 'static) {
+    let (app, id) = (app.clone(), id.to_string());
+    match said {
+        // these ask Steam first, and the next press must not wait for it
+        Said::Join { who } | Said::Invite { who } => {
+            std::thread::spawn(move || {
+                let say = |k: T| say(&app, k, &[]);
+                let r = if matches!(said, Said::Join { .. }) { join(&app, who) } else { invite(&app, &id, who) };
+                answer(match r {
+                    Ok(a) => Answer { who, ..a },
+                    Err(e) => {
+                        crate::diag::step(&format!("overlay, {}: {e}", if matches!(said, Said::Join { .. }) { "join" } else { "invite" }));
+                        let head = if matches!(said, Said::Join { .. }) { T::in_join_fail } else { T::in_copy_fail };
+                        Answer { who, head: say(head), note: why(&e).map(say).unwrap_or_default(), write: false }
+                    }
+                });
+            });
+        }
+        said => {
+            if let Err(e) = done(&app, &id, said) {
+                crate::diag::step(&format!("overlay, {said:?}: {e}"));
+            }
+        }
+    }
+}
+
+fn why(e: &str) -> Option<T> {
+    match e {
+        "gone" | "unknown friend" | "busy" | "no copy" | "not installed" => Some(T::in_e_gone),
+        "network" | "rate" | "error" => Some(T::in_e_steam),
+        "expired" => Some(T::in_e_expired),
+        _ => None,
+    }
+}
+
+/// The running game is handed to the friend's session by Steam. An empty answer: back to the game.
+fn join(app: &AppHandle, of: u64) -> Result<Answer, String> {
+    let key = person(app, of)?.join.ok_or("gone")?;
+    crate::family::may("social_join", &serde_json::json!({ "key": key }))?;
+    // Steam is asked anew. A friend who has gone on to another game is "busy": nothing is started over the one that runs
+    crate::social::social_join(app.clone(), key)?;
+    Ok(Answer::default())
+}
+
+/// Puts the words on the clipboard; the person pastes and sends them.
+fn invite(app: &AppHandle, id: &str, of: u64) -> Result<Answer, String> {
+    crate::family::may("social_session", &serde_json::json!({ "id": id }))?;
+    let from = Instant::now();
+    person(app, of)?;
+    let game = app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.game(id).ok_or("no such game")?;
+    let steam = id.strip_prefix("steam:");
+    let link = match steam {
+        Some(_) => crate::social::social_session(app.clone(), id.into()).unwrap_or_else(|e| {
+            crate::diag::step(&format!("overlay, no link for the invitation: {e}"));
+            None
+        }),
+        None => None,
+    };
+    if from.elapsed() >= PATIENCE {
+        return Err("too late".into());
+    }
+    crate::dialogs::copy_text(app, &invitation(&game.title, game.source, steam, link.as_deref(), &|k, v| say(app, k, v)))?;
+    let note = if steam.is_some() && link.is_none() { T::in_paste_only } else { T::in_paste };
+    Ok(Answer { head: say(app, T::in_invited, &[]), note: say(app, note, &[]), write: true, ..Answer::default() })
+}
+
+/// The same words as on the page of a friend (`inviteText` in `ui/js/social.js`).
+fn invitation(title: &str, source: Source, steam: Option<&str>, link: Option<&str>, say: &dyn Fn(T, &[(&str, &str)]) -> String) -> String {
+    let names = [("g", title), ("a", source.display_name())];
+    let first = say(if steam.is_some() { T::in_m_same } else { T::in_m_plain }, &names);
+    match (link, steam) {
+        (Some(l), _) => format!("{first} {}", say(T::in_m_join, &[("l", l)])),
+        (None, Some(n)) => format!("{first} https://store.steampowered.com/app/{n}"),
+        (None, None) => first,
     }
 }
 
 fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
     let may = |cmd: &str| crate::family::may(cmd, &serde_json::json!({ "id": id }));
     match said {
-        Said::Opened => {}
+        Said::Soon | Said::Opened | Said::Join { .. } | Said::Invite { .. } => {}
         Said::Home => crate::sysmod::show_main(app),
         Said::Pictures => {
             may("media_game")?;
@@ -221,12 +326,15 @@ fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
         }
         Said::Chat => {
             may("friends_open")?;
-            crate::prompts::expect(app, Source::Steam, None, crate::prompts::watch::Why::Chat);
-            let open = app.state::<AppState>().launch.run_untracked(&LaunchCmd::uri("steam://open/friends"));
-            if let Err(e) = open {
-                crate::prompts::nothing_asked(app, Source::Steam);
-                return Err(e.to_string());
-            }
+            super::chatwin::open(app, id, Source::Steam, "steam://open/friends".into())?;
+        }
+        Said::Write { who } => {
+            let p = person(app, who)?;
+            let a = p.accounts.iter().find(|a| a.can_chat).ok_or("no chat")?;
+            crate::family::may("friends_open", &serde_json::json!({ "platform": a.platform, "id": a.id, "action": "chat" }))?;
+            let source = Source::parse(&a.platform).ok_or("unknown platform")?;
+            let link = fr::link_for(&a.platform, &a.id, &a.name, "chat").ok_or("no such link")?;
+            super::chatwin::open(app, id, source, link)?;
         }
         Said::Volume { percent } => {
             may("couch_volume")?;
@@ -298,6 +406,8 @@ pub fn ingame_set(app: AppHandle, change: Change) -> Result<View, String> {
 pub struct GameView {
     /// False: no row for this game.
     offered: bool,
+    /// Every copy of it has a protection against cheating Hex can see: the row says so instead of offering a choice that never holds.
+    guarded: bool,
     /// `None`: as for all games.
     choice: Option<bool>,
     /// What holds for all games.
@@ -309,10 +419,27 @@ fn copies(state: &AppState, id: &str) -> Result<Vec<hex_core::Game>, String> {
 }
 
 fn game_view(state: &AppState, id: &str) -> Result<GameView, String> {
-    // Riot's protection is there whatever is set: a choice that never holds is not offered
-    let offered = is_usable() && copies(state, id)?.iter().any(|g| g.source != Source::Riot);
+    if !is_usable() {
+        return Ok(GameView { offered: false, guarded: false, choice: None, all: false });
+    }
+    let guarded = copies(state, id)?.iter().all(|g| g.source == Source::Riot || g.install_dir.as_deref().is_some_and(is_guarded));
     let p = book().lock();
-    Ok(GameView { offered, choice: p.games.get(id).copied(), all: p.on })
+    // where it is off anyway there is nothing to explain
+    Ok(GameView { offered: !guarded || p.for_game(id), guarded, choice: p.games.get(id).copied(), all: p.on })
+}
+
+/// The same look as before a game is watched (`crate::frames`), kept for a while: the menu asks at every visit of a page.
+fn is_guarded(dir: &Path) -> bool {
+    const KEPT: Duration = Duration::from_secs(10 * 60);
+    static SEEN: Mutex<Option<HashMap<PathBuf, (Instant, bool)>>> = Mutex::new(None);
+    let lock = || SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = lock().as_ref().and_then(|m| m.get(dir).copied());
+    if let Some((_, g)) = known.filter(|(t, _)| t.elapsed() < KEPT) {
+        return g;
+    }
+    let g = hex_store::mods::anticheat_in(dir, &|| false).is_some();
+    lock().get_or_insert_default().insert(dir.into(), (Instant::now(), g));
+    g
 }
 
 #[tauri::command(async)]
@@ -375,10 +502,66 @@ mod tests {
             person("up", Presence::Online, None),
         ];
         let v = crate::friends::View { enabled: true, social: false, muted: vec![], people, platforms: vec![], in_game: 0, online: 0, updated_at: 1000 };
-        let got: Vec<(String, bool)> = mates(&v, "The Game", "steam:7", 1100).into_iter().map(|m| (m.name, m.same)).collect();
+        let all = mates(&v, "The Game", "steam:7", 1100);
+        assert!(all.iter().all(|m| m.can.is_empty() && m.who == who(&m.name) && m.who != 0), "no account that can be written to");
+        let got: Vec<(String, bool)> = all.into_iter().map(|m| (m.name, m.same)).collect();
         assert_eq!(got, [("same id".into(), true), ("same name".into(), true), ("other".into(), false), ("up".into(), false)]);
         assert!(mates(&v, "The Game", "steam:7", 1000 + FRIENDS_OLD).is_empty(), "nobody could be asked for a while");
         assert!(mates(&crate::friends::View { enabled: false, ..v }, "The Game", "steam:7", 1100).is_empty());
+    }
+
+    #[test]
+    fn what_can_be_done_with_a_friend() {
+        let person = |chat, join: bool, appid| Person {
+            key: "steam:1".into(),
+            name: "Anna".into(),
+            avatar: None,
+            state: Presence::Online,
+            game: Some(FriendGame { title: "The Game".into(), appid: Some(appid) }),
+            game_platform: None,
+            accounts: vec![fr::PersonAccount {
+                platform: "steam".into(),
+                id: "1".into(),
+                name: "Anna".into(),
+                can_chat: chat,
+                can_profile: true,
+                can_client: false,
+            }],
+            join: join.then(|| "steam:1".into()),
+        };
+        let can = |social, id, p| {
+            let v = crate::friends::View { enabled: true, social, muted: vec![], people: vec![p], platforms: vec![], in_game: 0, online: 0, updated_at: 1000 };
+            mates(&v, "The Game", id, 1100).remove(0).can
+        };
+        use Can::{Invite, Join, Write};
+        assert_eq!(can(true, "steam:7", person(true, true, 7)), [Join, Invite, Write]);
+        assert_eq!(can(true, "steam:7", person(true, false, 7)), [Invite, Write]);
+        assert_eq!(can(false, "steam:7", person(true, true, 7)), [Write], "invitations are off");
+        assert_eq!(can(true, "epic:x", person(true, true, 7)), [Invite, Write], "Steam cannot hand it to a copy of another store");
+        assert_eq!(can(true, "steam:7", person(true, true, 8)), [Invite, Write], "it would start another game over this one");
+        assert_eq!(can(true, "epic:x", person(false, false, 7)), [], "no way to write");
+    }
+
+    #[test]
+    fn the_words_of_an_invitation() {
+        let ru = |k: T, v: &[(&str, &str)]| hex_core::lang::fill(crate::texts::t(hex_core::lang::Lang::Ru, k), v);
+        assert_eq!(
+            invitation("Игра", Source::Steam, Some("7"), Some("steam://joinlobby/7/1/2"), &ru),
+            "Приглашаю поиграть в Игра в Steam. Присоединиться ко мне: steam://joinlobby/7/1/2"
+        );
+        assert_eq!(invitation("Игра", Source::Steam, Some("7"), None, &ru), "Приглашаю поиграть в Игра в Steam. https://store.steampowered.com/app/7");
+        assert_eq!(invitation("Игра", Source::Gog, None, None, &ru), "Приглашаю поиграть в Игра. У меня игра в GOG.");
+    }
+
+    #[test]
+    fn a_protected_folder_is_seen_and_remembered() {
+        let dir = std::env::temp_dir().join(format!("hex-ingame-guard-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("EasyAntiCheat")).unwrap();
+        std::fs::write(dir.join("EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe"), "x").unwrap();
+        assert!(is_guarded(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(is_guarded(&dir), "not looked through again at every visit");
+        assert!(!is_guarded(&dir.join("other")));
     }
 
     #[test]
