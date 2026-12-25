@@ -651,7 +651,8 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
         return crate::riotinfo::details(&cache_dir(app).ok_or("store unavailable")?, &format!("riot:{p}.live"), lang);
     }
     let dir = cache_dir(app).ok_or("store unavailable")?;
-    if let Some(appid) = details_appid(app, id) {
+    let appid = details_appid(app, id);
+    if let Some(appid) = appid {
         let (path, url) = page_of(&dir, appid, lang);
         let read = move |b: &Value| Some(parse_details(appid, b)).filter(|d| d.has_data);
         if let Some(d) = shown_json(path, DETAILS_TTL, move || get_url(&url).map_err(|e| format!("{e:?}")), read, tell_updated(app, id, "details"))? {
@@ -659,10 +660,12 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
         }
     }
     let Some(title) = title else { return Ok(GameDetails::default()) };
-    // Not on Steam (or no longer): try Wikipedia and Wikidata by title, also without the edition name
-    // ("... Celebration Edition" has no article of its own).
+    // Not on Steam (or no longer, or not in this country): Wikipedia and Wikidata by its number, then by title, also without the edition
+    // name ("... Celebration Edition" has no article of its own). "Diablo" of a console is not the one whose number is known.
+    let known = || if hex_store::group::own_tile(id) { None } else { hex_shop::guides::known_id(&title) };
+    let mut number = appid.map(hex_shop::guides::Id::Steam).or_else(known);
     for t in crate::gamelookup::title_variants(&title) {
-        let d = crate::wikiinfo::details(&dir, &t, lang);
+        let d = crate::wikiinfo::details(&dir, number.take(), &t, lang);
         if d.has_data {
             return Ok(d);
         }
