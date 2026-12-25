@@ -6,7 +6,7 @@
 //! 3. the public community XML (`steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1`) - public profiles only. Steam is
 //!    moving these pages (December 2026); when the XML goes, [`GONE`] says so and nothing is taken for "no trophies".
 //!
-//! Names, pictures, what is hidden and how rare it is come from one public call without a key ([`fetch_looks`]). It is not in Valve's
+//! Names, pictures, what is hidden and how rare it is come from one public call without a key (`fetch_looks`). It is not in Valve's
 //! published list, so the older ways stay behind it: GetSchemaForGame (key), the public page of the game ([`crate::trophypage`]) and, for
 //! the rarity, GetGlobalAchievementPercentagesForApp.
 //!
@@ -361,7 +361,7 @@ pub fn fetch_global(http: &dyn Http, appid: u32) -> Option<HashMap<String, f32>>
 }
 
 /// `Err`: Steam could not be asked. `Ok(None)`: it answered without a list.
-pub fn fetch_looks(http: &dyn Http, appid: u32, lang: &str) -> std::result::Result<Option<Looks>, ()> {
+fn fetch_looks(http: &dyn Http, appid: u32, lang: &str) -> std::result::Result<Option<Looks>, ()> {
     let r = looks_call(http, appid, lang, "")?;
     Ok(r.and_then(|body| parse_game_achievements(&body, appid).ok()).filter(|l| !l.schema.is_empty()))
 }
