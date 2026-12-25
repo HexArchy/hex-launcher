@@ -245,9 +245,10 @@ export function updateAll(list, el) {
 /** Sleep or shut down when everything is downloaded: the actions of the screen. */
 export const whenDone = (el) => import('./parts/whendone.js').then((m) => m.whenDone(el)).catch((e) => { console.error(e); toast(t('couch.powerFail')); });
 
-/** Ends a download. What is on the disk already goes with it, so that is asked. */
+/** Stopping asks when something on the disk goes with it. */
+const asks = (d, a) => a.route !== 'clientWindow' && d.kind !== 'move' && d.bytesDone > 0;
 function stop(d, a, el) {
-  if (a.route === 'clientWindow' || d.kind === 'move' || !(d.bytesDone > 0)) return void send(d, 'cancel');
+  if (!asks(d, a)) return void send(d, 'cancel');
   openMenu(el, [{ label: t('ask.cancel'), run: () => {} }, { label: label(d, a), run: () => send(d, 'cancel') }], { title: t('dl.askStop', { s: fmtSize(d.bytesDone) }), align: 'right' });
 }
 
@@ -257,6 +258,8 @@ export function downloadMenu(d, el) {
   const order = [...d.actions].sort((a, b) => (a.action === 'cancel') - (b.action === 'cancel'));
   const list = order.map((a) => ({ label: label(d, a), run: () => (a.action === 'cancel' ? stop(d, a, el) : send(d, a.action)) }));
   if (!list.length) return;
+  // nothing else to choose: a second quick press must not end a download that has not begun
+  if (order[0].action === 'cancel' && order[0].route !== 'clientWindow' && !asks(d, order[0])) list.unshift({ label: t('ask.cancel'), run: () => {} });
   const app = sourceApp(d.source), has = (route) => d.actions.some((a) => a.route === route);
   // a download that could be paused at another moment: say why not now, the store's own window is in the list
   const noPause = d.state === 'downloading' && !d.actions.some((a) => a.action === 'pause') && storeInfo(d.source)?.actions.some((a) => a.action === 'pause');

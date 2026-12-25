@@ -55,6 +55,18 @@ test('at most twelve rows, and a first one that takes nothing away, for a game o
   }
 });
 
+test('a game from two stores has its versions among the launch rows, and still at most twelve rows', async () => {
+  const two = state.games.find((g) => g.copies && g.source === 'steam' && g.installed);
+  state.dlStores = await api.downloadsStores();
+  await open(() => openManage(two.id), 400);   // the mods come late
+  const list = rows();
+  assert.equal(list[list.indexOf('opts') - 1], 'copies');
+  assert.ok(list.includes('mods') && list.includes('move') && list.length <= 12, `${list.length} rows, ${list}`);
+  assert.ok(!list.includes('acc'), 'the Steam account gave its place');
+  await open(() => openManage(two.id, 'acc'), 400);
+  assert.ok(isMenuOpen() && item().startsWith(t('sw.row')), item());
+});
+
 test('the search lands on the row, or in "More..." on the thing itself, and starts nothing', async () => {
   const names = { verify: 'menu.verify', folder: 'menu.folder', copies: 'cp.join' };
   for (const g of sources.filter((x) => ['steam', 'gog', 'xbox', 'custom', 'emulators'].includes(x.source))) {
