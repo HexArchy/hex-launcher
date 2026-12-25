@@ -11,7 +11,7 @@ export const PARENT = {
   notifications: 'menu',
   store: 'stores', account: 'store',
   region: 'system', start: 'system', backups: 'system', net: 'system', restoreone: 'backups',
-  sync: 'devices', signins: 'devices', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', mcp: 'addons', phone: 'devices', stream: 'devices',
+  sync: 'devices', signins: 'devices', profile: 'profiles', streamgames: 'stream', mcplog: 'mcp', mcp: 'addons', phone: 'devices', stream: 'devices', ingame: 'screen',
 };
 /** Pages about one thing: "store-steam". A page above that is one too is about the same thing. */
 const ONE = new Set(['store', 'account']);

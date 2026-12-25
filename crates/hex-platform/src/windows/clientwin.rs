@@ -1,15 +1,15 @@
 //! Store client and installer windows (Win32). Window facts and the activation of one window; no process is opened.
 
 use crate::caps::Support;
-use crate::clientwin::{ClientProc, ClientWindow, ClientWindows, Front, Raised};
+use crate::clientwin::{ClientProc, ClientWindow, ClientWindows, Front, Placed, Raised};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsHungAppWindow, IsIconic, IsWindow,
-    IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE, HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE,
-    WINDOWPLACEMENT, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    IsWindowVisible, IsZoomed, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE, HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE, WINDOWPLACEMENT, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 pub struct WinClientWindows;
@@ -53,6 +53,19 @@ fn look(w: HWND, pids: &[u32]) -> Option<ClientWindow> {
         let (width, height) = ((r.right - r.left) * 96 / dpi, (r.bottom - r.top) * 96 / dpi);
         (width >= MIN_SIDE && height >= MIN_SIDE).then_some(ClientWindow { id: w as usize as u64, pid, width, height, cover, minimised })
     }
+}
+
+/// The right side of a screen for a chat: left, top, width, height.
+fn beside(m: &RECT, dpi: u32) -> [i32; 4] {
+    let (w, h) = (m.right - m.left, m.bottom - m.top);
+    let wide = (w * 3 / 10).max(520 * dpi.max(96) as i32 / 96).min(w / 2);
+    let high = h * 4 / 5;
+    [m.right - wide - w / 50, m.top + (h - high) / 2, wide, high]
+}
+
+fn put(w: HWND, [x, y, wide, high]: [i32; 4]) -> bool {
+    // SAFETY: one move of a window; asked for and not waited for, so a program that hangs cannot stop Hex.
+    unsafe { SetWindowPos(w, HWND_TOP, x, y, wide, high, SWP_NOACTIVATE | SWP_NOZORDER | SWP_ASYNCWINDOWPOS) != 0 }
 }
 
 fn share(r: &RECT, m: &RECT) -> f32 {
@@ -125,6 +138,31 @@ impl ClientWindows for WinClientWindows {
         }
     }
 
+    fn place_beside(&self, id: u64, game: u64) -> Option<Placed> {
+        let (w, game) = (id as usize as HWND, game as usize as HWND);
+        // SAFETY: questions about two windows into locals of the declared sizes; a stale handle fails them.
+        unsafe {
+            if w == game || IsWindow(w) == 0 || IsWindow(game) == 0 || IsIconic(w) != 0 || IsZoomed(w) != 0 {
+                return None;
+            }
+            let (mut r, mut mi): (RECT, MONITORINFO) = (std::mem::zeroed(), std::mem::zeroed());
+            mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if GetWindowRect(w, &mut r) == 0 || GetMonitorInfoW(MonitorFromWindow(game, MONITOR_DEFAULTTONEAREST), &mut mi) == 0 {
+                return None;
+            }
+            let was = [r.left, r.top, r.right - r.left, r.bottom - r.top];
+            put(w, beside(&mi.rcMonitor, GetDpiForWindow(game))).then_some(Placed { id, was })
+        }
+    }
+
+    fn put_back(&self, p: &Placed) {
+        let w = p.id as usize as HWND;
+        // SAFETY: questions about a window; one that is gone, minimised or maximised is left alone.
+        if unsafe { IsWindow(w) != 0 && IsIconic(w) == 0 && IsZoomed(w) == 0 } {
+            put(w, p.was);
+        }
+    }
+
     fn permission_asked(&self, procs: &[ClientProc]) -> bool {
         let real = super::sysdir::sys32("consent.exe");
         procs.iter().any(|p| {
@@ -144,6 +182,17 @@ mod tests {
         // a window half on the second monitor
         assert_eq!(share(&RECT { left: 960, top: 0, right: 2880, bottom: 1080 }, &m), 0.5);
         assert_eq!(share(&RECT { left: 0, top: 0, right: 10, bottom: 10 }, &m), 0.0);
+    }
+
+    #[test]
+    fn a_chat_stands_at_the_right_and_leaves_the_game_to_be_seen() {
+        for (w, h, dpi) in [(1920, 1080, 96), (3840, 2160, 144), (3440, 1440, 96), (1280, 800, 96)] {
+            let m = RECT { left: -w, top: 40, right: 0, bottom: 40 + h };
+            let [x, y, wide, high] = beside(&m, dpi);
+            assert!(x >= m.left + w / 3 && x + wide < m.right && y > m.top && y + high < m.bottom, "{w}x{h}: {x} {y} {wide} {high}");
+            assert!(wide <= w / 2 && wide >= 500, "{wide}");
+        }
+        assert_eq!(WinClientWindows.place_beside(0, 0), None);
     }
 
     /// Read-only against the real desktop: nothing is raised.

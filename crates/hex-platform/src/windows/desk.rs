@@ -98,6 +98,12 @@ impl Dialogs for WinDialogs {
 
 const CF_DIB: u32 = 8;
 const CF_HDROP: u32 = 15;
+const CF_UNICODETEXT: u32 = 13;
+
+/// UTF-16 with a zero at the end; a zero inside would cut it off.
+fn utf16_text(t: &str) -> Vec<u8> {
+    t.replace('\0', "").replace("\r\n", "\n").replace('\n', "\r\n").encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect()
+}
 
 /// A 24-bit bottom-up device independent bitmap of an RGB picture.
 fn dib(p: &Picture) -> Vec<u8> {
@@ -140,47 +146,60 @@ impl Clipboard for WinClipboard {
     fn copy_file(&self, window: &Window, path: &Path, picture: &dyn Fn() -> Option<Picture>) -> Result<()> {
         let mut formats = vec![(CF_HDROP, hdrop(path))];
         formats.extend(picture().map(|p| (CF_DIB, dib(&p))));
-        // SAFETY: the clipboard is opened and closed here; every block is allocated with the length that is copied into it, and
-        // Windows owns a block once SetClipboardData took it (it is freed only when that call failed).
-        unsafe {
-            // another program may hold the clipboard for a moment
-            if !(0..10).any(|i| {
-                if i > 0 {
-                    std::thread::sleep(std::time::Duration::from_millis(30));
-                }
-                OpenClipboard(window.handle as _) != 0
-            }) {
-                return Err(PlatformError::Other("the clipboard is busy".into()));
+        copy(window, formats)
+    }
+
+    fn copy_text(&self, window: &Window, t: &str) -> Result<()> {
+        copy(window, vec![(CF_UNICODETEXT, utf16_text(t))])
+    }
+}
+
+fn copy(window: &Window, formats: Vec<(u32, Vec<u8>)>) -> Result<()> {
+    // SAFETY: the clipboard is opened and closed here; every block is allocated with the length that is copied into it, and
+    // Windows owns a block once SetClipboardData took it (it is freed only when that call failed).
+    unsafe {
+        // another program may hold the clipboard for a moment
+        if !(0..10).any(|i| {
+            if i > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(30));
             }
-            EmptyClipboard();
-            let mut ok = false;
-            for (id, bytes) in formats {
-                let mem = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
-                if mem.is_null() {
-                    continue;
-                }
-                let p = GlobalLock(mem);
-                if p.is_null() {
-                    GlobalFree(mem);
-                    continue;
-                }
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), p.cast(), bytes.len());
-                GlobalUnlock(mem);
-                if SetClipboardData(id, mem).is_null() {
-                    GlobalFree(mem);
-                } else {
-                    ok = true;
-                }
-            }
-            CloseClipboard();
-            ok.then_some(()).ok_or_else(|| PlatformError::Other("the clipboard refused the data".into()))
+            OpenClipboard(window.handle as _) != 0
+        }) {
+            return Err(PlatformError::Other("the clipboard is busy".into()));
         }
+        EmptyClipboard();
+        let mut ok = false;
+        for (id, bytes) in formats {
+            let mem = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+            if mem.is_null() {
+                continue;
+            }
+            let p = GlobalLock(mem);
+            if p.is_null() {
+                GlobalFree(mem);
+                continue;
+            }
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), p.cast(), bytes.len());
+            GlobalUnlock(mem);
+            if SetClipboardData(id, mem).is_null() {
+                GlobalFree(mem);
+            } else {
+                ok = true;
+            }
+        }
+        CloseClipboard();
+        ok.then_some(()).ok_or_else(|| PlatformError::Other("the clipboard refused the data".into()))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_for_the_clipboard() {
+        assert_eq!(utf16_text("я\nb\0"), [0x4f, 0x04, 13, 0, 10, 0, b'b', 0, 0, 0]);
+    }
 
     #[test]
     fn dib_rows_are_bottom_up_bgr_and_padded() {

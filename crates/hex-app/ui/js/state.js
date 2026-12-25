@@ -253,8 +253,9 @@ export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
-/** False when this system has no such part (platform_capabilities); everything is shown until that is known. */
-export const feature = (k) => !state.platform || state.platform.features[k] !== false;
+/** False when this system has no such part (platform_capabilities); everything is shown until that is known, but Hex's own overlay: it is switched off
+ *  in the program, so nobody may see it before (or without) an answer. */
+export const feature = (k) => (k === 'ingame' ? !!state.platform && state.platform.features.ingame === true : !state.platform || state.platform.features[k] !== false);
 /** A child's profile is open: no store, friends, add-ons or anything that manages the computer. The backend refuses those too. */
 export const isChild = () => !!state.family && state.family.child;
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');

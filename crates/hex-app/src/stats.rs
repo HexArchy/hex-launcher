@@ -202,6 +202,19 @@ fn month_view(log: &PlayLog, parts: &[Part], y: i32, m: u32) -> MonthView {
     }
 }
 
+/// Seconds one tile was played today and in the last seven days, finished sessions only.
+pub fn of_game(app: &AppHandle, id: &str, now: i64, offset: i32) -> Option<(u64, u64)> {
+    let ids: Vec<String> = app.state::<AppState>().store.lock().ok()?.copies(id).into_iter().map(|g| g.id).collect();
+    Some(sums(&log_of(app).ok()?, &ids, now, &Zone::new(vec![], offset)))
+}
+
+fn sums(log: &PlayLog, ids: &[String], now: i64, zone: &Zone) -> (u64, u64) {
+    let today = zone.day(now);
+    let parts = parts_of(log, zone);
+    let of = |days: i64| parts.iter().filter(|p| (today - days + 1..=today).contains(&p.day) && ids.contains(&log.games[p.game].id)).map(|p| p.secs).sum();
+    (of(1), of(7))
+}
+
 /// The log as the statistics see it. The lock is held only while it is copied.
 pub fn log_of(app: &AppHandle) -> Result<PlayLog, String> {
     Ok(app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.play_log())
@@ -294,6 +307,13 @@ mod tests {
         }
         l.rows.sort_by_key(|r| r.start);
         l
+    }
+
+    #[test]
+    fn one_game_today_and_this_week() {
+        let l = log(&[row("a", 0, 1, 600), row("a", 0, 5, 60), row("a", 6, 1, 1000), row("a", 7, 1, 5000), row("b", 0, 2, 7)]);
+        let of = |id: &str| sums(&l, &[id.to_string()], NOW, &Zone::fixed(0));
+        assert_eq!((of("steam:a"), of("steam:b"), of("epic:a")), ((660, 1660), (7, 7), (0, 0)));
     }
 
     // 2026-12-12 12:00 UTC (a Saturday)

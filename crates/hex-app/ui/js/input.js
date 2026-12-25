@@ -19,7 +19,7 @@ import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, cachedScrollers, MARK } from './nav.js';
 import { mountTouch } from './touch.js';
-import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
+import { followSoon, offMark, strayFocus, tabInside } from './parts/a11y.js';
 import { padKindOf, confirmsRight, createPads, pacer, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
 import { goToNext, canGoNext } from './undo.js';
@@ -85,7 +85,7 @@ export function mountInput(v) {   // v: the mounted views by name
     return true;
   }
   // while a top zone holds the DOM focus, the content ring is off (one ring at a time)
-  const syncZone = () => root.classList.toggle('in-zone', zoneIndex() >= 0);
+  const syncZone = () => { const zone = zoneIndex() >= 0; root.classList.toggle('in-zone', zone); root.classList.toggle('off-mark', !zone && !!offMark()); };   // off-mark: Tab has gone on from the marked thing
   document.addEventListener('focusin', syncZone);
   document.addEventListener('focusout', () => setTimeout(syncZone, 0));
   const leaveZone = () => { const ae = document.activeElement; if (ae && ae !== document.body) ae.blur(); };
@@ -428,8 +428,9 @@ function mountGamepad(dispatch, root, stick) {
   const dueAt = new Array(17).fill(0);    // when a held button fires again
   const downAt = new Array(17).fill(0);
   const IDLE_MS = 25, ACTIVE_MS = 1500;   // idle: a 40 Hz timer; active: every frame while buttons or sticks moved lately
+  const BETWEEN_MS = 8;   // active: between frames too. While a page is drawn for the first time they come 100 ms apart, and a short press falls in between
   const REST_MS = 50, REST_AFTER = 30000;   // on battery, and nobody has touched the pad for a while (a handheld's pad is always connected)
-  let every = IDLE_MS;
+  let every = IDLE_MS, readAt = 0;
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
   const REPEAT = BIT.up | BIT.down | BIT.left | BIT.right | BIT.page;
   const pads = createPads();
@@ -451,33 +452,39 @@ function mountGamepad(dispatch, root, stick) {
   // The browser hands over the pad while another window has the focus too: a game, or the store's window the pad steers as a mouse
   // (hex-app/src/padmouse). A press then counts only when the backend says that nothing else is really in front.
   let steered = false, ours = 0, theirs = 0, asking = false;
-  onBackendEvent('pad-mouse', (on) => { steered = !!on; if (!on) pads.block(); });
-  const refocus = () => { ours = theirs = 0; if (!steered) pads.block(); };
+  let waiting = 0, owed = 0;   // presses seen while asked, and those of them the answer allowed: a short one is over before it comes
+  onBackendEvent('pad-mouse', (on) => { steered = !!on; waiting = owed = 0; if (!on) pads.block(); });
+  const refocus = () => { ours = theirs = waiting = owed = 0; if (!steered) pads.block(); };
   window.addEventListener('focus', refocus);
-  window.addEventListener('blur', () => { ours = theirs = 0; });
+  window.addEventListener('blur', () => { ours = theirs = waiting = owed = 0; });
   function mine(t) {
     if (steered) return false;
     if (document.hasFocus() || t < ours) return true;
     if (t >= theirs && !asking) {
       asking = true;
-      api.padIsOurs().catch(() => true).then((yes) => { asking = false; const now = performance.now(); if (yes === false) theirs = now + 700; else ours = now + 1500; });
+      api.padIsOurs().catch(() => true).then((yes) => { asking = false; const now = performance.now(); if (yes === false) theirs = now + 700; else { ours = now + 1500; owed = waiting; } waiting = 0; });
     }
     return false;
   }
 
   // Runs 40 times a second for as long as a pad is connected: no allocations, and nothing after the reading while the pad rests.
-  function poll(t) {
+  // `between` two frames only presses and releases count: a held arrow and the right stick go no faster than what is drawn.
+  function poll(t, between) {
+    readAt = performance.now();
     cfg.dead = state.settings.padDeadZone; cfg.confirm = state.settings.padConfirm;
     const got = pads.read(navigator.getGamepads ? navigator.getGamepads() : [], cfg);
     const act = got.act, sy = got.sy, mag = Math.abs(sy);
-    let mask = got.mask;
-    if (!mask && !heldMask && !act && !stickOn && mag < 0.1) { last = t; schedule(t); return; }
+    let mask = got.mask | owed;
+    owed = 0;
+    if (!mask && !heldMask && !act && !stickOn && mag < 0.1) { if (!between) { last = t; schedule(t); } return; }
     if ((mask || mag > 0.1) && !mine(t)) {
-      // asked for this very press: it waits for the answer, and what belongs to another window has to be let go first
-      if (!asking) pads.block();
-      if (heldMask & 1) oskRelease();
-      heldMask = 0; stickOn = false; last = t;
-      schedule(t);
+      // asked for this very press: it waits for the answer, and what belongs to another window has to be let go first.
+      // One that counted before the question is still the same press after it.
+      const keep = asking && !steered ? heldMask & mask : 0;
+      if (asking && !steered) waiting |= mask & ~keep; else pads.block();
+      if (heldMask & ~keep & 1) oskRelease();
+      heldMask = keep; stickOn = false;
+      if (!between) { last = t; schedule(t); }
       return;
     }
     const gone = heldMask & ~mask;
@@ -487,8 +494,9 @@ function mountGamepad(dispatch, root, stick) {
       const bit = 1 << i;
       if (!(mask & bit) || !MAP[i]) continue;
       if (!(heldMask & bit)) { heldMask |= bit; downAt[i] = t; if (act) noteActive(act); dueAt[i] = fire(MAP[i]) ? t + FIRST_REPEAT : Infinity; }
-      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i], true); }
+      else if (!between && t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i], true); }
     }
+    if (between) { if (mask) activeUntil = t + ACTIVE_MS; return; }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
     // The right stick takes over only when it is really pushed, then keeps scrolling nearly down to the dead zone, so idle drift never counts.
@@ -500,12 +508,18 @@ function mountGamepad(dispatch, root, stick) {
   }
   const parked = () => document.hidden || document.documentElement.classList.contains('quiet');   // nothing shown, or idling: no polling
   const idlePoll = () => poll(performance.now());
-  /** One standing interval while idle (not a new timeout per tick), frames while active. */
+  const betweenPoll = () => {
+    const now = performance.now();
+    if (now >= activeUntil) { cancelAnimationFrame(raf); schedule(now); } else if (now - readAt >= 6) poll(now, true);
+  };
+  /** One standing interval while idle (not a new timeout per tick), frames and a quick interval between them while active. */
   function schedule(t) {
     raf = 0;
     if (parked()) { stop(); last = 0; return; }
-    if (t < activeUntil) { if (timer) { clearInterval(timer); timer = 0; } raf = requestAnimationFrame(poll); }
-    else {
+    if (t < activeUntil) {
+      if (!timer || every !== BETWEEN_MS) { clearInterval(timer); timer = setInterval(betweenPoll, every = BETWEEN_MS); }
+      raf = requestAnimationFrame(poll);
+    } else {
       const ms = onBattery() && t - activeUntil > REST_AFTER ? REST_MS : IDLE_MS;
       if (timer && ms === every) return;
       clearInterval(timer);
@@ -530,7 +544,7 @@ function mountGamepad(dispatch, root, stick) {
     lookAtCharge(lastPadAt);
     return true;
   }
-  const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
+  const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = waiting = owed = 0; };
   const connected = () => [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected);
   const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, every = IDLE_MS); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (connected()) start(); });

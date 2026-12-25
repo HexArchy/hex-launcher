@@ -240,6 +240,17 @@ export function mountLibrary(root) {
   // the tile's cover flies to the page's logo (parts/fly.js)
   function openPage(id) { flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => set({ pageId: id, pageFrom: 'library', screen: 'page' })); }
 
+  // The mark does not stay behind when the list is scrolled by itself: an arrow, Enter or a new window size would act on a tile out of sight, and lose the place.
+  let resting = 0;
+  scroll.addEventListener('scroll', () => { clearTimeout(resting); resting = setTimeout(markSeen, 140); }, { passive: true });
+  function markSeen() {
+    const i = idx(), near = state.screen === 'library' ? vg.seen(i) : i;
+    if (near === i) return;
+    const under = state.input === 'mouse' ? list.findIndex((g) => g.id === grid.querySelector('.lcell:hover')?.dataset.id) : -1;
+    set({ libFocusId: list[under >= 0 ? under : near].id });
+    paintFocus(false);
+  }
+
   let warmed = false;
   // Off screen the list is not rebuilt: a scan or a settings write only marks it stale, and it is rebuilt on the way in (or by `prepare`).
   let stale = false, staleTop = false;
