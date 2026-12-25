@@ -21,9 +21,9 @@
 .tile .face img.fade-in { animation: fadein 300ms ease backwards; }
 .tile.glass .face { background: rgba(14, 17, 22, .78); display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .3); }
 .tile.glass .ico { width: calc(110 * var(--u)); height: calc(110 * var(--u)); color: #fff; }
-.tile .ph { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: calc(22 * var(--u)); text-align: center;
-  font-size: calc(36 * var(--u)); font-weight: 600; line-height: 1.22; overflow: hidden; word-break: break-word; color: #fff; background: #181d26; }
-.tile .ph span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.tile .ph { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: calc(6 * var(--u)); text-align: center;
+  font-size: calc(45 * var(--u)); font-weight: 600; line-height: 1.15; letter-spacing: -.035em; overflow: hidden; word-break: break-word; color: #fff; background: #181d26; }
+.tile .ph span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 /* focus ring: 4 px white, 4 px gap, a faint slow shimmer travelling around it, gently breathing */
 .tile .ring { position: absolute; inset: calc(-8 * var(--u)); border-radius: calc(42 * var(--u)); opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
 .tile .ring-in { position: absolute; inset: 0; border-radius: inherit; padding: calc(4 * var(--u)); overflow: hidden; background: rgba(255, 255, 255, .86);

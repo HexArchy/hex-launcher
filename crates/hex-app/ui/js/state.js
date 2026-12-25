@@ -346,7 +346,7 @@ export function homeRows() {
   return homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id) })).filter((r) => r.games.length);
 }
 
-const HOME_GAMES = 14;   // the row ends with the Library, which has to be near: what does not fit is quicker found there
+const HOME_GAMES = 11;   // with the Library as the 12th tile the row just fits a 16:9 screen: the Library is seen when Home opens (js/views/row.js has the sizes)
 const FRESH_DAYS = 14;
 /** The user's pinned games that can be shown, in their order (also ones that are not installed). `move` is the unsaved order while a tile is being moved. */
 export function pinnedGames(move = state.homeMove) {

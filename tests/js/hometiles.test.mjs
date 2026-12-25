@@ -31,14 +31,14 @@ const many = (n, more = () => ({})) => Array.from({ length: n }, (_, i) => game(
 const pin = (...ids) => set({ settings: { ...state.settings, homePins: ids } });
 async function open(games, focus = null) { set({ startedAt: {}, running: {}, homeMove: null, focusId: null, lastGameId: null, screen: 'home' }); setLibrary(lib(games)); await wait(); if (focus) { set({ focusId: focus, lastGameId: focus }); await wait(); } }
 
-test('fourteen games at most, the library right behind them, and it says how many more there are', async () => {
+test('eleven games at most, the library right behind them, and it says how many more there are', async () => {
   pin();
   await open([...many(30), game('owned', { installed: false }), game('secret', { hidden: true })]);
-  assert.deepEqual(order(), many(14).map((g) => g.id));
-  assert.equal(tiles(), 15);
-  for (let i = 0; i < 14; i++) { assert.notEqual(state.focusId, SPECIAL_LIB); home.command('right'); }
-  assert.equal(state.focusId, SPECIAL_LIB, 'fourteen steps');
-  assert.equal(homeLeft(), 17, 'what is not installed is in the library too, what is hidden is not');
+  assert.deepEqual(order(), many(11).map((g) => g.id));
+  assert.equal(tiles(), 12);
+  for (let i = 0; i < 11; i++) { assert.notEqual(state.focusId, SPECIAL_LIB); home.command('right'); }
+  assert.equal(state.focusId, SPECIAL_LIB, 'eleven steps');
+  assert.equal(homeLeft(), 20, 'what is not installed is in the library too, what is hidden is not');
   home.command('first'); assert.equal(state.focusId, 'g0');
   home.command('last'); assert.equal(state.focusId, SPECIAL_LIB);
 });
@@ -48,7 +48,7 @@ test('a tiny library, one with nothing installed and none at all', async () => {
   await open(many(3));
   assert.deepEqual([order().length, homeLeft(), libraryCount(), tiles()], [3, 0, 3, 4]);
   await open(many(20, () => ({ installed: false })));
-  assert.deepEqual([order().length, homeLeft()], [14, 6]);
+  assert.deepEqual([order().length, homeLeft()], [11, 9]);
   await open([]);
   assert.deepEqual([order().length, state.focusId], [0, SPECIAL_LIB]);
 });
@@ -61,7 +61,7 @@ test('pinned games always stay, and the game that was started has a tile behind 
   send('game-state', { id: 'g3', state: 'running' });
   assert.deepEqual(order(), [...pins, 'g3']);
   pin(...pins.slice(0, 5));
-  assert.equal(order().length, 14);
+  assert.equal(order().length, 11);
   assert.deepEqual(order().slice(0, 7), [...pins.slice(0, 5), 'g3', 'g0']);
 });
 
@@ -76,7 +76,7 @@ test('a game without a tile gets one when it is asked for, and keeps it', async 
   pin();
   await open(many(30));
   set({ focusId: 'g25', lastGameId: 'g25' }); await wait();   // "What to play?", a shortcut on the desktop
-  assert.deepEqual([order()[0], order().length, home.focusedGame().id], ['g25', 14, 'g25']);
+  assert.deepEqual([order()[0], order().length, home.focusedGame().id], ['g25', 11, 'g25']);
   home.command('right'); await wait();
   assert.deepEqual([state.focusId, order()[0]], ['g0', 'g25']);
   // started from its launcher, not by Hex
@@ -113,7 +113,7 @@ test('a step along the row does not sort the library again', async () => {
   let reads = 0;
   await open(many(300).map((g) => { const at = g.lastPlayed; return Object.defineProperty(g, 'lastPlayed', { enumerable: true, get: () => { reads++; return at; } }); }), 'g0');
   reads = 0;
-  for (let i = 0; i < 14; i++) { home.command('right'); await wait(0); }
+  for (let i = 0; i < 11; i++) { home.command('right'); await wait(0); }
   assert.equal(state.focusId, SPECIAL_LIB);
-  assert.ok(reads < 300, `${reads} reads for fourteen steps`);
+  assert.ok(reads < 300, `${reads} reads for eleven steps`);
 });
