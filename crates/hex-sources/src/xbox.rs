@@ -364,8 +364,8 @@ fn app_id(pc: &dyn Pc, family: &str) -> Option<String> {
     let root = p.root.as_deref()?;
     let config = read_in(root, "MicrosoftGame.config").and_then(|x| parse_config(&x));
     let manifest = manifest_in(root).and_then(|x| parse_manifest(&x))?;
-    // several to choose from, and the file that decides is not readable here: the game's other folder may have it
-    if config.is_none() && manifest.apps.len() > 1 {
+    // several to choose from (or none shown), and the file that decides is not readable here: the game's other folder may have it
+    if config.is_none() && manifest.apps.len() != 1 {
         return None;
     }
     pick_app(config.as_ref(), Some(&manifest), &p)
