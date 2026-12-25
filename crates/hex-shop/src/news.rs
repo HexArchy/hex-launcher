@@ -1,10 +1,14 @@
 //! "What changed": the official update notes of a game, from Steam's public news service (`ISteamNews/GetNewsForApp`, no key).
 //! Only the developer's own announcements are asked for, never the press feeds, and of those only the ones that tell about an update.
+//!
+//! That service speaks English only. The same posts in the reader's language are on the store's event list, which is read for the words alone:
+//! which posts are shown, and where they lead, is decided by the English ones.
 
 use crate::cache::{Cache, Cached};
 use crate::markup::{self, plain_line, Block};
 use crate::net::Http;
 use crate::providers::steam::num;
+use hex_core::Lang;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -170,6 +174,57 @@ fn tidy(v: &mut Vec<Post>) {
     v.truncate(MAX_POSTS);
 }
 
+/// Steam's own number of a language, as the event list names it.
+fn number_of(lang: Lang) -> i64 {
+    match lang {
+        Lang::En => 0,
+        Lang::De => 1,
+        Lang::Fr => 2,
+        Lang::Ko => 4,
+        Lang::Es => 5,
+        Lang::ZhCn => 6,
+        Lang::Ru => 8,
+        Lang::Ja => 10,
+        Lang::Pl => 12,
+        Lang::Tr => 21,
+        Lang::PtBr => 22,
+        Lang::Uk => 26,
+    }
+}
+
+/// A post of the event list: when it was written, the language it came in, title and text.
+type Event = (i64, i64, String, String);
+
+/// The published posts of an app in the store's event list, in the language Steam has them in: the one asked for, or English.
+fn parse_events(bytes: &[u8], appid: u32) -> Vec<Event> {
+    let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
+    let on = |e: &Value, k: &str| e.get(k).is_some_and(|x| x.as_bool().unwrap_or_else(|| num(x) != Some(0)));
+    let event = |e: &Value| {
+        if e.get("appid").and_then(num) != Some(i64::from(appid)) || !on(e, "published") || on(e, "hidden") || on(e, "unlisted") {
+            return None;
+        }
+        let b = e.get("announcement_body")?;
+        let s = |k: &str| b.get(k).and_then(Value::as_str).map(str::to_string);
+        Some((num(b.get("posttime")?)?, num(b.get("language")?)?, s("headline")?, s("body")?))
+    };
+    v.get("events").and_then(Value::as_array).into_iter().flatten().filter_map(event).collect()
+}
+
+/// Puts the words of `lang` into the posts that have them. A post of the same second is the same post; two of one second are left alone.
+fn translate(posts: &mut [Post], events: &[Event], lang: Lang) {
+    for p in posts {
+        let mut same = events.iter().filter(|e| e.0 == p.at);
+        let (Some((_, language, title, body)), None) = (same.next(), same.next()) else { continue };
+        if *language != number_of(lang) {
+            continue;
+        }
+        let (title, text) = (plain_line(title, 160), markup::parse(body));
+        if !title.is_empty() && !text.blocks.is_empty() {
+            (p.title, p.lead, p.blocks, p.cut) = (title, lead(&text.blocks), text.blocks, text.cut);
+        }
+    }
+}
+
 pub struct Answer {
     /// `None` = never asked and not reachable now.
     pub posts: Option<Vec<Post>>,
@@ -178,9 +233,9 @@ pub struct Answer {
 }
 
 /// The latest update notes of a Steam app, newest first. The disk answers for 6 hours, and for as long as Steam cannot be reached
-/// (or must not be asked: `http` is `None`).
-pub fn updates(http: Option<&dyn Http>, cache: &Cache, appid: u32, now: i64) -> Answer {
-    let key = format!("news/{appid}");
+/// (or must not be asked: `http` is `None`). Posts without words in `lang` stay English, and so do all of them when the event list does not answer.
+pub fn updates(http: Option<&dyn Http>, cache: &Cache, appid: u32, lang: Lang, now: i64) -> Answer {
+    let key = format!("news2/{}/{appid}", lang.code());
     let c: Cached<Vec<Post>> = cache.get(&key, TTL, now);
     let Some(http) = http.filter(|_| c.value.is_none() || c.stale) else { return Answer { posts: c.value, failed: false } };
     let ask = |count, marked| http.get(&url(appid, count, marked)).ok().and_then(|b| parse(&b, appid));
@@ -190,8 +245,14 @@ pub fn updates(http: Option<&dyn Http>, cache: &Cache, appid: u32, now: i64) -> 
         posts.extend(ask(MAX_POSTS as u32, true).unwrap_or_default());
         tidy(&mut posts);
     }
+    if lang != Lang::En && !posts.is_empty() {
+        let url =
+            format!("https://store.steampowered.com/events/ajaxgetpartnereventspageable/?clan_accountid=0&appid={appid}&offset=0&count=20&l={}", lang.steam());
+        translate(&mut posts, &http.get(&url).map(|b| parse_events(&b, appid)).unwrap_or_default(), lang);
+    }
     cache.put(&key, &posts, now);
-    cache.prune("news", 200);
+    cache.prune("news2", 200);
+    cache.prune("news", 0); // of older versions, in English only
     Answer { posts: Some(posts), failed: false }
 }
 
@@ -251,7 +312,7 @@ mod tests {
     fn asks_twice_at_most_then_the_disk_answers() {
         let c = temp_cache("news");
         let http = FakeHttp::new().with_contains("appid=730&count=30", CS2).with_contains("tags=patchnotes", CS2);
-        let updates = |h: &FakeHttp, id, now| updates(Some(h), &c, id, now).posts;
+        let updates = |h: &FakeHttp, id, now| updates(Some(h), &c, id, Lang::En, now).posts;
         let v = updates(&http, 730, 1000).unwrap();
         assert_eq!(http.count(), 1);
         assert_eq!(updates(&http, 730, 1000 + TTL - 1).unwrap(), v);
@@ -264,8 +325,49 @@ mod tests {
         assert_eq!(updates(&none, 5, 1000), Some(vec![]));
         assert_eq!(updates(&none, 5, 1001), Some(vec![]));
         assert_eq!(none.count(), 2);
-        let quiet = super::updates(None, &c, 731, 1000);
+        let quiet = super::updates(None, &c, 731, Lang::En, 1000);
         assert!(quiet.posts.is_none() && !quiet.failed);
-        assert!(super::updates(Some(&FakeHttp::new()), &c, 731, 1000).failed);
+        assert!(super::updates(Some(&FakeHttp::new()), &c, 731, Lang::En, 1000).failed);
+    }
+
+    #[test]
+    fn the_same_posts_in_the_language_of_the_reader() {
+        let item = |id: u32, at: i64| {
+            format!(
+                r#"{{"gid":"{id}","appid":7,"feedname":"{FEED}","date":{at},"title":"Patch {id}","contents":"[list][*]Fixed a door[/list]","tags":["patchnotes"]}}"#
+            )
+        };
+        let day = 1_790_000_000;
+        let feed = format!(r#"{{"appnews":{{"appid":7,"newsitems":[{},{},{},{}]}}}}"#, item(4, day + 4), item(3, day + 3), item(2, day + 2), item(1, day + 1));
+        let event = |at: i64, language: u8, flags: &str, title: &str| {
+            format!(
+                r#"{{"appid":7,"published":1,"hidden":0,"unlisted":0{flags},"announcement_body":{{"posttime":{at},"language":{language},"headline":"{title}","body":"[p]Дверь [b]открывается[/b].[/p][p][/p][img]{{STEAM_CLAN_IMAGE}}/7/a.png[/img]"}}}}"#
+            )
+        };
+        let events = [
+            event(day + 4, 8, "", "Патч 4"),
+            event(day + 3, 0, "", "Patch 3 again"), // Steam has no Russian of it
+            event(day + 2, 8, r#","hidden":1"#, "Скрытый"),
+            event(day + 1, 8, "", "Одно"),
+            event(day + 1, 8, "", "Другое"),
+        ];
+        let events = format!(r#"{{"events":[{}]}}"#, events.join(","));
+        let http = FakeHttp::new().with_contains("GetNewsForApp", feed.clone()).with_contains("l=russian", events.clone());
+        let c = temp_cache("news-lang");
+        let en = updates(Some(&http), &c, 7, Lang::En, 100).posts.unwrap();
+        assert_eq!((titles(&en), http.count()), (vec!["Patch 4", "Patch 3", "Patch 2", "Patch 1"], 1), "nothing more is asked for English");
+        let ru = updates(Some(&http), &c, 7, Lang::Ru, 100).posts.unwrap();
+        assert_eq!(titles(&ru), ["Патч 4", "Patch 3", "Patch 2", "Patch 1"]);
+        assert_eq!((ru[0].lead.as_str(), ru[0].blocks.len()), ("Дверь открывается.", 2));
+        assert!(ru.iter().zip(&en).all(|(a, b)| (&a.id, a.at, &a.url) == (&b.id, b.at, &b.url)), "the same posts in the same order");
+        let words = serde_json::to_string(&ru[0].blocks).unwrap();
+        assert!(!words.contains("[p]") && !words.contains("[/") && !words.contains("STEAM_CLAN"), "{words}");
+        assert_eq!(updates(Some(&http), &c, 7, Lang::Ru, 200).posts.unwrap(), ru);
+        assert_eq!(http.count(), 3, "each language is kept by itself");
+        // the event list says no: English, and nothing has failed
+        let half = FakeHttp::new().with_contains("GetNewsForApp", feed);
+        let de = updates(Some(&half), &c, 7, Lang::De, 100);
+        assert_eq!((de.posts.unwrap(), de.failed), (en, false));
+        assert!(parse_events(events.as_bytes(), 8).is_empty() && parse_events(b"<html>", 7).is_empty(), "another app, no answer");
     }
 }

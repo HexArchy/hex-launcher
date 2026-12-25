@@ -7,7 +7,7 @@
 use crate::commands::CmdResult;
 use crate::extras::{forget_failed, gate, http, mark_failed, recently_failed, Gated};
 use crate::state::AppState;
-use hex_core::{Game, Source};
+use hex_core::{Game, Lang, Source};
 use hex_shop::cache::Cache;
 use hex_shop::net::Http;
 use hex_shop::news::{updates, Post};
@@ -16,11 +16,11 @@ use tauri::{AppHandle, Manager};
 
 const FAIL_KEY: &str = "steam-news";
 
-fn news_blocking(app: &AppHandle, id: &str) -> CmdResult<Vec<Post>> {
+fn news_blocking(app: &AppHandle, id: &str, lang: Lang) -> CmdResult<Vec<Post>> {
     let Some(appid) = crate::details::details_appid(app, id) else { return Ok(vec![]) };
     let cache = Cache::new(crate::details::cache_dir(app).ok_or("store unavailable")?);
     let gated = http().filter(|_| !recently_failed(FAIL_KEY)).map(|h| Gated { http: h, gate: gate("steam") });
-    let r = updates(gated.as_ref().map(|g| g as &dyn Http), &cache, appid, hex_store::now_unix());
+    let r = updates(gated.as_ref().map(|g| g as &dyn Http), &cache, appid, lang, hex_store::now_unix());
     if r.failed {
         mark_failed(FAIL_KEY);
     } else if gated.is_some() {
@@ -29,10 +29,12 @@ fn news_blocking(app: &AppHandle, id: &str) -> CmdResult<Vec<Post>> {
     r.posts.ok_or_else(|| "news unavailable".into())
 }
 
-/// The latest official update notes of a game, newest first; empty when there are none or the game has no Steam page.
+/// The latest official update notes of a game, newest first; empty when there are none or the game has no Steam page. In the language of
+/// the interface as far as the studio wrote them in it.
 #[tauri::command]
-pub async fn get_game_news(app: AppHandle, id: String) -> CmdResult<Vec<Post>> {
-    tauri::async_runtime::spawn_blocking(move || news_blocking(&app, &id)).await.map_err(|e| e.to_string())?
+pub async fn get_game_news(app: AppHandle, id: String, lang: String) -> CmdResult<Vec<Post>> {
+    let lang = Lang::from_tag(&lang).unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || news_blocking(&app, &id, lang)).await.map_err(|e| e.to_string())?
 }
 
 /// Steam's manifest of an installed game: `<library>/steamapps/appmanifest_<id>.acf`, two folders above the game's own.

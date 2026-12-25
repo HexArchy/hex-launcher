@@ -2,7 +2,7 @@
 // the newer and the older post. The posts come as plain blocks from the backend (hex-shop/src/markup.rs) and go in via textContent.
 import { h, ico, enter, reducedMotion } from '../dom.js';
 import { state, set, subscribe, gameById } from '../state.js';
-import { t, locale, plural } from '../i18n.js';
+import { t, locale, plural, steamLang } from '../i18n.js';
 import { imgUrl, api } from '../ipc.js';
 import { heroSrc, devW } from '../parts/art.js';
 import { openExternal } from '../shop.js';
@@ -17,7 +17,7 @@ export function openPatchNotes(id, posts, at = 0) {
 }
 
 /** Opens a game's notes by its id alone (addresses for design work and tests). */
-export const openFor = (id, at) => api.getGameNews(id).then((posts) => openPatchNotes(id, posts, at));
+export const openFor = (id, at) => api.getGameNews(id, steamLang()).then((posts) => openPatchNotes(id, posts, at));
 
 const when = (ts) => new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');
 
