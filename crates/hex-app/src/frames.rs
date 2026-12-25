@@ -296,6 +296,8 @@ pub struct View {
     pub on: bool,
     /// Whether Windows lets this account read frames: `given`, `afterSignIn` or `missing`.
     pub access: &'static str,
+    /// The right was given through Hex, so Hex can take it back.
+    pub given: bool,
 }
 
 fn view(state: &AppState) -> Result<View, String> {
@@ -305,7 +307,7 @@ fn view(state: &AppState) -> Result<View, String> {
         Some(FrameAccess::AfterSignIn) => "afterSignIn",
         Some(FrameAccess::Missing) | None => "missing",
     };
-    Ok(View { available, on: available && book(state)?.is_on(), access })
+    Ok(View { available, on: available && book(state)?.is_on(), access, given: available && given_by_hex() })
 }
 
 #[tauri::command(async)]
@@ -334,6 +336,65 @@ pub fn frames_last(state: State<'_, AppState>, id: String) -> Result<Option<Last
     }
     let ids: Vec<String> = state.store.lock().map_err(|e| e.to_string())?.copies(&id).into_iter().map(|g| g.id).collect();
     Ok(book(&state)?.last(ids.iter().map(String::as_str)))
+}
+
+// ---- the right to see frames ---------------------------------------------------------------------------------------------------
+//
+// Windows shows these events to administrators and to the group "Performance Log Users". Hex never puts an account there by itself: only
+// after a yes to a question that names what it means, with the question of Windows behind it. What Hex gave it can take back; a right
+// that was there before is not Hex's to take.
+
+pub const FLAG_ACCESS: &str = "--frames-access";
+
+/// `<data root>/frames-access.json`: the account Hex has put into the group. It belongs to the account, not to a profile.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Given {
+    account: Option<String>,
+}
+
+fn given_file() -> PathBuf {
+    hex_store::Paths::default_root().join("frames-access.json")
+}
+
+fn given_by_hex() -> bool {
+    let me = crate::platform::get().frames().account();
+    let f = persist::read_json_lenient::<Given>(&given_file()).ok().and_then(|(v, _)| v).unwrap_or_default();
+    me.is_some() && f.account == me
+}
+
+/// The elevated run: `add` or `remove`, and whose account. The account is told, because the yes to Windows may come from another one.
+pub fn run_access(action: Option<&str>, account: Option<&str>) -> i32 {
+    let on = match action {
+        Some("add") => true,
+        Some("remove") => false,
+        _ => return 1,
+    };
+    if !crate::vibepollo::helper_may_run() {
+        return 1;
+    }
+    i32::from(account.is_none_or(|a| crate::platform::get().frames().allow(a, on).is_err()))
+}
+
+/// Gives this account the right to see frames and switches the watching on, or takes back what Hex gave and switches it off. Err("declined")
+/// when Windows was told no; nothing has changed then.
+#[tauri::command(async)]
+pub fn frames_allow(state: State<'_, AppState>, on: bool) -> Result<View, String> {
+    if !is_usable() {
+        return Err("not here".into());
+    }
+    let frames = crate::platform::get().frames();
+    let needed = if on { frames.access() == FrameAccess::Missing } else { given_by_hex() };
+    if needed {
+        let me = frames.account().ok_or("no account")?;
+        let code = crate::vibepollo::run_elevated(&format!("{FLAG_ACCESS} {} {me}", if on { "add" } else { "remove" })).map_err(|_| "declined")?;
+        if code != 0 {
+            crate::diag::step(&format!("the right to see frames was not changed ({code})"));
+            return Err("failed".into());
+        }
+        persist::write_json_atomic(&given_file(), &Given { account: on.then_some(me) }).map_err(|e| e.to_string())?;
+    }
+    frames_set(state, on)
 }
 
 #[cfg(test)]
@@ -391,6 +452,11 @@ mod tests {
         for bad in ["", "{}", "[1]", "{\"secs\":1,\"why\":\"short\",\"word\":\"smooth\"}", "{\"why\":\"made up\"}"] {
             assert_eq!(said(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn the_elevated_step_does_nothing_without_clear_words() {
+        assert_eq!([run_access(None, None), run_access(Some("drop"), Some("S-1-5-21-1-2-3-4")), run_access(Some(""), None)], [1, 1, 1]);
     }
 
     #[test]

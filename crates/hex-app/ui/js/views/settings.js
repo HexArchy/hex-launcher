@@ -174,7 +174,7 @@ export function mountSettings(root) {
 
   /** What the pages in files of their own work with: parts/storepages.js says what it is. */
   const shared = { rl, nav, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
-  const frames = framesRow(shared.rerender);
+  const frames = framesRow(rl, shared.rerender);
   const modules = [createStorePages(shared), createSystemPages(shared)];
   for (const m of modules) { Object.assign(load, m.load); Object.assign(blank, m.blank); }
 
