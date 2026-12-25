@@ -209,6 +209,11 @@ pub trait GamepadIo: Send + Sync {
     fn plugged(&self) -> Option<u32> {
         None
     }
+    /// An id for every real game pad that is there now, also those `plugged` cannot see. Opens nothing. `None`: not known here.
+    fn present(&self) -> Option<Vec<String>> {
+        let slots = self.plugged()?;
+        Some((0..32).filter(|i| slots >> i & 1 == 1).map(|i| format!("slot{i}")).collect())
+    }
 }
 
 // ---- notifications, autostart, elevation ------------------------------------------------------------------------------------------

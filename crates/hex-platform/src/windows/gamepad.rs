@@ -136,6 +136,32 @@ pub(super) fn hid_paths(any: &[&str]) -> Vec<String> {
     out
 }
 
+/// The hexadecimal number behind "vid" or "pid" in a device path. USB writes `vid_054c`, Bluetooth `vid&0002054c` with the kind of the
+/// number in front.
+fn id_after(path: &str, mark: &str) -> Option<u16> {
+    let rest = &path[path.find(mark)? + mark.len()..];
+    let digits = rest.strip_prefix(['_', '&'])?.bytes().take_while(u8::is_ascii_hexdigit).count();
+    let digits = &rest[1..=digits];
+    u16::from_str_radix(digits.get(digits.len().checked_sub(4)?..)?, 16).ok()
+}
+
+/// A Sony pad or a Switch Pro Controller by its (lower case) HID path. Not Sony's USB adapter: it is there without a pad too.
+fn product_ok(path: &str) -> bool {
+    path.contains("hid#")
+        && matches!((id_after(path, "vid"), id_after(path, "pid")), (Some(SONY_VID), Some(0x0CE6 | 0x0DF2 | 0x05C4 | 0x09CC)) | (Some(0x057E), Some(0x2009)))
+}
+
+/// One name for all collections of one device: without the class at the end, the collection and its number.
+fn device_of(path: &str) -> String {
+    let mut parts: Vec<&str> = path.split('#').collect();
+    if parts.last().is_some_and(|p| p.starts_with('{')) {
+        parts.pop();
+    }
+    let instance = parts.pop().unwrap_or_default();
+    let hardware: Vec<&str> = parts.iter().map(|p| p.split("&col").next().unwrap_or(p)).collect();
+    format!("{}#{}", hardware.join("#"), instance.rsplit_once('&').map_or(instance, |(head, _)| head))
+}
+
 enum Opened {
     Pad(Sony),
     NotPad,
@@ -240,6 +266,15 @@ impl GamepadIo for WinGamepad {
         Some((0..4).filter(|i| there(*i)).fold(0, |mask, i| mask | 1 << i))
     }
 
+    /// XInput knows no Sony or Switch pad until Steam or a driver passes it on; the list of HID devices does.
+    fn present(&self) -> Option<Vec<String>> {
+        let slots = self.plugged()?;
+        let mut ids: Vec<String> = (0..4).filter(|i| slots >> i & 1 == 1).map(|i| format!("xinput{i}")).collect();
+        let hid = hid_paths(&["054c", "057e"]).iter().map(|p| p.to_ascii_lowercase()).filter(|p| product_ok(p)).map(|p| device_of(&p)).collect::<HashSet<_>>();
+        ids.extend(hid);
+        Some(ids)
+    }
+
     fn support(&self) -> Support {
         Support::Full
     }
@@ -300,5 +335,49 @@ impl GamepadIo for WinGamepad {
             .find(|p| p.path == pad.id)
             .map(|p| Box::new(SonyWriter(p.clone())) as Box<dyn PadWriter>)
             .ok_or_else(|| PlatformError::NotFound(pad.id.clone()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GUID: &str = "{4d1e55b2-f16f-11cf-88cb-001111000030}";
+
+    #[test]
+    fn only_real_pads_count_by_their_path() {
+        let ok = |p: &str| product_ok(&format!("{p}#{GUID}"));
+        assert!(ok(r"\\?\hid#vid_054c&pid_0ce6&mi_03#8&1a2b3c4d&0&0000"), "DualSense, USB");
+        assert!(ok(r"\\?\hid#{00001124-0000-1000-8000-00805f9b34fb}_vid&0002054c_pid&0ce6#9&11223344&0&0000"), "DualSense, Bluetooth");
+        assert!(ok(r"\\?\hid#vid_054c&pid_09cc&mi_03#8&1&0&0000"), "DualShock 4");
+        assert!(ok(r"\\?\hid#{00001124-0000-1000-8000-00805f9b34fb}_vid&0002057e_pid&2009#9&5&0&0000"), "Switch Pro");
+        assert!(!ok(r"\\?\hid#vid_054c&pid_0ba0&mi_03#8&1&0&0000"), "the adapter is there without a pad");
+        assert!(!ok(r"\\?\usb#vid_054c&pid_0ce6&mi_00#8&1&0&0000"), "the sound of the pad");
+        assert!(!ok(r"\\?\hid#vid_054c&pid_0268#8&1&0&0000"), "another device of Sony");
+        assert!(!ok(r"\\?\hid#vid_057e&pid_2006#8&1&0&0000"), "half a Joy-Con pair");
+        assert!(!ok(r"\\?\hid#vid_046d&pid_0ce6#8&054c&0&0000"), "somebody else with the same number");
+        for broken in ["", "hid#", "hid#vid_&pid_", "hid#vid_05&pid_0ce6", "hid#vid", "hid#vid_054c"] {
+            assert!(!product_ok(broken), "{broken}");
+        }
+    }
+
+    #[test]
+    fn a_device_has_one_name_whatever_it_shows() {
+        let a = device_of(&format!(r"\\?\hid#vid_054c&pid_0ce6&mi_03&col01#8&aa&0&0000#{GUID}"));
+        assert_eq!(a, device_of(&format!(r"\\?\hid#vid_054c&pid_0ce6&mi_03&col02#8&aa&0&0001#{GUID}")));
+        assert_ne!(a, device_of(&format!(r"\\?\hid#vid_054c&pid_0ce6&mi_03&col01#8&bb&0&0000#{GUID}")), "a second pad of the kind");
+    }
+
+    /// Only the time and the number: what is plugged in here is nobody's business.
+    #[test]
+    fn the_look_is_cheap() {
+        let w = WinGamepad::new();
+        for _ in 0..5 {
+            let t = Instant::now();
+            let plugged = w.plugged().map(u32::count_ones);
+            let slots = t.elapsed();
+            let n = w.present().map(|l| l.len());
+            println!("plugged {plugged:?} {slots:?}, present {n:?} {:?}", t.elapsed() - slots);
+        }
     }
 }

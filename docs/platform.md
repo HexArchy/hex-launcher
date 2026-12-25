@@ -21,7 +21,7 @@ hex-app (Tauri commands, UI)          hex-accounts / hex-store / hex-sources
 ```
 
 - **Capability traits**: `SecretStore` (named secrets), `Sealer` (whole-blob encryption for `accounts.dat`), `Paths`, `ProcessLauncher`
-  (open URI or folder, reveal, spawn, process list, polite close, kill), `DisplayControl` (`places`: which name stands where, for Windows and X11; elsewhere Hex shows the displays by number and size), `GamepadIo` (find pads, write output reports; the report
+  (open URI or folder, reveal, spawn, process list, polite close, kill), `DisplayControl` (`places`: which name stands where, for Windows and X11; elsewhere Hex shows the displays by number and size), `GamepadIo` (find pads, write output reports; `present`: which pads are there now, without opening one; the report
   bytes stay in `hex-app/src/haptics/report.rs`), `Notifier`, `Autostart`, `Elevation`, `SystemInfo`, `StoreLocator`, `StreamingHost`
   (Vibepollo / Apollo / Sunshine `apps.json`), `StreamClient` (`moonlight.rs`: where Moonlight is and which PCs it is paired with), `CloudPlay` (`geforcenow.rs`: is NVIDIA's app here, and the user's own shortcuts to games in it), `BluetoothPage` (`bluetooth.rs`: opens the system's page, pairs nothing), `AudioControl`, `PowerControl` and `SystemStatus` (`couch.rs`, the system menu),
   `ClientWindows` (`clientwin.rs`: see and raise the windows of store clients, their installers and, for "Back to game", of a running game; `Partial` = "minimised" is not exact, only new windows count), `UserFolders` (`folders.rs`: Documents, Saved Games, where recordings go),

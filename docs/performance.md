@@ -165,7 +165,7 @@ turned). `wake::rest` (friends, shop) and the pauses of the download service use
 | `background.rs` | 2 s | 30 s, four quick looks after a ring | looks at the window; notices that the PC slept (`wake.rs`), and while seen drives and power |
 | `outside.rs`, no thread of its own | 30 to 120 s | the same, on the wake-ups above | the list of processes, for games started elsewhere; off with its switch; 10 s apart only while a program may be a game |
 | `state.rs`, the library writer | – | – | asleep on a bell in the store; a change rings, it is written a second later |
-| `vibepollo.rs`, a new pad | 1.5 s | 1.5 s | only with "Big screen when a pad connects" on (off from the start); else asleep, a look at the switch every 10 min |
+| `vibepollo.rs`, a new pad (XInput and the list of HID devices, nothing is opened) | 1.5 s | 1.5 s | only with "Big screen when a pad connects" on (off from the start); else asleep, a look at the switch every 10 min |
 | `sync.rs` | 10 s | 60 s | the folder of the sync. Off: reads its switch every 2 min, hidden 10 min |
 | `signins.rs` | 15 s | 2 min | the folder of the sign-ins. Off: as above |
 | `downloads.rs`, `downloads/service.rs` | 20 s, busy 10 s, waiting 5 s | 60 s | progress of the stores' downloads, read from their files |
