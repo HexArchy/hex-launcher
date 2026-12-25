@@ -239,7 +239,7 @@ export function updateAll(list, el) {
   };
   const closes = [...new Set(list.filter((d) => d.actions.some((a) => a.action === 'update' && a.route === 'clientRestart')).map(appOf))];
   if (!closes.length) return void go();
-  openMenu(el, [{ label: t('ask.cancel'), run: () => {} }, { label: t('dl.all', { n: list.length }), run: go }], { title: t('dl.all', { n: list.length }), note: closes.map((app) => t('dl.restartNote', { app })).join('. '), align: 'right' });
+  openMenu(el, [{ label: t('ask.cancel'), run: () => {} }, { label: t('dl.all', { n: list.length }), run: go }], { title: t('dl.askAll', { n: list.length }), note: closes.map((app) => t('dl.restartNote', { app })).join('. '), align: 'right' });
 }
 
 /** Sleep or shut down when everything is downloaded: the actions of the screen. */

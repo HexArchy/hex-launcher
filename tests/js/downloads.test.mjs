@@ -130,7 +130,7 @@ test('update all takes only what a store keeps waiting and Hex can start, and sa
   const riot = { ...d, id: 'riot:a', source: 'riot', actions: act('quiet') }, sent = [];
   api.downloadsUpdateAll = async (ids) => { sent.push(ids); return { queued: ids.length, failed: 0 }; };
   updateAll([d, { ...d, id: 'steam:2' }, riot], null);
-  assert.deepEqual(shown(), { title: 'Обновить все (3)', note: 'Steam закроется на несколько секунд', items: ['Отмена', 'Обновить все (3)'] });
+  assert.deepEqual(shown(), { title: 'Обновить все (3)?', note: 'Steam закроется на несколько секунд', items: ['Отмена', 'Обновить все (3)'] });
   menuCommand('accept');
   assert.equal(sent.length, 0, 'the first answer is No');
   updateAll([d, { ...d, id: 'steam:2' }, riot], null); menuCommand('down'); menuCommand('accept');
