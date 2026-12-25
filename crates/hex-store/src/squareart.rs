@@ -34,6 +34,10 @@ pub const XBOX: &str = "art-sq-xbox.jpg";
 pub const PSN: &str = "art-sq-psn.jpg";
 /// Last resort: the whole cover (or key art) fitted inside the square over a blurred copy of itself.
 pub const FALLBACK: &str = "art-sq-fb.jpg";
+/// The same from a picture large enough to be sharp. It has a name of its own because tiles are told of a new square by its path.
+pub const FITTED: &str = "art-sq-fit.jpg";
+/// Shorter side of such a picture.
+const SHARP: u32 = 600;
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
 const MAX_BYTES: u64 = 12 * 1024 * 1024;
 
@@ -827,7 +831,7 @@ fn plan(store: &SharedStore) -> Vec<Job> {
 }
 
 fn best_on_disk(dir: &Path, composed_only: bool, composed: &str) -> Option<PathBuf> {
-    let names: &[&str] = if composed_only { &[composed] } else { &[XBOX, PSN, composed, FALLBACK] };
+    let names: &[&str] = if composed_only { &[composed] } else { &[XBOX, PSN, composed, FITTED, FALLBACK] };
     names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
 }
 
@@ -913,7 +917,12 @@ fn composed_for(j: &Job) -> Option<RgbImage> {
 fn register_ready(store: &SharedStore, j: &Job) -> Option<bool> {
     let files: Vec<_> = std::fs::read_dir(&j.dir).ok()?.flatten().map(|e| e.file_name()).collect();
     let has = |n: &str| files.iter().any(|f| f.eq_ignore_ascii_case(n));
-    let names: &[&str] = if j.composed_only { &[j.composed_name()] } else { &[XBOX, PSN, j.composed_name()] };
+    let names: &[&str] = match j {
+        _ if j.composed_only => &[j.composed_name()],
+        // with a logo there may be more to make than the fitted one
+        Job { hero: Some(_), logo: Some(_), .. } => &[XBOX, PSN, j.composed_name()],
+        _ => &[XBOX, PSN, j.composed_name(), FITTED],
+    };
     let best = names.iter().find(|n| has(n)).map(|n| j.dir.join(n)).filter(|p| p.is_file())?;
     let hero = crate::heroes::STORE_HERO_FILES.iter().any(|s| ["jpg", "png"].iter().any(|e| has(&format!("{s}.{e}"))));
     Some(apply_best(store, j, Some(best)) | (hero && apply_heroes(store, j)))
@@ -931,12 +940,21 @@ fn compose_local(j: &Job, rep: &mut Report) {
         }
     }
     // no store square and nothing composable (no hero or logo): fit the whole cover in the square, never crop it
+    if j.composed_only || [XBOX, PSN, j.composed_name(), FITTED].iter().any(|n| j.dir.join(n).is_file()) {
+        return;
+    }
+    let Some(cover) = j.cover.as_deref() else { return };
+    // a cover from itch.io is a fitted picture already, its square was made from the original
+    let sharp = !cover.ends_with(crate::itchart::COVER) && image::image_dimensions(cover).is_ok_and(|(w, h)| w.min(h) >= SHARP);
     let fallback = j.dir.join(FALLBACK);
-    if !j.composed_only && !fallback.is_file() && ![XBOX, PSN, j.composed_name()].iter().any(|n| j.dir.join(n).is_file()) {
-        if let Some(img) = j.cover.as_deref().and_then(decode).map(|i| compose_fit(&i, SIZE)) {
-            if save_jpeg(&img, &fallback).is_ok() {
-                rep.fitted += 1;
-            }
+    let dest = if sharp { j.dir.join(FITTED) } else { fallback.clone() };
+    if dest.is_file() {
+        return;
+    }
+    if decode(cover).is_some_and(|i| save_jpeg(&compose_fit(&i, SIZE), &dest).is_ok()) {
+        rep.fitted += 1;
+        if sharp {
+            let _ = std::fs::remove_file(fallback);
         }
     }
 }
@@ -1649,6 +1667,48 @@ mod tests {
         assert_eq!(rep.xbox_misses, 0);
         assert!(store.lock().unwrap().art_failed_at("sqx:hades").is_none());
         assert_eq!(rep.composed, 1, "the local square exists anyway");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_fitted_square_is_made_again_from_a_sharp_cover() {
+        let d = tmp("fit");
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        st.set_imported(vec![ScannedGame::new(Source::Steam, "10", "Hades", true)]);
+        let dir = art_dir(&st.paths().covers(), 10);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        let opts = Options { delay: Duration::ZERO, network: false, heroes: false, ..Options::default() };
+        let told = std::sync::atomic::AtomicUsize::new(0);
+        let with = |change: &dyn Fn(&mut crate::store::ArtSet)| {
+            let mut st = store.lock().unwrap();
+            let mut a = st.art("steam:10").cloned().unwrap_or_default();
+            change(&mut a);
+            st.set_art("steam:10", a);
+            drop(st);
+            let rep = run_pass(&store, None, &opts, &|| drop(told.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+            (rep, store.lock().unwrap().art("steam:10").unwrap().square.clone().unwrap())
+        };
+        let cover = dir.join("art-cover.jpg");
+        std::fs::write(&cover, jpeg(300, 450)).unwrap();
+        assert_eq!(with(&|a| a.cover = Some(cover.clone())).1, dir.join(FALLBACK));
+        std::fs::write(&cover, jpeg(600, 900)).unwrap();
+        let (rep, square) = with(&|_| {});
+        assert_eq!((rep.fitted, square), (1, dir.join(FITTED)));
+        assert!(!dir.join(FALLBACK).exists());
+        told.store(0, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(with(&|_| {}).0.fitted, 0);
+        assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 0, "nothing left to do");
+        // a cover from itch.io, itself fitted, is no better source
+        std::fs::remove_file(dir.join(FITTED)).unwrap();
+        let itch = dir.join(crate::itchart::COVER);
+        std::fs::write(&itch, jpeg(600, 900)).unwrap();
+        assert_eq!(with(&|a| a.cover = Some(itch.clone())).1, dir.join(FALLBACK));
+        with(&|a| a.cover = Some(cover.clone()));
+        hero().save(dir.join("h.png")).unwrap();
+        logo([255, 255, 255]).save(dir.join("l.png")).unwrap();
+        let (rep, square) = with(&|a| (a.hero, a.logo) = (Some(dir.join("h.png")), Some(dir.join("l.png"))));
+        assert_eq!((rep.composed, square), (1, dir.join(COMPOSED)));
         let _ = std::fs::remove_dir_all(&d);
     }
 

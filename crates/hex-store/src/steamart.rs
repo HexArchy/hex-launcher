@@ -589,7 +589,7 @@ fn made_from(kind: &str) -> &'static [&'static str] {
     match kind {
         "hero" => &[crate::enhance::AI_FILE, crate::enhance::LZ_FILE, crate::squareart::COMPOSED],
         "logo" => &[crate::squareart::COMPOSED],
-        _ => &[crate::squareart::FALLBACK],
+        _ => &[crate::squareart::FALLBACK, crate::squareart::FITTED],
     }
 }
 
@@ -1604,7 +1604,7 @@ mod tests {
             .unwrap();
         let own = store.lock().unwrap().shown_games()[0].cover.clone().unwrap();
         assert!(!own.starts_with(&dir));
-        for f in ["art-hero-ai.jpg", "art-hero-lz.jpg", "art-sq-c3.jpg", "art-sq-fb.jpg", "art-sq-xbox.jpg"] {
+        for f in ["art-hero-ai.jpg", "art-hero-lz.jpg", "art-sq-c3.jpg", "art-sq-fit.jpg", "art-sq-xbox.jpg"] {
             std::fs::write(dir.join(f), png(64, 64)).unwrap();
         }
         let thumbs = store.lock().unwrap().paths().covers().with_file_name("thumbs");
@@ -1634,7 +1634,7 @@ mod tests {
             Arc::new(Steam::default().file(7, &format!("{h3}/library_hero_2x.jpg"), 3000, 100).file(7, &format!("{h3}/library_capsule_2x.jpg"), 600, 900));
         assert_eq!(pass(&cdn).renewed, 2);
         let left: Vec<bool> =
-            ["art-hero-ai.jpg", "art-hero-lz.jpg", "art-sq-c3.jpg", "art-sq-fb.jpg", "art-sq-xbox.jpg"].iter().map(|f| dir.join(f).is_file()).collect();
+            ["art-hero-ai.jpg", "art-hero-lz.jpg", "art-sq-c3.jpg", "art-sq-fit.jpg", "art-sq-xbox.jpg"].iter().map(|f| dir.join(f).is_file()).collect();
         assert_eq!(left, [false, false, false, false, true], "what was made from the old ones is gone");
         assert!(!small.is_file() && store.lock().unwrap().art("steam:7").unwrap().square.is_none());
         assert_eq!(store.lock().unwrap().shown_games()[0].cover, Some(own.clone()));
