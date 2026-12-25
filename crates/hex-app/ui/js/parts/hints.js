@@ -32,6 +32,8 @@ function rowHints(id) {
 }
 /** The top bar or the tabs of a screen have the focus: only what works from there. */
 const inZone = () => document.documentElement.classList.contains('in-zone');
+/** On the magnifier of the top bar: the button that searches from everywhere, told where one took the long way to it. */
+const found = () => (inZone() && document.activeElement?.matches('[data-find]') ? [['search', 'top.search']] : []);
 /** "Yes" on Home: the game of the big tile starts, the library opens. */
 function homeYes() {
   if (inZone() || $('#home.no-games')) return [['accept', 'hint.select']];
@@ -99,11 +101,11 @@ export function currentHints() {
     case 'home':
       if (state.homeMove) return [['move', 'set.h.move'], ['accept', 'hint.done']];
       // five at most: the menu holds every other screen, so its button is the one to know
-      return [...homeYes(), ...(inZone() || $('#home.no-games') ? [] : [['menu', 'hint.actions']]), ...(state.homeRows ? [] : [...(state.games.length ? [['filters', 'wp.title']] : []), ['settings', 'hint.menu']]), ['system', 'hint.system'], ...(state.homeRows ? [['back', 'hint.back']] : [])];
-    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.cancel']] : [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', inZone() || $('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ...(inZone() ? [] : [['menu', 'hint.actions']]), ...(state.games.length ? [['filters', 'hint.filters'], ['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
+      return [...homeYes(), ...found(), ...(inZone() || $('#home.no-games') ? [] : [['menu', 'hint.actions']]), ...(state.homeRows ? [] : [...(state.games.length ? [['filters', 'wp.title']] : []), ['settings', 'hint.menu']]), ['system', 'hint.system'], ...(state.homeRows ? [['back', 'hint.back']] : [])];
+    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.cancel']] : [...(state.undo && !found().length ? [['undo', 'hint.undo']] : []), ['accept', inZone() || $('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ...found(), ...(inZone() ? [] : [['menu', 'hint.actions']]), ...(state.games.length ? [['filters', 'hint.filters'], ['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
     case 'store': {
       const on = inZone() ? null : $('#store .sbody .focus'), game = !!on && on.matches('.scard[data-key]');
-      return [...(state.undo ? [['undo', 'hint.undo']] : []), ...(inZone() ? [['accept', 'hint.select']] : yes(on, game ? 'hint.open' : 'hint.select')), ...(game ? [['menu', 'hint.actions']] : []), ...(state.storeTab === 'catalog' ? [['filters', 'hint.filters']] : []), ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+      return [...(state.undo && !found().length ? [['undo', 'hint.undo']] : []), ...(inZone() ? [['accept', 'hint.select'], ...found()] : yes(on, game ? 'hint.open' : 'hint.select')), ...(game ? [['menu', 'hint.actions']] : []), ...(state.storeTab === 'catalog' ? [['filters', 'hint.filters']] : []), ['tabs', 'hint.tabs'], ['back', 'hint.back']];
     }
     case 'page': return [...pageYes('page'), ['menu', 'hint.actions'], ...($('.page:not(.det) .pnl:not([hidden])') ? [['filters', 'my.note']] : []), ['back', 'hint.back']];
     case 'storepage': return [...pageYes('storepage'), ...($('#storepage:not(.det) .spmore:not([hidden])') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];

@@ -189,7 +189,7 @@ const result = (l, g, named = false) => {
 };
 
 /**
- * What was typed as places: [{ page, key, label, where, run?, named? }], the best first, at most `max`. What is left beside the words of an
+ * What was typed as places: [{ page, key, label, where, run?, named?, exact? }], the best first, at most `max`. What is left beside the words of an
  * action may name a game ("удалить hades"); without a name it is the game the search was opened over.
  */
 export function findPlaces(query, max = 5) {
@@ -240,7 +240,9 @@ function search(query, max) {
     const starts = second || (q.length <= l.own.length && q.every((x, k) => names(l.own[k], x)));
     const rank = (starts ? (l.kind === 'place' ? 0.33 : 0.3) : 0) + (all ? 0.2 : 0) + (phrase ? 0.15 + 0.05 * spokenOf.get(i) : 0) + (!plain && known.some((x, k) => x.weak && fit[k]) ? 0.15 : 0)
       + 0.3 * (second ? 1 : l.core.reduce((a, w) => a + (q.some((x) => names(w, x)) ? 1 : 0), 0) / (l.core.length || 1));
-    if (l.kind !== 'act') { if (!clear || Math.max(covered, share) <= ENOUGH) return; const at = there(l) ? l : isChild() ? null : instead(b, l); if (at) hits.push({ score: covered + rank + (at !== l ? -0.3 : l.kind === 'place' || l.row?.startsWith('nav-') ? 0.03 : 0), make: () => result(at) }); return; }
+    // what was typed is its name, or a word of it
+    const exact = q.every((x) => l.second.has(x.m.s) || l.core.some((w) => w.s === x.m.s));
+    if (l.kind !== 'act') { if (!clear || Math.max(covered, share) <= ENOUGH) return; const at = there(l) ? l : isChild() ? null : instead(b, l); if (at) hits.push({ score: covered + rank + (at !== l ? -0.3 : l.kind === 'place' || l.row?.startsWith('nav-') ? 0.03 : 0), make: () => ({ ...result(at), exact: exact && at === l }) }); return; }
     if (isChild() && !l.a) return;
     const rest = q.filter((x) => !x.weak && !x.m.lines.get(i) && !(phrase && understood.has(x.i)));
     if (!rest.length || (clear && covered > 0.6)) { if (g && l.a[2](g)) hits.push({ act: true, score: covered + rank - 0.12, make: () => result(l, g) }); }

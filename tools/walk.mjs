@@ -159,7 +159,7 @@ async function walk(b, open, route, lang, put) {
         const home = () => r.place === s.place && r.layers === inSheet;
         const screen = (x) => x.place.split('>')[0];
         while (n < 5 && !home()) { r = await press('B'); n++; if (screen(r) !== screen(s) && screen(a) === screen(s)) break; }
-        if (home() && /osk/.test(a.layers) && r.focus !== s.focus) r = await press('B');   // a list of its own with the keyboard over it: two steps
+        if (home() && /osk/.test(a.layers) && r.focus !== s.focus) r = await press(/>search/.test(s.place) ? 'U' : 'B');   // a list of its own with the keyboard over it: two steps; the search goes on to its first result, the field is above it
         if (!home()) { if (!MOVES.test(s.focus) && !CJK.moves.test(s.focus)) put(`${at}: Back never returns (now ${r.place} ${r.layers})`); await open(); for (let k = 0; k < i; k++) await press('D'); } else {
           if (n > max) put(`${at}: ${n} times Back`);
           if (!r.focus) put(`${at}: the focus is lost after Back`);

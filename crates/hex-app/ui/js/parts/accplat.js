@@ -68,9 +68,9 @@ export const supported = (p) => {
 export const isBusy = (p) => (p === 'xbox' ? !!(state.friendsCfg && state.friendsCfg.xboxBusy) : (state.accounts.find((a) => a.source === p) || {}).state === 'signingIn');
 
 const busy = isBusy;
-export const ended = (acc) => !!acc.web && acc.web.state === 'expired';
+const gone = (acc) => !!acc.web && acc.web.state === 'expired';
 /** The session of the store ended. */
-export const needsSignIn = (p) => platformAccounts(p).some(ended);
+export const needsSignIn = (p) => platformAccounts(p).some(gone);
 
 /** itch.io signs in in the user's browser, the others in a window of Hex. */
 const waitText = (p) => t(p === 'itch' ? 'acc.signingInWeb' : 'acc.signingIn');
@@ -140,8 +140,8 @@ export function storeAccounts(p, ctl) {
   if (!can && !list.length) return [];
   const rows = [{ key: 'h-acc', kind: 'head', label: t('wz.s.accounts') + (a && a.beta ? ' (' + t('acc.beta') + ')' : '') }];
   for (const acc of list) {
-    rows.push({ key: 'acc-' + acc.id, kind: 'nav', lead: acc.avatar ? null : p, avatar: acc.avatar || null, label: acc.name, desc: ended(acc) ? t('acc.expiredKeep') : acc.sub,
-      value: ended(acc) ? t('acc.signInAgain') : list.length > 1 && acc.active ? t('acc.active') : '', run: () => ctl.account(acc) });
+    rows.push({ key: 'acc-' + acc.id, kind: 'nav', lead: acc.avatar ? null : p, avatar: acc.avatar || null, label: acc.name, desc: gone(acc) ? t('acc.expiredKeep') : acc.sub,
+      value: gone(acc) ? t('acc.signInAgain') : list.length > 1 && acc.active ? t('acc.active') : '', run: () => ctl.account(acc) });
   }
   const wait = isBusy(p);
   if (a && a.error && !list.length && !wait) rows.push({ key: 'err', kind: 'info', label: accountError(a.error) });

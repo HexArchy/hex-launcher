@@ -76,7 +76,7 @@ export function mountDownloads(root) {
     const reading = state.dlRead === 'wait';
     if (lost) return { title: t('dl.lost'), hint: t('dl.lostHint'), acts: [{ label: t(reading ? 'store.loading' : 'cat.retry'), run: retry }] };
     if (reading) return { title: t('store.loading'), wait: true };
-    return { title: t('dl.none'), hint: t('dl.noneHint'), acts: [{ label: t('stats.openGames'), run: () => set({ overlay: null, screen: 'library' }) }] };
+    return { title: t('dl.none'), hint: t('dl.noneHint'), acts: [{ label: t('stats.openGames'), run: () => set({ overlay: null, screen: 'library', segment: 'all' }) }] };   // what is installed already needs no download
   }
   function render(animate = false) {
     const out = rows();

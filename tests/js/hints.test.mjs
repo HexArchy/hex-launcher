@@ -95,3 +95,18 @@ test('A menu starts on the choice that stands; switches and actions start at the
   assert.equal(at([it(true), it(false), it(true)]), 0, 'two ticks are switches');
   assert.equal(at([{ label: 'x', run() {} }, it(true)]), 0, 'one switch among actions');
 });
+
+test('On the magnifier the bar names the button that searches from everywhere, five hints at most', () => {
+  const root = document.documentElement, find = h('button', { dataset: { find: '1' } }), tab = h('button', {});
+  root.classList.add('in-zone');
+  for (const patch of [{ screen: 'home' }, { screen: 'library' }, { screen: 'store', storeTab: 'catalog' }]) {
+    document.activeElement = find;
+    const on = bar({ ...patch, undo: { run() {} } }, h('div', { id: 'topbar' }, find, tab));
+    assert.equal(on.search, 'top.search', patch.screen);
+    assert.ok(Object.keys(on).length <= 5, patch.screen);
+    document.activeElement = tab;
+    assert.equal(bar(patch, h('div', { id: 'topbar' }, find, tab)).search, undefined, patch.screen);
+  }
+  root.classList.remove('in-zone');
+  document.activeElement = null;
+});

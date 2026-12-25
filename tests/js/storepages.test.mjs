@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { settings } from './helpers/settings.mjs';
 
-const { api, state, set, wait, view, rows, open, keys, title } = await settings('#settings&screens&nonotes&steam&sm&itch');
+const { api, state, set, wait, view, rows, open, keys, focused, title } = await settings('#settings&screens&nonotes&steam&sm&itch');
 const { t } = await import('../../crates/hex-app/ui/js/i18n.js');
 
 const lib = await api.getLibrary();
@@ -42,13 +42,13 @@ test('nobody signed in: "sign in" stands at the store and is one press on its pa
   assert.ok(infos().some((x) => x.includes(t('acc.privacy'))));
 });
 
-test('a store that asks for a sign-in opens on it, not on the switch that hides its games', async () => {
-  const launchers = [store('steam', 11), store('gog', 2), store('epic', 1)];
-  const focus = async (p, accounts) => { await on('stores', { launchers, accounts }); row('nav-store-' + p).el.click(); await wait(20); const r = rows().find((x) => x.classList.contains('on')); return r && r.dataset.key; };
-  assert.equal(await focus('gog', {}), 'add-gog');
-  assert.equal(await focus('epic', { epic: inn('Old', { state: 'expired' }) }), 'acc-Old');
-  assert.equal(await focus('epic', { epic: inn('KnightX') }), 'show', 'nothing to do: the first row, as before');
-  assert.equal(keys()[0], 'show', 'the order of the rows stays');
+test('the page of a store starts where its row points: on the sign-in, never on the switch that hides the games', async () => {
+  const start = async (p, more) => { await on('stores', { launchers: [store(p, 3)], ...more }); row('nav-store-' + p).el.click(); await wait(20); return focused(); };
+  assert.equal(await start('epic'), 'add-epic');
+  assert.equal(await start('gog', { accounts: { gog: inn('Old', { state: 'expired' }) } }), 'acc-Old');
+  assert.equal(await start('epic', { accounts: { epic: inn('KnightX') } }), 'show', 'nothing to do: the top');
+  assert.equal(await start('epic', { off: ['epic'] }), 'show', 'a hidden store: to show it again');
+  assert.equal(await start('riot'), 'show');
 });
 
 test('a sign-in on its way can be stopped, a failed one says why', async () => {
