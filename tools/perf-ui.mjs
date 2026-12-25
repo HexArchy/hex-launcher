@@ -6,6 +6,8 @@
 //   node tools/perf-ui.mjs leaks [the same] [--times=20] [--only=stats,mods]      opens and closes every screen, prints what each leaves behind
 //   node tools/perf-ui.mjs info [the same]         a game page and its second screen: a game played lately, and one left alone for a month
 //   node tools/perf-ui.mjs art [the same] [--delay=120]      the backdrop: how long the picture of the next game takes, pictures asked for twice
+//   node tools/perf-ui.mjs ways [the same] [--only=library,store]      every way through the UI in numbers: work, frames, long tasks (WAYS)
+//   node tools/perf-ui.mjs trace [the same] [--only=...] [--out=<dir>]      the same ways: where the time goes, which function forces a layout
 //   node tools/perf-ui.mjs gallery [the same]      10,000 screenshots: the first picture and a held arrow
 //
 // `--size=2560x1080` is the window (1920x1080), `--uis=a@<dir>,b@<dir>` compares more than two folders.
@@ -354,6 +356,107 @@ async function art(answers) {
   table(rows);
 }
 
+/** Ways through the UI, each from Home at rest: [before, what is measured]. Used by `ways` and `trace`. */
+const onPage = async () => { await page.key('ArrowRight', 1500); await page.js("__s().then((m) => m.set({ screen: 'page', pageId: m.state.focusId }))"); await page.sleep(1500); };
+const WAYS = {
+  'Home, single steps': [() => page.key('ArrowRight', 1500), async () => { for (let i = 0; i < 6; i++) await page.key('ArrowRight', 900); }],
+  'Home, held': [() => page.key('ArrowRight', 1500), () => hold('ArrowRight', 30)],
+  'Library opens': [null, async () => { await go({ screen: 'library' }); await page.sleep(1200); }],
+  'Library, held down': [async () => { await go({ screen: 'library' }); await page.sleep(1200); await page.key('ArrowDown', 500); }, () => hold('ArrowDown', 60)],
+  'Library, held right': [async () => { await go({ screen: 'library' }); await page.sleep(1200); await page.key('ArrowDown', 500); }, () => hold('ArrowRight', 60)],
+  'Library, wheel': [async () => { await go({ screen: 'library' }); await page.sleep(1200); }, async () => { for (let i = 0; i < 60; i++) { page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: width / 2, y: height * 0.6, deltaX: 0, deltaY: 120 }); await page.sleep(33); } }],
+  'Library, back': [async () => { await go({ screen: 'library' }); await page.sleep(1200); await page.key('ArrowDown', 500); }, () => page.key('Escape', 1200)],
+  'game page opens': [() => page.key('ArrowRight', 1500), async () => { await page.js("__s().then((m) => m.set({ screen: 'page', pageId: m.state.focusId }))"); await page.sleep(1500); }],
+  'its info opens': [onPage, () => page.key('ArrowDown', 1500)],
+  'info, held down': [async () => { await onPage(); await page.key('ArrowDown', 1500); }, () => hold('ArrowDown', 30)],
+  'game page, back': [onPage, () => page.key('Escape', 1200)],
+  'menu of a game': [() => page.key('ArrowRight', 1500), async () => { await page.key('ContextMenu', 700); for (let i = 0; i < 4; i++) await page.key('ArrowDown', 120); await page.key('Escape', 700); }],
+  'Start opens': [null, async () => { await go({ overlay: 'settings' }); await page.sleep(1200); }],
+  'Start, held down': [async () => { await go({ overlay: 'settings' }); await page.sleep(1200); }, () => hold('ArrowDown', 30)],
+  'Start, back': [async () => { await go({ overlay: 'settings' }); await page.sleep(1200); }, () => page.key('Escape', 1200)],
+  'Store opens': [null, async () => { await go({ screen: 'store' }); await page.sleep(1800); }],
+  'Store, held down': [async () => { await go({ screen: 'store' }); await page.sleep(2500); await page.key('ArrowDown', 500); }, () => hold('ArrowDown', 40)],
+  'Store, back': [async () => { await go({ screen: 'store' }); await page.sleep(2500); }, () => page.key('Escape', 1200)],
+  'search opens': [null, async () => { await go({ overlay: 'search' }); await page.sleep(1000); }],
+  'search, typing': [async () => { await go({ overlay: 'search' }); await page.sleep(1200); }, async () => { for (const c of 'dark star') { await type(c); await page.sleep(140); } await page.sleep(500); }],
+};
+const type = (c) => page.js(`(() => { const i = document.querySelector('#search input'); i.value += ${JSON.stringify(c)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+const chosen = () => Object.entries(WAYS).filter(([n]) => !opt.only || opt.only.split(',').some((x) => n.toLowerCase().includes(x.toLowerCase())));
+const atHome = async () => {
+  for (let k = 0; k < 4 && !await page.js("__s().then((m) => !m.state.overlay && m.state.screen === 'home' && !document.querySelector('#menu:not([hidden])'))"); k++) await page.key('Escape', 150);
+  await page.js("__s().then((m) => m.set({ overlay: null, screen: 'home', libFocusId: null, focusId: m.homeGames()[0].id }))"); await page.sleep(1500);
+};
+
+/** Every way in numbers. A new page for every round. The work is CPU time of the main thread, as if it were not slowed: other load on the PC hardly moves it, as it does the frames. */
+async function ways(answers) {
+  await page.send('Performance.disable'); await page.send('Performance.enable', { timeDomain: 'threadTicks' });
+  const rows = uis.map(() => []);
+  for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
+    const v = i % 2 ? uis.length - 1 - u : u, r = {};
+    await open(v, answers[v], cpu); await page.js(HOOK); await page.sleep(9000);
+    for (const [name, [before, act]] of chosen()) {
+      await atHome(); if (before) await before();
+      await page.js('__p.long.length = 0');
+      const a = await metrics(), t = await frames(act), b = await metrics();
+      r[name + ': CPU, ms'] = (b.TaskDuration - a.TaskDuration) * 1000;
+      r[name + ': frames p95, ms'] = at(t, 0.95); r[name + ': style and layout, ms'] = (b.RecalcStyleDuration + b.LayoutDuration - a.RecalcStyleDuration - a.LayoutDuration) * 1000; r[name + ': longest, ms'] = Math.max(...t);
+      r[name + ': late frames'] = t.reduce((n, x) => n + Math.max(0, Math.round(x / 16.67) - 1), 0);
+      r[name + ': tasks over 50 ms'] = await page.js('__p.long.length');
+    }
+    rows[v].push(r);
+  }
+  console.log(`ways, ${games} games, ${width}x${height}, CPU / ${cpu}, median of ${runs} (min-max)\n`);
+  table(rows);
+}
+
+/** Where the time of the main thread goes on each of these ways: events, functions, who forces a layout, the longest tasks. */
+async function trace(answers) {
+  for (let v = 0; v < uis.length; v++) {
+    await open(v, answers[v], cpu); await page.js(HOOK); await page.sleep(9000);
+    for (const [name, [before, act]] of chosen()) {
+      await atHome(); if (before) await before();
+      const events = [], off = page.on('Tracing.dataCollected', (p) => { for (const e of p.value) events.push(e); });
+      await page.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack', 'toplevel', '__metadata'] } });
+      await page.send('Profiler.enable'); await page.send('Profiler.setSamplingInterval', { interval: 500 }); await page.send('Profiler.start');
+      await page.sleep(300);
+      const t = await frames(act);
+      const prof = (await page.send('Profiler.stop')).result.profile;
+      await page.send('Profiler.disable');
+      await new Promise((ok) => { const o = page.on('Tracing.tracingComplete', () => { o(); ok(); }); page.send('Tracing.end'); }); off();
+      if (opt.out) fs.writeFileSync(path.join(opt.out, `${uis[v][0]}-${name.replace(/\W+/g, '-')}.json`), JSON.stringify({ traceEvents: events }));
+      report(`${uis[v][0]}: ${name}`, events, prof, t);
+    }
+  }
+}
+const odd = (e) => e.inside.has('Receive mojo message');   // the orders of this tool
+function report(title, events, prof, t) {
+  const count = new Map(), by = new Map(), forced = new Map(), tasks = [], open = [], self = new Map(), native = new Map();
+  for (const e of events) if (['UpdateLayoutTree', 'Layout', 'FunctionCall'].includes(e.name)) { const k = e.pid + ':' + e.tid; count.set(k, (count.get(k) || 0) + 1); }
+  const key = [...count].sort((a, b) => b[1] - a[1])[0]?.[0], list = events.filter((e) => e.ph === 'X' && e.pid + ':' + e.tid === key).sort((a, b) => a.ts - b.ts || (b.dur || 0) - (a.dur || 0));
+  const add = (m, k, x) => m.set(k, (m.get(k) || 0) + x);
+  for (const e of list) {
+    e.dur ||= 0; e.self = e.dur;
+    while (open.length && open.at(-1).ts + open.at(-1).dur <= e.ts) open.pop();
+    if (open.length) open.at(-1).self -= e.dur; else { e.inside = new Map(); tasks.push(e); }
+    e.task = open[0] || e;
+    if ((e.name === 'Layout' || e.name === 'UpdateLayoutTree') && open.some((o) => ['FunctionCall', 'EvaluateScript', 'RunMicrotasks'].includes(o.name))) {
+      const f = (e.args.beginData?.stackTrace || []).slice(0, 3).map((x) => `${x.functionName || '?'}@${x.url.split('/').pop()}:${x.lineNumber}`).join(' < ') || '?', c = forced.get(f) || [0, 0];
+      c[0]++; c[1] += e.dur; forced.set(f, c);
+    }
+    open.push(e);
+  }
+  for (const e of list) { add(e.task.inside, e.name, e.self / 1000); }
+  for (const e of list) if (!odd(e.task)) add(by, e.name, e.self / 1000);
+  const styles = list.filter((e) => e.name === 'UpdateLayoutTree'), layouts = list.filter((e) => e.name === 'Layout');
+  const nodes = new Map(prof.nodes.map((n) => [n.id, n.callFrame]));
+  prof.samples.forEach((id, i) => { const f = nodes.get(id), ms = prof.timeDeltas[i] / 1000; if (f.url) add(self, `${f.functionName || '(anonymous)'}@${f.url.split('/').pop()}:${f.lineNumber + 1}`, ms); else if (!/^\((idle|program|root)/.test(f.functionName)) add(native, f.functionName, ms); });
+  const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, x]) => `${k} ${x.toFixed(0)}`).join(', ');
+  console.log(`\n### ${title}\nframes: p50 ${at(t, 0.5).toFixed(0)}, p95 ${at(t, 0.95).toFixed(0)}, longest ${Math.max(...t).toFixed(0)} ms; work ${tasks.filter((e) => !odd(e)).reduce((n, e) => n + e.dur / 1000, 0).toFixed(0)} ms, tasks over 50 ms: ${tasks.filter((e) => e.dur > 50000 && !odd(e)).length}`);
+  console.log(`time in: ${top(by, 14)}\nstyle ${styles.length}x for ${styles.reduce((n, e) => n + (e.args.elementCount || 0), 0)} elements, layout ${layouts.length}x for ${layouts.reduce((n, e) => n + (e.args.beginData?.dirtyObjects || 0), 0)} objects\nfunctions: ${top(self, 16)}\nbuilt in: ${top(native, 8)}`);
+  for (const [f, [n, us]] of [...forced].sort((a, b) => b[1][1] - a[1][1]).slice(0, 7)) console.log(`forced ${n}x ${(us / 1000).toFixed(0)} ms: ${f}`);
+  for (const e of tasks.filter((e) => !odd(e)).sort((a, b) => b.dur - a.dur).slice(0, 3)) console.log(`task of ${(e.dur / 1000).toFixed(0)} ms: ${top(e.inside, 7)}`);
+}
+
 let code = 0;
 try {
   page = await launch({ browser: 'edge', width, height, args: ['--hide-scrollbars'] });
@@ -368,7 +471,7 @@ try {
     answers.push(rec);
   }
   errors.length = 0;
-  await ({ load, screens, leaks, gallery, info, art }[mode] || start)(answers);
+  await ({ load, screens, leaks, gallery, info, art, ways, trace }[mode] || start)(answers);
   if (errors.length) { console.log('\nerrors of the page:\n' + [...new Set(errors)].slice(0, 10).join('\n')); code = 1; }
 } finally { page?.close(); srv.close(); }
 setTimeout(() => process.exit(code), 2500);
