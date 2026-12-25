@@ -250,7 +250,7 @@ All Russian and English texts are in `i18n.js`, one block per area (`// ==== <ar
 * Measuring the tiles of all pictures that arrive in one frame together: 18 % less layout under a held arrow, but the Library's first tiles came at 112 instead of 76 ms.
 * One shade over the backdrop instead of three: 13 % at 3440x1440.
 * Filters, shadows, badges and names of the tiles, switched off one by one: no share that could be told from the noise.
-* Home under a held arrow without the logo, the buttons and the facts of the game: 266 instead of 266 and 241 instead of 266 ms of CPU at 4x, inside the noise; the crossfade of the backdrop decides there.
+* Home under a held arrow without the logo, the buttons and the facts of the game: 241 and 228 instead of 266 and 245 ms of CPU to the right at 4x, 271 and 260 instead of 263 and 266 to the left: noise; the crossfade of the backdrop decides there.
 * A layer of its own for the Store's scroller: no gain. The words of the search built while idle: 18 ms once against 0.9 MB for good.
 
 ## Left
@@ -263,7 +263,8 @@ All Russian and English texts are in `i18n.js`, one block per area (`// ==== <ar
 * **The 46-50 ms before "window shown"**: put a `diag::step` after each of these and look at 20 starts: `winstate::restore_and_track` (size, place, maximise), `fullscreen::enter`, `sysmod::sync_tray` (makes the icon and
   its menu) and `win.show()`. The rest in between starts threads or reads one small file. If the tray icon costs most, it can come after `win.show()` unless the start is hidden: `setup` holds the main thread, so no
   close comes in between. That shows the window sooner, not the page.
-* 5000 games at 4x: a key press in the search takes about 100 ms, above the budget of 50.
+* 5000 games at 4x: a key press in the search still takes more than the budget of 50 ms (typing "dark star" 262 -> 203 ms of CPU, late frames 33 -> 14). The Library under a held arrow: right 457 -> 316 ms,
+  late frames 15 -> 7; down 551 -> 511 ms, 92 -> 65; by the wheel 47 -> 11 (medians of 7, software drawing). On Home the crossfade of the backdrop decides.
 * One frame of 75-92 ms at the first video of a session: the GPU process sets up its video path. Not removable from the page; it falls on the still poster. The first trailer also leaves about 195 MB in
   Chromium's media stack, the second adds 10.
 * Only a person at the PC can confirm: display pacing on 144 / 165 Hz or VRR monitors, GPU memory with a real library, rumble, the tray of the installed build.
