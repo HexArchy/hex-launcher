@@ -29,14 +29,14 @@ export function mountTopbar(root) {
   const dlBar = h('i');
   const dlLine = h('span', { class: 'dl-line', 'aria-hidden': 'true' }, dlBar);
   const dl = h('button', { class: 'round-btn dl-btn', type: 'button', hidden: true, onclick: () => openDownloads() }, ico('download'), dlLine, h('span', { class: 'dot', hidden: true }));
-  const gear = h('button', { class: 'round-btn bell', type: 'button', 'aria-label': t('set.title'), title: t('set.title'), onclick: () => set({ overlay: 'settings', settingsPage: 'root' }) }, ico('settings'), h('i', { class: 'dot', hidden: true, 'aria-hidden': 'true' }));
+  const gear = h('button', { class: 'round-btn bell', type: 'button', 'aria-label': t('set.title'), title: t('set.title'), onclick: () => set({ overlay: 'settings', ...(offerDot() ? { overlayAt: { page: 'menu', key: 'offer' } } : { settingsPage: 'root' }) }) }, ico('settings'), h('i', { class: 'dot', hidden: true, 'aria-hidden': 'true' }));
   const offSign = h('span', { class: 'net-off', role: 'img', 'aria-label': t('couch.net.offline'), title: t('couch.net.offline'), hidden: true }, ico('netoff'));
   const right = h('div', { class: 'top-right' },
     leftSign(),
     dl,
     fr,
     bell,
-    h('button', { class: 'round-btn', type: 'button', 'aria-label': t('top.search'), onclick: () => set({ overlay: 'search' }) }, ico('search')),
+    h('button', { class: 'round-btn', type: 'button', dataset: { find: '1' }, 'aria-label': t('top.search'), onclick: () => set({ overlay: 'search' }) }, ico('search')),
     feature('windowed') ? fsBtn : null,
     gear,
     offSign,

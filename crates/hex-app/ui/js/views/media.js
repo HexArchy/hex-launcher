@@ -123,7 +123,7 @@ export function mountMedia(root) {
   const waiting = () => !failed && (!data || (data.scanning && !data.items.length));
   function paintHints() {
     if (viewer.isOpen()) setMediaHints(viewer.hints());
-    else if (grid.items.length && !onTop && !pick) setMediaHints(albums() ? [['accept', 'hint.open'], ['back', 'hint.back']] : [['accept', 'hint.open'], ['menu', 'hint.actions'], ...(grid.sections() > 1 ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']]);
+    else if (grid.items.length && !onTop && !pick) setMediaHints(albums() ? [['accept', 'hint.open'], ['back', 'hint.back']] : [['accept', 'hint.open'], ['menu', 'hint.actions'], ...(grid.sections() > 1 ? [['tabs', 'hint.month']] : []), ['back', 'hint.back']]);
     else setMediaHints([...(waiting() ? [] : [['accept', 'hint.select']]), ['back', 'hint.back']]);
   }
 

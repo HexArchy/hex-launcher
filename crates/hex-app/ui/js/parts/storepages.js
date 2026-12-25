@@ -96,9 +96,17 @@ export function createStorePages(s) {
     else show([...first, { label: t('nl.others'), sep: true, run: () => show(other) }], pressedAt);
   }
 
+  /** The page of a store opens on what its row says there is to do: "Sign in" is not the switch that hides the games. */
+  function showStore(p) {
+    s.show('store-' + p);
+    if (isOff(p) || isBusy(p)) return;
+    const over = platformAccounts(p).find((a) => a.web && a.web.state === 'expired');
+    if (over) rl.focusKey('acc-' + over.id); else if (storeValue(p) === t('acc.signIn')) rl.focusKey('add-' + p);
+  }
+
   function stores() {
     const list = storesHere(), e = emulatorsHere(), setup = state.launcherSetup && !list.includes(state.launcherSetup.source) ? setupRow() : null;
-    const row = (id, more) => ({ key: 'nav-store-' + id, kind: 'nav', lead: id, label: sourceName(id), run: () => s.show('store-' + id), ...more });
+    const row = (id, more) => ({ key: 'nav-store-' + id, kind: 'nav', lead: id, label: sourceName(id), run: () => showStore(id), ...more });
     const rows = list.map((p) => row(p, { desc: storeDesc(p), value: storeValue(p), more: launcherFound(launcherInfo(p)) ? quick(p) : null }));
     for (const g of state.thirdParty) {
       const n = g.launchers.length, own = hasPrism(g.id) && !isOff('prism') && launcherGameCount('prism');

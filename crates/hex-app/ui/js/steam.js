@@ -100,13 +100,15 @@ export function ownerOf(id) {
   }
   return owners.get(id);
 }
+const READY_MS = 3000;   // after the sign-in Steam needs a moment before it takes a start (as in steamswitch.rs)
 export const forgetOwners = () => owners.clear();
 
 /**
  * Before Play on a Steam game: when another account owns it, ask "switch and play?". Resolves true to go on with the plain launch
  * (the game is not another account's, or the user chose to play here), false when the switch took over or the user cancelled.
+ * `own`: the game has a start of its own (joining a friend), which the switch would not know: it only changes the account, and true follows.
  */
-export async function steamPlayGate(g, still = () => true) {
+export async function steamPlayGate(g, still = () => true, own = false) {
   const pressedAt = performance.now();
   if (g.source !== 'steam' || !g.installed || isChild()) return true;
   if (state.steamBusy) { toast(t('sw.err.busy')); return false; }
@@ -128,8 +130,11 @@ export async function steamPlayGate(g, still = () => true) {
     ], { title: t('sw.ask', { name: o.name }), index: 1, pressedAt, onclose: () => setTimeout(() => resolve('cancel'), 0) });
   });
   if (choice === 'here') return true;
-  if (choice === 'switch') await switchSteam(acc, { play: g.id });
-  return false;
+  if (choice !== 'switch') return false;
+  if (!own) { await switchSteam(acc, { play: g.id }); return false; }
+  if (!await switchSteam(acc)) return false;
+  await sleep(READY_MS);
+  return true;
 }
 
 const FORGET_ERR = { 'steam-running': 'sw.forget.running', 'active-account': 'sw.forget.active' };
