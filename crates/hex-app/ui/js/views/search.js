@@ -170,6 +170,7 @@ export function mountSearch(root) {
     // the very name of a place: a game that only sounds like it ("настройки", Counter-Strike) does not stand before it
     const low = q.trim().toLowerCase();
     if (setList.length && setList[0].label.toLowerCase() === low) libList = libList.filter((g) => g.title.toLowerCase().includes(low));
+    else if (libList.length && setList.length && setList[0].exact) libList = searchGames(q, true);   // the same for a word of its name ("аккаунт")
     if (!learned && q.trim().length > 2) { learned = true; Promise.all([learn(), ready()]).then(() => { if (state.overlay === 'search') again(); }); }
     renderLib(); renderSets();
     const term = shopTerm = name || q.trim();

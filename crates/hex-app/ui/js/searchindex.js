@@ -119,8 +119,8 @@ export function warmTitles(games) {
 
 const ENOUGH = 8, CLOSE = 6;
 
-/** Games whose title the query means, best first; within a step in the order of `cmp`. */
-export function searchTitles(query, games, cmp) {
+/** Games whose title the query means, best first; within a step in the order of `cmp`. `sureOnly`: without those that only look or sound like it. */
+export function searchTitles(query, games, cmp, sureOnly = false) {
   if (!query.trim()) return [];
   const find = (text) => {
     const q = parse(text), al = alias(text) || cjkAlias(q.raw), qa = al && parse(al), own = cjkMatcher(q.raw), steps = [[], [], []];
@@ -133,7 +133,7 @@ export function searchTitles(query, games, cmp) {
   const other = swapLayout(query);
   let hits = find(query);
   if (!hits.length && query.trim().length > 2) hits = find(other);
-  if (hits.length >= ENOUGH) return hits;
+  if (sureOnly || hits.length >= ENOUGH) return hits;
   const have = new Set(hits), close = [];
   for (const text of hits.length ? [query] : [query, other]) {
     const q = parse(text), nums = q.nums.filter((w) => /^\d/.test(w)), near = matcherFor(q.ws);

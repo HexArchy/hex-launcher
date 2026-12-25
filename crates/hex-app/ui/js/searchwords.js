@@ -12,7 +12,7 @@ export const WORDS = {
   'set.cat.region': '=магазин =store скидки цены настройки магазина deals prices settings',
   'set.w.size': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger шрифт буквы крупный мелкий большой плохо видно font letters small интерфейса текста interface text ui',
   'wz.p.title': 'playnite перенести импорт import',
-  'set.cat.stores': 'магазины лаунчер библиотека выключить отключить убрать_лаунчер убрать_магазин спрятать_лаунчер включить не видит =steam =epic =gog =ubisoft =battle_net epic_games xbox itch amazon minecraft roblox эмуляторы игры вход логин войти залогиниться авторизация учётная запись пароль выйти подключить launcher stores library turn off disable remove_store remove_launcher emulators games login log in sign account out connect link password',
+  'set.cat.stores': 'магазины лаунчер библиотека выключить отключить убрать_лаунчер убрать_магазин спрятать_лаунчер включить не видит =steam =epic =gog =ubisoft =battle_net =вход =логин =login =sign epic_games xbox itch amazon minecraft roblox эмуляторы игры войти залогиниться авторизация учётная запись пароль выйти подключить launcher stores library turn off disable remove_store remove_launcher emulators games log in account out connect link password',
   'set.cat.system': 'настройки система system settings',
   'set.cat.devices': 'подключения устройства connections devices',
   'set.cat.addons': 'плагины расширения моды темы аддоны plugins extensions themes addons',

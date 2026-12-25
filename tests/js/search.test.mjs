@@ -41,6 +41,13 @@ test('also finds', () => {
   assert.equal(search('grand theft').length, 3);
 });
 
+test('sure hits alone: no title that only sounds like it', () => {
+  const sure = (q) => searchTitles(q, games, () => 0, true).map((g) => g.title);
+  assert.ok(search('аккаунт').includes('Counter-Strike 2'));
+  assert.deepEqual(sure('аккаунт'), []);
+  assert.deepEqual(sure('ведмак 3'), ['The Witcher 3: Wild Hunt']);
+});
+
 test('does not find', () => {
   for (const [q, not] of [['doom', 'Room 13'], ['rust', 'Resist'], ['стардью', 'Counter-Strike 2'], ['gta 5', 'Grand Theft Auto: San Andreas'], ['ведьмак 3', 'The Witcher 2: Assassins of Kings'], ['final fantasy 7', 'Final Fantasy X']]) assert.ok(!search(q).includes(not), `${q} -> ${not}`);
   for (const q of ['', '   ', 'zzzz', 'яяяя', 'zzzzqq', '---', '(']) assert.deepEqual(search(q), [], q);
