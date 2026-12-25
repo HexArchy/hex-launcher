@@ -5,12 +5,15 @@
 //   node tools/perf-ui.mjs load  [--ui=<dir>] [--base=<other ui dir>] [--games=3000] [--runs=3] [--cpu=1] [--minutes=0]
 //   node tools/perf-ui.mjs hour  [the same] [--minutes=60] [--speed=20]      a session in fast motion: the clock and every wait from 1 s on run 20 times faster
 //   node tools/perf-ui.mjs leaks [the same] [--times=20] [--only=stats,mods]      opens and closes every screen, prints what each leaves behind
+//   node tools/perf-ui.mjs walks [the same] [--walks=10] [--pages=300]      walks through every screen, other games each time: what is kept, and what still works at rest, beside a game and minimised
 //   node tools/perf-ui.mjs info [the same]         a game page and its second screen: a game played lately, and one left alone for a month
 //   node tools/perf-ui.mjs art [the same] [--delay=120]      the backdrop: how long the picture of the next game takes, pictures asked for twice
 //   node tools/perf-ui.mjs ways [the same] [--only=library,store]      every way through the UI in numbers: work, frames, long tasks (WAYS)
 //   node tools/perf-ui.mjs trace [the same] [--only=...] [--out=<dir>]      the same ways: where the time goes, which function forces a layout
 //   node tools/perf-ui.mjs gallery [the same]      10,000 screenshots: the first picture and a held arrow
+//   node tools/perf-ui.mjs taps [the same]         a pad in the hands: how far apart its readings are while a page opens, and the short presses lost in between
 //
+// `taps --unfocused`: the page has not the focus and asks the backend whose the pad is.
 // `--size=2560x1080` is the window (1920x1080), `--uis=a@<dir>,b@<dir>` compares more than two folders.
 //
 // The page runs as in the app (`window.__TAURI__` is there, so no mock is part of the start); the answers were recorded from the
@@ -20,6 +23,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
 import { launch } from './site/cdp.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -364,6 +368,140 @@ async function art(answers) {
   table(rows);
 }
 
+/** The distance between two readings of the pad while the page works, and the short presses that fall in between. `readings` are those of input.js,
+ *  `timer` is what a timer of 8 ms beside them would have seen: where only the first is far apart the page waits for a frame, where both are a script runs. */
+async function taps(answers) {
+  const LEN = [30, 45, 60, 80], sum = uis.map(() => ({})), late = uis.map(() => ({}));
+  const PAD = `(async () => {
+    const bs = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), T = window.__t = { on: false, read: [], tick: [], frames: [], downs: [], got: 0 };
+    const pad = { id: 'taps (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: bs, timestamp: 0 };
+    const down = (now) => { let on = -1; for (const d of T.downs) if (now >= d[0] && now < d[0] + d[1]) { on = d[2]; d[3] = 1; } return on; };
+    navigator.getGamepads = () => { const now = performance.now(), i = down(now); if (T.on) T.read.push(now); for (let b = 0; b < 17; b++) bs[b].pressed = b === i; return [pad]; };
+    T.press = (b, ms = 90) => T.downs.push([performance.now() + 5, ms, b, 0]);
+    setInterval(() => { if (T.on) T.tick.push(performance.now()); }, 8);
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) if (T.on) T.frames.push([e.startTime, e.duration, e.scripts.map((x) => [x.sourceURL.split('/').slice(3).join('/') + ' ' + x.sourceFunctionName + ' < ' + x.invoker.replace(/http.*?\\/js/, ''), x.duration, x.forcedStyleAndLayoutDuration])]); }).observe({ type: 'long-animation-frame' });
+    const m = await import('/js/state.js');
+    // commands of the taps end here and are counted: they must not change what is measured
+    T.catch = (yes) => m.set({ opening: yes ? () => { T.got++; } : null });
+    T.set = m.set; T.state = m.state;
+    window.dispatchEvent(new Event('gamepadconnected'));
+  })()`;
+  const WAYS = [
+    ['at rest on Home', () => null],
+    ['game page opens', () => page.js('__t.set({ screen: "page", pageId: __t.state.games.find((g) => g.installed).id })')],
+    ['library, first art', () => page.js('__t.set({ screen: "library" })')],
+    ['library again', () => page.js('__t.set({ screen: "library" })')],
+    ['Store opens', () => page.js('__t.set({ screen: "store" })')],
+    ['Settings open', () => page.js('__t.set({ overlay: "settings" })'), () => page.js('__t.set({ overlay: null })')],
+    ['back from a game', () => page.js('__t.set({ running: {} })')],
+  ];
+  const share = (gaps, len) => { const all = gaps.reduce((a, b) => a + b, 0); return all ? 100 * gaps.reduce((a, g) => a + Math.max(0, g - len), 0) / all : 0; };
+  const span = +(opt.span || 1400);
+  for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
+    const v = i % 2 ? uis.length - 1 - u : u;
+    await open(v, answers[v], cpu); await page.send('Emulation.setFocusEmulationEnabled', { enabled: !opt.unfocused }); await page.js(PAD); await page.sleep(cpu > 1 ? 9000 : 6000);
+    for (const [name, act, back] of WAYS) {
+      if (name === 'back from a game') { await page.js('__t.set({ running: { [__t.state.games[0].id]: "running" } })'); await page.sleep(2500); }
+      const r = sum[v][name] ||= { read: [], tick: [], taps: LEN.map(() => [0, 0]), sent: 0, got: 0, frames: [] };
+      await page.js('__t.press(13, 60)'); await page.sleep(150); await page.js('__t.press(12, 60)'); await page.sleep(250);   // the hands are on the pad
+      await page.js('__t.catch(true), __t.downs.length = 0, Object.assign(__t, { on: true, read: [], tick: [], frames: [], got: 0, at: performance.now() }), 0');
+      await act();
+      // taps of each length in turn, 60 to 120 ms apart
+      const n = await page.js(`(() => { const t0 = performance.now() + 10; let t = t0, k = ${i}, n = 0;
+        while (t < t0 + ${span - 200}) { const ms = ${JSON.stringify(LEN)}[k++ % 4]; __t.downs.push([t, ms, 13, 0]); n++; t += ms + 60 + Math.random() * 60; } return n; })()`);
+      await page.sleep(span);
+      const d = await page.js('({ read: __t.read, tick: __t.tick, frames: __t.frames, got: __t.got, at: __t.at, end: performance.now(), taps: __t.downs.map((d) => [d[1], d[3]]) })');
+      await page.js('__t.on = false, __t.catch(false), 0');
+      const gaps = (l) => [d.at, ...l, d.end].slice(1).map((x, j, a) => x - (j ? a[j - 1] : d.at));
+      r.read.push(...gaps(d.read)); r.tick.push(...gaps(d.tick)); r.sent += n; r.got += d.got; r.frames.push(...d.frames);
+      for (const [ms, seen] of d.taps) { const c = r.taps[LEN.indexOf(ms)]; c[0]++; if (!seen) c[1]++; }
+      for (const f of d.frames) for (const [s, ms] of f[2]) if (ms >= 25) { const w = late[v][name + ': ' + s] ||= []; w.push(ms); }
+      await page.js('__t.downs.length = 0'); if (back) await back(); else await page.js('__t.set({ screen: "home" })');
+      await page.sleep(1200);
+    }
+  }
+  const f1 = (x) => x.toFixed(1);
+  console.log(`taps, ${games} games, CPU / ${cpu}, ${runs} rounds; "lost" is the share of presses at any moment that no reading would see, worked out from the gaps\n`);
+  for (let v = 0; v < uis.length; v++) {
+    console.log(`${uis[v][0]}\n| way | readings p50 / p95 / longest, ms | 8 ms timer p95 / longest | lost at ${LEN.join(' / ')} ms, % | with the timer too, % | taps lost of sent, ${LEN.join(' / ')} | sent, counted |\n|---|---|---|---|---|---|---|`);
+    for (const [name, r] of Object.entries(sum[v])) console.log(`| ${name} | ${f1(at(r.read, 0.5))} / ${f1(at(r.read, 0.95))} / ${f1(Math.max(...r.read))} | ${f1(at(r.tick, 0.95))} / ${f1(Math.max(...r.tick))} | ${LEN.map((l) => f1(share(r.read, l))).join(' / ')} | ${LEN.map((l) => f1(share(r.tick, l))).join(' / ')} | ${r.taps.map((t) => t[1] + ' of ' + t[0]).join(' / ')} | ${r.sent}, ${r.got} |`);
+    console.log('\nscripts of 25 ms and more:');
+    for (const [s, l] of Object.entries(late[v]).sort((a, b) => Math.max(...b[1]) - Math.max(...a[1])).slice(0, 14)) console.log(`  ${f1(median(l))} ms (longest ${f1(Math.max(...l))}, ${l.length}x)  ${s}`);
+    console.log('');
+  }
+}
+
+/** Hours of use in minutes: walks through every screen, each time with other games, other words and other shop pages. Prints what is there after each, and what the page still does at rest, beside a game and minimised. */
+async function walks(answers) {
+  const most = +(opt.walks || 10), asks = ['get_game_details', 'get_game_reviews', 'get_game_news', 'game_sessions', 'media_game', 'get_trophies', 'get_trophy_pins', 'game_note', 'get_pcgw'];
+  for (let v = 0; v < uis.length; v++) {
+    await open(v, null, 1);
+    answers[v] = { ...answers[v], ...await page.js(`(async () => { const { mockInvoke } = await import('/mock.js'), id = JSON.parse(__p.rec.get_library).games.find((g) => g.source === 'steam' && g.installed).id, r = {}; for (const c of ${JSON.stringify(asks)}) r[c] = JSON.stringify(await mockInvoke(c, { id, lang: 'russian' })) ?? 'null'; return r; })()`) };
+  }
+  const words = ['dark', 'neon', 'star 1', 'ведьмак', 'iron', 'lost', 'harbor', 'outer', 'final 7', 'shadow', 'kingdom', 'empire'];
+  const layers = { n: 0, mb: 0 };
+  page.on('LayerTree.layerTreeDidChange', (p) => { const l = (p.layers || []).filter((x) => x.drawsContent); layers.n = l.length; layers.mb = l.reduce((a, x) => a + x.width * x.height * 4, 0) / 1048576; });
+  for (let v = 0; v < uis.length; v++) {
+    await open(v, answers[v], 1); await page.js(HOOK); await page.send('Network.disable'); await page.send('LayerTree.disable'); await page.send('LayerTree.enable');   // DevTools keeps every answer it records
+    await page.js(`(() => { const c = window.__c = { raf: 0, timeout: 0 }; const r = window.requestAnimationFrame, s = window.setTimeout; window.requestAnimationFrame = (f) => { c.raf++; return r(f); }; window.setTimeout = (f, ms, ...a) => { c.timeout++; return s(f, ms, ...a); }; })()`);
+    await page.sleep(9000);
+    console.log(`\n${uis[v][0]}: ${games} games, ${most} walks\n\n| after | nodes | of them in the page | listeners | intervals | heap, MB | renderer, private MB | pictures in the page, MB decoded | layers | their MB |\n|---|---|---|---|---|---|---|---|---|---|`);
+    const say = async (name) => {
+      const hp = await heap(), p = await page.js(`(() => { const n = document.getElementsByTagName('*').length, seen = new Map(); for (const i of document.images) if (i.complete && i.naturalWidth) seen.set(i.currentSrc, i.naturalWidth * i.naturalHeight * 4); return [n, seen.size, [...seen.values()].reduce((a, b) => a + b, 0) / 1048576]; })()`);
+      console.log(`| ${name} | ${hp.nodes} | ${p[0]} | ${hp.listeners} | ${hp.intervals} | ${hp.heap.toFixed(1)} | ${renderer()} | ${p[1]}, ${p[2].toFixed(0)} | ${layers.n} | ${layers.mb.toFixed(0)} |`);
+      return hp;
+    };
+    /** What still happens in `s` seconds without an input. */
+    const rest = async (name, s = 20) => {
+      const c0 = await page.js('({ ...__c, calls: __p.calls.length })'), m0 = await metrics();
+      await page.sleep(s * 1000);
+      const m1 = await metrics(), c1 = await page.js('({ ...__c, calls: __p.calls.length, vis: document.visibilityState, quiet: document.documentElement.classList.contains("quiet"), intervals: [...__p.intervals.values()], anim: document.getAnimations().filter((a) => a.playState === "running").map((a) => (a.animationName || a.id || "script") + " @ " + (a.effect.target?.className || a.effect.target?.id || a.effect.target?.tagName)), calls2: __p.calls.slice(' + c0.calls + ').map((x) => x[0]) })');
+      console.log(`  ${name}: ${s} s, page ${c1.vis}${c1.quiet ? ', quiet' : ''}: work ${((m1.TaskDuration - m0.TaskDuration) * 1000 / s).toFixed(1)} ms/s (script ${((m1.ScriptDuration - m0.ScriptDuration) * 1000 / s).toFixed(1)}, style ${((m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000 / s).toFixed(1)}, layout ${((m1.LayoutDuration - m0.LayoutDuration) * 1000 / s).toFixed(1)}), frames asked ${c1.raf - c0.raf}, timers set ${c1.timeout - c0.timeout}, intervals [${c1.intervals}], questions [${c1.calls2}], running [${[...new Set(c1.anim)].join('; ')}]`);
+    };
+    await say('the start'); await rest('Home at rest');
+    const openIt = (how, id) => page.js((Array.isArray(how) ? `import('/js/${how[0]}.js').then((m) => m[${JSON.stringify(how[1])}](${how[2] ? JSON.stringify(id) : ''}))` : `__s().then((m) => m.set(${JSON.stringify(how)}))`) + '.then(() => 0)');
+    const home = async () => { for (let k = 0; k < 4 && !await page.js("__s().then((m) => !m.state.overlay && m.state.screen === 'home' && !document.querySelector('.fsheet.shown, .couch-open'))"); k++) await page.key('Escape', 100); await go({ overlay: null, screen: 'home' }); await page.sleep(120); };
+    const ids = await page.js("__s().then((m) => m.state.games.filter((g) => g.installed && g.source === 'steam').map((g) => g.id))");
+    let k = 0;
+    for (let i = 1; i <= +(opt.pages || 0); i++) {   // --pages=300: one game after the other
+      await go({ screen: 'page', pageId: ids[k++ % ids.length], pageFrom: 'home' }); await page.sleep(130); await page.js("document.querySelector('#page .peek')?.click()"); await page.sleep(130); await go({ screen: 'home' }); await page.sleep(60);
+      if (i % 100 === 0) await say(`${i} game pages`);
+    }
+    for (let w = 1; w <= most; w++) {
+      const id = ids[k++ % ids.length];
+      await hold('ArrowRight', 8); await page.sleep(500);
+      for (let i = 0; i < 6; i++) { await go({ screen: 'page', pageId: ids[k++ % ids.length], pageFrom: 'home' }); await page.sleep(450); await page.js("document.querySelector('#page .peek')?.click()"); await page.sleep(450); await home(); }
+      await go({ screen: 'library' }); await page.sleep(400); await hold('ArrowDown', 30); await page.sleep(200); await home();
+      for (const tab of ['wishlist', 'free', 'deals', 'catalog']) { await go({ screen: 'store', storeTab: tab }); await page.sleep(500); }
+      const keys = await page.js("import('/js/catalog.js').then(async (m) => { m.openGrid({ tags: [19] }); await new Promise((r) => setTimeout(r, 900)); for (let i = 0; i < 4; i++) { m.loadMore(); await new Promise((r) => setTimeout(r, 400)); } return m.cat.items.map((i) => i.key); })");
+      for (let i = 0; i < 4 && keys.length; i++) { await go({ screen: 'storepage', storePageKey: keys[(k + i) % keys.length], storePageTitle: null, storeFrom: 'store' }); await page.sleep(600); await go({ screen: 'store' }); await page.sleep(150); }
+      await page.js("import('/js/catalog.js').then((m) => m.backToFront())"); await home();
+      await go({ overlay: 'search' }); await page.sleep(400);
+      for (let i = 0; i < 3; i++) { await page.js(`(() => { const i = document.querySelector('#search input'); i.value = ${JSON.stringify(words[(w * 3 + i) % words.length])}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await page.sleep(300); }
+      await home();
+      for (const p of ['screen', 'accounts', 'start', 'sound', 'pad', 'profiles', 'phone', 'extras', 'signins', 'mcp']) { await go({ overlay: 'settings', settingsPage: p }); await page.sleep(250); await go({ overlay: null }); await page.sleep(60); }
+      for (const [name, how] of Object.entries(SCREENS)) if (how && !['page', 'library', 'store', 'search', 'settings'].includes(name)) { await openIt(how, id); await page.sleep(350); await home(); }
+      await page.js(`(async () => { const l = await window.__TAURI__.core.invoke('get_library'); l.games[${w}].playtimeSecs++; (await __s()).setLibrary(l); })()`); await page.sleep(400);   // a game was played: the library comes anew
+      if ([1, 2, 3, 5, 10].includes(w) || w === most) await say(`walk ${w}`);
+    }
+    await page.sleep(8000); await say('8 s later'); await rest('Home at rest');
+    await page.js("__s().then((m) => m.set({ running: { [m.state.games.find((g) => g.installed).id]: 'running' } })); Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true }); window.dispatchEvent(new Event('blur'))");
+    await page.sleep(2500); await rest('beside a game'); await say('beside a game');
+    await page.js("__s().then((m) => m.set({ running: {} })); delete document.hasFocus; window.dispatchEvent(new Event('focus'))");
+    await page.sleep(1000);
+    const win = (await page.send('Browser.getWindowForTarget')).result?.windowId;
+    await page.send('Browser.setWindowBounds', { windowId: win, bounds: { windowState: 'minimized' } });
+    await page.sleep(2500); await rest('minimised', 40); await say('minimised');
+    await page.send('Browser.setWindowBounds', { windowId: win, bounds: { windowState: 'normal' } });
+    await page.sleep(1000);
+  }
+}
+
+/** Private memory of the page's process. */
+function renderer() {
+  try { return execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${page.pid}' | Where-Object { $_.CommandLine -match '--type=renderer' } | ForEach-Object { [math]::Round((Get-Process -Id $_.ProcessId).PrivateMemorySize64 / 1MB) }) | Sort-Object -Descending | Select-Object -First 1`], { encoding: 'utf8', windowsHide: true }).trim(); } catch { return '?'; }
+}
+
 /** Ways through the UI, each from Home at rest: [before, what is measured]. Used by `ways` and `trace`. */
 const onPage = async () => { await page.key('ArrowRight', 1500); await page.js("__s().then((m) => m.set({ screen: 'page', pageId: m.state.focusId }))"); await page.sleep(1500); };
 const WAYS = {
@@ -479,7 +617,7 @@ try {
     answers.push(rec);
   }
   errors.length = 0;
-  await ({ load, screens, hour: soak, leaks, gallery, info, art, ways, trace }[mode] || start)(answers);
+  await ({ load, screens, hour: soak, walks, leaks, gallery, info, art, ways, trace, taps }[mode] || start)(answers);
   if (errors.length) { console.log('\nerrors of the page:\n' + [...new Set(errors)].slice(0, 10).join('\n')); code = 1; }
 } finally { page?.close(); srv.close(); }
 setTimeout(() => process.exit(code), 2500);
