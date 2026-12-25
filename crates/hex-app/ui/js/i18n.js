@@ -381,7 +381,7 @@ const ru = {
   'soc.askData': 'Hex спросит у Steam, какие игры есть у друга и открыта ли сессия для друзей, а у PCGamingWiki, есть ли кроссплей: туда уходит только название или номер игры.',
   'soc.askOn': 'Включить',
   'soc.games': 'Во что позвать', 'soc.for': 'Для: {n}', 'soc.find': 'Найти игру', 'soc.findNow': 'Поиск: {q}', 'soc.findAll': 'Показать все игры',
-  'soc.now': 'Сейчас играет', 'soc.both': 'Есть у вас обоих', 'soc.mine': 'Ваши игры', 'soc.loading': 'Смотрю общие игры...', 'soc.none': 'Подходящих игр нет', 'soc.noneHint': 'Нужна игра из магазина, где есть друзья: своих игр и itch.io здесь нет',
+  'soc.here': 'Эта игра', 'soc.now': 'Сейчас играет', 'soc.both': 'Есть у вас обоих', 'soc.mine': 'Ваши игры', 'soc.loading': 'Смотрю общие игры...', 'soc.none': 'Подходящих игр нет', 'soc.noneHint': 'Нужна игра из магазина, где есть друзья: своих игр и itch.io здесь нет',
   'soc.private': 'Steam не показывает игры этого друга, поэтому общие отметить не получилось', 'soc.moreGames': 'Показаны последние {n}. Остальные найдёт поиск',
   'soc.checking': 'Проверяю, получится ли играть вместе...',
   'soc.v.together': 'Можно играть вместе', 'soc.v.sameStore': 'Только если у обоих игра в {p}', 'soc.v.noConsole': 'С консолью Xbox не получится', 'soc.v.limited': 'Вместе получится не всегда', 'soc.v.noOnline': 'В этой игре нет игры по сети', 'soc.v.unknown': 'Неизвестно, получится ли вместе',
@@ -409,7 +409,7 @@ const en = {
   'soc.askData': 'Hex asks Steam which games your friend has and whether their session is open to friends, and PCGamingWiki whether there is crossplay: only the title or number of the game goes there.',
   'soc.askOn': 'Turn on',
   'soc.games': 'Which game', 'soc.for': 'For: {n}', 'soc.find': 'Find a game', 'soc.findNow': 'Search: {q}', 'soc.findAll': 'Show all games',
-  'soc.now': 'Playing now', 'soc.both': 'You both have', 'soc.mine': 'Your games', 'soc.loading': 'Looking at the games you share...', 'soc.none': 'No game fits', 'soc.noneHint': 'It has to come from a store that has friends: your own games and itch.io are not listed here',
+  'soc.here': 'This game', 'soc.now': 'Playing now', 'soc.both': 'You both have', 'soc.mine': 'Your games', 'soc.loading': 'Looking at the games you share...', 'soc.none': 'No game fits', 'soc.noneHint': 'It has to come from a store that has friends: your own games and itch.io are not listed here',
   'soc.private': 'Steam does not show the games of this friend, so shared ones could not be marked', 'soc.moreGames': 'The last {n} are shown. Search finds the rest',
   'soc.checking': 'Checking whether you can play together...',
   'soc.v.together': 'You can play together', 'soc.v.sameStore': 'Only if you both have it on {p}', 'soc.v.noConsole': 'Not with an Xbox console', 'soc.v.limited': 'Together only in some cases', 'soc.v.noOnline': 'This game has no online play', 'soc.v.unknown': 'Unknown whether you can play together',
@@ -1540,6 +1540,17 @@ const en = {
 return { ru, en };
 })();
 
+// ==== why an Xbox game did not start
+export const xboxhelp = (() => {
+const ru = {
+  'launch.why.services': 'Возможно, не хватает «Игровых служб» Windows', 'launch.getServices': 'Получить «Игровые службы»',
+};
+const en = {
+  'launch.why.services': 'Windows may be missing Gaming Services', 'launch.getServices': 'Get Gaming Services',
+};
+return { ru, en };
+})();
+
 // ==== leftovers
 export const leftovers = (() => {
 // Strings of small additions to pages that were there: "Your year in games" against the year before, a word about a new password, the speed of the pad as a mouse; i18n.js adds them to its two dictionaries.
@@ -1967,6 +1978,7 @@ const ru = {
   'fr.line.expired': '{p}: войдите снова', 'fr.line.network': '{p}: нет связи, показан прошлый список', 'fr.line.rate': '{p}: слишком часто, обновлю позже', 'fr.line.error': '{p}: не удалось обновить',
   'fr.line.noAccount': '{p}: у этой записи Microsoft нет профиля Xbox', 'fr.line.child': '{p}: детская запись не подходит', 'fr.line.denied': '{p}: доступ запрещён',
   'fr.line.keyPrivate': '{p}: список друзей скрыт, ключ его не видит', 'fr.line.local': '{p}: имена из клиента, без статуса',
+  'fr.find': 'Найти друга', 'fr.findAll': 'Показать всех', 'fr.findNone': 'Никого не нашлось',
   'fr.openGame': 'Открыть игру', 'fr.same': 'Объединить с другим другом', 'fr.same.who': 'С кем объединить', 'fr.sameAsk': '{a} и {b}: это один человек?', 'fr.sameDo': 'Объединить',
   'fr.apart': 'Разделить аккаунты', 'fr.apartAsk': '{n}: разделить аккаунты?', 'fr.apartDo': 'Разделить', 'fr.parted': '{n}: аккаунты теперь отдельно', 'fr.linked': '{a} и {b} теперь один человек',
   'wz.f.title': 'Друзья', 'wz.f.text': 'Один список друзей со всех ваших аккаунтов: кто в сети и во что играет. Чата внутри Hex нет: переписка открывается в приложении платформы.',
@@ -2545,6 +2557,7 @@ const en = {
   'fr.line.expired': '{p}: sign in again', 'fr.line.network': '{p}: no connection, showing the last list', 'fr.line.rate': '{p}: too often, will refresh later', 'fr.line.error': '{p}: could not refresh',
   'fr.line.noAccount': '{p}: this Microsoft account has no Xbox profile', 'fr.line.child': '{p}: a child account does not work here', 'fr.line.denied': '{p}: access denied',
   'fr.line.keyPrivate': '{p}: the friend list is hidden, the key cannot see it', 'fr.line.local': '{p}: names from the client, no status',
+  'fr.find': 'Find a friend', 'fr.findAll': 'Show everyone', 'fr.findNone': 'Nobody found',
   'fr.openGame': 'Open game', 'fr.same': 'Merge with another friend', 'fr.same.who': 'Merge with', 'fr.sameAsk': 'Are {a} and {b} the same person?', 'fr.sameDo': 'Merge',
   'fr.apart': 'Separate the accounts', 'fr.apartAsk': 'Separate the accounts of {n}?', 'fr.apartDo': 'Separate', 'fr.parted': '{n}: the accounts are now separate', 'fr.linked': '{a} and {b} are now one person',
   'wz.f.title': 'Friends', 'wz.f.text': 'One friends list from all your accounts: who is online and what they play. There is no chat inside Hex: conversations open in the platform\'s own app.',
@@ -2779,6 +2792,7 @@ Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, offline.ru); Object.assign(en, offline.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
 Object.assign(ru, leftovers.ru); Object.assign(en, leftovers.en);
+Object.assign(ru, xboxhelp.ru); Object.assign(en, xboxhelp.en);
 export const IS_MAC = OS === 'mac', IS_LINUX = OS === 'linux';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 Object.assign(ru, cloudpad.ru); Object.assign(en, cloudpad.en);

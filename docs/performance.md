@@ -174,7 +174,7 @@ turned). `wake::rest` (friends, shop) and the pauses of the download service use
 
 | Rust, always there | seen | hidden | what it does |
 |---|---|---|---|
-| `background.rs` | 2 s | 30 s, four quick looks after a ring | looks at the window; notices that the PC slept (`wake.rs`), and while seen drives and power |
+| `background.rs` | 2 s | 30 s, four quick looks after a ring | looks at the window; notices that the PC slept (`wake.rs`), and while seen drives and power; on Windows every 10 s the names of the installed packages (`xboxinstall.rs`; about 1 ms), hidden only while an Xbox install asked for in Hex is open |
 | `background.rs`, the guard of the page (Windows) | – | in the tray –; minimised or behind a game 5 s, 1 s while the page is asked for | whether a hidden page has to draw again. The window tells of its activation itself (`platform/activation.rs`); this is for an event that was missed |
 | `outside.rs`, no thread of its own | 30 to 120 s | the same, on the wake-ups above | the list of processes, for games started elsewhere; off with its switch; 10 s apart only while a program may be a game |
 | `state.rs`, the library writer | – | – | asleep on a bell in the store; a change rings, it is written a second later |
@@ -182,7 +182,7 @@ turned). `wake::rest` (friends, shop) and the pauses of the download service use
 | `sync.rs` | 10 s | 60 s | the folder of the sync. Off: reads its switch every 2 min, hidden 10 min |
 | `signins.rs` | 15 s | 2 min | the folder of the sign-ins. Off: as above |
 | `downloads.rs`, `downloads/service.rs` | 20 s, busy 10 s, waiting 5 s | 60 s | progress of the stores' downloads, read from their files |
-| `friends.rs` | 60 s to 10 min | 5 min | nothing is asked while hidden |
+| `friends.rs` | 60 s to 10 min | 5 min | nothing is asked while hidden; back on the screen it asks once, 3 s later, if the last try is older than 2 min |
 | `shop.rs` | 60 s to 6 h | 5 min | nothing is asked while hidden |
 | `updater.rs` | 6 h | 6 h | one small file from the release page |
 | `saves/travel.rs` | 15 min | 15 min | saves of other PCs in the sync folder; off: returns at once |
@@ -213,7 +213,7 @@ stream keep the PC awake; a sleep timer that is set looks every 30 s; parked els
 `platform/windows/desk.rs`, `platform/windows/pointer.rs`, `play/lib.rs` (the helper beside a game, a process of its own that is there only with "How games run" on: four looks a second, over with the game), `platform/windows/toast.rs`, `prompts/mod.rs`, `prompts/after.rs` (40 looks a second at pads and the last input, ten seconds after a game at most), `saves.rs`, `selfshot.rs`, `shop/net.rs`, `shop/titleart.rs`, `shop/wishlist.rs`,
 `sources/sqlite.rs`, `stage.rs`, `steamswitch.rs`, `storage.rs`, `store/artlink.rs`, `store/components.rs`, `store/diskuse.rs`, `store/enhance.rs`, `store/launch.rs` (a running game),
 `addons/storage.rs`, `downloads/relocate.rs`, `platform/files.rs` (a file another program holds is tried again, a few times), `store/persist.rs`, `store/saves/travel/shelf.rs`, `store/sealed.rs`, `store/squareart.rs`, `store/steamart.rs`, `stream/wake.rs`, `syncfolder.rs`, `sysmod.rs`, `trophies.rs` (a scan of the library is open: one game every 12 s, none while a game runs),
-`webprofile.rs` (macOS, after signing out: until WebKit lets go of the session, 4 s at most), `wakeup.rs` (a store's client that starts, 20 s at most), `webcrash.rs` (the web engine stopped: 1 s, 30 s while hidden, until the page is back), `webview_rt.rs`, `winstate.rs`.
+`webprofile.rs` (macOS, after signing out: until WebKit lets go of the session, 4 s at most), `wakeup.rs` (a store's client that starts, 20 s at most), `webcrash.rs` (the web engine stopped: 1 s, 30 s while hidden, until the page is back), `webview_rt.rs`, `winstate.rs`, `xboxhelp.rs` (the help of a failed start asks why, 3 s at most).
 
 The page has no repeating timer while the window is hidden and nothing is going on. `everySeen()` of `parts/quiet.js` stops with the window and runs once when it is back: `parts/topbar.js` (clock
 15 s), `parts/hints.js` (2 s), `addons.js` (watchdog and tasks of add-ons, 60 s, only with such an add-on), `parts/couch.js` (system menu open), `parts/timeleft.js` (a child's profile only: the time

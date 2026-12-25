@@ -368,7 +368,7 @@ export const HIDDEN = [
   // the demo does not update itself
   'update_answer',
   // no store ever asks anything here
-  'prompt_show', 'prompt_dismiss', 'pad_mouse_ask', 'stage_show', 'play_direct', 'itch_licence', 'itch_licence_answer',
+  'prompt_show', 'prompt_dismiss', 'pad_mouse_ask', 'stage_show', 'play_direct', 'xbox_trouble', 'open_gaming_services', 'itch_licence', 'itch_licence_answer',
   // no add-ons in the demo: no pages, no themes, no stores of their own
   'addons_look', 'addons_set_looks', 'addons_update', 'addons_update_result', 'addons_catalog', 'addons_catalog_open', 'addons_catalog_install', 'addons_dev_key', 'addons_dev_key_create',
   'addons_add_exe_root', 'addons_call', 'addons_clear_override', 'addons_dev_check', 'addons_dev_create', 'addons_dev_link', 'addons_dev_log', 'addons_dev_log_clear',
