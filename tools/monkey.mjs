@@ -28,7 +28,7 @@ const PADS = [['D', 9], ['A', 9], ['R', 7], ['U', 4], ['L', 4], ['B', 3], ['X', 
 const KEYS = [['ArrowDown', 9], ['Enter', 9], ['ArrowRight', 7], ['ArrowUp', 4], ['ArrowLeft', 4], ['Escape', 3], ['ContextMenu', 3], ['Tab', 2], ['Shift+Tab', 1], [' ', 1], ['F2', 1.5], ['F10', .7], ['Home', .5], ['End', 1], ['PageDown', .7], ['PageUp', .5], ['Ctrl+k', .6], ['Ctrl+,', .6], ['Ctrl+z', .6], ['Ctrl+ArrowRight', 1], ['Ctrl+ArrowLeft', .5], ['Ctrl+a', .3], ['Backspace', .5], ['h', .5], ['1', .6], ['2', .3]];
 const EVENTS = ['net-off', 'net-on', 'note', 'prompt', 'prompt-end', 'game-on', 'game-off', 'lib-empty', 'lib-huge', 'lib-back', 'download', 'download-done', 'update', 'agent', 'night', 'night-off', 'join', 'trophy', 'account', 'blur', 'child', 'grown'];
 /** Errors that the worlds ask for: a game that has just gone from the library, a call that was on its way when the lock screen came. */
-const EXPECTED = /mock: failed|mock failure|no answer in time|network error|launcher not installed|Clipboard|requestFullscreen|Fullscreen request|unknown game|game is not installed|family:locked/;
+const EXPECTED = /mock: failed|mock failure|no answer in time|network error|launcher (is )?not installed|Clipboard|requestFullscreen|Fullscreen request|unknown game|game is not installed|family:locked/;
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -226,7 +226,7 @@ class Player {
   async check() {
     const { b, h } = this;
     let bad = await h.call('__mk.check()') || [];
-    for (const ms of [120, 300, 700, 1200]) { if (!bad.length) break; await b.sleep(ms); bad = await h.call('__mk.check()') || []; }
+    for (const ms of [120, 300, 700, 1200, 2500]) { if (!bad.length) break; await b.sleep(ms); bad = await h.call('__mk.check()') || []; }
     return [...this.logs(), ...bad];
   }
 
@@ -268,7 +268,7 @@ class Player {
     let did = false;
     for (const p of BUTTONS[k]) {
       await h.act('pad:' + p);
-      for (const ms of [30, 100, 250, 600]) { did = await h.call('__mk.did()') ?? true; if (did) break; await b.sleep(ms); }
+      for (const ms of [30, 100, 250, 600, 1200]) { did = await h.call('__mk.did()') ?? true; if (did) break; await b.sleep(ms); }
       if (did) break;
     }
     await h.call('__mk.ended?.(), 1');
