@@ -427,7 +427,7 @@ export function mountSettings(root) {
     const up = page && (page === 'addon' ? 'addons' : DEV_UP[page] || parentOf(page));
     over.hidden = !up || TOPS.includes(up);   // a page below a page says whose it is
     over.textContent = over.hidden ? '' : titleOf(up);
-    if (!page) offerSeen();
+    if (!page && top === 'menu') offerSeen();   // the row stands there
     const rows = blank[id] && blank[id](one) ? blankRows(page) : pages[id](one);
     rl.render(id === 'menu' ? rows : shownRows(rows, id), { scope: page || top, animate });
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
