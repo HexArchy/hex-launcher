@@ -1,11 +1,12 @@
 //! "Will it run here?": this computer (`hex_platform::Hardware`) next to the requirements on the Steam page of a game, as one
-//! judgement (`hex_shop::fit`). For a game without a version for this system the reports of ProtonDB count, on a Steam Deck Valve's own
-//! rating. What the computer is made of stays on it: no request here carries anything but a Steam app number.
+//! judgement (`hex_shop::fit`). For a game without a version for this system the reports of ProtonDB count, on a Steam Deck, a Steam
+//! Machine and under SteamOS Valve's own rating. What the computer is made of stays on it: no request here carries anything but a Steam app number.
 
 use crate::details::{cache_dir, details_appid, html_to_paragraphs, proton_tier, read_cache, safe_lang, steam_page, DETAILS_TTL};
 use crate::state::AppState;
 use hex_platform::drives::DriveKind;
-use hex_platform::{Hardware, Os};
+use hex_platform::{Hardware, Os, ValveOs};
+use hex_shop::catalog_service::Rated;
 use hex_shop::fit::{self, anticheat, Asks, Level, Machine, Part, Verdict};
 use serde::Serialize;
 use serde_json::Value;
@@ -21,7 +22,7 @@ const GIB: u64 = 1 << 30;
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Fit {
-    /// `None`: the page asks for nothing that can be compared, or `via` / `deck` speak instead.
+    /// `None`: the page asks for nothing that can be compared, or `via` / `valve` speak instead.
     pub verdict: Option<Verdict>,
     /// Parts of this computer Hex has no class for.
     pub strange: Vec<Part>,
@@ -31,8 +32,12 @@ pub struct Fit {
     pub via: Option<&'static str>,
     /// ProtonDB tier, with `via`.
     pub tier: Option<String>,
-    /// On a Steam Deck: 1 does not run, 2 playable, 3 verified.
-    pub deck: Option<u8>,
+    /// What Valve's rating is about: "deck", "machine" or "steamos". Only with `valve`.
+    pub rated: Option<&'static str>,
+    /// Valve's rating: 1 does not run, 2 playable, 3 verified. SteamOS on another computer knows only 1 and 2, there 2 is the best.
+    pub valve: Option<u8>,
+    /// The game asks for Secure Boot ("secureBoot") or a TPM 2.0 ("tpm"), and that is off or missing here.
+    pub firmware: Option<&'static str>,
     /// With `via` "proton": the anti-cheat keeps the whole game or its online part from running here.
     pub anti_cheat: Option<anticheat::Blocks>,
     /// The day of the list that says so.
@@ -117,6 +122,20 @@ fn check(data: &Value, m: &Machine) -> Option<Fit> {
     Some(Fit { verdict, strange, newer: m.newer.clone(), via, text, ..Fit::default() })
 }
 
+/// Windows alone tells, and Linux and macOS are no place for a game that asks. The page has it among the requirements or in the legal text.
+fn firmware(data: &Value, hw: &Hardware) -> Option<&'static str> {
+    if hw.os != Os::Windows || !data.pointer("/platforms/windows").and_then(Value::as_bool).unwrap_or(false) {
+        return None;
+    }
+    let texts = [data.pointer("/pc_requirements/minimum"), data.get("legal_notice")];
+    let lines: Vec<String> = texts.into_iter().flatten().filter_map(Value::as_str).flat_map(html_to_paragraphs).map(|l| l.to_lowercase()).collect();
+    let tpm = |w: &str| w.strip_prefix("tpm").is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit()));
+    if hw.secure_boot == Some(false) && lines.iter().any(|l| l.contains("secure boot")) {
+        return Some("secureBoot");
+    }
+    (hw.tpm2 == Some(false) && lines.iter().any(|l| l.split(|c: char| !c.is_alphanumeric()).any(tpm))).then_some("tpm")
+}
+
 /// It was played or is installed on this computer: that says more than any page. Sessions of a synced library may come from
 /// another computer, so they do not count then.
 fn proven_here(app: &AppHandle, id: &str) -> bool {
@@ -144,18 +163,43 @@ fn check_blocking(app: &AppHandle, key: &str, lang: &str) -> Option<Fit> {
     answer(app, &dir, appid, &body, &this_computer()?, most_free_gb(), true)
 }
 
+/// [`check`] with what the game asks of the firmware, which may be all its page says.
+fn judge(data: &Value, hw: &Hardware, free_gb: Option<u32>) -> Option<Fit> {
+    let firmware = firmware(data, hw);
+    let fit = check(data, &machine(hw, free_gb)).or_else(|| firmware.map(|_| Fit::default()))?;
+    Some(Fit { firmware, ..fit })
+}
+
+/// Takes in Valve's rating; 0 is none.
+fn rate(fit: &mut Fit, on: ValveOs, rating: u8) {
+    if rating == 0 {
+        return;
+    }
+    fit.valve = Some(rating);
+    fit.rated = Some(match on {
+        ValveOs::Deck => "deck",
+        ValveOs::Machine => "machine",
+        ValveOs::SteamOs => "steamos",
+    });
+    if on != ValveOs::SteamOs {
+        // Valve tried it on this very hardware: only the free space is left to say
+        fit.verdict = fit.verdict.take().filter(|v| v.level == Level::No && v.parts == [Part::Disk]);
+    }
+}
+
 /// `network`: the ratings of ProtonDB and Valve may be asked for, else only what is kept already.
 fn answer(app: &AppHandle, dir: &Path, appid: u32, body: &Value, hw: &Hardware, free_gb: Option<u32>, network: bool) -> Option<Fit> {
     let data = body.get(appid.to_string())?.get("data")?;
-    let mut fit = check(data, &machine(hw, free_gb))?;
-    if hw.steam_deck {
-        fit.deck = Some(app.state::<AppState>().shop.deck_rating(appid, network)).filter(|d| *d > 0);
-        if fit.deck.is_some() {
-            // Valve tried it on this very hardware: only the free space is left to say
-            fit.verdict = fit.verdict.filter(|v| v.level == Level::No && v.parts == [Part::Disk]);
-        }
+    let mut fit = judge(data, hw, free_gb)?;
+    if let Some(on) = hw.valve {
+        let list = match on {
+            ValveOs::Deck => Rated::Deck,
+            ValveOs::Machine => Rated::Machine,
+            ValveOs::SteamOs => Rated::SteamOs,
+        };
+        rate(&mut fit, on, app.state::<AppState>().shop.valve_rating(appid, list, network));
     }
-    if fit.via.is_some() && fit.deck.is_none() {
+    if fit.via.is_some() && fit.valve.is_none() {
         fit.tier = proton_tier(dir, appid, network);
     }
     judge_anti_cheat(&mut fit, appid, crate::details::now());
@@ -166,7 +210,7 @@ fn answer(app: &AppHandle, dir: &Path, appid: u32, body: &Value, hw: &Hardware, 
 /// Says nothing about CrossOver: the list is about Linux.
 fn judge_anti_cheat(fit: &mut Fit, appid: u32, now: i64) {
     if fit.via == Some("proton") {
-        fit.anti_cheat = anticheat::blocks(appid, fit.tier.as_deref(), fit.deck, now);
+        fit.anti_cheat = anticheat::blocks(appid, fit.tier.as_deref(), fit.valve, now);
         fit.anti_cheat_at = fit.anti_cheat.map(|_| anticheat::listed_at());
     }
 }
@@ -182,7 +226,7 @@ pub async fn shop_hardware(app: AppHandle, key: String, lang: String) -> Result<
 /// can be made.
 fn will_not_run(fit: &Fit) -> bool {
     let lacks = fit.verdict.as_ref().is_some_and(|v| v.level == Level::No && v.parts.first() != Some(&Part::Disk));
-    lacks || fit.deck == Some(1) || (fit.via.is_some() && fit.deck.is_none() && fit.tier.as_deref() == Some("borked"))
+    lacks || fit.valve == Some(1) || (fit.via.is_some() && fit.valve.is_none() && fit.tier.as_deref() == Some("borked"))
 }
 
 /// The page of a game in any language and of any age: requirements hardly ever change.
@@ -227,7 +271,7 @@ fn wont_run_blocking(app: &AppHandle, lang: &str) -> Option<Vec<String>> {
             continue;
         };
         let Some(fit) = answer(app, &dir, appid, &body, &hw, None, false) else { continue };
-        if fit.via.is_some() && fit.deck.is_none() && !dir.join(format!("{appid}-proton.json")).exists() {
+        if fit.via.is_some() && fit.valve.is_none() && !dir.join(format!("{appid}-proton.json")).exists() {
             missing.push(appid);
         }
         if fit.wont && !proven_here(app, &key) {
@@ -328,12 +372,53 @@ mod tests {
         let mac = on(&hw(Os::Macos), None);
         assert!(!will_not_run(&mac), "no reports yet");
         assert!(will_not_run(&Fit { tier: Some("borked".into()), ..mac.clone() }));
-        assert!(!will_not_run(&Fit { tier: Some("borked".into()), deck: Some(2), ..mac.clone() }), "Valve tried it");
-        assert!(will_not_run(&Fit { deck: Some(1), ..mac }));
+        assert!(!will_not_run(&Fit { tier: Some("borked".into()), valve: Some(2), ..mac.clone() }), "Valve tried it");
+        assert!(will_not_run(&Fit { valve: Some(1), ..mac }));
         let mut new = hw(Os::Windows);
         new.gpus[0].name = "NVIDIA GeForce RTX 6070".into();
         let f = on(&new, None);
         assert_eq!((f.newer.clone(), will_not_run(&f)), (vec![Part::Graphics], false));
+    }
+
+    #[test]
+    fn one_game_three_answers_of_valve() {
+        // Resident Evil 4: Deck 1, SteamOS 2, Steam Machine 3
+        let weak = Hardware { ram_bytes: Some(8 * GIB), ..hw(Os::Linux) };
+        let on = |hw: &Hardware, valve, n| {
+            let mut f = judge(&game(false), hw, None).unwrap();
+            rate(&mut f, valve, n);
+            (f.rated, f.valve, f.verdict.is_some(), will_not_run(&f))
+        };
+        assert_eq!(on(&weak, ValveOs::Deck, 1), (Some("deck"), Some(1), false, true));
+        assert_eq!(on(&weak, ValveOs::Machine, 3), (Some("machine"), Some(3), false, false));
+        assert_eq!(on(&weak, ValveOs::SteamOs, 2), (Some("steamos"), Some(2), true, true), "Valve did not try this computer");
+        assert_eq!(on(&hw(Os::Linux), ValveOs::SteamOs, 2), (Some("steamos"), Some(2), false, false));
+        assert_eq!(on(&hw(Os::Linux), ValveOs::SteamOs, 0), (None, None, false, false));
+    }
+
+    #[test]
+    fn a_game_that_asks_for_secure_boot_or_a_tpm() {
+        // Battlefield 6 and Call of Duty: Black Ops 7 on Steam, December 2026, cut down
+        let page = |min: &str, legal: &str| json!({ "platforms": { "windows": true }, "pc_requirements": { "minimum": min }, "legal_notice": legal });
+        let bf = page("<ul><li><strong>Additional Notes:</strong> TPM 2.0 Enabled UEFI SECURE  BOOT Enabled HVCI Capable</li></ul>", "**Internet connection");
+        let bf_ru = page("<ul><li><strong>Дополнительно:</strong> TPM 2.0 Enabled UEFI SECURE BOOT Enabled</li></ul>", "");
+        let cod =
+            page("<ul><li><strong>Memory:</strong> 8 GB RAM</li></ul>", "TPM 2.0 and Secure Boot required, other security measures may be enforced.<br />");
+        let cod_ru = page("", "Требуется TPM 2.0 и Secure Boot, могут использоваться другие меры безопасности.");
+        let with = |os, secure_boot, tpm2| Hardware { secure_boot, tpm2, ..hw(os) };
+        for p in [&bf, &bf_ru, &cod, &cod_ru] {
+            let said = |hw: &Hardware| firmware(p, hw);
+            assert_eq!(said(&with(Os::Windows, Some(false), Some(false))), Some("secureBoot"));
+            assert_eq!(said(&with(Os::Windows, Some(true), Some(false))), Some("tpm"));
+            assert_eq!(said(&with(Os::Windows, Some(true), Some(true))), None);
+            assert_eq!(said(&with(Os::Windows, None, None)), None, "not known is not off");
+            assert_eq!((said(&with(Os::Linux, Some(false), Some(false))), said(&with(Os::Macos, Some(false), Some(false)))), (None, None));
+        }
+        let off = with(Os::Windows, Some(false), Some(false));
+        assert_eq!((firmware(&game(false), &off), firmware(&page("<li>Boots a secure tpmx</li>", ""), &off)), (None, None));
+        let f = judge(&cod_ru, &off, None).unwrap();
+        assert_eq!((f.firmware, f.verdict.is_none(), will_not_run(&f)), (Some("secureBoot"), true, false), "it can be switched on");
+        assert_eq!(judge(&page("", ""), &off, None), None);
     }
 
     /// The real computer answers and its card has a name (checked by hand on the test PCs; here only that nothing fails).

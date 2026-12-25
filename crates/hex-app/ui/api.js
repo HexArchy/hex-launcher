@@ -248,6 +248,7 @@ export const api = {
   notesClear: () => call('notes_clear'),
   profilesList: () => call('profiles_list'),
   profileCreate: (name) => call('profile_create', { name }),
+  profileRename: (id, name, pin) => call('profile_rename', { id, name, pin: pin || null }),
   profileDelete: (id, pin) => call('profile_delete', { id, pin: pin || null }),
   profileSwitch: (id, pin) => call('profile_switch', { id, pin: pin || null }),
   // PINs and child profiles (src/family/mod.rs); each answers with the new state
@@ -309,6 +310,7 @@ export const api = {
   streamStart: (pc, how, id) => call('stream_start', { pc, how, id: id || null }),
   cloudStart: (id) => call('cloud_start', { id }),
   bluetoothOpen: () => call('bluetooth_open'),
+  autostartOpen: () => call('autostart_open'),
   streamOpen: () => call('stream_open'),
   streamSite: () => call('stream_site'),
   streamSetMac: (pc, mac) => call('stream_set_mac', { pc, mac }),
@@ -394,6 +396,10 @@ export const api = {
   // Hex as an entry of the Steam library: { available, installed, running }
   steamEntryStatus: () => call('steam_entry_status'),
   steamEntrySet: (on) => call('steam_entry_set', { on }),
+  // favourites, hidden games and collections of Steam's own library: { favorites, hidden, collections: [{ name, games, partly }], leftOut } or null
+  steamShelvesPreview: () => call('steam_shelves_preview'),
+  steamShelvesTake: () => call('steam_shelves_take'),
+  steamShelvesUndo: () => call('steam_shelves_undo'),
   protonInfo: (id) => call('proton_info', { id }),
   protonSet: (id, tool, anyway) => call('proton_set', { id, tool: tool || null, anyway: !!anyway }),
   protonOpen: (id) => call('proton_open', { id }),

@@ -12,7 +12,7 @@ export const fitTitle = () => t(onMac() ? 'fit.titleMac' : 'fit.title');
 
 /** The sentence, only when it warns: before installing. Too little space is no reason (the choice of a drive shows it), a Windows game on
  * a Mac without good reports is one. */
-export const fitWarning = (fit) => (fit.wont || (fit.via === 'crossover' && TIER[fit.tier] !== 'good') || (fit.antiCheat && !lacks(fit)) ? fitText(fit) : null);
+export const fitWarning = (fit) => (fit.wont || (fit.via === 'crossover' && TIER[fit.tier] !== 'good') || (fit.antiCheat && !lacks(fit)) || fit.firmware ? fitText(fit) : null);
 const lacks = (fit) => !!fit.verdict && fit.verdict.level === 'no' && fit.verdict.parts[0] !== 'disk';
 
 /** One sentence for the answer of `shop_hardware`. */
@@ -21,12 +21,16 @@ export function fitText(fit) {
   const say = (key, more) => t('fit.' + key, { pc: t(mac ? 'fit.pcMac' : 'fit.pc'), ...more });
   const part = v && v.parts[0], many = v && v.parts.length > 1;
   // Linux: a game kept out by its anti-cheat. That nothing starts says more than a weak part, a closed online game less
-  if (fit.antiCheat && (fit.antiCheat === 'all' || !lacks(fit))) return say('anti.' + (fit.deck ? 'deck' : fit.antiCheat));
+  if (fit.antiCheat && (fit.antiCheat === 'all' || !lacks(fit))) return say('anti.' + (fit.valve ? fit.rated : fit.antiCheat));
+  // what can be switched on in the PC's settings; a part that is too weak cannot
+  if (fit.firmware && !lacks(fit)) return say('fw.' + fit.firmware);
   if (v && v.level === 'no') {
     if (part === 'system') return say(mac ? 'no.systemMac' : 'no.system', { need: mac ? macVersion(v.need) : v.need, have: mac ? macVersion(v.have) : v.have });
     return say('no.' + part, v.need != null ? { need: gb(v.need), have: gb(v.have) } : {});
   }
-  if (fit.deck) return say('deck.' + fit.deck);
+  // Valve rates SteamOS on other computers without trying this one: what its parts say comes first, and 2 is the best there
+  const parts = fit.rated === 'steamos' && fit.valve > 1 && !fit.via && v && ['well', 'enough', 'below'].includes(v.level);
+  if (fit.valve && !parts) return say(fit.rated + '.' + (fit.rated === 'steamos' ? Math.min(fit.valve, 2) : fit.valve));
   if (fit.via) return say(fit.via + (TIER[fit.tier] ? '.' + TIER[fit.tier] : ''));
   if (!v) return say('unsure');
   const newer = (fit.newer || [])[0];   // from after Hex's tables: only its place in the family is known

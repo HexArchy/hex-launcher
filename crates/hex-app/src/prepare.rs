@@ -52,6 +52,7 @@ pub fn start(app: &AppHandle) -> PrepareState {
 
 fn run(app: &AppHandle) {
     let state = app.state::<AppState>();
+    let turn = crate::scanturn::SCANS.next();
     let settings = state.store.lock().map(|s| s.settings()).unwrap_or_default();
 
     // 1. Scan every enabled launcher at the same time; the UI names the one that finished last.
@@ -72,6 +73,10 @@ fn run(app: &AppHandle) {
         Ok((r, save)) => r.and_then(|()| save.map_or(Ok(()), |s| s.write())).err().map(|e| e.to_string()),
         Err(_) => Some("store lock".into()),
     };
+    match &scan_error {
+        None => turn.stored(),
+        Some(_) => drop(turn),
+    }
     let _ = crate::commands::emit_library_changed(app);
     if let Some(e) = scan_error {
         publish(app, PrepareState { phase: PreparePhase::Done, done: total, total, label: None, offline: false, error: Some(e) }, true);

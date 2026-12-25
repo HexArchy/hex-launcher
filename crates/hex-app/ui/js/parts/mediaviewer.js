@@ -35,7 +35,7 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
   const all = [bSeek, bPrev, bPlay, bMute, bNext, bFav, bMore, bClose];
   const prog = h('div', { class: 'mv-prog' }, bSeek, time);
   const chrome = h('div', { class: 'mv-chrome' }, h('div', { class: 'mv-top' }, h('div', { class: 'mv-tx' }, title, sub), count), h('div', { class: 'mv-bottom' }, prog, h('div', { class: 'vbar' }, all.slice(1))));
-  const el = h('div', { class: 'mv', hidden: true, role: 'dialog', 'aria-label': t('md.title') }, stage, chrome);
+  const el = h('div', { class: 'mv', hidden: true, role: 'dialog', tabindex: '-1', 'aria-label': t('md.title') }, stage, chrome);
 
   let list = [], idx = 0, dir = 1, video = null, playing = null, img = null, cur = null, idle = 0, ahead = null, bShow = null;   // cur: the focused control, null = the picture; bShow: the one button of a file that cannot be shown
   let z = 1, x = 0, y = 0;
@@ -44,7 +44,13 @@ export function createMediaViewer({ onClose, onEdit, onAdd, onHints }) {
 
   const buttons = () => all.filter((b) => !b.disabled && !b.hidden && !(b.classList.contains('mouse') && document.documentElement.classList.contains('kbd')) && (video || ![bSeek, bPlay, bMute].includes(b)));
   const first = () => (video ? bPlay : bFav);
-  function focus(b) { cur = b && buttons().includes(b) ? b : null; for (const n of all) n.classList.toggle('is-focus', n === cur); if (bShow) bShow.classList.toggle('is-focus', !cur); onHints(); }
+  function focus(b) {
+    cur = b && buttons().includes(b) ? b : null;
+    for (const n of all) n.classList.toggle('is-focus', n === cur);
+    if (bShow) bShow.classList.toggle('is-focus', !cur);
+    if (!cur && all.includes(document.activeElement)) el.focus({ preventScroll: true });   // the browser's focus would go on painting the ring there
+    onHints();
+  }
 
   /** The controls fade away while nothing happens; not while one of them is focused, a menu is open, a clip is paused or a file cannot be shown. */
   function wake() {

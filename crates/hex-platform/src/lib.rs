@@ -99,6 +99,7 @@ pub mod stores;
 pub mod streaming;
 pub mod unsupported;
 pub mod vdf;
+pub mod winepath;
 
 #[cfg(target_os = "macos")]
 mod imageio_macos;
@@ -110,6 +111,8 @@ pub mod linux;
 pub mod macos;
 #[cfg(target_os = "macos")]
 pub mod macos_desk;
+#[cfg(target_os = "macos")]
+mod macos_login;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
@@ -130,7 +133,7 @@ pub use error::{Capability, PlatformError, Reason, Result};
 pub use folders::{CaptureFolders, KnownFolders, UserFolders};
 pub use frames::{FrameAccess, FrameReader, FrameSource};
 pub use geforcenow::CloudPlay;
-pub use hardware::{Gpu, Hardware};
+pub use hardware::{Gpu, Hardware, ValveOs};
 pub use host::{app_exe, host_command};
 pub use moonlight::StreamClient;
 pub use padread::PadReader;

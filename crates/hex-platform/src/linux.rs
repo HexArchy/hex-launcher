@@ -20,6 +20,7 @@ use crate::stores::{stores_for, FsLocator};
 use crate::streaming::Sunshine;
 use crate::unix;
 use crate::unsupported::Unsupported;
+use crate::winepath::wine_image;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -359,21 +360,6 @@ fn host_image(image: PathBuf, dir: &Path, wine: bool, home: Option<&Path>) -> Pa
     }
 }
 
-/// Wine / Proton keep the Windows program in argv[0] (`Z:\home\u\Games\x\game.exe`, `C:\Program Files\x\game.exe`) while
-/// `/proc/<pid>/exe` is the wine preloader. `Z:` is the whole Unix file system in every Wine prefix.
-pub fn wine_image(argv0: &str) -> Option<PathBuf> {
-    let a = argv0.trim();
-    if !a.to_ascii_lowercase().ends_with(".exe") {
-        return None;
-    }
-    let unixy = match a.strip_prefix("Z:").or_else(|| a.strip_prefix("z:")) {
-        Some(rest) => rest.replace('\\', "/"),
-        // `/...` is already a Unix path; another drive (`C:\...`) keeps its Windows form, matching by file name still works
-        None => a.to_string(),
-    };
-    Some(PathBuf::from(unixy))
-}
-
 fn is_wine_loader(name: &str) -> bool {
     matches!(name, "wine-preloader" | "wine64-preloader" | "wine" | "wine64") || name.ends_with("-preloader")
 }
@@ -620,17 +606,6 @@ mod tests {
     fn the_voice_speaks_the_language_of_the_interface() {
         assert_eq!(["ru", "de", "pt-BR", "zh-CN"].map(spoken), ["ru", "de", "pt-BR", "zh-CN"]);
         assert_eq!(["", "x", "--cancel", "a b", "en_US.UTF-8"].map(spoken), ["en"; 5]);
-    }
-
-    #[test]
-    fn wine_and_proton_images() {
-        assert_eq!(wine_image(r"Z:\home\u\Games\Hades\Hades.exe").unwrap(), Path::new("/home/u/Games/Hades/Hades.exe"));
-        assert_eq!(
-            wine_image("/home/u/.steam/steam/steamapps/common/Game/game.exe").unwrap(),
-            Path::new("/home/u/.steam/steam/steamapps/common/Game/game.exe")
-        );
-        assert!(wine_image(r"C:\windows\system32\services.exe").is_some());
-        assert!(wine_image("/usr/bin/bash").is_none());
     }
 
     #[test]

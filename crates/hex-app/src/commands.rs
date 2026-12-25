@@ -1,5 +1,6 @@
 //! Thin Tauri commands. Contract: docs/ARCHITECTURE.md. All errors are returned as strings.
 
+use crate::scanturn::SCANS;
 use crate::state::AppState;
 use hex_core::{
     ComponentInfo, Environment, LauncherDetection, PlayniteImportReport, PlayniteInfo, PrepareState, Settings, Source, EVENT_COMPONENT_PROGRESS,
@@ -216,15 +217,23 @@ fn after_scan(app: &AppHandle, found: &Found) -> bool {
 /// that listens. The library itself only for a page that does not listen yet: a big one is megabytes to write, parse and draw.
 #[tauri::command]
 pub async fn refresh(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
+    let asked = SCANS.ask();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
-        let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
-        let reports = hex_sources::scan_each(&enabled, |_| {});
-        crate::diag::log_detection();
-        let (found, save) = state.store.lock().map_err(err)?.save_later(|st| keep_scan(st, reports));
-        save.map_or(Ok(()), |s| s.write()).map_err(err)?;
-        let found = found?;
+        let found = match SCANS.wait(asked) {
+            None => Found::default(), // somebody else has just looked, and told what was new
+            Some(turn) => {
+                let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
+                let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
+                let reports = hex_sources::scan_each(&enabled, |_| {});
+                crate::diag::log_detection();
+                let (found, save) = state.store.lock().map_err(err)?.save_later(|st| keep_scan(st, reports));
+                save.map_or(Ok(()), |s| s.write()).map_err(err)?;
+                let found = found?;
+                turn.stored();
+                found
+            }
+        };
         let answer = match (after_scan(&app, &found), page().heard) {
             (false, _) => "null".to_string(),
             (true, true) => "true".to_string(),
@@ -610,9 +619,21 @@ pub fn merge_settings(cur: &Settings, patch: serde_json::Value) -> Result<Settin
     serde_json::from_value::<Settings>(merged).map_err(|e| format!("bad settings: {e}"))
 }
 
+/// The settings after a change, and what the system had to say.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsAnswer {
+    #[serde(flatten)]
+    pub settings: Settings,
+    /// Starting with the system was asked for, and the person has refused it in the settings of the system (macOS).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub autostart_blocked: bool,
+}
+
 /// Settings are saved as a patch: the UI sends only what it changed (see `patchSettings` / `persistView`).
 #[tauri::command(async)]
-pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_json::Value) -> CmdResult<Settings> {
+pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_json::Value) -> CmdResult<SettingsAnswer> {
+    let mut autostart_blocked = false;
     let (before, mut after) = {
         let mut st = state.store.lock().map_err(err)?;
         let before = st.settings();
@@ -627,6 +648,7 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
         // The registry is the truth for autostart: apply the request, report what really happened.
         let real = if touches_autostart { crate::setup::set_autostart(after.autostart) } else { after.autostart };
         if real != after.autostart {
+            autostart_blocked = !real && crate::setup::autostart_blocked();
             after.autostart = real;
             after = st.set_settings(after).map_err(err)?;
         }
@@ -634,7 +656,7 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: serde_
     };
     after.autostart = crate::setup::autostart_enabled();
     settings_changed(&app, &before, &after);
-    Ok(after)
+    Ok(SettingsAnswer { settings: after, autostart_blocked })
 }
 
 /// What follows from new settings, whether the user or sync changed them.
@@ -767,6 +789,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     let handle = app;
     tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
+        let turn = SCANS.next();
         let reports = hex_sources::scan_all(&state.sources);
         crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
@@ -785,7 +808,9 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
         let disabled = st.settings().disabled_sources;
         drop(st);
         save.map_or(Ok(()), |s| s.write()).map_err(err)?;
-        after_scan(&handle, &found?);
+        let found = found?;
+        turn.stored();
+        after_scan(&handle, &found);
         Ok::<_, String>(
             facts
                 .into_iter()

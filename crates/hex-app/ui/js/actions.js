@@ -11,7 +11,7 @@ import { openMenu, isMenuOpen, closeMenu } from './parts/menu.js';
 import { sourceApp, sourceName, sourceShort } from './util.js';
 import { t } from './i18n.js';
 import { shortageOf, shortageText } from './room.js';
-import { askText, askReview, isAskOpen } from './parts/ask.js';
+import { askText, askReview, askChoice, isAskOpen } from './parts/ask.js';
 import { isSheetOpen } from './parts/filtersheet.js';
 import { isOskOpen } from './parts/osk.js';
 import { steamPlayGate } from './steam.js';
@@ -313,7 +313,7 @@ async function begin(id, via, copy, start, from, retry = false) {
     fam = isChild() ? await import('./family.js') : null;
     again = () => play(id, via, copy, start, from);
     if (fam && !on(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
-    if (!on(await steamPlayGate(g, still))) return;   // a game of another Steam account: offers to switch first
+    if (!on(await steamPlayGate(g, still, !!start))) return;   // a game of another Steam account: offers to switch first
     if (!on(await licenceGate(g, still))) return;   // the author's licence of an itch.io game, before anything starts
     // newer saves on another PC come first (off unless the user turned it on)
     if (['steam', 'epic', 'gog'].includes(g.source) && !from && !fam && !on(await import('./savesgate.js').then((m) => m.savesGate(g, still)))) return;
@@ -453,6 +453,11 @@ export async function removeComponent(id) {
 }
 
 export function bindBackendEvents() {
+  // it can be switched in the settings of the system too: back in Hex, the page with the switch shows how it is
+  window.addEventListener('focus', async () => {
+    if (!document.querySelector('#settings [data-key="auto"]')) return;
+    try { const { autostart } = await api.getSettings(); if (autostart !== state.settings.autostart) set({ settings: { ...state.settings, autostart } }); } catch (e) { console.error(e); }
+  });
   onLibraryChanged((p) => { libEvents++; setLibrary(p); loadHexItch(); });
   onSettingsChanged((s) => set({ settings: s, sort: s.sort }));
   onBackendEvent('sync-password', () => toast(t('sync.askToast'), 9000));
@@ -500,8 +505,11 @@ export async function setLauncherEnabled(source, on) {
 }
 
 export async function setAutostart(on) {
+  const pressedAt = performance.now();
   await patchSettings({ autostart: !!on });
-  if (on && !state.settings.autostart) toast(t('toast.autostartFail'));   // the backend reports the real state
+  if (!on || state.settings.autostart) return;   // the backend reports the real state
+  if (!state.settings.autostartBlocked) { toast(t('toast.autostartFail')); return; }
+  if (await askChoice({ title: t('auto.blocked'), buttons: [[t('auto.open'), true]], pressedAt })) api.autostartOpen().catch((e) => { console.error(e); toast(t('toast.autostartFail')); });
 }
 
 // ---- store accounts (sign-in happens in a backend window on the store's site; the UI only shows state)

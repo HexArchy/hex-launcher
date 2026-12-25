@@ -2,7 +2,7 @@
 // Rows are keyed and updated in place, so switches animate and focus survives live updates (download progress, scans).
 import { h, ico } from '../dom.js';
 import { api, onMcpChanged } from '../ipc.js';
-import { state, set, subscribe, feature, takeOverlayAt, isChild } from '../state.js';
+import { state, set, subscribe, feature, takeOverlayAt, returnTo, isChild } from '../state.js';
 import { patchSettings, installComponent, cancelComponent, loadAccounts, loadComponents } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { toggleFullscreen } from '../parts/topbar.js';
@@ -136,11 +136,7 @@ export function mountSettings(root) {
     if (topKey[top]) rl.focusKey(topKey[top]);
   }
   const keepTop = () => { const r = rl.current(); if (r) topKey[top] = r.key; };
-  const outAgain = () => {
-    const { overlay, at } = cameFrom;
-    set({ overlay, overlayAt: at });
-    if (at && at.keep) setTimeout(() => { if (state.overlayAt === at) state.overlayAt = null; }, 0);   // a screen that needs none of it
-  };
+  const outAgain = () => returnTo(cameFrom);
   const goBack = () => {
     if (cameFrom && page === cameFrom.page && cameFrom.below) {
       const { below, before } = cameFrom;
@@ -427,7 +423,7 @@ export function mountSettings(root) {
     const up = page && (page === 'addon' ? 'addons' : DEV_UP[page] || parentOf(page));
     over.hidden = !up || TOPS.includes(up);   // a page below a page says whose it is
     over.textContent = over.hidden ? '' : titleOf(up);
-    if (!page) offerSeen();
+    if (!page && top === 'menu') offerSeen();   // the row stands there
     const rows = blank[id] && blank[id](one) ? blankRows(page) : pages[id](one);
     rl.render(id === 'menu' ? rows : shownRows(rows, id), { scope: page || top, animate });
     if (wantKey && rl.el(wantKey)) { rl.focusKey(wantKey); wantKey = null; }
@@ -458,6 +454,8 @@ export function mountSettings(root) {
   });
 
   return {
+    /** For the search over this page (false: a page of one add-on, or a page behind it, has no address). */
+    here: () => page !== 'addon' && !DEV_UP[page] && { page: page || top, key: (rl.current() || {}).key },
     command(cmd) {
       wantKey = null;
       if (rl.command(cmd)) return true;

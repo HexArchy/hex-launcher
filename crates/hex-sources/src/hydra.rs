@@ -17,6 +17,7 @@ use crate::reg;
 use crate::report;
 use crate::util::{in_reach, is_away, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
+use hex_platform::stores::parse_time;
 use rusty_leveldb::{LdbIterator, Options, DB};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -226,38 +227,6 @@ fn local_picture(o: &serde_json::Map<String, Value>, what: &str) -> Option<PathB
     let paths = keys.iter().filter_map(|k| text(o, k).map(PathBuf::from));
     let from_urls = urls.iter().filter_map(|k| text(o, k)).filter_map(|u| u.strip_prefix("local:")).map(local_path);
     paths.chain(from_urls).find(|p| p.is_file())
-}
-
-/// `2025-03-04T12:34:56.789Z` (what a JSON-stored JS `Date` looks like) or a number of milliseconds -> unix seconds.
-pub fn parse_time(v: &Value) -> Option<i64> {
-    match v {
-        Value::Number(n) => {
-            let x = n.as_f64()?;
-            (x > 0.0).then(|| if x > 1e11 { (x / 1000.0) as i64 } else { x as i64 })
-        }
-        Value::String(s) => {
-            let s = s.trim();
-            let (date, time) = s.split_once(['T', ' ']).unwrap_or((s, "00:00:00"));
-            let mut d = date.split('-');
-            let (y, m, day): (i64, i64, i64) = (d.next()?.parse().ok()?, d.next()?.parse().ok()?, d.next()?.parse().ok()?);
-            let time = time.trim_end_matches('Z');
-            let time = time.split(['+', '.']).next().unwrap_or("");
-            let mut t = time.split(':');
-            let (hh, mm, ss): (i64, i64, i64) = (t.next()?.parse().ok()?, t.next().unwrap_or("0").parse().ok()?, t.next().unwrap_or("0").parse().ok()?);
-            if !(1970..=9999).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&day) {
-                return None;
-            }
-            // days from civil (Hinnant)
-            let y2 = if m <= 2 { y - 1 } else { y };
-            let era = y2.div_euclid(400);
-            let yoe = y2.rem_euclid(400);
-            let doy = (153 * ((m + 9) % 12) + 2) / 5 + day - 1;
-            let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-            let days = era * 146_097 + doe - 719_468;
-            Some(days * 86_400 + hh * 3600 + mm * 60 + ss)
-        }
-        _ => None,
-    }
 }
 
 /// The finished download of a game (`downloads` sublevel): its folder `<downloadPath>\<folderName>` (Hydra's default download
