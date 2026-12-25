@@ -496,7 +496,7 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
 }
 
 fn recover(app: &AppHandle, s: &SaveStore, id: &str, c: &Ctx) {
-    let r = s.recover(id, &c.guard, &Env { free: &free, may_write: &|| !running(app, c), fault: &no_fault });
+    let r = s.recover(id, &c.guard, &Env { free: &free, may_write: &|| !running(app, c), away: &hex_platform::drives::is_away, fault: &no_fault });
     crate::diag::step(&format!("saves {id}: interrupted restore {}", r.map_or_else(|e| format!("not undone: {}", e.code()), |()| "undone".into())));
 }
 
@@ -530,7 +530,7 @@ fn backup_now(app: &AppHandle, id: &str, kind: Kind, allow_large: bool) -> Resul
     let g = c.games.get(id).cloned().unwrap_or_default();
     let locs = wanted(&find(app, &ctx, &g, !ctx.quiet));
     let req = Request { game_id: id, title: &ctx.game.title, kind, locs: &locs, keep: c.keep as usize, allow_large: allow_large || g.large_ok };
-    match store().backup(&req, &ctx.guard, &Env { free: &free, may_write: &|| !running(app, &ctx), fault: &no_fault }) {
+    match store().backup(&req, &ctx.guard, &Env { free: &free, may_write: &|| !running(app, &ctx), away: &hex_platform::drives::is_away, fault: &no_fault }) {
         Ok(Outcome::Done(m)) => {
             crate::diag::note(&format!("saves {id}: {} files backed up", m.files.len()));
             Ok(BackupResult { status: "done", bytes: m.bytes, files: m.files.len() })
@@ -578,7 +578,7 @@ pub async fn saves_restore(app: AppHandle, id: String, backup: String) -> CmdRes
     blocking(move || {
         let _op = Op::begin(&app, &id, "restore").ok_or("busy")?;
         let ctx = context(&app, &id)?;
-        let env = Env { free: &free, may_write: &|| !running(&app, &ctx), fault: &no_fault };
+        let env = Env { free: &free, may_write: &|| !running(&app, &ctx), away: &hex_platform::drives::is_away, fault: &no_fault };
         let r = store().restore(&id, &backup, &ctx.guard, &env).map_err(|e| code(&id, "restore", &e))?;
         crate::diag::note(&format!("saves {id}: restored {backup}"));
         travel::restored(&app, &id);
@@ -878,7 +878,7 @@ mod tests {
             let locs = [Loc::folder(self.dir.join("game"))];
             let req = Request { game_id: id, title: &game.title, kind: Kind::Auto, locs: &locs, keep: 5, allow_large: false };
             let guard = Guard { shared: vec![], programs: vec![], forbidden: vec![] };
-            Some(self.saves().backup(&req, &guard, &Env { free: &|_| None, may_write: &|| true, fault: &no_fault }).map(drop))
+            Some(self.saves().backup(&req, &guard, &Env { free: &|_| None, may_write: &|| true, away: &hex_platform::drives::is_away, fault: &no_fault }).map(drop))
         }
     }
 

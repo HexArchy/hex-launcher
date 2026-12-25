@@ -267,7 +267,7 @@ impl Job {
             store: &store(),
             shelf: &self.shelf,
             guard: &self.ctx.guard,
-            env: &Env { free: &free, may_write: &may_write, fault: &no_fault },
+            env: &Env { free: &free, may_write: &may_write, away: &hex_platform::drives::is_away, fault: &no_fault },
             game_id: id,
             title: &self.ctx.game.title,
             device: &self.shelf.link.device,
