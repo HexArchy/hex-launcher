@@ -413,6 +413,27 @@ pub fn prompts_view() -> Vec<Prompt> {
     with(|d| d.shown.clone())
 }
 
+/// How the user gets to see a question.
+#[derive(Debug, PartialEq)]
+enum Way {
+    /// The prompt belongs to the system: Hex only gets out of the way, so its button in the taskbar can be reached.
+    Aside,
+    Raise(u64),
+    /// No window (any more): the store itself opens.
+    Store,
+    Closed,
+}
+
+fn way(kind: Option<Kind>, window: Option<u64>, child: bool) -> Way {
+    match (kind, window) {
+        (Some(Kind::Admin), _) => Way::Aside,
+        (_, Some(id)) => Way::Raise(id),
+        // the rule of `open_launcher` in `family/gate.rs`
+        _ if child => Way::Closed,
+        _ => Way::Store,
+    }
+}
+
 /// The user wants to see the question. False: the system kept Hex in front (the window blinks in the taskbar).
 #[tauri::command(async)]
 pub fn prompt_show(app: AppHandle, source: Source) -> CmdResult<bool> {
@@ -424,20 +445,20 @@ pub fn prompt_show(app: AppHandle, source: Source) -> CmdResult<bool> {
         let w = d.watches.get(source.as_str());
         (kind, w.and_then(Watch::window), w.and_then(|w| w.ask.game.clone()))
     });
-    match (kind, window) {
-        // the prompt belongs to the system: Hex only gets out of the way, so its button in the taskbar can be reached
-        (Some(Kind::Admin), _) => {
+    match way(kind, window, crate::family::is_child()) {
+        Way::Closed => Ok(false),
+        Way::Aside => {
             make_way(&app);
             Ok(true)
         }
-        (_, Some(id)) => {
+        Way::Raise(id) => {
             let front = windows().raise(id) == Raised::Front;
             if front {
                 crate::padmouse::allow(&app, source);
             }
             Ok(front)
         }
-        _ => {
+        Way::Store => {
             let st = app.state::<AppState>();
             let adapter = st.sources.iter().find(|s| s.id() == source).ok_or("no adapter for this launcher")?;
             let cmd = adapter.open_launcher_cmd().map_err(|e| e.to_string())?;
@@ -598,6 +619,17 @@ mod tests {
         assert!(up);
         assert_eq!(list.iter().map(|(w, r)| (w.id, *r)).collect::<Vec<_>>(), [(10, Role::Client), (20, Role::Installer)]);
         assert!(!store_windows(&f, Source::Epic, &procs).1);
+    }
+
+    #[test]
+    fn a_child_sees_the_window_of_a_question_and_never_opens_the_store() {
+        for child in [true, false] {
+            assert_eq!(way(Some(Kind::Cloud), Some(7), child), Way::Raise(7), "the question of the game the child started");
+            assert_eq!(way(Some(Kind::Admin), None, child), Way::Aside);
+        }
+        for kind in [None, Some(Kind::Silent)] {
+            assert_eq!((way(kind, None, true), way(kind, None, false)), (Way::Closed, Way::Store), "{kind:?}");
+        }
     }
 
     fn eyes(before: Option<Vec<u64>>) -> LaunchEyes {
