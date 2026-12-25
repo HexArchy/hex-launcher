@@ -146,8 +146,10 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
     let profile = root.join(if dev { "webview-dev" } else { "webview" });
     // The system runtime already failed on this PC once: go straight to the downloaded one.
     let mut using_fixed = false;
+    let mut rights_given = false;
     if webview_rt::preferred() {
         if let Some(d) = webview_rt::fixed_dir() {
+            rights_given = webview_rt::check_rights(&d);
             webview_rt::activate(&d);
             using_fixed = true;
             diag::step(&format!("using downloaded WebView2 {}", webview_rt::VERSION));
@@ -228,7 +230,7 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
     if built.is_none() {
         let report = diag::environment_report();
         last_err = format!("{last_err}\n\n{report}");
-        let ns: Vec<Way> = vec![(latin.clone().or(Some(profile.join("nosandbox"))), true)];
+        let ns = webview_rt::last_ways(&ways, (latin.clone().or(Some(profile.join("nosandbox"))), true), rights_given, &failures.borrow());
         let (b, e) = attempt(&ns);
         if b.is_some() {
             built = b;
@@ -278,10 +280,18 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
             }
         };
         if let Some(d) = dir {
+            let given = webview_rt::check_rights(&d);
             webview_rt::activate(&d);
             diag::step(&format!("retrying with downloaded WebView2 {}", webview_rt::VERSION));
             let fixed_dir = latin.map(|l| l.join("fixed")).unwrap_or_else(|| profile.join("fixed"));
-            let (b2, e2) = attempt(&[(Some(fixed_dir.clone()), false), (Some(fixed_dir), true)]);
+            let before = failures.borrow().len();
+            let sandboxed = [(Some(fixed_dir.clone()), false)];
+            let (mut b2, mut e2) = attempt(&sandboxed);
+            if b2.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                let last = webview_rt::last_ways(&sandboxed, (Some(fixed_dir), true), given, &failures.borrow()[before..]);
+                (b2, e2) = attempt(&last);
+            }
             if b2.is_some() {
                 webview_rt::remember_preferred();
             } else {
@@ -882,6 +892,7 @@ fn main() {
             padmouse::pad_mouse_view,
             padmouse::pad_mouse_ask,
             padmouse::pad_is_ours,
+            padawake::pad_touched,
             vibepollo::vibepollo_status,
             vibepollo::vibepollo_add,
             vibepollo::vibepollo_remove,
@@ -892,7 +903,6 @@ fn main() {
             mcp::mcp_set_enabled,
             mcp::mcp_revoke,
             mcp::mcp_forget_clients,
-            padawake::pad_touched,
             mcp::mcp_audit,
             mcp::mcp_audit_clear,
             mcp::mcp_answer,

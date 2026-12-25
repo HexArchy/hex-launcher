@@ -1385,6 +1385,7 @@ Commands: `addons_list`, `addons_install(path, older, otherAuthor)` (rejects wit
 
 * **heximg** answers only the webview labelled `main` (sign-in and Xbox windows get 403), names only the launcher's own origin in `Access-Control-Allow-Origin`, sets `nosniff`, and refuses UNC paths
   (`hex_store::is_unc`). Pictures are decoded with limits (16384 px a side, 512 MiB; `hex_store::images::Limited`).
+* **The downloaded WebView2** needs read and execute for `S-1-15-2-1` and `S-1-15-2-2` on its folder (`hex_platform::folderrights`): looked at before every start with it, given when missing, one line in the log. Where they were missing and the window is still refused, the sandboxed ways come once more before the last one.
 * **WebView2 without the Chromium sandbox** is a per-run fallback only: `webview-mode.txt` never records it (an old `|1` is ignored), SmartScreen protection stays on,
   `Environment.sandboxOff` makes Settings show a notice.
 * **Launching**: a URI must use a launcher or web scheme (`launch::scheme_allowed`). `add_custom_game` / `update_custom_game` accept only paths the user chose through

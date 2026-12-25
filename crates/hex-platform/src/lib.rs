@@ -41,6 +41,18 @@ pub mod drives;
 pub mod error;
 pub mod fakepc;
 pub mod files;
+#[cfg(windows)]
+pub use windows::folderrights;
+/// Only Windows asks for rights on the folder of a web engine.
+#[cfg(not(windows))]
+pub mod folderrights {
+    pub fn rights_missing(_: &std::path::Path) -> Vec<&'static str> {
+        Vec::new()
+    }
+    pub fn ensure_rights(_: &std::path::Path) -> Result<bool, String> {
+        Ok(false)
+    }
+}
 pub mod folders;
 pub mod frames;
 pub mod gamefiles;
