@@ -2,6 +2,7 @@
 //! `hex.*` call passes through ([`AddonHost::call`]).
 
 use crate::content::{self, Item, ItemRules, Launch, NoLaunch, Policy};
+use crate::explain::{self, List};
 use crate::manifest::{ext_of, is_image_path, safe_rel_path, Contributes, Manifest, Text};
 use crate::net;
 use crate::package;
@@ -125,6 +126,8 @@ pub(crate) struct Inner {
     pub(crate) addons: BTreeMap<String, Manifest>,
     pub(crate) state: StateFile,
     pub(crate) logs: crate::logs::Logs,
+    /// `<addon>/<what was asked>` -> the notes last written about it: a store asked once a second must not fill the log
+    pub(crate) explained: HashMap<String, Vec<String>>,
     /// what the files of a linked folder looked like at the last reload
     pub(crate) dev_sigs: HashMap<String, u64>,
     /// folders in the addons folder that are not a usable addon, with the reason
@@ -200,6 +203,8 @@ pub struct AddonInfo {
     pub description: Text,
     pub icon: Option<String>,
     pub has_entry: bool,
+    /// The name of the script, for messages about a line of it.
+    pub entry: Option<String>,
     /// Folders the user picked for this addon's programs.
     pub exe_roots: Vec<String>,
     /// Built-in integrations this addon can replace (`overrides` in the manifest).
@@ -405,6 +410,7 @@ impl AddonHost {
                 addons: BTreeMap::new(),
                 state,
                 logs: Default::default(),
+                explained: HashMap::new(),
                 dev_sigs: HashMap::new(),
                 broken: Vec::new(),
                 storages: HashMap::new(),
@@ -581,6 +587,7 @@ impl AddonHost {
             description: m.description.clone(),
             icon: m.icon.clone(),
             has_entry: m.entry.is_some(),
+            entry: m.entry.clone(),
             exe_roots: st.exe_roots.clone(),
             overrides: m.overrides.clone(),
             enabled: st.enabled,
@@ -928,13 +935,18 @@ impl AddonHost {
 
     /// Tiles (`"tiles"`) or library games (`"games"`) returned by an addon handler, reduced to safe data.
     pub fn sanitize(&self, id: &str, kind: &str, value: &Value) -> Result<Vec<Item>, ApiError> {
+        match kind {
+            "tiles" => self.explained(id, "home.section", |a| explain::list(List::Tiles, value, a)),
+            "games" => self.explained(id, "library.games", |a| explain::list(List::Games, value, a)),
+            _ => {}
+        }
         let g = self.lock();
         let granted = Self::on_and_granted(&g, id)?;
         let policy = Self::policy(&g, id);
         let rules = |require_launch: bool, allow_game: bool, max: usize| ItemRules { require_launch, policy: &policy, allow_game, max };
         match kind {
             "tiles" if granted.contains(&Permission::HomeSections) => {
-                Ok(content::sanitize_items(value, rules(false, granted.contains(&Permission::GamesRead), 30)))
+                Ok(content::sanitize_items(value, rules(false, granted.contains(&Permission::GamesRead), content::MAX_TILES)))
             }
             "games" if granted.contains(&Permission::LibrarySource) => Ok(content::sanitize_items(value, rules(true, false, 500))),
             "tiles" | "games" => Err(ApiError::new("denied", "permission not granted")),
@@ -1080,7 +1092,7 @@ impl AddonHost {
         };
         let mut net_rules: Vec<String> = Vec::new();
         if !g.limits.entry(id.to_string()).or_default().allow(method, now_ms) {
-            return Err(ApiError::new("rate_limited", "too many calls, slow down"));
+            return Err(ApiError::new("rate_limited", format!("too many calls of hex.{method}: {}", crate::ratelimit::limit_of(method))));
         }
         match &need {
             Need::Nothing => {}
@@ -1396,6 +1408,12 @@ impl AddonHost {
             return Err(ApiError::new("denied", "this addon does not answer for that integration"));
         }
         let policy = Self::policy(&self.lock(), addon);
+        self.explained(addon, &format!("provider.{cap}"), |a| match cap {
+            "library" => explain::list(List::ProviderGames, value, a),
+            "storeData" => explain::list(List::Offers, value, a),
+            "launch" => explain::no_launch(value.get("launch").unwrap_or(&Value::Null), a.policy).into_iter().collect(),
+            _ => explain::art(value, a),
+        });
         match Capability::parse(cap) {
             Some(Capability::Library) => Ok(to_json(&providers::sanitize_games(value, &policy))),
             Some(Capability::Launch) => providers::sanitize_launch_answer(value, &policy).map(|l| to_json(&l)).map_err(Self::no_launch),
@@ -1411,6 +1429,21 @@ impl AddonHost {
     /// `"action"` ([`content::Answer`]): each needs its own permission, and the
     /// answer is reduced to safe data here, never in the page.
     pub fn sanitize_rich(&self, id: &str, kind: &str, value: &Value) -> Result<Value, ApiError> {
+        let asked = match kind {
+            "panel" => "game.panel",
+            "store" => "store.data",
+            "metadata" => "metadata.get",
+            "hook" => "launch hook",
+            "command" => "command.run",
+            _ => "the answer to a press",
+        };
+        self.explained(id, asked, |a| match kind {
+            "panel" => explain::panel(value, a),
+            "store" => explain::list(List::Offers, value, a),
+            "metadata" => explain::metadata(value, a),
+            "hook" => explain::hook(value),
+            _ => explain::answer(value, a.policy, a.games_read),
+        });
         let g = self.lock();
         let granted = Self::on_and_granted(&g, id)?;
         let need = |p: Permission| if granted.contains(&p) { Ok(()) } else { Err(ApiError::new("denied", "permission not granted")) };
@@ -1524,20 +1557,27 @@ impl AddonHost {
             .and_then(|m| m.get(key))
             .or_else(|| all.get("en").and_then(|m| m.get(key)))
             .or_else(|| all.values().find_map(|m| m.get(key)));
-        let mut out = text.cloned().unwrap_or_else(|| key.chars().take(80).collect());
-        if let Some(v) = vars {
-            for (k, val) in v.iter().take(8) {
-                let s = match val {
-                    Value::String(s) => s.clone(),
-                    Value::Number(n) => n.to_string(),
-                    Value::Bool(b) => b.to_string(),
-                    _ => continue,
-                };
-                let s: String = s.chars().filter(|c| !c.is_control()).take(80).collect();
-                out = out.replace(&format!("{{{k}}}"), &s);
-            }
+        let text = text.cloned().unwrap_or_else(|| key.chars().take(80).collect());
+        let value = |k: &str| {
+            let s = match vars?.iter().take(8).find(|(n, _)| *n == k)?.1 {
+                Value::String(s) => s.clone(),
+                Value::Number(n) => n.to_string(),
+                Value::Bool(b) => b.to_string(),
+                _ => return None,
+            };
+            Some(s.chars().filter(|c| !c.is_control()).take(80).collect::<String>())
+        };
+        // one pass: what a value holds is never filled in again
+        let (mut out, mut rest) = (String::new(), text.as_str());
+        while let Some(at) = rest.find('{') {
+            out.push_str(&rest[..at]);
+            rest = &rest[at..];
+            let filled = rest.find('}').and_then(|end| Some((value(&rest[1..end])?, end + 1)));
+            let (piece, used) = filled.unwrap_or_else(|| ("{".into(), 1));
+            out.push_str(&piece);
+            rest = &rest[used..];
         }
-        out
+        out + rest
     }
 }
 
@@ -2334,6 +2374,10 @@ mod tests {
         assert_eq!(t("only_ru", "en"), "только ru", "then to any language that has the key");
         assert_eq!(t("missing", "ru"), "missing", "an unknown key shows the key");
         assert_eq!(err_code(e.host.call(id, "i18n.t", &json!({}), 0)), "bad_params");
+        // a value is text, not another template: eight of them that name each other would fill the memory of the PC
+        let vars = json!({ "a": "{b}".repeat(26), "b": "{c}".repeat(26), "c": "x".repeat(80) });
+        let Ok(Outcome::Value(Value::String(t))) = e.host.call(id, "i18n.t", &json!({ "key": "{a}{a} {no}", "vars": vars }), 0) else { panic!() };
+        assert!(t.len() < 200 && t.ends_with("{b} {no}"), "{} characters", t.len());
     }
 
     #[test]

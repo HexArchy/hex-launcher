@@ -72,7 +72,8 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `get_library` | none | `LibraryPayload` |
 | `refresh` | none | `null \| true \| LibraryPayload` (rescans all launchers off the UI thread; `null`: nothing new, `true`: the library went out as `library-changed`, `LibraryPayload`: the same for a page that does not listen yet) |
 | `library_heard` | none | `null` (called once per load of the page, after its `listen('library-changed')` has resolved: events sent before that were lost) |
-| `game_end_now` | `{id}` | `boolean` (Play was pressed while the last run of this game is only waited out: `true` when that run was ended now, `false` when nothing was ended) |
+| `game_end_now` | `{id, waiting?}` | `boolean` (Play was pressed while the last run of this game is only waited out: `true` when that run was ended now, `false` when nothing was ended. `waiting: true`: the game of that run never came and the user gave it up, so it ends too unless something of the game runs) |
+| `launch_give_up` | `{id}` | `null` ("Stop waiting": the client is not asked for the game again; a game that still comes is followed as ever) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
 | `play_direct` | `{id}` | `null` ("Start without Galaxy": the GOG game's own program, once, after the `stage` event `late` and while its launch still waits) |
 | `stage_begin` | `{id, away?}` | `null` (`away`: the game runs on another PC, the window to wait for is the streaming program's; launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
@@ -294,7 +295,7 @@ Events (Tauri `listen`):
 | `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
 | `prompts-changed` | `{items, died: Source|null}`: the questions of the stores changed; `died`: a client closed with its question open |
 | `game-state` | `{id:string, state:"launching"|"running"|"stopped", outside?:true}`; `outside`: started elsewhere, see "Games started elsewhere" |
-| `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front"|"late", reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"store"|"gone"|<prompt kind>}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`), a store window that stays (`store`) or a store's question (a prompt kind) is above the launch screen, `gone` when it closed; `front`: the game's minimised window is being restored, do not start the return) |
+| `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front"|"late", store?:string, reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"store"|"gone"|<prompt kind>}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`), a store window that stays (`store`) or a store's question (a prompt kind) is above the launch screen, `gone` when it closed, `store`: whose window it is when that is not the game's own store; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
 | `genres-updated` | a number; cached genres or play times (HowLongToBeat) grew, read them again |
 | `window-fullscreen` | `bool` |
@@ -554,6 +555,8 @@ A watcher (30 ms) classifies the foreground window as ours / the game / maybe th
 
 Game in front -> `stage{game}` -> the page fades to black -> `stage_handoff` places our window right below the game (never hidden or minimised, so when the game closes Windows activates the launcher, not the desktop).
 
+A client that is no known question gets the screen too (`client_stays`), whichever store it is of (EA's or Rockstar's for a Steam game): in front for 10 s, for 20 s when a program of the game runs or Steam started it, and a window that opened under the launch screen after 20 s or 40 s. Steam's own window on a Steam game never: its log says what it asks.
+
 Gives up (`back`) after 75 s without a game window, 25 s of a foreign window in front (our window then goes right below that window: a store asking for sign-in or an update stays visible), or a tracked launch that stopped. A game window that exists behind a store window holding the foreground for 3 s is handed over to as well.
 
 Playing: back when our window gets the focus (reason `exit` when the game's window is gone, else `focus`), or the game is gone: a Steam game when `RunningAppID` is back to 0 for 1.2 s, others when no game process (or, untracked, no process with the game window's exe name) is left for 6 s. A closed window alone is never an exit. Within 45 s of the hand-off (3 times at most), our window getting the focus because the window handed to closed while the game still runs is a bootstrap making way: the window goes topmost again and `stage{cover}` brings the launch screen back until the real game window is in front. The page answers Windows activating it only if the backend has not said why within 260 ms; on `exit` the game's running state becomes `closing` (the Play button already says Play; pressing it waits for `stopped`).
@@ -705,6 +708,9 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 * A game bought on Steam or Epic that EA, Ubisoft Connect, Rockstar or a launcher of `more/` also registers stays that store's copy (`util::copy_of_other_store`).
 * Following a game: any process of its folder that is no helper (`quit::is_side_process`: anti-cheat, crash reporters, `gamelaunchhelper.exe`,
   store clients). An exe hint names the game's own process; when only another one stays for 20 s, that one is the game (`launch::Watch`).
+* Minecraft's launchers run it with a Java of their own folder and may close then: a Java window that is new since the launch counts as the game
+  (`Matcher::with_java`; for an instance of Prism or MultiMC only when it stays, and only the first one: a later Java is another instance or program). The launcher of the Microsoft Store is followed by its package.
+* "Stop waiting" (`launch_give_up`) leaves the start followed, but the next Play may end it as long as nothing of the game runs.
 
 ## UI, wizard, i18n (current)
 

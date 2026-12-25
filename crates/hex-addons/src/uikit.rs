@@ -74,7 +74,7 @@ fn tone(o: &serde_json::Map<String, Value>) -> Tone {
     }
 }
 
-fn button_id_ok(s: &str) -> bool {
+pub(crate) fn button_id_ok(s: &str) -> bool {
     !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
 }
 

@@ -44,7 +44,7 @@ export default [
   {
     // addon examples run in a Worker sandbox and only see the `hex` object
     // (from API 2 on they may use `await` at the top level, which ESLint knows only in modules)
-    files: ["examples/addons/**/*.js", "sdk/template/*.js"],
+    files: ["examples/addons/**/*.js", "sdk/templates/**/*.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.worker, hex: "readonly" } },
     rules: common,
   },
