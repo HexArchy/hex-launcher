@@ -44,7 +44,7 @@ export async function reachPc(pc) {
     return new Promise((res) => {
       const done = (yes) => () => { run++; card.close(); res(yes); };
       card && card.close();
-      card = holdCard({ title: t('sm.silent', { pc: pc.name }), text: t(r === 'late' ? 'sm.lateHint' : 'sm.silentHint'), buttons: [[t('launch.close'), done(false)], [t('sm.try'), done(true)]], back: done(false) });
+      card = holdCard({ title: t('sm.silent', { pc: pc.name }), text: t(r === 'late' ? 'sm.lateHint' : 'sm.silentHint'), buttons: [[t('sm.try'), done(true)], [t('launch.close'), done(false)]], focus: 1, back: done(false) });
     });
   };
   try { return await Promise.race([work(), over]); }

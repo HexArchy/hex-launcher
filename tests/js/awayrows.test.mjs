@@ -1,4 +1,4 @@
-// What takes something away stands last, under a heading of its own, and names what goes; the question behind it offers "Cancel" first.
+// What takes something away stands last, under a heading of its own, and names what goes; the question behind it offers "Cancel" first in a menu, last on a card.
 // Run: npm test (node only, no browser).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,10 +51,20 @@ function parts(list) {
 const NO = /\brun: \(\) => (?:\{\}|(?:resolve|end|done|finish|answer)\((?:false|null|'cancel')?\)) \}$|^\[.*, (?:false|null)\]$/s;
 // not a question with a yes: a choice of drives, the choice that is set now, ways out of trouble ending in "Close"
 const CHOICE = /\bsep: true|\bcheck: |t\('launch\.close'\)/;
+/** The cards of a file (parts/prompt.js) in which No is not the last button, or the mark does not start on it. */
+function cards(s) {
+  const bad = [], no = /^\[.*, (?:false|\w+\(false\))\]$/s;
+  for (const m of s.matchAll(/\b(?:card|holdCard)\(\{/g)) {
+    const call = block(s, m.index + m[0].length - 2), at = call.indexOf('buttons: [');
+    const list = at < 0 ? [] : parts(block(call, at + 9)), i = list.findIndex((x) => no.test(x));
+    if (i >= 0 && list.length > 1 && (i !== list.length - 1 || !call.includes('focus: ' + i))) bad.push(call.slice(0, 70));
+  }
+  return bad;
+}
 /** The questions of a file in which No stands below another answer. */
 function late(s) {
   const bad = [];
-  for (const m of s.matchAll(/\b(?:openMenu|openSub|confirmMenu|card|holdCard|askReview)\(/g)) {
+  for (const m of s.matchAll(/\b(?:openMenu|openSub|confirmMenu|askReview)\(/g)) {
     const call = block(s, m.index + m[0].length - 1);
     const lists = [...call.matchAll(/(?:^\(|^\([^[{]*?, |\bbuttons: )(?=\[)/g)].map((x) => block(call, x.index + x[0].length));
     for (const list of lists) parts(list).forEach((x, i) => { if (i && NO.test(x) && !CHOICE.test(x)) bad.push(x.slice(0, 70)); });
@@ -62,13 +72,13 @@ function late(s) {
   return bad;
 }
 
-test('in every question No is the first answer', () => {
+test('in every menu that asks No is the first answer, on every card the last, with the mark on it', () => {
   const bad = [];
   let seen = 0;
   for (const f of fs.readdirSync(ui, { recursive: true }).map(String).filter((x) => x.endsWith('.js') && !x.startsWith('lang'))) {
     const s = fs.readFileSync(new URL(f.replaceAll('\\', '/'), ui), 'utf8');
     seen += (s.match(/\[\s*\{ label: t\('ask\.cancel'\), run: /g) || []).length;
-    for (const x of late(s)) bad.push(f + ': ' + x);
+    for (const x of [...late(s), ...cards(s)]) bad.push(f + ': ' + x);
   }
   assert.deepEqual(bad, []);
   assert.ok(seen > 25, 'the questions are found where they are written');
@@ -79,7 +89,8 @@ test('a new question with No below is caught, whatever it calls its No', () => {
     "openMenu(rl.el('x'), [{ label: t('a.yes'), run: async () => { if (await go(g.id)) leave(); } }, { label: t('a.keep'), run: () => {} }], { title: t('a') });",
     "openMenu(null, [\n  { label: t('a.yes'), run: () => resolve(true) },\n  { label: t('a.no'), run: () => resolve(false) },\n], { title });",
     "openSub([{ label: t('a.yes'), run: go }, { label: t('ask.cancel'), run: () => {} }], t('a'));",
-    "card({ title, buttons: [[t('a.yes'), true], [t('a.no'), false]] });",
   ]) assert.equal(late(s).length, 1, s);
   assert.deepEqual(late("openMenu(null, [{ label: t('ask.cancel'), run: () => {} }, { label: t('a.yes'), run: go }], { title });"), []);
+  for (const s of ["card({ title, buttons: [[t('a.no'), false], [t('a.yes'), true]], focus: 0 });", "holdCard({ title, buttons: [[t('a.yes'), done(true)], [t('a.no'), done(false)]] });"]) assert.equal(cards(s).length, 1, s);
+  assert.deepEqual(cards("card({ title, buttons: [[t('a.yes'), true], [t('a.no'), false]], focus: 1 });"), []);
 });

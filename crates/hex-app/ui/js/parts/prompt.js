@@ -69,11 +69,11 @@ function sync() {
   ]);
 }
 
-/** A card another part of Hex holds up until it closes it: `{ title, text, buttons: [label, run][], back, pair, focus }` (`pair`: two equal cards, `focus`: the button to start on, `byItself`: false for one that a press opened at once) -> `{ add(node), close() }`. */
+/** A card another part of Hex holds up until it closes it: `{ title, text, buttons: [label, run][], back, pair, focus }` (`pair`: two equal cards, with Cancel below them, `focus`: the button to start on, `byItself`: false for one that a press opened at once) -> `{ add(node), close() }`. */
 export function holdCard({ title, text = '', buttons, back, pair = false, focus = 0, byItself = true }) {
   if (done) done(false);
   f = focus;
-  const card = { kind: 'held', held: true, what: 'held-' + title, key: 'held-' + title, btns: buttons.map(([label, run], i) => button(label, run, i || pair || buttons.length < 2 ? 'ghost' : '')), back };
+  const card = { kind: 'held', held: true, what: 'held-' + title, key: 'held-' + title, btns: buttons.map(([label, run], i) => button(label, run, i || pair || buttons.length < 2 ? 'ghost' : '')), back, pair };
   const body = h('div', null, h('h2', null, title), text ? h('p', null, text) : null);
   open(card, title, [body]);
   if (!byItself) quiet = calm(false);
@@ -104,6 +104,7 @@ export function promptCommand(cmd) {
     if (step > 0 && end) f = now.btns.length - 1;
     else b.scrollTop += step * 160 * unitPx();
   } else if (now.text && cmd === 'up') f = -1;
+  else if (now.pair && step) { const end = now.btns.length - 1; if (step > 0 && f < end) { now.from = f; f = end; } else if (step < 0 && f === end) f = now.from ?? end - 1; }
   else if (cmd === 'left') f = f < 0 ? now.btns.length - 1 : Math.max(0, f - 1);
   else if (cmd === 'right') f = f < 0 ? now.btns.length - 1 : Math.min(now.btns.length - 1, f + 1);
   else if (cmd === 'accept' && f >= 0) { now.btns[f].click(); return true; }
