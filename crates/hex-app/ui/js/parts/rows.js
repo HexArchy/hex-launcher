@@ -97,7 +97,7 @@ export function createRows(list) {
       looks = 0;
       const last = list.lastElementChild, edge = list.scrollTop + list.clientHeight, u = unitPx();
       const seen = (e) => e.offsetTop < edge - (e.classList.contains('st-row') ? 55 : 25) * u, on = (e) => e.offsetTop + e.offsetHeight > edge - 20 * u;   // some of its words are in sight; it reaches over the edge
-      const more = !!last && on(last) && ![...list.children].some((e) => seen(e) && on(e));
+      const more = !!last && !!list.clientHeight && on(last) && ![...list.children].some((e) => seen(e) && on(e));
       if (more && !below.isConnected) list.after(below);
       below.classList.toggle('off', !more);
     });

@@ -87,9 +87,13 @@ export async function allowForChild(g, anchor) {
   const ids = [...new Set([g.id, ...(g.copies || []).map((c) => c.id)])];
   const has = (p) => ids.some((id) => state.family.children[p.id].rules.games.includes(id));
   async function allow(p, on) {
-    const r = state.family.children[p.id].rules, rest = r.games.filter((id) => !ids.includes(id));   // the backend takes any one copy for all of them
     try {
-      const f = await asParent(() => api.familyChildSet(p.id, { ...r, games: on ? [...rest, ...ids] : rest }));
+      const f = await asParent(async () => {
+        const r = (state.family.children[p.id] || {}).rules;
+        if (!r) throw new Error('family:pin');   // the parent's time ran out while the menu stood open: the PIN brings the rules back
+        const rest = r.games.filter((id) => !ids.includes(id));   // the backend takes any one copy for all of them
+        return api.familyChildSet(p.id, { ...r, games: on ? [...rest, ...ids] : rest });
+      });
       if (f) { set({ family: f }); toast(t(on ? 'fam.kidYes' : 'fam.kidNo', { name: profileName(p) })); }
     } catch (e) { failed(e); }
   }
@@ -98,7 +102,7 @@ export async function allowForChild(g, anchor) {
     const byItself = !state.family.parent;   // after the PIN the last press was meant for its keys
     if (!await becomeParent()) return;
     const kids = state.family.children, list = (await api.profilesList()).filter((p) => kids[p.id] && kids[p.id].rules);
-    if (list.length) openMenu(anchor(), list.map((p) => ({ label: profileName(p), check: has(p), run: () => allow(p, !has(p)) })), { title: t('fam.allowWho'), align: 'right', index: 0, byItself });
+    if (list.length) openMenu(anchor(), list.map((p) => { const on = has(p); return { label: profileName(p), check: on, run: () => allow(p, !on) }; }), { title: t('fam.allowWho'), align: 'right', index: 0, byItself });
   } catch (e) { failed(e); }
 }
 

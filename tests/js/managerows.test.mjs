@@ -95,7 +95,7 @@ function home(rules, parent = false) {
   api.familyChildSet = async (p, r) => { if (!parent) throw 'family:pin'; saved.push([p, r]); rules[p] = r; return view(); };
   api.profilesList = async () => [{ id: 'default', name: '' }, { id: 'k1', name: 'Ann' }, { id: 'k2', name: 'Kim' }].filter((p) => p.id === 'default' || rules[p.id]);
   set({ family: view() });
-  return { saved, end() { Object.assign(api, { familyState: was.ask, familyParent: was.pin, familyChildSet: was.set, profilesList: was.list }); set({ family: null }); } };
+  return { saved, lapse() { parent = false; set({ family: view() }); }, end() { Object.assign(api, { familyState: was.ask, familyParent: was.pin, familyChildSet: was.set, profilesList: was.list }); set({ family: null }); } };
 }
 const LIMITS = { minutes: 60, until: 1260, freeMinutes: 120, freeUntil: null, freeDays: 96 };
 
@@ -142,5 +142,15 @@ test('a tick allows the game and takes it back: the limits, the other games and 
   await ask().p;
   await press(0);
   assert.deepEqual(h.saved[2], ['k1', { ...LIMITS, games: ['epic:other'] }]);
+  // the parent's time ran out while the menu stood open: the PIN again, and the rules are whole
+  await ask().p;
+  h.lapse();
+  await press(1);
+  assert.ok(isPinOpen());
+  for (let i = 0; i < 4; i++) pinCommand('accept');
+  pinCommand('settings');
+  await wait(50);
+  assert.equal(h.saved.length, 4);
+  assert.deepEqual([h.saved[3][0], { ...h.saved[3][1], games: [...h.saved[3][1].games].sort() }], ['k2', { ...LIMITS, games: ['epic:other', ...new Set([two.id, ...ids])].sort() }]);
   h.end();
 });

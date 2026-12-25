@@ -2488,7 +2488,7 @@ export const texts = {
   'fam.allowGame': 'Permitir para uma criança…',
   'fam.allowWho': 'Quem pode jogar',
   'fam.kidYes': '{name}: jogo permitido',
-  'fam.kidNo': '{name}: jogo não mais permitido',
+  'fam.kidNo': '{name}: o jogo não é mais permitido',
   'phone.answers': 'Responde à criança',
   'phone.answersOn': 'responde à criança',
   'fam.more': 'Mais tempo',

@@ -2732,7 +2732,7 @@ export const texts = {
   'ing.call.middle': 'Die Taste in der Mitte des Controllers',
   'ing.counter': 'Bilder pro Sekunde anzeigen',
   'ing.counterHint': 'Eine Zeile in einer Ecke, einmal pro Sekunde erneuert. Kann das Spiel ein paar Bilder kosten',
-  'ing.corner': 'Ecke für den Bildzähler',
+  'ing.corner': 'Ecke für die Bildrate',
   'ing.corner.topLeft': 'Oben links',
   'ing.corner.topRight': 'Oben rechts',
   'ing.corner.bottomLeft': 'Unten links',
