@@ -46,7 +46,6 @@ const FONTS = [28, 30, 34, 38, 48, 60, 64];   // under 70: everything above is a
 // what may differ, and why. `what`: the start of a message; `route`: only there
 const TOLERATED = [
   { what: 'text .gl', why: 'a letter drawn on a key: 26' },
-  { what: 'text .text', route: /^padtest/, why: 'letters inside the drawing of a gamepad grow with the drawing' },
   { what: 'a message lies over .pcard', why: 'the details of a game move under it as a whole' },
   { what: 'text .lmark', why: 'a letter inside a mark' },
   { what: 'text .tab', why: 'the two words at the top of Home: 44' },
@@ -110,7 +109,7 @@ function compare(grid, fonts) {
     const quiet = b.map((x) => x.classList.contains('ghost')); if (quiet[0] && quiet.includes(false)) say('dialog: the main button is not the first');
   }
   // no size of its own
-  for (const el of document.querySelectorAll('#app *')) if ([...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && !el.closest('.ph') && seen(el)) {   // .ph: the name on a drawn cover
+  for (const el of document.querySelectorAll('#app *')) if ([...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && !el.closest('.ph, .pt-pad') && seen(el)) {   // .ph: the name on a drawn cover; .pt-pad: letters of the drawn gamepad, whichever way its page was opened
     const s = parseFloat(getComputedStyle(el).fontSize) / U; if (s < 69 && !near(s, fonts, .8)) say('text ' + name(el) + ' ' + n1(s));
   }
   return bad;
