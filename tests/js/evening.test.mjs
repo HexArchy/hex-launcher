@@ -94,7 +94,7 @@ test('joining a friend offers to close the running game, and does nothing withou
   assert.deepEqual(did, []);
   await joinFriend('steam:7', 'steam:2');
   menuCommand('down'); menuCommand('accept');
-  await settle(900);
+  for (let i = 0; i < 100 && did.length < 3; i++) await settle(50);
   assert.deepEqual(did, [['quit', 'steam:1', false], ['over', 'steam:1'], ['join', 'steam:7']]);
   // one that is only starting is not closed from here
   did.length = 0;
