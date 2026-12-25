@@ -2,7 +2,7 @@
 import { api, onBackendEvent } from './ipc.js';
 import { unitPx } from './scale.js';
 import { onBattery } from './power.js';
-import { state, set, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
+import { state, set, subscribe, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, blurMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
@@ -51,8 +51,20 @@ let remote = () => false;
 /** A step from the phone (js/phone.js): the same as a key or a button. */
 export const remoteCommand = (cmd) => remote(cmd);
 
+/** In full screen a pad has no pointer: it goes with the first press and is back with the mouse, a touch, or when the window loses the focus
+ *  (in a store's window the pad steers it). In a window it stays, somebody may look for it there. */
+export function mountPadCursor(root) {
+  let away = false;
+  const apply = () => root.classList.toggle('padcursor', !away && state.input === 'pad' && !!state.fullscreen);
+  subscribe((keys) => { if (keys.has('input') || keys.has('fullscreen')) apply(); });
+  window.addEventListener('blur', () => { away = true; apply(); });
+  window.addEventListener('focus', () => { away = false; apply(); });
+  apply();
+}
+
 export function mountInput(v) {   // v: the mounted views by name
   const root = document.documentElement;
+  mountPadCursor(root);
 
   const zones = () => ZONES[state.screen] || [];
   const items = (sel) => [...document.querySelector(sel).querySelectorAll(FOCUSABLE)].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
