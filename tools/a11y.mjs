@@ -199,8 +199,8 @@ async function walk(b, open, route, lang, put) {
   let options = 0;   // one tile of a long list stands for all; on Home it would start the game
   const tiles = /home\/\d|library|media|store\/|whatplay|search/.test(route);
   for (let i = 0; i < MAX_ROWS; i++) {
-    // a page that is still being filled marks nothing yet: what is pressed now would not be what is marked a moment later
-    if (!s.mark && s.me?.role?.value === 'region') { for (let k = 0; k < 10 && !(await b.js('__ax.look()')).mark; k++) await b.sleep(150); s = await check(b, put, `down ${i}`, lang); }
+    // a page that is still being filled has the focus itself: what is pressed now would not be what is marked a moment later
+    if (s.me?.role?.value === 'region') { for (let k = 0; k < 10 && (await b.js('__ax.look()')).f === s.f; k++) await b.sleep(150); s = await check(b, put, `down ${i}`, lang); }
     const at = `"${(s.name || s.mark || '').slice(0, 44)}"`;
     if (!done.has(s.sig) && s.f && !SKIP.test(s.name) && !SKIP_CJK.test(s.name) && !/^(textbox|combobox)$/.test(s.me?.role?.value || '') && (s.me?.role?.value !== 'option' || !/^home/.test(route) && !options++)) {
       const from = s;
