@@ -12,7 +12,7 @@ thiserror.workspace = true
 # package checks: sha-256 of the archive, publisher signatures (ed25519), safe unzip, url / host rules for hex.net.fetch
 sha2 = "0.10"
 ring = "0.17"
-base64 = "0.22"
+base64 = "0.23"
 zip = { version = "9.9", default-features = false, features = ["deflate"] }
 url = "2"
 # hex.net.fetch: blocking HTTPS over the Windows TLS stack, same as the other crates
