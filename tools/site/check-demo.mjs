@@ -1,6 +1,7 @@
 // Keeps the public demo in step with the launcher: every backend command the interface can call (`call('name'...)` in ui/api.js)
 // must be answered by the demo (site/demo/mock.js: `own`), left to the launcher's mock on purpose (`CORE`) or listed as out of
-// reach (`HIDDEN`). Fails with the names when one is missing, listed twice, or listed although it is gone.
+// reach (`HIDDEN`). The same for the features of the platform and the rows left out by name. Fails with the names when one is missing,
+// listed twice, or listed although it is gone.
 // Usage: node tools/site/check-demo.mjs          (needs nothing but Node; no browser, no network)
 import { cpSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,11 +37,19 @@ try {
   const calls = [...new Set([...readFileSync(join(ui, 'api.js'), 'utf8').matchAll(/\bcall\(\s*['"`]([a-z0-9_]+)['"`]/g)].map((m) => m[1]))].sort();
   if (calls.length < 50) throw new Error(`only ${calls.length} commands found in api.js: has its form changed?`);
   const { own, CORE, HIDDEN } = await import(pathToFileURL(join(dir, 'mock.js')).href);
+  const { GONE_KEYS } = await import(pathToFileURL(join(dir, 'demo', 'pc.js')).href);
   const known = new Set([...Object.keys(own), ...CORE, ...HIDDEN]);
   fail('the interface calls these, the demo neither answers nor hides them (site/demo/mock.js)', calls.filter((c) => !known.has(c)));
   fail('listed in CORE or HIDDEN, but the interface does not call them any more', [...CORE, ...HIDDEN].filter((c) => !calls.includes(c)));
   fail('listed in CORE or HIDDEN although the demo answers them', [...CORE, ...HIDDEN].filter((c) => own[c]));
   await new Promise((r) => setTimeout(r, 50));   // what the module still does by itself
+  // a feature nobody names here counts as present, and its rows would show
+  const rust = readFileSync(join(root, 'crates', 'hex-app', 'src', 'platform.rs'), 'utf8').match(/pub struct Features \{([\s\S]*?)\n\}/)[1];
+  const has = Object.keys((await own.platform_capabilities()).features);
+  fail('features of the launcher the demo says nothing about (site/demo/demo/pc.js)', [...rust.matchAll(/pub (\w+): bool/g)].map((m) => m[1].replace(/_(\w)/g, (_, c) => c.toUpperCase())).filter((k) => !has.includes(k)));
+  // rows are left out by their key: one that no page has any more was renamed, and the row may be back
+  const texts = readdirSync(join(ui, 'js'), { recursive: true }).filter((f) => /\.js$/.test(f) && !/^i18n|lang/.test(f)).map((f) => readFileSync(join(ui, 'js', f), 'utf8')).join('\n');
+  fail('rows left out in the demo that the launcher does not have any more (site/demo/demo/pc.js)', GONE_KEYS.map((k) => k.replace(/^part-/, '')).filter((k) => !new RegExp(`['"\\s{]${k}['":]`).test(texts) && !(k.startsWith('nav-') && new RegExp(`\\b(nav|tile)\\('${k.slice(4)}'`).test(texts))));
   const res = await own.get_library();
   if (!res.games.length || !res.launchers.length) { failed = true; console.error('the demo library is empty'); }
   if (!failed) console.log(`demo: ${calls.length} commands, ${calls.filter((c) => own[c]).length} answered, ${CORE.length} left to the launcher's mock, ${HIDDEN.length} hidden`);
