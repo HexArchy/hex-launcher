@@ -13,3 +13,22 @@ test('an own picture is asked for in full wherever it stands in the list', () =>
   assert.ok(urls[1].endsWith(encodeURIComponent('C:/art/b.jpg')), urls[1]);
   assert.ok(!urls.some((u) => u.includes('?w=')), urls.join(' '));
 });
+
+test('a tile that got no picture without a network asks again when it is back, one that has a picture does not', async () => {
+  const { app } = await import('./helpers/dom.mjs');
+  const { fillStoreFace } = await import('../../crates/hex-app/ui/js/parts/storecard.js');
+  const { answersAgain } = await import('../../crates/hex-app/ui/js/offline.js');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const tile = (url) => { const f = Object.assign(document.createElement('span'), { isConnected: true }); app.append(f); return fillStoreFace(f, [url], 'Abc', { lookup: false }); };
+  const pic = (f) => f.querySelector('img'), tell = (el, what) => el.on[what].forEach((fn) => fn());
+  const bad = tile('https://x/bad.jpg'), good = tile('https://x/good.jpg');
+  tell(Object.assign(pic(good), { naturalWidth: 460, naturalHeight: 215 }), 'load');
+  tell(pic(bad), 'error');
+  await wait(650);   // the one retry of a dropped request
+  tell(pic(bad), 'error');
+  assert.equal(pic(bad), null);
+  const had = pic(good);
+  answersAgain(); await wait(5);
+  assert.ok(pic(bad), 'asked for again');
+  assert.equal(pic(good), had, 'left alone');
+});

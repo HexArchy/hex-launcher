@@ -87,7 +87,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     });
     const WHY = { 367520: 'low', 1888160: 'taste', 1282100: 'rating' };
     const rank = (d) => (d.source === 'wishlist' ? 0 : d.reason ? 1 : 2);
-    return flag('offline') ? [] : [...steam, ...extra, ...wl].filter((d) => d.discountPercent > 0 && !d.item.ownership.owned)
+    return flag('offline') && !flag('nonet') ? [] : [...steam, ...extra, ...wl].filter((d) => d.discountPercent > 0 && !d.item.ownership.owned)
       .map((d) => ({ ...d, realDiscount: d.discountPercent, score: scoreOf(d.item.steamAppId) || 88, reason: d.source === 'wishlist' ? (targets.has(d.item.key) ? 'target' : 'wishlist') : WHY[d.item.steamAppId] || null }))
       .sort((a, b) => rank(a) - rank(b));
   }
