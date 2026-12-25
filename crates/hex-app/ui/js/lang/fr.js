@@ -85,6 +85,8 @@ export const texts = {
   'launch.stuckTitle': 'Le jeu ne s’est pas lancé',
   'launch.never': '« {t} » ne s’est pas lancé',
   'launch.why.launcher': 'Le launcher de ce jeu n’est pas installé',
+  'launch.why.saves': 'Des sauvegardes sont en cours de restauration : attendez une minute',
+  'launch.why.unknown': 'Hex ne sait pas comment lancer ce jeu : ouvrez-le dans son launcher',
   'launch.why.file': 'Fichier du jeu introuvable : le disque n’est pas connecté ou le jeu a été supprimé',
   'launch.why.denied': 'Windows n’a pas autorisé le lancement',
   'stage.label': 'Lancement de « {t} »',
