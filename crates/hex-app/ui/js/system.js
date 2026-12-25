@@ -125,11 +125,7 @@ export async function openNote(n, jump = null) {
   else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan(null, at && { overlay: 'settings', at }));
   else if (n.kind === 'done') { const g = gameById(n.key); tab(g ? { screen: 'page', pageId: g.id, pageOver: null, pageFrom: state.screen === 'page' ? state.pageFrom : state.screen } : { screen: 'home', homeJump: 'recent' }); }
   else if (n.kind === 'update') import('./parts/update.js').then((m) => m.askAgain());
-  else if (n.kind === 'signin') {
-    if (jump) { jump('stores', 'nav-store-' + n.key); return; }
-    if (state.overlay === 'settings') set({ overlay: null });   // open on another page: it opens anew
-    settingsFrom('stores', 'nav-store-' + n.key);
-  }
+  else if (n.kind === 'signin') (jump || settingsFrom)('stores', 'nav-store-' + n.key);
 }
 
 /** The system notification of this note was clicked; the window is in front already. A note that is gone by now leads nowhere. */
