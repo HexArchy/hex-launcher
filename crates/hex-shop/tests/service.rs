@@ -694,3 +694,51 @@ fn a_wished_game_that_comes_out_is_told_once() {
     assert!(s.refresh_all(&nothing()).unwrap().released.is_empty(), "told once");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_giveaway_that_begins_is_asked_for_alone_and_told_by_its_name() {
+    let at = |t: &str| parse_iso(&format!("2026-12-20T{t}:00Z")).unwrap();
+    let game = |title: &str, id: &str, kind: &str, field: &str, day: u32| {
+        format!(
+            r#"{{"title":"{title}","id":"{id}","offerType":"{kind}","productSlug":"{id}","price":{{"totalPrice":{{"discountPrice":0}}}},"promotions":{{"{field}":[{{"promotionalOffers":[{{"startDate":"2026-12-{day}T16:00:00Z","endDate":"2026-12-{}T16:00:00Z","discountSetting":{{"discountPercentage":0}}}}]}}]}}}}"#,
+            day + 1
+        )
+    };
+    let answer = |games: &[String]| format!(r#"{{"data":{{"Catalog":{{"searchStore":{{"elements":[{}]}}}}}}}}"#, games.join(",")).into_bytes();
+    let mystery = |day| game("Mystery Game", &format!("m{day}"), "OTHERS", "upcomingPromotionalOffers", day);
+    let http = net();
+    http.set_contains("freeGamesPromotions", answer(&[game("Today", "today", "BASE_GAME", "promotionalOffers", 19), mystery(20)]));
+    let (s, d) = svc("edge", http.clone());
+    s.set_fixed_now(at("15:30"));
+    let own = nothing();
+    assert_eq!(s.free_next(), None, "nothing is known yet: the whole pass asks");
+    assert_eq!(s.refresh_all(&own).unwrap().new_free, ["epic:today"]);
+    s.mark_seen();
+    assert_eq!(s.free_next(), Some(at("16:00")));
+    let whole = http.count();
+
+    // at the hour Epic has no name for it yet: asked again after 1, 5 and 15 minutes, then left to the next pass
+    let mut now = at("16:00") + 20;
+    s.set_fixed_now(now);
+    assert_eq!(s.free_next(), Some(at("16:00")));
+    for wait in [Some(60), Some(300), Some(900), None] {
+        let r = s.refresh_free(&own).unwrap();
+        assert!(r.new_free.is_empty() && r.wish_free.is_empty() && !r.badge, "a game without a name is no news");
+        assert_eq!(s.free_next().filter(|t| *t < at("17:00")), wait.map(|w| now + w));
+        now += wait.unwrap_or(0);
+        s.set_fixed_now(now);
+        assert_eq!(s.free_next().filter(|t| *t < at("17:00")), wait.map(|_| now), "the moment does not move away");
+    }
+    assert_eq!(http.count(), whole + 4, "Epic and nobody else");
+    let home = s.store_home(&own, false);
+    assert_eq!((home.free.len(), home.free[0].state, home.free[0].mystery), (1, FreeState::Upcoming, true));
+
+    s.set_fixed_now(at("18:00"));
+    s.wishlist_add("steam:1245620", "Named At Last", &own).unwrap();
+    http.set_contains("freeGamesPromotions", answer(&[game("Named At Last", "named", "BASE_GAME", "promotionalOffers", 20)]));
+    let r = s.refresh_free(&own).unwrap();
+    assert_eq!((r.new_free, r.badge), (vec!["epic:named".to_string()], true));
+    assert_eq!(r.wish_free.iter().map(|f| f.title.as_str()).collect::<Vec<_>>(), ["Named At Last"]);
+    assert_eq!(s.free_next(), Some(at("16:00") + 86400));
+    let _ = std::fs::remove_dir_all(d);
+}

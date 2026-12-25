@@ -478,6 +478,16 @@ pub struct DropReport {
     pub badge: bool,
 }
 
+impl DropReport {
+    pub(crate) fn join(&mut self, next: DropReport) {
+        self.drops.extend(next.drops);
+        self.wish_free.extend(next.wish_free);
+        self.new_free.extend(next.new_free);
+        self.released.extend(next.released);
+        self.badge = next.badge;
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ImportStatus {

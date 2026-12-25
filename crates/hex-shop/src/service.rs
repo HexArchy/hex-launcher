@@ -51,7 +51,12 @@ pub struct ShopService {
     /// The question for exchange rates.
     rates: Arc<Errand>,
     late: Arc<OnceLock<Listener>>,
+    /// The beginning or end of a giveaway Epic was asked about, how often in vain, and when last.
+    free_asked: Mutex<(i64, usize, i64)>,
 }
+
+/// Seconds until Epic is asked again for a giveaway it has not shown at its hour.
+const FREE_AGAIN: [i64; 3] = [60, 300, 900];
 
 pub fn steam_app_id(key: &str) -> Option<u32> {
     key.strip_prefix("steam:")?.parse().ok()
@@ -205,6 +210,7 @@ impl ShopService {
             fresh: AtomicBool::new(fresh),
             rates: Arc::default(),
             late: Arc::default(),
+            free_asked: Mutex::new((0, 0, 0)),
         }
     }
 
@@ -875,24 +881,64 @@ impl ShopService {
             self.rerun.store(true, Ordering::SeqCst);
             return None;
         }
-        // clears the flag even when a pass panics
-        struct Guard<'a>(&'a AtomicBool);
-        impl Drop for Guard<'_> {
-            fn drop(&mut self) {
-                self.0.store(false, Ordering::SeqCst);
-            }
-        }
         let _guard = Guard(&self.refreshing);
         let mut report = self.refresh_pass(owned, home_ready);
         while self.rerun.swap(false, Ordering::SeqCst) {
-            let next = self.refresh_pass(owned, home_ready);
-            report.drops.extend(next.drops);
-            report.wish_free.extend(next.wish_free);
-            report.new_free.extend(next.new_free);
-            report.released.extend(next.released);
-            report.badge = next.badge;
+            report.join(self.refresh_pass(owned, home_ready));
         }
         self.checked_at.store(self.now(), Ordering::SeqCst);
+        Some(report)
+    }
+
+    /// When Epic's free games are worth a question of their own: when a giveaway begins or ends (which may be past), soon again when Epic
+    /// had no news then.
+    pub fn free_next(&self) -> Option<i64> {
+        self.with_ctx(false, |ctx| {
+            let c = epic::free_stored(ctx, &free_args(ctx).0);
+            let again = epic::overdue(&c, ctx.now).and_then(|edge| {
+                let (asked, times, last) = *self.free_asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                match if asked == edge { times } else { 0 } {
+                    0 => Some(edge),
+                    n => FREE_AGAIN.get(n - 1).map(|s| last + s),
+                }
+            });
+            [again, epic::next_edge(&c, ctx.now)].into_iter().flatten().min()
+        })
+    }
+
+    /// Only Epic's free games, for the minute a giveaway begins or ends. `None` when a pass is running: it asks for them too.
+    pub fn refresh_free(&self, owned: &Owned) -> Option<DropReport> {
+        if self.refreshing.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        let guard = Guard(&self.refreshing);
+        let mut report = self.with_ctx(false, |ctx| {
+            let country = free_args(ctx).0;
+            let due = epic::overdue(&epic::free_stored(ctx, &country), ctx.now);
+            let free = self.free_inner(ctx, owned, true);
+            let c = epic::free_stored(ctx, &country);
+            {
+                let mut asked = self.free_asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(edge) = due.filter(|_| epic::overdue(&c, ctx.now) == due) {
+                    *asked = (edge, if asked.0 == edge { asked.1 + 1 } else { 1 }, ctx.now);
+                }
+            }
+            if c.fetched_at == ctx.now {
+                self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|s| s != "epic");
+            }
+            let wishes = self.wish_items(ctx, owned, false);
+            let mut w = self.lock();
+            let (new_free, wish_free) = note_giveaways(&mut w, &free, &wishes, ctx.now);
+            self.save(&w);
+            DropReport { wish_free, new_free, badge: w.badge_since.is_some(), ..Default::default() }
+        });
+        drop(guard);
+        // a whole pass was asked for meanwhile and turned away
+        if self.rerun.swap(false, Ordering::SeqCst) {
+            if let Some(next) = self.refresh_all(owned) {
+                report.join(next);
+            }
+        }
         Some(report)
     }
 
@@ -913,19 +959,9 @@ impl ShopService {
             home_ready();
             self.prefetch_catalog(ctx);
             let wishes = self.wish_items(ctx, owned, true);
-            let free_now: Vec<String> = free.iter().filter(|g| g.state == FreeState::Now && !g.ownership.owned).map(|g| g.key.clone()).collect();
             let mut w = self.lock();
             let drops = w.check_drops(&region, ctx.now);
-            let new_free = w.note_free(&free_now, ctx.now);
-            let mut wish_free = Vec::new();
-            for i in wishes.iter().filter(|i| !i.item.ownership.owned) {
-                let Some(f) = &i.free_now else { continue };
-                if w.note_wish_free(&f.key, f.ends_at, ctx.now) {
-                    let from = i.price_now.as_ref().map_or_else(|| Money::rub(0), |p| p.initial.clone().unwrap_or_else(|| p.money.clone()));
-                    let to = Money::new(0, &from.currency);
-                    wish_free.push(DropInfo { key: f.key.clone(), title: i.item.title.clone(), from, to, target: false });
-                }
-            }
+            let (new_free, wish_free) = note_giveaways(&mut w, &free, &wishes, ctx.now);
             let mut released = Vec::new();
             for i in wishes.iter().filter(|i| !i.item.coming_soon) {
                 let Some(at) = i.item.release_at else { continue };
@@ -937,6 +973,30 @@ impl ShopService {
             DropReport { drops, wish_free, new_free, released, badge: w.badge_since.is_some() }
         })
     }
+}
+
+/// Clears the flag of a running pass, even when the pass panics.
+struct Guard<'a>(&'a AtomicBool);
+impl Drop for Guard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// What is free now and was not told yet: the giveaways, and the wished games among them.
+fn note_giveaways(w: &mut Wishlist, free: &[FreeGame], wishes: &[WishItem], now: i64) -> (Vec<String>, Vec<DropInfo>) {
+    let free_now: Vec<String> = free.iter().filter(|g| g.state == FreeState::Now && !g.ownership.owned).map(|g| g.key.clone()).collect();
+    let new_free = w.note_free(&free_now, now);
+    let mut wish_free = Vec::new();
+    for i in wishes.iter().filter(|i| !i.item.ownership.owned) {
+        let Some(f) = &i.free_now else { continue };
+        if w.note_wish_free(&f.key, f.ends_at, now) {
+            let from = i.price_now.as_ref().map_or_else(|| Money::rub(0), |p| p.initial.clone().unwrap_or_else(|| p.money.clone()));
+            let to = Money::new(0, &from.currency);
+            wish_free.push(DropInfo { key: f.key.clone(), title: i.item.title.clone(), from, to, target: false });
+        }
+    }
+    (new_free, wish_free)
 }
 
 /// Official-store rows of a game page. `gog` / `epic` are `Some` when that store is switched on (its offer may still be missing);
