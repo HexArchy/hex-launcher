@@ -3036,6 +3036,13 @@ mod tests {
         st.set_owned(Source::Steam, vec![acc, ScannedGame::new(Source::Steam, "730", "Counter-Strike 2", false)]).unwrap();
         let dota = st.games().into_iter().find(|g| g.id == "steam:570").unwrap();
         assert_eq!((dota.playtime_secs, dota.last_played), (500 * 3600, Some(1_700_000_000)));
+        // of two dates of the same client the later one is the truth, and a session of the user's own that is newer than both
+        let mut scan = ScannedGame::new(Source::Steam, "570", "Dota 2", true);
+        scan.last_played = Some(1_600_000_000);
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![scan]))]).unwrap();
+        assert_eq!(st.game("steam:570").unwrap().last_played, Some(1_700_000_000));
+        st.record_session("steam:570", Session { start: 1_750_000_000, secs: 60 }).unwrap();
+        assert!(st.game("steam:570").unwrap().last_played >= Some(1_750_000_000));
         // a degraded fetch (only one game, no playtime) adds and updates but removes nothing and lowers nothing
         st.merge_owned(
             Source::Steam,

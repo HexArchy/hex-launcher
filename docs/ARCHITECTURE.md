@@ -836,7 +836,7 @@ boundary (`toBackend` / `fromBackend`): exactly one key goes out, and the reply 
   Provider pages never run it and cannot read the nonce, so they cannot make a capture.
 * **Page -> Rust channel without IPC** (remote pages get no Tauri IPC, the window is not in any capability): a page helper script navigates to `https://hex.invalid/capture?kind=...`,
   `on_navigation` cancels it and keeps the value (Epic: authorization code from the JSON redirect page; EA: the Bearer sniffed on `drop-api.ea.com` requests).
-* **Per store**: Steam = cookie `steamLoginSecure` read with `cookies_for_url` (`<steamid>||<JWT>`), `IPlayerService/GetOwnedGames` with the JWT (5 tries on 429), fallback
+* **Per store**: Steam = cookie `steamLoginSecure` read with `cookies_for_url` (`<steamid>||<JWT>`), `IPlayerService/GetOwnedGames` with the JWT (names, hours, date of the last session; 5 tries on 429), fallback
   `dynamicstore/userdata` + local titles + at most 25 `appdetails` lookups per sync; the profile folder is the real credential, a dead token is re-read in a hidden window of the same
   profile (`refresh_session`). Epic = launcher client, code -> `eg1` tokens, refresh when under 10 min left, library pages + catalog titles (cached, DLC/add-ons dropped).
   GOG = Galaxy client, code -> tokens (refresh token rotates and is re-stored), `galaxy-library` releases (fallback `embed.gog.com/user/data/games`), `api.gog.com/products/<id>` titles (cached, DLC dropped).

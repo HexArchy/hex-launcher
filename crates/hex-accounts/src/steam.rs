@@ -27,6 +27,14 @@ pub struct OwnedApp {
     pub appid: u32,
     pub name: Option<String>,
     pub playtime_secs: u64,
+    /// Unix seconds; none when Steam does not know.
+    pub last_played: Option<i64>,
+}
+
+/// `rtime_last_played` holds 0 and 86400 for "unknown": a date counts from the days Steam opened, and not in the future.
+fn play_date(t: i64) -> Option<i64> {
+    const STEAM_OPENED: i64 = 1_063_000_000;
+    (STEAM_OPENED..=crate::util::now_unix() + 86_400).contains(&t).then_some(t)
 }
 
 /// `IPlayerService/GetOwnedGames` answer.
@@ -43,6 +51,7 @@ pub fn parse_owned_games(json: &str) -> Result<Vec<OwnedApp>> {
                 appid,
                 name: g.get("name").and_then(|n| n.as_str()).map(str::to_string).filter(|n| !n.trim().is_empty()),
                 playtime_secs: g.get("playtime_forever").and_then(|p| p.as_u64()).unwrap_or(0) * 60,
+                last_played: g.get("rtime_last_played").and_then(|t| t.as_i64()).and_then(play_date),
             })
         })
         .collect())
@@ -109,6 +118,7 @@ fn is_tool_appid(id: u32) -> bool {
 fn to_scanned(a: &OwnedApp, name: &str) -> ScannedGame {
     let mut g = ScannedGame::new(Source::Steam, a.appid.to_string(), name, false);
     g.playtime_secs = a.playtime_secs;
+    g.last_played = a.last_played;
     g
 }
 
@@ -130,8 +140,9 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u3
     if cred.expires_at.is_some_and(|e| e <= crate::util::now_unix() + 30) {
         return Err(AccError::NeedsSession);
     }
+    // Steam leaves out apps it has not reviewed unless it is told not to: a bought game may be one of them
     let url = format!(
-        "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?format=json&access_token={}&steamid={}&include_appinfo=true&include_played_free_games=true&include_free_sub=false&language=english",
+        "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?format=json&access_token={}&steamid={}&include_appinfo=true&include_played_free_games=true&include_free_sub=false&skip_unvetted_apps=false&language=english",
         urlencode(token),
         urlencode(id)
     );
@@ -179,7 +190,7 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, known_names: &BTreeMap<u3
             None => None,
         };
         if let Some(n) = name.filter(|n| !is_tool_appid(appid) && !hex_sources::is_non_game_name(n)) {
-            out.push(to_scanned(&OwnedApp { appid, name: Some(n.clone()), playtime_secs: 0 }, &n));
+            out.push(to_scanned(&OwnedApp { appid, name: Some(n.clone()), playtime_secs: 0, last_played: None }, &n));
         }
     }
     // appids only, names from the local scan + a few lookups, no playtime: never a basis for removing games
@@ -227,7 +238,8 @@ mod tests {
     fn owned_games_fixture() {
         let apps = parse_owned_games(OWNED).unwrap();
         assert_eq!(apps.len(), 5);
-        assert_eq!(apps[0], OwnedApp { appid: 570, name: Some("Dota 2".into()), playtime_secs: 120 * 60 });
+        assert_eq!(apps[0], OwnedApp { appid: 570, name: Some("Dota 2".into()), playtime_secs: 120 * 60, last_played: Some(1_733_000_000) });
+        assert!(apps[1..].iter().all(|a| a.last_played.is_none()), "no date, 0 and 86400 are unknown");
         assert!(apps.iter().any(|a| a.appid == 480 && a.name.as_deref() == Some("Spacewar")));
         assert_eq!(parse_owned_games(r#"{"response":{}}"#).unwrap(), vec![]);
         assert!(parse_owned_games("<html>").is_err());
@@ -263,7 +275,9 @@ mod tests {
         assert!(!ids.contains(&"steam:480".to_string()), "Spacewar is a tool");
         assert!(games.iter().all(|g| !g.installed));
         assert_eq!(games.iter().find(|g| g.native_id == "570").unwrap().playtime_secs, 7200);
+        assert_eq!(games.iter().find(|g| g.native_id == "570").unwrap().last_played, Some(1_733_000_000));
         assert!(games.complete);
+        assert!(http.full_urls.lock().unwrap()[0].contains("&skip_unvetted_apps=false"));
         // the token travelled only to api.steampowered.com
         assert!(http.log.lock().unwrap().iter().all(|u| u.starts_with("https://api.steampowered.com/")));
     }
