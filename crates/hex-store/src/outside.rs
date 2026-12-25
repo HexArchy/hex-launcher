@@ -49,20 +49,19 @@ fn general(path: &Path) -> bool {
 }
 
 impl Index {
-    /// `cmd`: how a Microsoft Store game starts, which names its package.
-    fn new(store: &Store, cmd: &dyn Fn(&Game) -> Option<LaunchCmd>) -> Index {
+    fn new(store: &Store) -> Index {
         let mut ix = Index::default();
         for tile in store.whole_tiles() {
             let copies: Vec<String> = tile.iter().map(|g| g.id.clone()).collect();
             let from = ix.games.len();
             for g in tile.iter().filter(|g| g.is_ready()) {
-                ix.add(store, g, &copies, from, cmd);
+                ix.add(store, g, &copies, from);
             }
         }
         ix
     }
 
-    fn add(&mut self, store: &Store, g: &Game, copies: &[String], tile: usize, cmd: &dyn Fn(&Game) -> Option<LaunchCmd>) {
+    fn add(&mut self, store: &Store, g: &Game, copies: &[String], tile: usize) {
         if matches!(g.source, Source::Emulators | Source::Thirdparty) {
             return;
         }
@@ -77,8 +76,8 @@ impl Index {
         if own.is_some_and(|d| !d.args.is_empty() || general(Path::new(&d.target))) {
             return;
         }
-        let command = if g.source == Source::Xbox { cmd(g) } else { None };
-        let m = Matcher::for_game(g, &command.unwrap_or_else(|| LaunchCmd::Uri { uri: String::new() })).wary(&g.title);
+        // no source is asked how the game starts: that can take long, and the library is locked here
+        let m = Matcher::for_game(g, &LaunchCmd::Uri { uri: String::new() }).wary(&g.title);
         let n = self.games.len();
         // two copies of one game in one folder are no contradiction: the better one stands first
         let claim = |map: &mut HashMap<String, Option<usize>>, key: String| {
@@ -156,8 +155,8 @@ impl Watcher {
         self.made != Some(store.change_count())
     }
 
-    pub fn learn(&mut self, store: &Store, cmd: &dyn Fn(&Game) -> Option<LaunchCmd>) {
-        self.index = Index::new(store, cmd);
+    pub fn learn(&mut self, store: &Store) {
+        self.index = Index::new(store);
         self.made = Some(store.change_count());
     }
 

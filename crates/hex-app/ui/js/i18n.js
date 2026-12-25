@@ -1552,6 +1552,17 @@ const en = {
 return { ru, en };
 })();
 
+// ==== why an Xbox game did not start
+export const xboxhelp = (() => {
+const ru = {
+  'launch.why.services': 'Возможно, не хватает «Игровых служб» Windows', 'launch.getServices': 'Получить «Игровые службы»',
+};
+const en = {
+  'launch.why.services': 'Windows may be missing Gaming Services', 'launch.getServices': 'Get Gaming Services',
+};
+return { ru, en };
+})();
+
 // ==== leftovers
 export const leftovers = (() => {
 // Strings of small additions to pages that were there: "Your year in games" against the year before, a word about a new password, the speed of the pad as a mouse; i18n.js adds them to its two dictionaries.
@@ -2790,6 +2801,7 @@ Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, offline.ru); Object.assign(en, offline.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
 Object.assign(ru, leftovers.ru); Object.assign(en, leftovers.en);
+Object.assign(ru, xboxhelp.ru); Object.assign(en, xboxhelp.en);
 export const IS_MAC = OS === 'mac', IS_LINUX = OS === 'linux';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 Object.assign(ru, cloudpad.ru); Object.assign(en, cloudpad.en);
