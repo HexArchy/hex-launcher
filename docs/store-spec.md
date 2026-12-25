@@ -41,7 +41,7 @@ Modules:
 ### Ownership, regions, rules (implemented in `offers.rs` / `service.rs`)
 - `ShopSettings` (region, currency shown, which price sources are on, risky sellers hidden by default, system notices off by default) is stored in `wishlist.json`, not in the global `Settings`. Region -> Steam `cc` lowercased, Epic `country`, GOG `countryCode`. What an answer costs is in the currency the answer names; it is converted with the CBR rate when it is shown in another one (then `approx=true`).
 - Item key: `StoreKey = "steam:<appid>"` for Steam-known games; `"epic:<offerId>"` for Epic free games; `"gog:<slug>"`. Wishlist is keyed by `steam:<appid>` only (v1); other stores' items are added through search results that carry a steam appid, or Epic free items show only in "Бесплатно".
-- Buyable-by-region: Steam price in the user's `cc` is `buyable=true`. Steam prices in other regions are `buyable=false` (reference only) and are never `best`, never in deals. GOG price returned for the user's countryCode is buyable. Plati offer is buyable only if `type in {key,gift}` and the offer's activation regions contain the user's region, or are `GLOBAL`/`РФ+СНГ` aliases covering it (RU -> `RU|CIS|СНГ|РФ|Россия|Global|Worldwide`). If regions cannot be parsed: `regions=[]`, `buyable=false`, shown under "регион не указан" and excluded from `best`.
+- Buyable-by-region: Steam price in the user's `cc` is `buyable=true`; no other region is asked. GOG price returned for the user's countryCode is buyable. Plati offer is buyable only if `type in {key,gift}` and the offer's activation regions contain the user's region, or are `GLOBAL`/`РФ+СНГ` aliases covering it (RU -> `RU|CIS|СНГ|РФ|Россия|Global|Worldwide`). If regions cannot be parsed: `regions=[]`, `buyable=false`, shown under "регион не указан" and excluded from `best`.
 - Ownership: `shop.rs` builds the owned set from `Store::games()` (`owned == true`): ids `steam:<appid>` match `steam:<appid>` directly; for others `normalize_title(g.title) == normalize_title(item.title)`. Result `Ownership { owned: bool, gameId: Option<String>, installed: bool }`. An owned game is not offered for purchase anywhere (no best price; the page shows only the library block, price rows collapse to "справка").
 - Currency: `Price { money, rub: Option<i64>, approx: bool, fetchedAt, stale }` — `rub` for non-RUB sources via CBR rate; `approx=true` then; `Rates.date` is returned in `StoreHome.ratesDate` and shown "≈ по курсу ЦБ от 12.12.2026". Age: UI shows "обновлено N мин назад" from `fetchedAt`; `stale` greys the row.
 - Price book (`pricebook.rs`, `<data>/shop/prices.json`): every Steam price Hex looked up, per region and game, as `[since, price, price before the discount]`. At most 1000 games (the longest unseen go first, wishlist games last) and 40 changes each (the lowest is never dropped), 400 days; another currency starts the track again; the first start takes over the wishlist histories. `low`, `verdict`, `history` and `inflated` on tiles and pages come from it. `low` is null until a second price was seen.
@@ -80,17 +80,15 @@ type FreeGame = { key: string; title: string; image: string|null; endsAt: number
                   state: 'now'|'upcoming'; url: string /* Epic page */; store: 'epic'; inWishlist: boolean; ownership: Ownership };
 type Deal = { item: StoreItem; discountPercent: number; endsAt: number|null; source: 'steamSpecial'|'wishlist'|'pick';
               realDiscount: number; score: number|null; reason: 'target'|'wishlist'|'low'|'taste'|'rating'|null };
-type StoreHome = { region: string; ratesDate: string|null; hero: Hero|null; badge: boolean;
+type StoreHome = { region: string; ratesDate: string|null; badge: boolean;
                    wishlist: WishItem[]; free: FreeGame[]; deals: Deal[]; steamSignedIn: boolean; updatedAt: number; offline: boolean; failed: Array<'steam'|'epic'> };
-type Hero = { kind: 'wishFree'|'targetHit'|'wishlistDrop'|'yearLow'|'freeGame'; item: StoreItem|null; free: FreeGame|null; text: string /* i18n key + params resolved in UI */ };
 type StorePage = { key: string; title: string; image: string|null; hero: string|null; description: string|null;
                    ownership: Ownership; inWishlist: boolean;
-                   best: Offer|null;                    // block 2: best buyable offer for the region (never regional/reference)
+                   best: Offer|null;                    // block 2: best buyable offer for the region
                    steam: Offer|null; low: Money|null; lowAt: number|null; verdict: Verdict; inflated: boolean;   // block 3
                    history: Array<{ at: number; minor: number }>; historySeenAt: number; historyCurrency: string|null;   // chart on the second screen
                    plati: { offers: Offer[]; hiddenCount: number; note: 'noData'|'ok'|'unavailable'|'off' };  // block 4 ('off': plati.ru switched off, no block)
                    official: Array<{ store: 'gog'|'epic'|'ea'|'ubisoft'|'xbox'; offer: Offer|null; note: 'noData'|null }>;  // a switched-off source has no row
-                   regions: Array<{ region: string; price: Price }>;    // block 5, buyable=false, reference only
                    ratesDate: string|null; settings: ShopSettings };
 type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: boolean; gogCatalog: boolean; epicCatalog: boolean;
                       currency: string /* '' = Steam's own currency of the region; else an ISO code converted at the CBR rate (≈) */;
@@ -98,7 +96,7 @@ type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: bo
                       active: { steam: boolean; gog: boolean; epic: boolean; plati: boolean } /* in effect now; filled by the backend, ignored on save */ };
 // Price sources by region (hand choices win): Steam and GOG on everywhere; plati.ru on only in the CIS (RU KZ BY AM AZ KG MD TJ TM UZ);
 // Epic on everywhere except RU and BY. A source that is off sends no price request: GOG / Epic / plati.ru: no price or cover look-up, and switched off by hand no catalogue row either (the rows are their own opt-in, so an Epic row picked in RU stays; Epic free games
-// are a separate feature and stay); Steam: only the game page's Steam price and reference regions are skipped (catalogue, search,
+// are a separate feature and stay); Steam: only the game page's Steam price is skipped (catalogue, search,
 // wishlist prices, deals and game facts are built on Steam and stay). Epic's price is found by
 // title through the unofficial store graphql (exact normalised title, cached 6 h, quietly "noData" on failure).
 // First start: the region is the system's country (Windows location / locale, macOS AppleLocale, LC_ALL / LANG), else US.

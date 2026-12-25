@@ -535,12 +535,12 @@ impl Manifest {
         }
     }
 
-    /// The declared permissions, parsed (a validated manifest has no unknown ones).
     /// The host Hex asks for new versions.
     pub fn update_host(&self) -> Option<String> {
         self.update_url.as_deref().and_then(|u| crate::registry::web_host(u).ok())
     }
 
+    /// The declared permissions, parsed (a validated manifest has no unknown ones).
     pub fn declared(&self) -> Vec<Permission> {
         self.permissions.iter().filter_map(|p| Permission::parse(p)).collect()
     }

@@ -188,8 +188,6 @@ export const api = {
   shopArtSearch: (term) => call('shop_art_search', { term }),
   /** `cached`: only what is on disk, at once; without it the shops are asked. Both name the shops still to come in `pending`. */
   shopPage: (key, title, lang, cached = false) => call('shop_page', { key, title, lang, cached }),
-  /** The same game in other regions: [{ region, price }]. */
-  shopPageRegions: (key) => call('shop_page_regions', { key }),
   shopCatalog: (query) => call('shop_catalog', { query }),
   shopCatalogMeta: (lang) => call('shop_catalog_meta', { lang }),
   shopFront: (lang) => call('shop_front', { lang }),

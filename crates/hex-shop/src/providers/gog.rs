@@ -1,4 +1,5 @@
-//! GOG catalog prices (public catalog API, fuzzy search: only an exact / prefix title match is accepted).
+//! GOG prices and the "trending" row from the public catalogue API. Its search is fuzzy: only the product with exactly the wanted title
+//! (normalised) or slug is taken.
 
 use super::{cached_fetch, get_json_with, Ctx};
 use crate::cache::{hash_key, Cached, TTL_PRICE};

@@ -21,9 +21,6 @@ fn net() -> Arc<FakeHttp> {
     Arc::new(
         FakeHttp::new()
             .with_contains("appdetails?appids=1245620&cc=ru", appdetails(359900, 359900, 0, "RUB"))
-            .with_contains("appdetails?appids=1245620&cc=kz", appdetails(1500000, 1500000, 0, "KZT"))
-            // US / PL / DE / UA: the answer is in RUB, the wrong currency for those regions, and must be ignored
-            .with_contains("appdetails?appids=1245620&cc=", appdetails(359900, 359900, 0, "RUB"))
             .with_contains("IStoreBrowseService", fx("steam_getitems.json"))
             .with_contains("plati.market/api/search.ashx", fx("plati_search.json"))
             .with_contains("catalog.gog.com", br#"{"products":[]}"#.to_vec())
@@ -65,35 +62,9 @@ fn page_best_price_is_buyable_only_and_typed() {
     // GOG answered with nothing: honest "noData"; others have no data either
     assert_eq!(p.official[0].store, "gog");
     assert!(p.official.iter().all(|r| r.offer.is_none() && r.note.as_deref() == Some("noData")));
-    // KZ is a real KZT price, the rest answered in the wrong currency and are dropped
-    assert_eq!(p.regions.iter().map(|r| r.region.as_str()).collect::<Vec<_>>(), vec!["KZ"]);
-    assert!(p.regions[0].price.approx && p.regions[0].price.rub.is_some());
     // not on the wishlist: no history, no verdict
     assert!(p.low.is_none() && p.verdict == Verdict::Unknown && !p.in_wishlist);
     assert_eq!(p.rates_date.as_deref(), Some("12.12.2026"));
-    let _ = std::fs::remove_dir_all(d);
-}
-
-/// Calls to Steam for other regions than the user's.
-fn other_regions(http: &FakeHttp) -> usize {
-    http.calls.lock().unwrap().iter().filter(|u| u.contains("price_overview") && !u.contains("cc=ru")).count()
-}
-
-#[test]
-fn other_regions_are_a_question_of_their_own() {
-    let http = net();
-    let (s, d) = svc("regions", http.clone());
-    let p = s.game_page_as(PageAsk::Short, "steam:1245620", None, "ru", &nothing()).unwrap();
-    assert!(p.regions.is_empty() && p.steam.is_some() && p.title == "ELDEN RING");
-    assert_eq!(other_regions(&http), 0);
-    let r = s.regions("steam:1245620").unwrap();
-    assert_eq!(r.iter().map(|r| r.region.as_str()).collect::<Vec<_>>(), ["KZ"], "the others answered in a currency that is not theirs");
-    assert_eq!(other_regions(&http), 5);
-    // a page that does not know the question still finds them in its answer, from the disk by now
-    assert_eq!(s.game_page("steam:1245620", None, &nothing()).unwrap().regions, r);
-    assert_eq!(other_regions(&http), 5);
-    assert!(s.regions("gog:x").unwrap().is_empty());
-    assert!(s.regions("steam:abc").is_err() && s.regions("../x").is_err());
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -173,7 +144,7 @@ fn a_page_from_the_disk_asks_nobody_and_writes_nothing() {
     assert_eq!((p.title.as_str(), p.steam.is_none(), p.best.is_none(), p.info.is_none()), ("Elden Ring", true, true, true));
     assert_eq!(p.pending, ["steam", "gog", "plati"]);
     assert_eq!((http.count(), files(&d)), (0, before));
-    // seen: the same page as the full answer, but for the other regions
+    // seen: the same page as the full answer
     s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
     let full = s.game_page_as(PageAsk::Short, "steam:1245620", None, "ru", &nothing()).unwrap();
     assert!(full.pending.is_empty() && full.best.is_some());
@@ -232,7 +203,7 @@ fn owned_games_are_not_offered_for_purchase() {
 }
 
 #[test]
-fn wishlist_history_drop_badge_and_hero() {
+fn wishlist_history_drop_and_badge() {
     let http = net();
     let (s, d) = svc("wish", http.clone());
     let w = s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
@@ -252,8 +223,6 @@ fn wishlist_history_drop_badge_and_hero() {
     assert_eq!(report.new_free, vec!["epic:aaa111".to_string()], "the free game is new to the user too");
     let home = s.store_home(&nothing(), false);
     assert!(home.badge);
-    let hero = home.hero.unwrap();
-    assert_eq!(hero.kind, HeroKind::WishlistDrop);
     assert_eq!(home.wishlist[0].dropped_from.as_ref().unwrap().minor, 359900);
     assert_eq!(home.wishlist[0].price_now.as_ref().unwrap().discount_percent, 30);
     // the deals tab carries the discounted wishlist game first, then Steam specials (RUB)
@@ -359,9 +328,6 @@ fn free_games_with_ownership_and_dates() {
     assert_eq!(g.len(), 3);
     assert_eq!((g[0].state, g[0].ownership.owned), (FreeState::Now, true), "matched by title: Epic offer ids differ from library ids");
     assert!(g[0].url.starts_with("https://store.epicgames.com/ru/p/"));
-    // the hero skips an owned free game
-    assert!(s.store_home(&owned, false).hero.is_none());
-    assert_eq!(s.store_home(&nothing(), false).hero.unwrap().kind, HeroKind::FreeGame);
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -389,7 +355,7 @@ fn no_network_degrades_to_no_data() {
     assert!(s.free_games(&nothing(), true).is_empty());
     assert!(s.deals(&nothing(), true).is_empty());
     let h = s.store_home(&nothing(), false);
-    assert!(h.hero.is_none() && h.wishlist.is_empty());
+    assert!(h.wishlist.is_empty());
     assert!(s.refresh_all(&nothing()).is_some());
     assert!(s.store_home(&nothing(), false).offline);
     let _ = std::fs::remove_dir_all(d);
@@ -654,14 +620,14 @@ fn a_source_switched_off_sends_no_request() {
     assert!(!calls.iter().any(|u| u.contains("plati.") || u.contains("catalog.gog.com")), "{calls:?}");
     assert!(calls.iter().any(|u| u.contains("store.epicgames.com/graphql")), "Epic is on in the US");
     assert!(s.extra_catalog("gog", &nothing()).is_empty());
-    // Steam prices off: no Steam price block, no reference regions, no price calls for the page
+    // Steam prices off: no Steam price block, no price calls for the page
     let http2 = net();
     let (s2, d2) = svc("off-steam", http2.clone());
     let mut set = s2.settings();
     set.sources.steam = Some(false);
     s2.set_settings(set).unwrap();
     let p = s2.game_page("steam:1245620", None, &nothing()).unwrap();
-    assert!(p.steam.is_none() && p.regions.is_empty() && p.low.is_none());
+    assert!(p.steam.is_none() && p.low.is_none());
     let calls = http2.calls.lock().unwrap().clone();
     assert!(!calls.iter().any(|u| u.contains("filters=price_overview")), "{calls:?}");
     let _ = std::fs::remove_dir_all(d2);
