@@ -1194,7 +1194,6 @@ export const texts = {
   'tro.noAccount': 'Los trofeos vienen de Steam',
   'tro.noAccountHint': 'Abre Steam en este PC o inicia sesión en los ajustes',
   'tro.openAccounts': 'Ajustes de Steam',
-  'gtro.title': 'Trofeos · {g}',
   'gtro.all': 'Todos',
   'gtro.earned': 'Obtenidos',
   'gtro.locked': 'Sin obtener',
