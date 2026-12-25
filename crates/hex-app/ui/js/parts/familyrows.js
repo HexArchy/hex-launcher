@@ -186,7 +186,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
         const rows = [...(child ? [] : [{ key: 'intro', kind: 'info', label: t('prof.intro') }]), ...notes];
         const me = f.children[f.profile], bare = child && !f.canLock && !(me && me.left != null);   // no limit and no lock: a page of its own would hold nothing to press
         for (const p of child ? [...list].sort((a, b) => b.active - a.active) : list) {   // a child begins at its own page
-          const only = bare && p.active, facts = [p.active && t('prof.current'), only && me ? usedText(me) : isKid(p.id) && t('fam.d.child'), !child && !isKid(p.id) && f.pins.includes(p.id) && t('fam.d.pin')].filter(Boolean).join('  ·  ');
+          const only = bare && p.active, facts = [p.active && t('prof.current'), only && me ? usedText(me) : isKid(p.id) && t('fam.d.child'), !child && f.children[p.id] && usedText(f.children[p.id]), !child && !isKid(p.id) && f.pins.includes(p.id) && t('fam.d.pin')].filter(Boolean).join('  ·  ');
           const other = child && !p.active;   // no page of theirs opens here, only the way over
           rows.push({ key: 'pf-' + p.id, kind: only ? 'item' : other ? 'action' : 'nav', locked: other && f.asks.includes(p.id), label: profileName(p), desc: facts, run: only ? null : () => (other ? switchTo(p, 'pf-' + p.id) : openPage(p.id)) });
         }

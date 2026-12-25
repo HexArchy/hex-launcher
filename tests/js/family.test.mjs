@@ -105,7 +105,12 @@ test('the pages of profiles: the games first for a parent, a child begins at its
   api.familyWeek = async () => ({ minutes: 310, games: ['Hades', 'Celeste'], more: true });
   const { p, said } = pages();
   await p.load();
-  p.pages.profiles().find((r) => r.key === 'pf-p2').run();
+  const row = () => p.pages.profiles().find((r) => r.key === 'pf-p2');
+  assert.ok(row().desc.startsWith(t('fam.d.child')) && row().desc.includes('55'));   // a known parent compares the children without opening their pages
+  state.family = family({ parent: false, children: { p2: null } });
+  assert.equal(row().desc, t('fam.d.child'));
+  state.family = family({ children: { p2: kid } });
+  row().run();
   const rows = p.pages.profile();
   assert.deepEqual(keys(rows), ['games', 'minutes', 'until', 'today', 'pin', 'switch', 'h-away', 'end', 'delete']);
   const evening = () => p.pages.profile().find((r) => r.key === 'until').desc;
