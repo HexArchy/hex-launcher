@@ -246,7 +246,7 @@ export function mountSettings(root) {
       { key: 'contrast', kind: 'action', chev: true, value: wordOf('set.w.contrast.', state.settings.contrast || 'auto'),
         run: () => openMenu(rl.el('contrast'), CONTRASTS.map((x) => ({ check: (state.settings.contrast || 'auto') === x, label: wordOf('set.w.contrast.', x), run: () => patchSettings({ contrast: x }) })), { title: t('set.w.contrast') }) },
       { key: 'motion', kind: 'toggle', on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
-      { key: 'read', kind: 'toggle', desc: t('set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
+      { key: 'read', kind: 'toggle', desc: t(state.settings.readAloud && state.noVoice ? 'set.w.readNone' : 'set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
       { key: 'edges', kind: 'nav', desc: t('set.w.edgesHint'), value: edgeText(state.settings.screenEdges), run: () => openEdges({ page: 'screen', key: 'edges' }) },
       ...(!feature('ingame') ? [...frames.rows(), ...partRow('screen', 'frames', t('ran.row'))] : !isChild() ? [nav('ingame', 'set.cat.ingame', 'ing.pageHint')] : []),
     ],
@@ -458,7 +458,7 @@ export function mountSettings(root) {
         if (row) { if (rl.el(row)) rl.focusKey(row); else wantKey = row; }
         requestAnimationFrame(() => root.classList.add('shown'));
       } else { if (!page && root.classList.contains('shown')) keepTop(); root.classList.remove('shown'); }
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('launcherSetup') || keys.has('launcherOffers') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('updCheck') || keys.has('addonVer') || keys.has('family') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty') || keys.has('streaming'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('noVoice') || keys.has('launcherSetup') || keys.has('launcherOffers') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('updCheck') || keys.has('addonVer') || keys.has('family') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty') || keys.has('streaming'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 
