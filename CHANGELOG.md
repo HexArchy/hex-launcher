@@ -23,14 +23,14 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 Hex Launcher now installs, updates and moves games instead of only starting them, and goes with you to a second PC, a phone and a TV. Much of it was tested only with stand-ins. This version has never run on a real Linux computer or a handheld. On a Mac its window was opened and looked at, but not with a controller, sound or full screen. Installing and moving were tried for real with one small Steam game only.
 
-Not tried for real: installs and uninstalls through other stores, running the setup of a launcher, redeeming a key, GOG games through Galaxy, returning to a running game or from a store's window, two PCs together (sync, saves, streaming), GeForce NOW, the phone page, emulators, most of the new launchers, mods, the screen and sound of a game, screen readers, the sleep timer and sleep after downloads, the new friends and trophies pages with real accounts, joining a friend, the line about stutters with real games, the notices of Windows, the messages about the controller, and a bug report sent all the way. The speed was measured with stand-ins too. Ten of the twelve languages have not been read by a native speaker.
+Not tried for real: installs and uninstalls through other stores, running the setup of a launcher, redeeming a key, GOG games through Galaxy, returning to a running game or from a store's window, two PCs together (sync, saves, streaming), GeForce NOW, the phone page, emulators, most of the new launchers, mods, the screen and sound of a game, screen readers, the sleep timer and sleep after downloads, the new friends and trophies pages with real accounts, joining a friend, the line about stutters with real games, the notices of Windows, the messages about the controller, short presses and the vibration at each step with a real controller, a disk that is really full, the first start after 0.4.9, and a bug report sent all the way. The speed was measured with stand-ins too. Ten of the twelve languages have not been read by a native speaker.
 
 ### Added
 
 #### Installing and disk space
 - **Downloads.** Installs and updates of your stores on one screen, with the time left. Steam games are installed, updated, paused and resumed from Hex; Steam closes for a few seconds for that, and stays closed while a download is paused. Most other stores open their own window. "Update all" starts every waiting update, and Steam closes only once for it. When the connection drops, a Steam download waits instead of failing, and a real failure says what is wrong. Games you install or remove in Steam's own window, the Xbox app or the Microsoft Store appear in Hex, or leave it, by themselves.
 - **The launcher a game needs.** If it is missing, Hex downloads the maker's setup, checks its signature and opens it: eleven launchers on Windows, Steam and Epic on a Mac. For the others, and on Linux, it opens the official page ([list](docs/launchers.md)).
-- **The PC stays awake while something downloads,** except on battery, and can sleep or shut down afterwards.
+- **The PC stays awake while something downloads,** except on battery, and can sleep or shut down afterwards. If a game is running by then, Hex asks first.
 - **Disk space.** What each game takes on each drive, mods included. Uninstall from there, or move Steam games and games of the classic Epic launcher to another drive.
 - **Will it run here?** One sentence before you buy or install, from the game's requirements and your computer. On Windows Hex also says when a game asks for Secure Boot or TPM 2.0 and it seems to be off. On a Steam Deck, a Steam Machine and SteamOS it goes by Valve's own rating.
 
@@ -40,7 +40,7 @@ Not tried for real: installs and uninstalls through other stores, running the se
 - **More of your Steam library.** Installed playtests and games you played through the Steam family are there too, and games you played on another PC show when that was. On the page of Steam in the settings you can add your Steam favourites, hidden games and collections to Hex. Nothing changes in Steam, and it can be undone.
 - **Emulators.** Games that RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Ryujinx and ES-DE already list become tiles. "Add a folder of games…" finds portable emulators and games without a launcher.
 - **Mods.** Manage game shows what is installed (Steam Workshop, Mod Organizer 2, Vortex, r2modman and others), starts the game with or without it, and warns when a mod loader and an anti-cheat lie in the same folder.
-- **Make it yours.** Your own name, pictures, rating and private note for any game, a choice of which store's copy starts, games pinned to the front of Home, and a wallpaper or a screen saver from your own screenshots.
+- **Make it yours.** Your own name, pictures, rating and private note for any game, a choice of which store's copy starts (the game is found under each of its stores), games pinned to the front of Home, and a wallpaper or a screen saver from your own screenshots.
 - **More filters and smart collections:** not installed, time to beat, size, rating, "Good for" a controller, one screen together or playing without network, and more. A smart collection keeps itself up to date.
 - **Big libraries.** Sort by "Recently added", page from letter to letter with LT and RT, and change several games at once ("Select several"; `Ctrl Z` takes it back).
 
@@ -55,7 +55,7 @@ Not tried for real: installs and uninstalls through other stores, running the se
 - **How smoothly a game ran.** After playing, one line says whether it stuttered. Hex asks Windows for that and does not touch the game; beside a protection against cheating it measures nothing. Windows only, off by default: "Watch how smoothly games run" under Screen and text. Windows may ask for permission when you switch it on; if you say no, everything stays as it was.
 - **Screenshots and clips.** One gallery from Steam, Xbox Game Bar, NVIDIA, AMD, OBS, emulators and others (fewer sources on macOS and Linux). Clips can be trimmed into a new file.
 - **History and your year.** Every session is listed, and a wrong one can be shortened or removed. Games started outside Hex count too while Hex is open or in the tray, unless you switch that off. Each year and month has its own pages and a picture to keep.
-- **More trophies and play time.** RetroAchievements with your own key, RPCS3 trophies from this PC, up to five pinned trophies a game, and the play time that Epic, GOG, EA, Heroic and Lutris counted.
+- **More trophies and play time.** RetroAchievements with your own key, RPCS3 trophies from this PC, up to five pinned trophies a game, and the play time that Epic, GOG, EA, Heroic, Lutris and several emulators counted.
 - **Questions of a store come to you.** When a store waits for an answer behind Hex, its window comes forward, and Hex returns when it is closed.
 - **GOG games through Galaxy,** so that Galaxy syncs their saves. Windows only, off by default, in Manage game. GOG games with several ways to start show them by name in the launch options.
 
@@ -70,7 +70,7 @@ Not tried for real: installs and uninstalls through other stores, running the se
 #### Family and friends
 - **A PIN** for profiles and hidden games, and **child profiles** that show only the games you choose, one by one or up to an age, with minutes a day and an evening hour. The child can ask for more; you answer with the PIN or on your phone, and see how long and what was played in the last 7 days. After the evening hour games start again at 6:00. Hex never closes a game and sees nothing while it is closed, so this is a reminder rather than a lock.
 - **Profiles can be renamed,** the main one too.
-- **Write to friends, invite them, join them.** Hex prepares the text and opens the store's own chat; it sends nothing itself. If you invite from a game's page, that game comes first. Friends and invitations are switched on together; the card that says when you can join a friend has its own switch. Both are off at first.
+- **Write to friends, invite them, join them.** Hex prepares the text and opens the store's own chat; it sends nothing itself. If you invite from a game's page, that game comes first. If another game is running when you join, Hex offers to close it. Friends and invitations are switched on together; the card that says when you can join a friend has its own switch. Both are off at first.
 - **Friends, easier to find.** A game's page shows who is playing it now and leads to that friend. You see when somebody was last online, can search a long list by name, and Epic friends appear under the name you gave them.
 
 #### Store
@@ -95,20 +95,20 @@ Not tried for real: installs and uninstalls through other stores, running the se
 
 ### Changed
 - **Play answers at once,** also right after a game. A start that takes long can be given up with "Stop waiting". Steam and the Riot Client are woken in the tray when needed.
-- **Less waiting, less work.** The next game's picture is ready when you get to it, and prices, trophies and statistics open with what you last saw and then catch up. While a game runs, Hex stops drawing, and scans and pictures wait. Looking for running programs costs Hex far less of the processor on Windows 11, and pictures of installed and recently played games are fetched first.
-- **Calmer screens.** Home, library, store, game page, friends, trophies and downloads show less at once and put rare things behind "...". The store has no banner any more and one short list of prices.
+- **Less waiting, less work.** The next game's picture is ready when you get to it, and prices, trophies and statistics open with what you last saw and then catch up. While a game runs, Hex stops drawing, and scans and pictures wait. Looking for running programs costs Hex far less of the processor on Windows 11, and pictures of installed and recently played games are fetched first. In a very large library, holding an arrow and typing in the search are smoother.
+- **Calmer screens.** Home, library, store, game page, friends, trophies and downloads show less at once and put rare things behind "...". The store has no banner any more and one short list of prices. The bright background no longer flashes between two dark screens.
 - **The library is near on Home.** Home shows up to 14 games, and the library stands right behind them. Pinned games always stay, and a game you just installed comes near the front, even if you bought it long ago.
 - **New settings.** Start opens the Menu from any screen, with the settings beside it: eight tiles and eight entries. Each store has one page for its games, friends and trophies.
 - **Back goes one step back,** in menus too, and from the Menu to the row you were on. The hints at the bottom say what each button does right there.
 - **LB and RB (`Ctrl ←` and `Ctrl →`) switch the sections of the screen you are on.** On Home they still lead to the store. `F2` or View on Home opens "What to play?"; in the library it still opens the filters.
-- **Search in everyday words.** It finds screens, settings and actions as well as games, and understands whole sentences, typing mistakes and the wrong keyboard layout. It opens the place and never does the thing by itself. `Y` or `Ctrl F` opens it from the menu, the settings and most other screens too, and Back returns there. The store search also offers similar names when it finds nothing.
+- **Search in everyday words.** It finds screens, settings and actions as well as games, and understands whole sentences, typing mistakes, the wrong keyboard layout and more names written in Cyrillic by ear. It opens the place and never does the thing by itself. `Y` or `Ctrl F` opens it from the menu, the settings and most other screens too, and Back returns there. Opened from the store, it shows the games of the store first. The store search also offers similar names when it finds nothing.
 - **Safer questions.** Questions that remove or close something offer Cancel first. With a controller so does the question at the end of Home, which used to start on Minimise. What opens by itself takes no answer in its first moment.
 - **Notices that lead somewhere.** Windows shows them under the name of Hex Launcher, no longer under PowerShell, and a click opens what they are about. The message about an installed game opens its page. If a store wants you to sign in again, the bell says so once.
-- **A shorter first start.** Store sign-in and friends wait in the menu under "Finish setup". Without any launcher Hex offers to install one or to add a game.
+- **A shorter first start.** Store sign-in and friends wait in the menu under "Finish setup". Without any launcher Hex offers to install one or to add a game. With a launcher but no games yet, it offers the sign-in first.
 - **Sorting by name leaves out The, A and An:** The Witcher 3 stands under W.
 - **Free games on time.** Hex asks Epic when a giveaway begins or ends, not only every six hours. Games imported from the Steam wishlist keep the date you added them there.
 - **Hidden games are only in the "Hidden" tab,** and the library is always refreshed when Hex starts. The switches for both are gone.
-- **Updates run inside Hex.** You see the progress, can hide it, and return to the screen you were on.
+- **Updates run inside Hex.** You see the progress, can hide it, and return to the screen you were on. After the update from 0.4.9 a card says once what is new and where Start leads now.
 - **Privacy in plain words.** You choose whether covers are looked up by title, only by number or not at all, and you read a bug report before it goes.
 
 ### Fixed
@@ -118,18 +118,20 @@ Not tried for real: installs and uninstalls through other stores, running the se
 - **Games on a drive that was unplugged looked uninstalled.** They stay in the library, marked "Drive offline".
 - **Games were missing or did not start:** Steam games that are not installed, Battle.net games, which only opened their page, and games that need administrator rights. The same goes for GOG games whose entry in Windows names no program.
 - **Games vanished or had a wrong name.** Epic and Steam games stay in the library when the launcher's files cannot be read for a moment. Games of Epic's new launcher have their real names instead of letters and digits and stay while they are updated, and its add-ons are no longer listed as games.
-- **Covers and backgrounds of new Steam games were missing.** Hex finds them again, and also shows new art when a game gets it on Steam. Pictures you chose yourself stay.
-- **Game pages.** Battle.net games that are also on Steam have a full page with description, screenshots and reviews, and games with similar names are mixed up less often.
+- **Covers and backgrounds of new Steam games were missing.** Hex finds them again, and also shows new art when a game gets it on Steam. Pictures you chose yourself stay. A full disk no longer leaves half a picture or costs you the old one.
+- **Game pages.** Reviews from Steam, facts from PCGamingWiki, some pictures from Wikipedia and the prices and descriptions from Epic were missing, because these services had changed or turned Hex away. Battle.net games that are also on Steam have a full page with description, screenshots and reviews, and games with similar names are mixed up less often.
+- **Web links could open in Edge** on Windows although you had chosen another browser. They open in yours now.
 - **Uninstall was offered only for Steam and GOG games.** It now works for Epic, Riot, Battle.net, EA, Ubisoft, Rockstar and Xbox games too, through the launcher, the game's own uninstaller or Windows.
 - **Trophy pictures were missing without a Steam key,** and a game without trophies said that loading had failed.
 - **Play time.** A session was lost when Hex or the PC stopped in the middle, sleep was counted as played, and games with a separate pre-launcher, such as Cyberpunk 2077, were counted wrongly.
 - **Friends seemed to play for hours** after the connection was lost. An old status now disappears, and Hex asks again when you come back to it.
 - **Hidden games** were looked up in the background, appeared in the statistics and came back when another launcher had them too. An AI assistant could also learn from the store search that you own one.
+- **Signing out left something behind.** The Microsoft session could stay on the PC, so the next Xbox sign-in opened on the old account, and a copy of the friends list remained. Both go now, and Hex says so if the session cannot be removed yet.
 - **A bug report could contain game titles and folders,** although it promised not to. Titles, folders, names and keys are now taken out.
-- **Settings and lists could be lost** when their file was damaged or could not be read at start. Now one damaged entry no longer costs the whole list, and the data of add-ons survives a power cut.
+- **Settings and lists could be lost** when their file was damaged or could not be read at start. Now one damaged entry no longer costs the whole list, and the data of add-ons survives a power cut. What was damaged is said once in plain words and stays behind the bell.
 - **When an update failed,** Hex could stay half closed. The version you had now opens again.
-- **Controller.** Vibration comes at once, also after a pause. On Windows the screen no longer goes dark while you browse with a controller, the pointer stays hidden in full screen, and big-screen mode also starts from the tray with DualSense, DualShock 4 and Switch Pro controllers.
-- **Keyboard shortcuts** such as `Ctrl F` did not work in the Russian and some other layouts.
+- **Controller.** A short press was lost when a page was just opening. Vibration comes at once, also after a pause, and a step on Home no longer feels like hitting the edge. On Windows the screen no longer goes dark while you browse with a controller, the pointer stays hidden in full screen, and big-screen mode also starts from the tray with DualSense, DualShock 4 and Switch Pro controllers.
+- **Mouse and keyboard.** A double click on Home could start the game beside the one you meant, and the library jumped back when you used an arrow after the mouse wheel. Shortcuts such as `Ctrl F` did not work in the Russian and some other layouts. With `Tab`, two things could look chosen at once.
 - **Setup.** WebView2 is fetched over a secure connection and runs only when Microsoft signed it, removing Hex never touches folders behind a link, and running the setup again no longer switches AI pictures or full screen back on.
 - **Add-ons** could start or install games in some stores without the permission to start programs. Now they need your yes to the exact command. An add-on also no longer disappears when Hex is closed during its update.
 - **Small things.** "Quit game" reaches games installed right in the root of a drive, rows on Home from add-ons and recommendations open, a shortcut with launch arguments can be added, "Start with Windows" respects Task Manager, a failed Xbox sign-in no longer blocks the next one, and scans no longer read whole Riot folders.
