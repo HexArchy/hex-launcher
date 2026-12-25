@@ -633,7 +633,7 @@ mod tests {
             std::fs::write(d.join(f), b"x").unwrap();
         }
         let put = |tasks: serde_json::Value| {
-            std::fs::write(d.join("goggame-11.info"), serde_json::json!({ "gameId": "11", "playTasks": tasks }).to_string()).unwrap()
+            std::fs::write(d.join("goggame-11.info"), serde_json::json!({ "gameId": "11", "playTasks": tasks }).to_string()).unwrap();
         };
         let names = || named_starts(&d, "11").into_iter().map(|s| (s.name, s.exe, s.args, s.primary)).collect::<Vec<_>>();
         let start = |name: &str, exe: &str, args: &str, primary| (name.to_string(), exe.to_string(), args.to_string(), primary);
