@@ -21,7 +21,7 @@ impl Pace {
 
 static PACE: Mutex<Pace> = Mutex::new(Pace(None));
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pad_touched() {
     if crate::devenv::is_set("HEX_DRY_RUN") {
         return;
