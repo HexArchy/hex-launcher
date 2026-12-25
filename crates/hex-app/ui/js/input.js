@@ -70,7 +70,8 @@ export function mountInput(v) {   // v: the mounted views by name
   mountPadCursor(root);
 
   const zones = () => ZONES[state.screen] || [];
-  const items = (sel) => [...document.querySelector(sel).querySelectorAll(FOCUSABLE)].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
+  /** Empty while the view it belongs to is still on its way (lazy.js). */
+  const items = (sel) => [...document.querySelectorAll(sel + ' :is(' + FOCUSABLE + ')')].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
   const zoneIndex = () => {
     const ae = document.activeElement;
     if (!ae || ae === document.body) return -1;

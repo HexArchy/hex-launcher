@@ -166,7 +166,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (scroll) { hold = 0; scrollRow(s, b); }
     return true;
   }
-  const focusFirst = () => { const r = rows()[0]; return r ? (auto = focusAt(r.key, 0, { scroll: false })) : false; };
+  const focusFirst = () => { const r = rows()[0]; return r ? (auto = focusAt(r.key, 0, { scroll: scroller.scrollTop > 0 && state.input !== 'mouse' })) : false; };   // the row that had the ring is gone: not out of sight
 
   const card = (cls, ...kids) => h('button', { class: 'pcard ringable ' + cls, type: 'button' }, ...kids);
   /** Without `fn` the card only tells: it takes the focus to be read, and the hint bar promises nothing for it. */
@@ -629,7 +629,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   function open(game) {
     active = true;
     arrange(game);
-    scroller.scrollTop = 0; pos = null;   // the top is shown, so the ring is there too
+    clearTimeout(scroller._fix); scroller.scrollTop = 0; pos = null;   // the top is shown, so the ring is there too
     if (!cur || old || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
     if ((gameById(game.id) || {}).installed) clearSec(by.fit);   // installed since: "will it run" is answered
     refocus();

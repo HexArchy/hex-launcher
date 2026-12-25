@@ -6,7 +6,7 @@
 //   node tools/monkey.mjs --world='home/0&child' --lang=en
 //   node tools/monkey.mjs --world=... --play='pad:A key:Escape wait:200'   one sequence, as a finding prints it
 // A finding prints its seed, its world and the shortest sequence that still shows it. Node 22+; the browser profile goes to TEMP.
-// Options: --keep (go on after a finding, the default stops at --most=8), --shrink=<seconds per finding, 0 = none>, --shots=<folder> (a picture of each finding), --verbose.
+// Options: --most=8 (findings after which it stops), --shrink=<seconds per finding, 0 = none>, --shots=<folder> (a picture of each finding), --verbose.
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -111,7 +111,7 @@ function inPage() {
     return bad;
   }
   /** A fingerprint of what stands there, to see whether Back did something. */
-  const print = () => { const { where, layer } = look(); return where + '|' + rings().map((e) => words(e)).join() + '|' + (layer ? layer.innerText.length + ':' + layer.querySelectorAll('*').length : ''); };
+  const print = () => { const { where, layer } = look(); return where + '|' + rings().map((e) => words(e)).join() + '|' + (layer ? layer.innerText.length + ':' + layer.querySelectorAll('*').length + ':' + layer.querySelectorAll('.pin-dots .on').length : ''); };
   const game = () => m.state.games.find((g) => g.installed) || null;
   let up = -1, all = null;
   const library = async (e, list) => { all ||= [...m.mock.games]; m.mock.games.splice(0, Infinity, ...list(all)); e('library-changed', await m.mock.mockInvoke('get_library')); };
@@ -206,6 +206,7 @@ const kindOf = (t) => t.replace(/"[^"]*"/g, '""').replace(/ at [-\d,]+$/, '').re
 class Player {
   constructor(b, base) { this.b = b; this.base = base; this.h = hands(b); this.n = 0; this.sizes = []; }
 
+  /** `&live`: with its animations, and with downloads that go on; without it everything stands still where it can. */
   async open(world, lang) {
     this.sizes = [];
     await this.b.send('Page.navigate', { url: 'about:blank' });
@@ -364,7 +365,7 @@ async function main() {
     let spent = 0;   // finding the shortest sequence does not cost playing time
     const left = () => SECS * 1000 - (Date.now() - t0 - spent);
     for (let w = 0; left() > 0 && found.size < MOST; w++) {
-      const world = order[w % order.length], lang = arg('lang', rnd() < .5 ? 'ru' : 'en'), steps = [];
+      const world = order[w % order.length] + (!one && rnd() < .3 ? '&live' : ''), lang = arg('lang', rnd() < .5 ? 'ru' : 'en'), steps = [];
       stretches++;
       let bad = await p.open(world, lang), did = 0, known = false;
       if (VERBOSE) console.log(`-- ${world} [${lang}] ${Math.round(left() / 1000)} s left`);
