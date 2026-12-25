@@ -175,14 +175,16 @@ function pickList() {
   return [...sortTags(genreList()), ...sortTags(pop)];
 }
 
+/** The mouse moves the mark: only what is marked is white. */
+const hovered = (cell) => { cell.b.addEventListener('pointerenter', () => { if (!hoverOk()) return; const n = tagCells.indexOf(cell); if (n !== tf) { tf = n; paintTags(); } }); return cell; };
+
 function chip(tg) {
   const b = h('button', { class: 'fs-tag', type: 'button', tabindex: '-1', dataset: { id: tg.id } }, tg.name);
   b.classList.toggle('is-on', draft.tags.includes(tg.id));
   b.setAttribute('aria-pressed', String(draft.tags.includes(tg.id)));
   const cell = { b, id: tg.id, kind: 'tag' };
   b.addEventListener('click', () => { tf = tagCells.indexOf(cell); toggleTag(); });
-  b.addEventListener('pointerenter', () => { if (!hoverOk()) return; const n = tagCells.indexOf(cell); if (n !== tf) { tf = n; paintTags(); } });
-  return cell;
+  return hovered(cell);
 }
 
 /** Row and column of every cell: chips fill a grid of COLS columns, other cells sit alone. */
@@ -203,7 +205,7 @@ function drawTags(from = false) {
   const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => { drawMain(); } }, t('sheet.back'));
   const empty = !chips.length ? h('p', { class: 'fs-hint' }, t('sheet.metaFail')) : null;
   el.replaceChildren(h('div', { class: 'fs-panel' }, h('h2', { class: 'fs-title' }, t('sheet.tags')), h('p', { class: 'fs-hint top' }, t('sheet.tagsHint')), empty, grid, tagList().length ? more : null, done));
-  tagCells = [...chips, ...(tagList().length ? [{ b: more, id: null, kind: 'all' }] : []), { b: done, id: null, kind: 'done' }];
+  tagCells = [...chips, ...(tagList().length ? [hovered({ b: more, id: null, kind: 'all' })] : []), hovered({ b: done, id: null, kind: 'done' })];
   place();
   tf = Math.max(0, tagCells.findIndex((c) => (from ? c.kind === 'all' : c.kind === 'tag' && draft.tags.includes(c.id))));
   tcol = tagCells[tf].col;
@@ -217,7 +219,7 @@ function drawAllTags(press = false) {
   const grid = h('div', { class: 'fs-tags' });
   const none = h('p', { class: 'fs-hint', hidden: true }, t('sheet.tagNone'));
   const done = h('button', { class: 'fs-btn primary fs-done', type: 'button', tabindex: '-1', onclick: () => drawTags(true) }, t('sheet.back'));
-  const inputCell = { b: find, id: null, kind: 'input' }, doneCell = { b: done, id: null, kind: 'done' };
+  const inputCell = { b: find, id: null, kind: 'input' }, doneCell = hovered({ b: done, id: null, kind: 'done' });
   const all = sortTags(tagList());
   const fill = () => {
     const q = normalize(find.value.trim());

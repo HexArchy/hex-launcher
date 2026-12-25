@@ -59,3 +59,19 @@ test('a catalogue that cannot be reached marks its button, unless one chose a ga
   await sleep(80);
   assert.match(focus(), /Seen/, 'chosen by hand: it stays');
 });
+
+test('the mouse takes the mark along to a button: one is white, the marked one', async () => {
+  const { state } = await import(UI + 'state.js');
+  state.input = 'mouse';
+  openFilters(defaultQuery(), { genres: [], tags: [{ id: 1, name: 'One' }] }, () => {});
+  await sleep(620);   // a sheet that slides in under a resting pointer takes no hover
+  const enter = (el) => el.on.pointerenter.forEach((f) => f());
+  const sel = () => app.querySelectorAll('.fs-btn').filter((b) => b.classList.contains('sel') || b.classList.contains('focus'));
+  assert.equal(sel().length, 0);
+  const [show, reset] = app.querySelectorAll('.fs-btn');
+  for (const b of [reset, show]) { enter(b); assert.deepEqual(sel(), [b]); }
+  sheetCommand('first'); sheetCommand('accept');
+  const [all, done] = app.querySelectorAll('.fs-btn');
+  for (const b of [done, all]) { enter(b); assert.deepEqual(sel(), [b]); }
+  closeFilters();
+});
