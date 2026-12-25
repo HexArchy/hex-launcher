@@ -314,8 +314,8 @@ Nothing of this was seen on a real device. Please write down what happens at eac
 | `tauri.linux.conf.json` | AppImage (GStreamer bundled for trailers), deb and rpm (WebKitGTK 4.1, appindicator; codecs, portal, `pactl`, `notify-send` and fonts are recommended) | PNG icons, AppStream metainfo and desktop entry in `linux/`; drops the Playnite PowerShell resource |
 | `tauri.macos.conf.json` | `app` + `dmg` | macOS 11+, hardened runtime, dmg layout and background (`installer/dmg.tiff`, 1x and 2x); `icon.icns` holds every size up to 1024. The layout is set by the Finder through AppleScript; with `CI=true` Tauri leaves it out unless `TAURI_BUNDLER_DMG_IGNORE_CI=true` (`release.yml` sets it). A build without an Apple identity needs `"signingIdentity": "-"`, or macOS calls the downloaded app damaged |
 
-- `release.yml` runs on a `v*` tag: Windows always, as two files (the setup program with the NSIS installer inside, and the NSIS installer alone for the updater and winget); macOS dmg signed and notarized when the `APPLE_*` secrets exist (otherwise an unsigned
-  arm64 dmg that `latest.json` never lists); Linux AppImage / deb / rpm only when the repository variable `BUILD_LINUX` is `true`.
+- `release.yml` runs on a `v*` tag: Windows always, as two files (the setup program with the NSIS installer inside, and the NSIS installer alone for the updater and winget); macOS dmg signed and notarized when the `APPLE_*` secrets exist (otherwise unsigned
+  arm64 and x86_64 dmgs that `latest.json` never lists); Linux AppImage / deb / rpm unless the repository variable `BUILD_LINUX` is `false`.
 - One `latest.json` lists every platform that was built (`windows-x86_64`, `darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`, and
   `linux-x86_64-deb` / `-rpm` when the bundler signed them). `linux-x86_64` is the AppImage: an installed deb or rpm looks for its own name in the
   list only (`updater.rs::fits`) and stays without an update when it is not there. The same updater key (`TAURI_SIGNING_PRIVATE_KEY`) signs every platform.

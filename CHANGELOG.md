@@ -3,7 +3,7 @@
 All notable changes to Hex Launcher. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 The release workflow takes the GitHub release notes from the section of the tagged version, so every release needs a `## [x.y.z]` heading here.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-25
 
 ### In short
 - Install, update and move games without leaving Hex

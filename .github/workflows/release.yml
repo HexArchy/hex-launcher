@@ -3,9 +3,9 @@
 # Flow:  verify (no secrets) -> plan + build (environment "release": required reviewer, signing secrets) -> publish.
 #   * Windows (always), two files: HexLauncher-Setup-<ver>.exe is what people download (crates/hex-setup, the NSIS installer inside);
 #     HexLauncher-<ver>-windows-x64-plain.exe is that NSIS installer alone, for the updater (latest.json), winget and scripts.
-#   * macOS dmg: signed and notarized when the APPLE_* secrets exist; otherwise an UNSIGNED arm64 dmg (HexLauncher-<ver>-darwin-aarch64-unsigned.dmg,
+#   * macOS dmg: signed and notarized when the APPLE_* secrets exist; otherwise two UNSIGNED dmgs (HexLauncher-<ver>-darwin-aarch64-unsigned.dmg and -x86_64-,
 #     right-click > Open on first start) that is never listed in latest.json, so the updater never offers it to macOS installs.
-#   * Linux AppImage / deb / rpm: only if the repository variable BUILD_LINUX is "true" (the packages build in ci.yml, job bundle).
+#   * Linux AppImage / deb / rpm: unless the repository variable BUILD_LINUX is "false".
 #   * Updater artifacts are signed with TAURI_SIGNING_PRIVATE_KEY; latest.json lists every platform that was built.
 #   * There is no Authenticode / code-signing certificate for Windows (owner decision): Windows SmartScreen shows "Unknown publisher"
 #     (README, FAQ). Integrity comes from SHA256SUMS.txt, the updater signature and the build provenance attestation.
@@ -79,13 +79,14 @@ jobs:
             m="$m"',{"plat":"darwin-aarch64","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"app,dmg"}'
             m="$m"',{"plat":"darwin-x86_64","os":"macos-latest","target":"x86_64-apple-darwin","bundles":"app,dmg"}'
           else
-            echo "::notice::APPLE_* secrets not set: building an UNSIGNED macOS dmg (not in latest.json)"
+            echo "::notice::APPLE_* secrets not set: building UNSIGNED macOS dmgs (not in latest.json)"
             m="$m"',{"plat":"darwin-aarch64-unsigned","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"dmg","unsigned":"true"}'
+            m="$m"',{"plat":"darwin-x86_64-unsigned","os":"macos-latest","target":"x86_64-apple-darwin","bundles":"dmg","unsigned":"true"}'
           fi
-          if [ "$BUILD_LINUX" = "true" ]; then
+          if [ "$BUILD_LINUX" != "false" ]; then
             m="$m"',{"plat":"linux-x86_64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","bundles":"appimage,deb,rpm"}'
           else
-            echo "::notice::BUILD_LINUX is not 'true': Linux build skipped"
+            echo "::notice::BUILD_LINUX is 'false': Linux build skipped"
           fi
           echo "matrix={\"include\":$m]}" >> "$GITHUB_OUTPUT"
 
