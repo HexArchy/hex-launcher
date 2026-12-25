@@ -17,11 +17,11 @@ export function mountEdges(root) {
   let v = 0;
   const value = h('span', { class: 'ed-value', role: 'status' });
   const step = (dir) => { v = Math.max(0, Math.min(EDGE_MAX, v + dir * STEP)); setScreenEdges(v); paint(); };
-  const more = h('button', { class: 'ed-step ringable', type: 'button', 'aria-label': t('ed.in'), onclick: () => step(1) }, h('span', { 'aria-hidden': 'true' }, '−'));
-  const less = h('button', { class: 'ed-step ringable', type: 'button', 'aria-label': t('ed.out'), onclick: () => step(-1) }, h('span', { 'aria-hidden': 'true' }, '+'));
+  const less = h('button', { class: 'ed-step ringable', type: 'button', 'aria-label': t('ed.out'), onclick: () => step(-1) }, h('span', { 'aria-hidden': 'true' }, '−'));
+  const more = h('button', { class: 'ed-step ringable', type: 'button', 'aria-label': t('ed.in'), onclick: () => step(1) }, h('span', { 'aria-hidden': 'true' }, '+'));
   const done = h('button', { class: 'cbtn on ed-done', type: 'button', onclick: () => leave() }, t('hint.done'));
   root.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: 'ed-corner ed-' + c, 'aria-hidden': 'true' })),
-    h('div', { class: 'ed-box' }, h('h1', { class: 'ed-title' }, t('set.w.edges')), h('p', { class: 'ed-text' }, t('ed.text')), h('div', { class: 'ed-row' }, more, value, less), done));
+    h('div', { class: 'ed-box' }, h('h1', { class: 'ed-title' }, t('set.w.edges')), h('p', { class: 'ed-text' }, t('ed.text')), h('div', { class: 'ed-row' }, less, value, more), done));
 
   function paint() { value.textContent = edgeText(v); more.disabled = v >= EDGE_MAX; less.disabled = v <= 0; }
   function leave() {
@@ -41,8 +41,8 @@ export function mountEdges(root) {
 
   return {
     command(cmd) {
-      if (cmd === 'up' || cmd === 'right') step(-1);   // outwards: the picture grows
-      else if (cmd === 'down' || cmd === 'left') step(1);
+      if (cmd === 'up' || cmd === 'right') step(1);   // the number between the buttons grows
+      else if (cmd === 'down' || cmd === 'left') step(-1);
       else if (cmd === 'accept' || cmd === 'back') leave();
       return true;
     },

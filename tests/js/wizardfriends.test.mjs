@@ -38,6 +38,13 @@ test('friends that a sign-in on the page switched on are agreed to with it; whoe
   await xboxSignOut();
 });
 
+test('the pages of "more": Back leads to the row of the menu, or to the search that opened them', async () => {
+  const leave = async (wizardMore) => { set({ overlay: null }); await wait(5); set({ overlay: 'wizard', wizardMore }); await wait(100); press('back'); await wait(20); return state.overlay; };
+  assert.equal(await leave(true), 'settings');
+  assert.equal(await leave('search'), null, 'the search comes back by itself');
+  set({ overlay: null }); await wait(5);
+});
+
 test('an Xbox session that could not be removed is told, on signing out and on signing in', async () => {
   const { api } = await import('../../crates/hex-app/ui/js/ipc.js');
   const { xboxSignIn } = await import('../../crates/hex-app/ui/js/friends.js');

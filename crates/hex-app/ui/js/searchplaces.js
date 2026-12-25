@@ -61,7 +61,7 @@ export const PLACES = {
   volume: ['couch.volume', () => openCouch(), null, 'couch.title'],
   output: ['couch.output', () => openCouch(), null, 'couch.title'],
   // a build that updates itself has a row for it
-  playnite: ['wz.p.title', () => set({ overlay: 'wizard', wizardMore: true }), () => adult() && playniteFound(), 'set.title'],
+  playnite: ['wz.p.title', () => set({ overlay: 'wizard', wizardMore: 'search' }), () => adult() && playniteFound(), 'set.title'],
   update: ['upd.place', { page: 'system', key: 'about' }, () => adult() && state.updCheck.phase === 'none', 'set.cat.system'],
 };
 

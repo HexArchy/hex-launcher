@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { state, subscribe, feature, isChild } from '../state.js';
 import { toast } from './toast.js';
 import { openMenu, openSub } from './menu.js';
+import { middleNames } from './glyphs.js';
 
 /** What holds on this PC, once somebody has asked; the search and the page go by it. */
 let view = null;
@@ -22,8 +23,8 @@ export function ingamePage(el, rerender, frames = () => []) {
     try { view = await api.ingameSet(change); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
     busy = false; rerender();
   }
-  const choice = (key, list, now, name) => ({ key, kind: 'action', chev: true, value: t(name + now),
-    run: () => openMenu(el(key), list.map((x) => ({ check: x === now, label: t(name + x), run: () => save({ [key]: x }) })), { title: t('ing.' + key) }) });
+  const choice = (key, list, now, name) => ({ key, kind: 'action', chev: true, value: t(name + now, middleNames()),
+    run: () => openMenu(el(key), list.map((x) => ({ check: x === now, label: t(name + x, middleNames()), run: () => save({ [key]: x }) })), { title: t('ing.' + key) }) });
   return {
     load: async () => { await askIngame(); rerender(); },
     ready: () => !!view || !feature('ingame'),

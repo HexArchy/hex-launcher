@@ -154,11 +154,13 @@ html:not(.kbd) .ringable:hover::after { opacity: 1; }
 
 /* reduced motion ("Меньше движения" in Settings, or the system setting): no movement, no scaling, no looping; only short opacity fades remain */
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation: none !important; scroll-behavior: auto !important; }
+.reduce-motion :is(.empty.wait b, .sdim.wait, .st-info[data-key="wait"]) { animation: fadein 1ms linear 500ms backwards !important; }   /* a word for waiting still waits its half second */
 .reduce-motion .bg-layer, .reduce-motion .screen, .reduce-motion .overlay, .reduce-motion .menu-list, .reduce-motion .toast, .reduce-motion .ask, .reduce-motion .fsheet {
   transition-property: opacity !important; transition-duration: 120ms !important; }
 .reduce-motion .bg-layer, .reduce-motion .bg-layer.in, .reduce-motion .bg-layer.out { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation: none !important; scroll-behavior: auto !important; }
+  :is(.empty.wait b, .sdim.wait, .st-info[data-key="wait"]) { animation: fadein 1ms linear 500ms backwards !important; }
   .bg-layer, .screen, .overlay, .menu-list, .toast, .ask, .fsheet { transition-property: opacity !important; transition-duration: 120ms !important; }
   .bg-layer, .bg-layer.in, .bg-layer.out { transform: none; }
 }

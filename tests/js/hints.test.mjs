@@ -56,6 +56,14 @@ test('A list of rows: "Actions" only for a row that has some, no A for a row tha
   assert.deepEqual(list(row({ dataset: { kind: 'item' } })), { back: 'hint.back' });
 });
 
+test('The games of a child: "mark" on a game, "select" on the button above and on a page with none', () => {
+  const kid = (...kids) => bar({ overlay: 'kidgames' }, h('div', { id: 'kidgames' }, ...kids)).accept;
+  const empty = (hidden) => { const e = h('div', { class: 'empty-page' }); e.hidden = hidden; return e; };
+  assert.equal(kid(h('button', { class: 'cbtn' }), empty(true)), 'hint.mark');
+  assert.equal(kid(h('button', { class: 'cbtn focus' }), empty(true)), 'hint.select');
+  assert.equal(kid(h('button', { class: 'cbtn' }), empty(false)), 'hint.select');
+});
+
 test('Moving a row: the bar has the arrows and "done", nothing about leaving', () => {
   const at = (cls) => bar({ overlay: 'arrange' }, h('div', { id: 'arrange', class: cls }));
   assert.deepEqual(at(''), { accept: 'hint.select', menu: 'set.h.move', back: 'hint.back' });

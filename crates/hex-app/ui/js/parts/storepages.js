@@ -2,7 +2,7 @@
 // page of one account. The rows of the accounts are in accplat.js, the setup of a launcher that is missing in getlauncher.js.
 import { t, plural } from '../i18n.js';
 import { api } from '../ipc.js';
-import { state, set, isChild, launcherFound, launcherGameCount, launcherInfo } from '../state.js';
+import { state, feature, set, isChild, launcherFound, launcherGameCount, launcherInfo } from '../state.js';
 import { sourceName, sourceApp, byLauncherOrder, gamesCountText, NOT_A_STORE } from '../util.js';
 import { setLauncherEnabled, loadAccounts, loadThirdParty, openThirdParty, openLauncher, rescanLaunchers } from '../actions.js';
 import { loadFriendsCfg, setFriendsCfg, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
@@ -100,8 +100,9 @@ export function createStorePages(s) {
   function showStore(p) {
     s.show('store-' + p);
     if (isOff(p) || isBusy(p)) return;
-    const over = platformAccounts(p).find(gone);
+    const list = platformAccounts(p), over = list.find(gone), used = list.find((a) => a.active);
     if (over) rl.focusKey('acc-' + over.id); else if (storeValue(p) === t('acc.signIn')) rl.focusKey('add-' + p);
+    else if (list.length > 1 && used && feature('steamSwitch')) rl.focusKey('acc-' + used.id);   // the row names the account in use: to another one
   }
 
   function stores() {
@@ -131,7 +132,15 @@ export function createStorePages(s) {
     if (!m.connected) return platformAccounts(p).length && !m.busy ? [{ ...row, kind: 'action', desc: t('set.f.steamNeed'), value: m.actionLabel, run: m.act }] : [];
     const on = c.enabled && m.on;
     return [{ ...row, kind: 'toggle', on, desc: t(!c.enabled ? 'fr.off' : m.viaKey ? 'set.f.viaKey' : 'st.friendsHint'),
-      run: async () => { await setFriendsCfg({ platform: p, on: !on }); if (!c.enabled) await setFriendsCfg({ enabled: true }); } }];
+      run: async () => {
+        if (c.enabled) { await setFriendsCfg({ platform: p, on: !on }); return; }
+        // with friends off as a whole the switch of every store showed off: only this one comes on
+        const others = (now) => friendPlatforms(now).filter((x) => x.platform !== p && x.on);
+        for (const x of others(c)) await setFriendsCfg({ platform: x.platform, on: false });
+        if (others(state.friendsCfg).length) return;   // not saved
+        await setFriendsCfg({ platform: p, on: true });
+        await setFriendsCfg({ enabled: true });
+      } }];
   }
 
   async function saveExtras(patch) {

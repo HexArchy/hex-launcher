@@ -140,8 +140,9 @@ export function mountSettings(root) {
   }
   const keepTop = () => { const r = rl.current(); if (r) topKey[top] = r.key; };
   /** What page `p` was opened over from outside of Settings. */
-  const outside = (p) => (cameFrom && cameFrom.page === p && !cameFrom.below ? { overlay: cameFrom.overlay, at: cameFrom.at } : null);
-  const outAgain = () => returnTo(cameFrom);
+  const outside = (p) => (cameFrom && cameFrom.page === p && !cameFrom.below ? { overlay: cameFrom.overlay, at: cameFrom.at, under: cameFrom.under || null } : null);
+  let led = null;        // the screen a page of here led to, until there is none over Home
+  const outAgain = () => { const out = cameFrom; cameFrom = out.under || null; returnTo(out); };
   const goBack = () => {
     if (cameFrom && page === cameFrom.page && cameFrom.below) {
       const { below, before } = cameFrom;
@@ -444,11 +445,14 @@ export function mountSettings(root) {
       const on = state.overlay === 'settings', last = before;
       before = state.overlay;
       root.hidden = !on;
+      if (last === 'settings' || !state.overlay) led = state.overlay;
       if (on) {
         const at = takeOverlayAt();   // back from the screen a row opened: the same page and row
         const { page: want, key: row } = at ? arrive(at.page, at.key) : arrive(state.settingsPage); state.settingsPage = null;
         fresh.clear();
-        cameFrom = !at ? null : at.out ? { page: want, ...at.out } : at.from ? { page: want, overlay: 'search', at: at.from } : cameFrom && cameFrom.overlay === last ? null : cameFrom;   // `at` without them: back from a screen of this page. Left by its own Back it is no way to go again: the two would lead to each other for ever
+        // a tile of the menu leads back here without `at`; Start on its screen opens the menu once more, and the way out of the first one waits under it
+        cameFrom = !at ? (last && cameFrom && TOPS.includes(cameFrom.page) && cameFrom.overlay !== last ? cameFrom : null)
+          : at.out ? { page: want, under: led && led === last ? cameFrom : null, ...at.out } : at.from ? { page: want, overlay: 'search', at: at.from } : cameFrom && cameFrom.overlay === last ? null : cameFrom;   // `at` without them: back from a screen of this page. Left by its own Back it is no way to go again: the two would lead to each other for ever
         rl.reset(); lost.clear(); parts.clear(); if (!isChild()) loadAccounts(); read('profiles');
         const known = !!pages[split(want)[0]], way = known ? [want] : ['menu'];   // every page on the way there: Back walks the same way out
         while (parentOf(way[0])) way.unshift(parentOf(way[0]));
@@ -458,7 +462,7 @@ export function mountSettings(root) {
         if (row) { if (rl.el(row)) rl.focusKey(row); else wantKey = row; }
         requestAnimationFrame(() => root.classList.add('shown'));
       } else { if (!page && root.classList.contains('shown')) keepTop(); root.classList.remove('shown'); }
-    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('noVoice') || keys.has('launcherSetup') || keys.has('launcherOffers') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('updCheck') || keys.has('addonVer') || keys.has('family') || (page === 'addon' && keys.has('addonDownloads')) || keys.has('thirdParty') || keys.has('streaming'))) render();
+    } else if (state.overlay === 'settings' && (keys.has('settings') || keys.has('fullscreen') || keys.has('refreshing') || keys.has('components') || keys.has('libVer') || keys.has('accounts') || keys.has('accLost') || keys.has('noVoice') || keys.has('launcherSetup') || keys.has('launcherOffers') || keys.has('steamAcc') || keys.has('friendsCfg') || keys.has('steamKeySet') || keys.has('shopSettings') || keys.has('notes') || keys.has('updCheck') || keys.has('addonVer') || keys.has('family') || (page === 'addon' && keys.has('addonDownloads')) || (page === 'ingame' && keys.has('padKind')) || keys.has('thirdParty') || keys.has('streaming'))) render();
     if (keys.has('addonVer') && state.overlay === 'settings' && page === 'pictures') load.pictures();   // a theme add-on switched off / removed: refresh the theme list
   });
 

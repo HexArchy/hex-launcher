@@ -66,7 +66,8 @@ export function mountWizard(root) {
     if (to === 'prepare') startPrepare();
   };
   const next = () => { if (mode === 'more' && idx() === order.length - 1) finishMore(); else go(order[Math.min(order.length - 1, idx() + 1)]); };
-  const toMenu = () => set({ overlay: 'settings', settingsPage: 'offer' });   // the focus is on its row again
+  let bySearch = false;                          // "more", opened by a result of the search: it comes back by itself once this closes
+  const toMenu = () => set(bySearch ? { overlay: null } : { overlay: 'settings', settingsPage: 'offer' });   // the focus is on its row again
   const prev = () => { if (idx() > 0) go(order[idx() - 1]); else if (mode === 'more') toMenu(); else if (canBack()) set({ overlay: null }); };
   const canBack = () => step !== 'prepare' && (idx() > 0 || mode === 'more' || isOnboarded());   // the very first screen and the last one have nowhere to go back to
   const comp = () => state.components[AI] || null;
@@ -407,7 +408,7 @@ export function mountWizard(root) {
   }
 
   async function finishMore() {
-    set({ overlay: null, screen: 'home' });
+    set({ overlay: null, ...(bySearch ? {} : { screen: 'home' }) });
     await commit();
   }
 
@@ -499,6 +500,7 @@ export function mountWizard(root) {
     draft.language = null; draft.disabled = new Set(s.disabledSources || []); draft.downloadArt = s.downloadArt !== false;
     draft.fullscreen = !!(state.fullscreen || s.startFullscreen); draft.winPicked = false; draft.autostart = !!s.autostart; draft.ai = !!s.aiUpscale;
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false; hereSig = ''; bySofa = false; sofaFull = true;
+    bySearch = state.wizardMore === 'search';
     mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
     playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0; seen.clear();
     fd.before = null; fd.init = false; fd.seen = false; fd.off = new Set();

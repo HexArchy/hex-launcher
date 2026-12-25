@@ -6,6 +6,7 @@ import { settings } from './helpers/settings.mjs';
 
 const { api, state, set, wait, view, rows, open, keys, focused, title } = await settings('#settings&screens&nonotes&steam&sm&itch');
 const { t } = await import('../../crates/hex-app/ui/js/i18n.js');
+const { platformAccounts } = await import('../../crates/hex-app/ui/js/parts/accplat.js');
 
 const lib = await api.getLibrary();
 set({ games: lib.games, launchers: lib.launchers, dlStores: await api.downloadsStores() });
@@ -49,6 +50,17 @@ test('the page of a store starts where its row points: on the sign-in, never on 
   assert.equal(await start('epic', { accounts: { epic: inn('KnightX') } }), 'show', 'nothing to do: the top');
   assert.equal(await start('epic', { off: ['epic'] }), 'show', 'a hidden store: to show it again');
   assert.equal(await start('riot'), 'show');
+  assert.equal(await start('steam'), 'acc-' + platformAccounts('steam').find((a) => a.active).id, 'several accounts: on the one in use, the others beside it');
+});
+
+test('an account whose password Steam asks for: the word about it stands at the way to play from it', async () => {
+  const steamAcc = state.steamAcc, other = { ...steamAcc.accounts.find((a) => !a.active), remembered: false };
+  await on('store-steam');
+  set({ steamAcc: { ...steamAcc, accounts: steamAcc.accounts.map((a) => (a.steamId === other.steamId ? other : a)) } }); await wait(20);
+  row('acc-' + platformAccounts('steam').find((a) => a.steam && a.steam.steamId === other.steamId).id).el.click(); await wait(20);
+  assert.equal(row('act-active').desc, t('sw.needsPw'));
+  assert.ok(!row('st-pc').value.includes(t('sw.needsPw')));
+  set({ steamAcc });
 });
 
 test('a sign-in on its way can be stopped, a failed one says why', async () => {
@@ -131,6 +143,23 @@ test('friends of a store: a switch once somebody is signed in, and it also ends 
   row('friends').el.click(); await wait(20);
   api.friendsSetConfig = real;
   assert.deepEqual(asked, [{ platform: 'epic', on: true }, { enabled: true }]);
+});
+
+test('friends of one store, with friends off as a whole: the other stores stay off, as their switches said', async () => {
+  await on('store-epic', { accounts: { epic: inn('KnightX') } });
+  const real = api.friendsSetConfig, asked = [], platform = (platform, on, connected = true) => ({ platform, connected, on, name: 'x' });
+  const start = { enabled: false, platforms: [platform('epic', true), platform('steam', true), platform('ea', false), platform('xbox', true, false)] };
+  const press = async (answer) => {
+    asked.length = 0;
+    set({ friendsCfg: structuredClone(start) }); await wait(20);
+    api.friendsSetConfig = async (p) => { asked.push(p); return answer(p); };
+    row('friends').el.click(); await wait(30);
+  };
+  await press((p) => ({ ...state.friendsCfg, ...('enabled' in p ? p : { platforms: state.friendsCfg.platforms.map((x) => (x.platform === p.platform ? { ...x, on: p.on } : x)) }) }));
+  assert.deepEqual(asked, [{ platform: 'steam', on: false }, { platform: 'epic', on: true }, { enabled: true }]);
+  await press(() => Promise.reject(new Error('no')));
+  assert.deepEqual(asked, [{ platform: 'steam', on: false }], 'not saved: nothing comes on');
+  api.friendsSetConfig = real;
 });
 
 test('a child has nothing of this', async () => {

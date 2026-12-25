@@ -108,7 +108,7 @@ export function mountKidGames(root) {
     picked = new Set(list.filter(allowed).map((g) => g.id));
     before = [...picked].sort().join(); byMenu = false; onHead = false; focus = list[0] ? list[0].id : null;
     title.textContent = t('kg.title', { name: job.name });
-    empty.show(list.length ? null : { title: t('kg.empty'), hint: t('lib.emptyScanHint'), acts: [{ label: t('lib.rescan'), run: async () => { await refresh(); if (state.overlay === 'kidgames') open(); } }] });
+    empty.show(list.length ? null : { title: t('kg.empty'), hint: t('lib.emptyScanHint'), acts: [{ label: t('set.lib.now'), run: async () => { await refresh(); if (state.overlay === 'kidgames') open(); } }] });
     many.hidden = !list.length;
     rated = { board: '', steps: [], ages: {} }; missed = 0;
     paintAges();

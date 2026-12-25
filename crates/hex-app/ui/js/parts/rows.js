@@ -122,7 +122,7 @@ export function createRows(list) {
         if (r.kind === 'info' || r.kind === 'head') { el.textContent = r.label; el.classList.toggle('quiet', !!r.quiet); el.classList.toggle('sub', !!r.sub); el.dataset.key = r.key; } else fill(el, r);
         return [r.key, el];
       });
-      if (!same) { els.clear(); nodes.forEach(([k, e]) => els.set(k, e)); list.replaceChildren(...nodes.map(([, e]) => e)); if (animate) enter(nodes.map(([, e]) => e)); }
+      if (!same) { els.clear(); nodes.forEach(([k, e]) => els.set(k, e)); list.replaceChildren(...nodes.map(([, e]) => e)); if (animate) enter(nodes.map(([k, e]) => (k === 'wait' ? null : e))); }   // the word for waiting comes later, by css
       paint();
       if (want && focusKeyIdx(want) >= 0) { fi = focusKeyIdx(want); want = null; paint(); }
     },
