@@ -399,7 +399,7 @@ const ru = {
   'soc.copied': 'Текст скопирован', 'soc.copiedOpen': 'Текст скопирован: вставьте его в чат', 'soc.copyFail': 'Не удалось скопировать текст', 'soc.checkFail': 'Не удалось проверить игру',
   'soc.m.same': 'Приглашаю поиграть в {g} в {a}.', 'soc.m.cross': 'Приглашаю поиграть в {g}. У меня игра в {a}, играть вместе можно и из {b}.', 'soc.m.store': 'Приглашаю поиграть в {g}. Чтобы играть вместе, игра нужна в {p}.', 'soc.m.plain': 'Приглашаю поиграть в {g}. У меня игра в {a}.', 'soc.m.account': 'Понадобится аккаунт {a}.', 'soc.m.join': 'Присоединиться ко мне: {l}',
   'soc.j.now': 'Играет в {g}. Можно присоединиться', 'soc.j.later': 'Позже', 'soc.j.focus': 'К карточке',
-  'soc.e.gone': 'Присоединиться уже нельзя: сессия закрыта или закончилась', 'soc.e.busy': 'Сначала закройте игру, которая сейчас запущена', 'soc.e.install': 'Сначала установите игру из Steam', 'soc.e.steam': 'Steam сейчас не отвечает. Попробуйте позже', 'soc.e.expired': 'Войдите в Steam снова', 'soc.e.any': 'Не удалось присоединиться',
+  'soc.e.gone': 'Присоединиться уже нельзя: сессия закрыта или закончилась', 'soc.e.busy': 'Сначала закройте игру, которая сейчас запущена', 'soc.closeAsk': 'Закрыть «{t}» и присоединиться?', 'soc.closeDo': 'Закрыть и присоединиться', 'soc.e.install': 'Сначала установите игру из Steam', 'soc.e.steam': 'Steam сейчас не отвечает. Попробуйте позже', 'soc.e.expired': 'Войдите в Steam снова', 'soc.e.any': 'Не удалось присоединиться',
   'soc.set': 'Говорить, когда можно присоединиться',
   'soc.setCardHint': 'Карточка, когда друг в Steam открыл сессию в игре, которая у вас есть. Не во время игры',
 };
@@ -427,7 +427,7 @@ const en = {
   'soc.copied': 'Text copied', 'soc.copiedOpen': 'Text copied: paste it into the chat', 'soc.copyFail': 'Could not copy the text', 'soc.checkFail': 'Could not check the game',
   'soc.m.same': 'I invite you to play {g} on {a}.', 'soc.m.cross': 'I invite you to play {g}. I have it on {a}, and we can play together from {b} too.', 'soc.m.store': 'I invite you to play {g}. To play together we need it on {p}.', 'soc.m.plain': 'I invite you to play {g}. I have it on {a}.', 'soc.m.account': 'You will need a {a} account.', 'soc.m.join': 'Join me: {l}',
   'soc.j.now': 'Playing {g}. You can join', 'soc.j.later': 'Later', 'soc.j.focus': 'To the card',
-  'soc.e.gone': 'It is too late to join: the session is closed or over', 'soc.e.busy': 'Close the game that is running first', 'soc.e.install': 'Install the game from Steam first', 'soc.e.steam': 'Steam does not answer right now. Try again later', 'soc.e.expired': 'Sign in to Steam again', 'soc.e.any': 'Could not join',
+  'soc.e.gone': 'It is too late to join: the session is closed or over', 'soc.e.busy': 'Close the game that is running first', 'soc.closeAsk': 'Close "{t}" and join?', 'soc.closeDo': 'Close and join', 'soc.e.install': 'Install the game from Steam first', 'soc.e.steam': 'Steam does not answer right now. Try again later', 'soc.e.expired': 'Sign in to Steam again', 'soc.e.any': 'Could not join',
   'soc.set': 'Tell me when I can join',
   'soc.setCardHint': 'A card when a Steam friend opens a session in a game you have. Not while you play',
 };
