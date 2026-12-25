@@ -73,6 +73,8 @@ function inPage() {
     const zone = document.documentElement.classList.contains('in-zone');
     if (typing(layer)) return [...document.querySelectorAll('.osk .on, .osk .focus')].filter(seen);
     if (zone && layer.matches('.screen')) return ae && seen(ae) ? [ae] : [];
+    const head = layer.querySelector(':is(.st-back, .st-tab).is-focus');   // the arrow has the ring; the row it was reached from keeps a grey mark (js/backarrow.js)
+    if (head && seen(head)) return [head];
     let all = [...layer.querySelectorAll(MARKED)].filter((e) => e instanceof HTMLElement && seen(e) && !e.closest('.no-games .row'));
     if (!all.length && ae && layer.contains(ae) && ae !== layer && seen(ae)) all = [ae];
     return all.filter((e) => !all.some((x) => x !== e && x.contains(e)));   // a tile and its button are one

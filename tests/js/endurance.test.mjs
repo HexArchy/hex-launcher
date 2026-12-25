@@ -123,5 +123,8 @@ test('a search that finds nothing keeps the focus in its field', async () => {
   }
   field.blur();
   for (const c of ['right', 'left', 'down', 'up']) { search.command(c); assert.equal(document.activeElement, field, c); field.blur(); }
+  document.activeElement = document.body;   // on a result, and the browser takes back what was typed
+  for (const f of field.on.input) f({});
+  assert.equal(document.activeElement, field, 'undo');
   set({ overlay: null });
 });

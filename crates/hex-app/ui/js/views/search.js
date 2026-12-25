@@ -283,8 +283,8 @@ export function mountSearch(root) {
     focusResult(start(to) + Math.min(len[to] - 1, row + (to ? Math.min(col, colsOf(to) - 1) : 0)));
   }
 
-  input.addEventListener('input', (e) => { if (!unfinished(e)) run(); });
-  input.addEventListener('compositionend', run);
+  input.addEventListener('input', (e) => { if (!unfinished(e)) { run(); stay(); } });
+  input.addEventListener('compositionend', run);   // `stay`: Ctrl+Z of the browser changes the field also while a result has the focus
   input.addEventListener('focus', () => { if (fi >= 0) { fi = -1; paint(false); } });   // Tab came back to it: one ring at a time
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) enter(); }
