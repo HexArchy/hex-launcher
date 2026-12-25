@@ -345,11 +345,15 @@ impl Backend for AppBackend {
         if !view.enabled {
             return Err("The Friends panel is switched off in Hex.".into());
         }
+        if self.state().friends.in_the_dark() {
+            return Err("Hex has not read the friends' status recently. Open the Friends panel to refresh it.".into());
+        }
         let list: Vec<Value> = view
             .people
             .iter()
             .filter(|p| p.state.is_up() || p.game.is_some())
-            .map(|p| json!({ "name": p.name, "status": serde_json::to_value(p.state).unwrap_or(Value::Null), "playing": p.game.as_ref().map(|g| g.title.clone()), "platforms": p.accounts.iter().map(|a| a.platform.clone()).collect::<Vec<_>>() }))
+            // the account's own name: what the user calls a friend is nobody else's business
+            .map(|p| json!({ "name": p.accounts.first().map_or(&p.name, |a| &a.name), "status": serde_json::to_value(p.state).unwrap_or(Value::Null), "playing": p.game.as_ref().map(|g| g.title.clone()), "platforms": p.accounts.iter().map(|a| a.platform.clone()).collect::<Vec<_>>() }))
             .collect();
         Ok(json!({ "online": view.online, "inGame": view.in_game, "friends": list }))
     }

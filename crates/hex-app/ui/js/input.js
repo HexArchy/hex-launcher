@@ -2,7 +2,7 @@
 import { api, onBackendEvent } from './ipc.js';
 import { unitPx } from './scale.js';
 import { onBattery } from './power.js';
-import { state, set, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
+import { state, set, subscribe, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, blurMenu, openMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
@@ -20,7 +20,7 @@ import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, cachedScrollers, MARK } from './nav.js';
 import { mountTouch } from './touch.js';
 import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
-import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
+import { padKindOf, confirmsRight, createPads, pacer, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
 import { goToNext, canGoNext } from './undo.js';
 import { letterOf } from './keyname.js';
@@ -52,8 +52,20 @@ let remote = () => false;
 /** A step from the phone (js/phone.js): the same as a key or a button. */
 export const remoteCommand = (cmd) => remote(cmd);
 
+/** In full screen a pad has no pointer: it goes with the first press and is back with the mouse, a touch, or when the window loses the focus
+ *  (in a store's window the pad steers it). In a window it stays, somebody may look for it there. */
+export function mountPadCursor(root) {
+  let away = false;
+  const apply = () => root.classList.toggle('padcursor', !away && state.input === 'pad' && !!state.fullscreen);
+  subscribe((keys) => { if (keys.has('input') || keys.has('fullscreen')) apply(); });
+  window.addEventListener('blur', () => { away = true; apply(); });
+  window.addEventListener('focus', () => { away = false; apply(); });
+  apply();
+}
+
 export function mountInput(v) {   // v: the mounted views by name
   const root = document.documentElement;
+  mountPadCursor(root);
 
   const zones = () => ZONES[state.screen] || [];
   const items = (sel) => [...document.querySelector(sel).querySelectorAll(FOCUSABLE)].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
@@ -395,6 +407,19 @@ function mountGamepad(dispatch, root, stick) {
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
   const REPEAT = BIT.up | BIT.down | BIT.left | BIT.right | BIT.page;
   const pads = createPads();
+  // no system counts a pad as activity: without this the screen goes dark under the hands
+  const padUsed = pacer(30000, () => document.hasFocus(), () => { api.padTouched().catch(() => {}); });
+  // The charge is looked at after a press, every ten minutes (parts/padlow.js); sooner after coming back, or when the last look asks for it.
+  let lookedAt = -Infinity, lookAt = 0, low = null;
+  const lookIn = (ms) => { lookAt = Math.min(lookAt, lookedAt + ms); };
+  function lookAtCharge(now) {
+    if (now < lookAt) return;
+    lookedAt = now; lookAt = now + 600000;
+    setTimeout(async () => {
+      try { low ||= await import('./parts/padlow.js'); const ms = await low.look(); if (ms) lookIn(ms); } catch { /* no charge is known: nothing to say */ }
+    }, 1500);
+  }
+  window.addEventListener('focus', () => lookIn(120000));
   const cfg = { dead: 15, confirm: 'auto', kind: (p) => padKindOf(p.id, hidKind) };
 
   // The browser hands over the pad while another window has the focus too: a game, or the store's window the pad steers as a mouse
@@ -442,7 +467,7 @@ function mountGamepad(dispatch, root, stick) {
     last = t;
     // The right stick takes over only when it is really pushed, then keeps scrolling nearly down to the dead zone, so idle drift never counts.
     if (stickOn ? mag < 0.06 : mag < (state.input === 'pad' ? 0.18 : 0.4)) stickOn = false; else if (!stickOn) { stickOn = true; stickWoke = idleInput(); setMode('pad', true); }
-    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; if (!stickWoke) stick(sy, dt); }
+    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; padUsed(t); if (!stickWoke) stick(sy, dt); }
     if (act) noteActive(act);
     if (mask || stickOn) activeUntil = t + ACTIVE_MS;
     schedule(t);
@@ -471,10 +496,12 @@ function mountGamepad(dispatch, root, stick) {
   // false: the press only woke the interface (parts/idle.js), so holding it on does nothing either
   function fire(cmd) {
     lastPadAt = performance.now();
+    padUsed(lastPadAt);
     if (idleInput()) return false;
     if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
     try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
+    lookAtCharge(lastPadAt);
     return true;
   }
   const stop = () => { cancelAnimationFrame(raf); clearInterval(timer); raf = timer = 0; };
@@ -482,9 +509,18 @@ function mountGamepad(dispatch, root, stick) {
   const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, every = IDLE_MS); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (connected()) start(); });
   new MutationObserver(() => { if (parked()) stop(); else if (connected()) start(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  window.addEventListener('gamepadconnected', start);
+  window.addEventListener('gamepadconnected', () => {
+    start();
+    lookIn(120000);
+    if (low) low.padBack();
+    // Rust looks for it now, so the first press is felt; not when it has nothing to do with pads, and not beside a game: the pad is the game's
+    const playing = Object.values(state.running || {}).some((r) => r !== 'closing');
+    if (!playing && ((state.settings.vibration || 'soft') !== 'off' || (state.settings.lightBar || 'keep') !== 'keep')) api.hapticStatus().catch(() => {});
+  });
   window.addEventListener('gamepaddisconnected', () => {
-    if (!connected()) stop();
+    if (connected()) return;
+    stop();
+    if (low) low.padGone(connected, performance.now() - lastPadAt);
   });
   if (connected()) start();
 }

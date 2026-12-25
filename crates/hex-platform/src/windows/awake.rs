@@ -7,7 +7,9 @@ use crate::caps::Support;
 use crate::error::Result;
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
-use windows_sys::Win32::System::Power::{PowerClearRequest, PowerCreateRequest, PowerRequestSystemRequired, PowerSetRequest};
+use windows_sys::Win32::System::Power::{
+    PowerClearRequest, PowerCreateRequest, PowerRequestSystemRequired, PowerSetRequest, SetThreadExecutionState, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED,
+};
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{REASON_CONTEXT, REASON_CONTEXT_0};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
@@ -60,5 +62,10 @@ impl KeepAwake for WinAwake {
         let now = unsafe { (GetLastInputInfo(&mut i) != 0).then(|| GetTickCount())? };
         // both count milliseconds in 32 bits and start over after 49 days
         Some(Duration::from_millis(u64::from(now.wrapping_sub(i.dwTime))))
+    }
+
+    fn touched(&self) {
+        // SAFETY: takes flags only. Without ES_CONTINUOUS it sets the idle timers back once and leaves no request behind.
+        unsafe { SetThreadExecutionState(ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) };
     }
 }
