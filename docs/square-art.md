@@ -2,7 +2,7 @@
 
 Code: `crates/hex-store/src/squareart.rs`, UI side `ui/js/parts/art.js` (`fillFace`). Once per start, in the background, polite (one worker, a pause after every request).
 
-Per game (grouped by normalised title, nothing hardcoded: no id tables, no per-game mappings) the best available file wins:
+Per game (grouped by normalised title; by hand only one game that Xbox shows with an event banner, `overrides.rs`) the best available file wins:
 
 1. **Xbox / Microsoft Store** square `BoxArt` (`art-sq-xbox.jpg`): `displaycatalog.mp.microsoft.com` autosuggest + product, image from `store-images.s-microsoft.com`. No key, no account. A game installed from the Xbox app is asked for by its package first; there the package name must match, not the title.
 2. **PlayStation Store** square key art, image type 10, 1024 x 1024 (`art-sq-psn.jpg`): `store.playstation.com/store/api/chihiro/.../tumbler/US/en/999/<title>`, image hosts `apollo2.dl.playstation.net` / `vulcan.dl.playstation.net`. No key, no account. This is the older public catalogue endpoint of the store; it can change or disappear, then the step simply misses.

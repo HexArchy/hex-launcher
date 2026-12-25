@@ -448,6 +448,7 @@ fn main() {
             setup::heal_autostart();
             app.manage(state);
             app.manage(media::Media::open(app.handle()));
+            awake::after_restart(app.handle());
             // The window is created here (config has `create: false`) so the WebView2 profile lives in the base data root,
             // shared by all profiles together with the logs and the window position.
             let root = hex_store::Paths::default_root();

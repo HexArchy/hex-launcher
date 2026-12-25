@@ -642,6 +642,11 @@ pub fn working() -> bool {
     RUNNING.load(Ordering::SeqCst) || backup::working()
 }
 
+/// A panic becomes a failed run: it must not end the sync for the session.
+fn unharmed<T>(f: impl FnOnce() -> CmdResult<T>) -> CmdResult<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err("failed".into()))
+}
+
 /// A run with everything around it. Waits for a restore or another run to end.
 fn run(app: &AppHandle) -> CmdResult<()> {
     let _run = ONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -657,7 +662,7 @@ fn run(app: &AppHandle) -> CmdResult<()> {
     };
     RUNNING.store(true, Ordering::SeqCst);
     let _ = app.emit("sync-changed", ());
-    let r = run_with(&d, &c);
+    let r = unharmed(|| run_with(&d, &c));
     RUNNING.store(false, Ordering::SeqCst);
     let out = match r {
         Ok(r) => {
@@ -805,7 +810,7 @@ pub fn start_background(app: &AppHandle) {
                     within(READ_WAIT, move || syncfolder::seen(&f, crate::platform::get().clouds())).unwrap_or_default()
                 };
                 if run_due(&look, || Data::of(&app).is_ok_and(|d| pending(&d)), || seen() != seen_folder) {
-                    failed = run(&app).is_err();
+                    failed = unharmed(|| run(&app)).is_err();
                     seen_folder = seen();
                     last = Some(Instant::now());
                 }
@@ -1046,6 +1051,12 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_panic_is_a_failed_run() {
+        assert_eq!(unharmed::<()>(|| panic!("a run that breaks")), Err("failed".into()));
+        assert_eq!(unharmed(|| Ok(1)), Ok(1));
+    }
 
     #[test]
     fn a_hidden_window_leaves_the_folder_alone_but_sends_what_was_played() {
