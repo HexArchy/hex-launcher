@@ -13,8 +13,9 @@
 .ar-tile { position: relative; display: block; flex: none; }
 .ar-tile .face { position: absolute; inset: 0; overflow: hidden; border-radius: calc(18 * var(--u)); background: #1a1f28; }
 .ar-tile .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
-.ar-tile .ph { position: absolute; inset: 0; background: #181d26; }
-.ar-tile .ph span { display: none; }   /* a title would be too small to read here */
+.ar-tile .ph { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; background: #181d26; }
+.ar-tile .ph span { display: none; }   /* a title would be too small to read here: its first letter, as on a game page */
+.ar-tile .ph:not(.has-glyph)::before { content: attr(data-i); font-size: var(--fs-ctl); font-weight: 600; color: var(--text-quiet); }
 .ar-tile.wide { width: calc(220 * var(--u)); height: calc(130 * var(--u)); }
 .ar-tile.sq { position: absolute; left: 0; top: 0; width: calc(84 * var(--u)); height: calc(84 * var(--u)); }
 .ar-tile.sq .face { transform-origin: 0 0; transition: transform 320ms var(--ease); }
