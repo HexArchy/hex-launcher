@@ -78,15 +78,17 @@ fn store_id(name: &str) -> Option<&'static str> {
     })
 }
 
+/// Longer notes are cut: 220 characters of one are shown, and anybody can edit the page.
+const NOTE_MAX: usize = 4000;
+
 /// Wiki markup -> plain text: no references, templates or tags; links keep their words.
 fn plain(raw: &str) -> String {
     let mut s = String::new();
-    let mut rest = raw;
+    let mut rest = raw.char_indices().nth(NOTE_MAX).map_or(raw, |(at, _)| &raw[..at]);
     while !rest.is_empty() {
-        let low = rest.to_ascii_lowercase();
-        if low.starts_with("<ref") {
+        if rest.get(..4).is_some_and(|t| t.eq_ignore_ascii_case("<ref")) {
             let tag = rest.find('>').map_or(rest.len(), |i| i + 1);
-            let end = if rest[..tag].ends_with("/>") { tag } else { low.find("</ref>").map_or(rest.len(), |i| i + 6) };
+            let end = if rest[..tag].ends_with("/>") { tag } else { rest.to_ascii_lowercase().find("</ref>").map_or(rest.len(), |i| i + 6) };
             rest = &rest[end..];
         } else if rest.starts_with('<') {
             s.push(' ');
@@ -260,6 +262,17 @@ mod tests {
     }
     fn kind(mine: &str, friend: &str, n: &Net) -> Kind {
         judge(mine, friend, Some(n)).kind
+    }
+
+    /// Everybody can edit the wiki: a note without an end costs no more than a normal one.
+    #[test]
+    fn a_huge_note_is_read_only_as_far_as_it_is_shown() {
+        let huge = format!("Requires a SHiFT account. {}", "x".repeat(150_000));
+        let at = std::time::Instant::now();
+        let n = page(&format!("|crossplay = true\n|crossplay notes = {huge}"), &[("Steam", "Account", &huge)]);
+        assert!(at.elapsed() < std::time::Duration::from_secs(2), "{:?}", at.elapsed());
+        assert_eq!(n.accounts.get("steam").map(String::as_str), Some("SHiFT"));
+        assert_eq!(n.note.map(|t| t.chars().count()), Some(220));
     }
 
     #[test]
