@@ -95,4 +95,11 @@ test('Trim: nothing is saved before something was cut off', async () => {
   trim.command('up'); trim.command('right');
   assert.equal(off(), 'true');
   trim.dispose();
+  // a clip is 6.03 long, the page and the mouse count in tenths: 6.0 is the whole of it
+  const odd = openTrim(root, { path: '/v/b.mp4' }, { secs: 6.03, starts: [0] }, { muted: true, onClose() {}, onHints() {} });
+  odd.command('left');
+  assert.equal(off(), 'true');
+  odd.command('left');
+  assert.equal(off(), 'false');
+  odd.dispose();
 });

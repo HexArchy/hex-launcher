@@ -15,7 +15,7 @@ export function openTrim(root, it, info, { muted, onClose, onHints }) {
   const starts = info.starts.filter((s) => s <= info.secs - SHORTEST);
   let first = 0, to = info.secs, cur = 0, playing = 0, saving = false, gone = false;
   const from = () => starts[first];
-  const whole = () => first === 0 && to === info.secs;   // nothing is cut off yet: there is nothing to save
+  const whole = () => first === 0 && tenth(to) >= tenth(info.secs);   // nothing is cut off yet: there is nothing to save. By tenths: the mouse sets the end so
 
   const video = h('video', { class: 'tr-video', playsinline: true, preload: 'auto' });
   video.muted = muted;

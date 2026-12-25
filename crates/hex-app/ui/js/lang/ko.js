@@ -2531,7 +2531,7 @@ export const texts = {
   'set.w.idle.0': '꺼짐',
   'set.w.idle.n': '{n}분 후',
   'set.w.idleShots': '내 스크린샷도 표시',
-  'set.w.idleFavs': '즐겨찾는 스크린샷만',
+  'set.w.idleFavs': '즐겨찾기한 스크린샷만',
   'sw.as': '{name} 계정으로 플레이',
   'set.p.wallShots': '내 스크린샷에서 선택…',
   'set.p.wallShot': '내 스크린샷',
