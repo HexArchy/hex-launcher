@@ -199,7 +199,7 @@ export function mountWizard(root) {
         const can = plats.some((p) => p.connected);
         return {
           title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
-          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : 'wz.f.need'), on: can && c.enabled, disabled: !can, onToggle: (v) => switchFriends(v).then(() => { if (state.overlay === 'wizard') render(false); }) })), note(t('wz.f.short'), 'quiet')],
+          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : order.includes('accounts') ? 'wz.f.need' : 'fr.noAccHint'), on: can && c.enabled, disabled: !can, onToggle: (v) => switchFriends(v).then(() => { if (state.overlay === 'wizard') render(false); }) })), note(t('wz.f.short'), 'quiet')],
           foot: [backBtn(), nextBtn()],
         };
       }
@@ -424,7 +424,7 @@ export function mountWizard(root) {
   let told = null;   // the title a reader knows: the focus is on "Next" again after every step and says nothing of it
   function render(animate = true) {
     rebuildOrder();
-    if (!order.includes(step)) step = order[0];
+    if (!order.includes(step)) { step = step === 'accounts' ? 'friends' : order[0]; saw(); }   // the accounts came and none can be signed in to: on, not back to the start
     state.wizardBack = canBack();
     const keyBefore = nav[fr] && nav[fr][fc] ? nav[fr][fc].dataset.k : null;
     const c = steps[step]();

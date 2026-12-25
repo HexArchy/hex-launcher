@@ -212,4 +212,15 @@ test('the page of accounts has only stores one can sign in to, and is left out w
   await start([], { accounts: all, wizardMore: true, settings: { ...state.settings, disabledSources: all.filter((a) => a.canSignIn).map((a) => a.source) } });
   await until('only the friends', () => keys().includes('f-master'));
   assert.ok(!root.querySelector('.wz-step').textContent.includes('2'), 'the only page');
+  // the list comes only while that page is open: the setup goes on to the friends, and the offer in the menu is done with
+  const { getAccounts } = api;
+  let come;
+  api.getAccounts = () => new Promise((r) => { come = r; });
+  try {
+    await start([], { accounts: [], wizardMore: true, settings: { ...state.settings, setupOffer: 'new' } });
+    await until('the page that waits', () => come && !keys().includes('f-master') && keys().includes('next'));
+    come(all);
+    await until('the friends', () => keys().includes('f-master'));
+    await until('the offer is gone', () => state.settings.setupOffer === '');
+  } finally { api.getAccounts = getAccounts; }
 });
