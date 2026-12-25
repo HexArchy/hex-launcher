@@ -175,7 +175,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fs-row.buttons.focus { background: none; color: inherit; }
 .fs-btn { flex: 1; height: var(--h-btn); border-radius: calc(42 * var(--u)); background: rgba(255, 255, 255, .14); font-size: var(--fs-ctl); font-weight: 600; text-align: center; transition: background-color 120ms ease, color 120ms ease; }
 .fs-btn.primary { background: rgba(255, 255, 255, .24); }
-.fs-btn.sel, .fs-btn:hover, .fs-done.focus { background: #fff; color: #0a0a0a; }
+.fs-btn.sel, html:not(.kbd) .fs-btn:hover, .fs-done.focus { background: #fff; color: #0a0a0a; }
 .fs-hint { margin: calc(16 * var(--u)) calc(24 * var(--u)) 0; font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); line-height: 1.35; }
 .fs-hint.top { margin: 0 calc(24 * var(--u)) calc(18 * var(--u)); }
 .fs-tags { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: calc(14 * var(--u)); align-content: start; padding: calc(6 * var(--u)) 0; }
@@ -252,10 +252,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .fitcol p { font-size: var(--fs-note); font-weight: 400; line-height: 1.36; overflow-wrap: anywhere; margin-bottom: calc(14 * var(--u)); }
 .fitcol p span { display: block; color: var(--text-quiet); }
 
-/* filter sheet: yes/no rows are switches; Show is the one white button */
-.fs-btn.primary { background: #fff; color: #0a0a0a; }
-.fs-btn.sel, .fs-btn:hover { background: rgba(255, 255, 255, .3); color: #fff; outline: calc(4 * var(--u)) solid #fff; outline-offset: calc(4 * var(--u)); }
-.fs-btn.primary.sel, .fs-btn.primary:hover { background: #fff; color: #0a0a0a; }
+/* filter sheet: yes/no rows are switches */
 .fs-row.toggle .sw { margin-right: calc(4 * var(--u)); }
 .fs-row.focus .sw { background: rgba(0, 0, 0, .28); }
 .fs-row.focus .sw i { background: #fff; }
