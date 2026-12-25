@@ -16,7 +16,8 @@ use trial::Ran;
 const HELP: &str = "hex-addon: make, check, sign and pack add-ons for Hex Launcher
 
   hex-addon new <folder> [--template <template>] [--name <name>] [--id <id>] [--author <name>]
-        a new add-on that works at once. Templates: row (a row on Home, when you name none), panel, action, store, task, theme
+        a new add-on that works at once. Templates: row (a row on Home, when you name none), web, panel,
+        action, store, task, event, theme
   hex-addon check [<folder>]
         the mistakes Hex would find, with their line and how to repair them
   hex-addon test [<folder>] [--set <setting>=<value>] [--lang <language>] [--web <answers.json> | --online]
@@ -60,7 +61,15 @@ impl Args {
         while let Some(x) = it.next() {
             match x.strip_prefix("--") {
                 Some(name @ ("unsigned" | "help" | "version" | "theme" | "no-test" | "online")) => a.options.push((name.into(), None)),
-                Some(name) => a.options.push((name.into(), Some(it.next().ok_or(format!("--{name} needs a value"))?))),
+                Some(name) if !WITH_VALUE.contains(&name) => {
+                    let hint =
+                        lint::near(name, WITH_VALUE.into_iter().chain(["unsigned", "no-test", "online", "help"])).map(|h| dashed(&h)).unwrap_or_default();
+                    return Err(format!("there is no --{name}. {hint}\n{}", a.usage()));
+                }
+                Some(name) => {
+                    let value = it.next().filter(|v| !v.starts_with("--")).ok_or(format!("--{name} needs a value"))?;
+                    a.options.push((name.into(), Some(value)));
+                }
                 None => a.words.push(x),
             }
         }
@@ -78,7 +87,7 @@ impl Args {
     fn only(&self, options: &[&str]) -> Result<(), String> {
         match self.options.iter().find(|(n, _)| !options.contains(&n.as_str())) {
             Some((n, _)) => {
-                let hint = lint::near(n, options.iter().copied()).map(|h| h.replace('"', "").replace("mean ", "mean --")).unwrap_or_default();
+                let hint = lint::near(n, options.iter().copied()).map(|h| dashed(&h)).unwrap_or_default();
                 Err(format!("this command has no --{n}. {hint}\n{}", self.usage()))
             }
             None => Ok(()),
@@ -88,6 +97,31 @@ impl Args {
     fn usage(&self) -> String {
         format!("\n{}", help(&self.words.iter().map(String::as_str).collect::<Vec<_>>()))
     }
+}
+
+const WITH_VALUE: [&str; 14] = ["template", "name", "id", "author", "set", "lang", "web", "key", "to", "out", "below", "reason", "author-key", "new-key"];
+
+/// `Did you mean "lang"?` -> `Did you mean --lang?`
+fn dashed(hint: &str) -> String {
+    hint.replace('"', "").replace("mean ", "mean --")
+}
+
+/// A path as it is written in a command: with a space it needs quotes.
+fn typed(p: &Path) -> String {
+    let s = p.display().to_string();
+    if s.contains(char::is_whitespace) {
+        format!("\"{s}\"")
+    } else {
+        s
+    }
+}
+
+/// Reads a file the author named. The words of the system for a missing one are in its own language, and do not say much.
+fn read(file: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(file).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => format!("{}: there is no such file", file.display()),
+        _ => format!("{}: {e}", file.display()),
+    })
 }
 
 fn main() -> ExitCode {
@@ -247,10 +281,16 @@ fn new(dir: &Path, a: &Args) -> Result<bool, String> {
     let about = author::TEMPLATES.iter().find(|t| t.name == template).map_or("", |t| t.about);
     println!("{id} is in {}: {about}\n", dir.display());
     if template != "theme" {
-        println!("Try it      hex-addon test {}", dir.display());
+        println!("Try it      hex-addon test {}", typed(dir));
     }
     println!("See it      Hex > {DEV_PAGE} > Run from a folder");
     println!("Change it   {} and hexaddon.json: Hex takes every change by itself", if template == "theme" { "the colours" } else { "main.js" });
+    if a.get("id").is_none() {
+        println!(
+            "Before you share it: \"id\" in hexaddon.json is a placeholder. Take one of your own, like io.github.yourname.{}",
+            id.rsplit('.').next().unwrap_or("hello")
+        );
+    }
     if template == "row" && a.get("template").is_none() {
         println!("\nMore to start from, with --template:");
         for t in author::TEMPLATES.iter().skip(1) {
@@ -268,7 +308,8 @@ fn check(dir: &Path, say_ok: bool) -> bool {
     for p in &r.problems {
         let level = if matches!(p.level, Level::Error) { "error   " } else { "warning " };
         // file:line is what an editor jumps to
-        let at = p.line.map_or_else(|| p.file.clone(), |l| format!("{}:{l}", p.file));
+        let at = if p.file.is_empty() { dir.display().to_string() } else { p.file.clone() };
+        let at = p.line.map_or(at, |l| format!("{}:{l}", p.file));
         let place = p.field.as_ref().map_or_else(|| at.clone(), |f| format!("{at} > {f}"));
         println!("  {level} {place}: {}", p.message);
         if let Some(h) = &p.hint {
@@ -374,7 +415,7 @@ fn shown(p: &Path) -> String {
 }
 
 fn resign(file: &Path, a: &Args) -> Result<bool, String> {
-    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let bytes = read(file)?;
     let pkg = package::read_zip(&bytes).map_err(|e| e.to_string())?;
     let old: Vec<Handover> = pkg.signer.as_ref().map(|s| s.handovers.clone()).unwrap_or_default();
     let p = author::pack(pkg, Some(&need_key(a)?), old)?;
@@ -387,8 +428,7 @@ fn resign(file: &Path, a: &Args) -> Result<bool, String> {
 }
 
 fn verify(what: &Path) -> Result<bool, String> {
-    let read =
-        if what.is_dir() { package::read_folder(what) } else { package::read_zip(&std::fs::read(what).map_err(|e| format!("{}: {e}", what.display()))?) };
+    let read = if what.is_dir() { package::read_folder(what) } else { package::read_zip(&read(what)?) };
     let pkg = match read {
         Ok(p) => p,
         // it did its work: the package is not what it should be

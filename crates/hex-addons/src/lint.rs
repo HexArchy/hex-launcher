@@ -317,6 +317,11 @@ fn calls<'a>(code: &'a str, call: &'static str) -> impl Iterator<Item = (&'a str
     })
 }
 
+/// Where `name` stands as a word of its own, not as the end of another one.
+fn bare(code: &str, name: &str) -> Option<usize> {
+    code.match_indices(name).map(|x| x.0).find(|i| !code[..*i].ends_with(|c: char| c == '.' || c == '_' || c == '$' || c.is_alphanumeric()))
+}
+
 /// Hints from the text of the script. It is a text search, not a parser, so everything here is a warning at most.
 fn check_code(p: &package::Package, r: &mut Report) {
     let m = &p.manifest;
@@ -425,6 +430,34 @@ fn check_code(p: &package::Package, r: &mut Report) {
             );
         }
     }
+    // the permissions a user has to say yes to for nothing. The bare word is looked for, so that a script written in another way is not blamed
+    for (perm, ok, words) in [
+        ("storage", has(&Permission::Storage), &["storage"][..]),
+        ("notifications", has(&Permission::Notifications), &["toast(", "notify"]),
+        ("launch.exe", has(&Permission::LaunchExe), &["exe", "launch"]),
+        ("net:", any_net, &["fetch"]),
+    ] {
+        if ok && !words.iter().any(|w| code.contains(w)) {
+            let at = m.permissions.iter().find(|p| p.starts_with(perm)).map_or(perm, String::as_str);
+            let hint = "Take it out of \"permissions\": the user is asked about each of them.";
+            r.add(Level::Warning, MANIFEST_FILE, Some("permissions"), format!("the script does not use \"{at}\""), Some(hint.into()));
+        }
+    }
+    if !has(&Permission::GamesRead) && !code.contains("hex.games.") {
+        let events = c.events.iter().any(|e| e.starts_with("game."));
+        // an action or a panel has the id also without the permission
+        let id = events && c.game_actions.is_empty() && c.game_panels.is_empty() && c.launch_hooks.is_empty();
+        let words = ["game.title", "game.source", "game.installed"].into_iter().chain(id.then_some("game.id"));
+        if let Some((w, i)) = words.filter_map(|w| Some((w, bare(code, w)?))).min_by_key(|x| x.1) {
+            let without = if events { "game is null in an event" } else { "only game.id is there" };
+            let hint = format!("Add \"games.read\" to \"permissions\" in hexaddon.json: without it {without}.");
+            r.add_at(Level::Warning, entry, line(i), Some("permissions"), format!("the script uses {w} without the permission"), Some(hint));
+        }
+    }
+    if let Some(i) = ["get", "set", "remove"].iter().find_map(|f| code.find(&format!("hex.storage.{f}(game.id"))) {
+        let hint = "Keep all games in one value: { [game.id]: ... }. An id may hold signs a key may not, and there are 128 keys at most.";
+        r.add_at(Level::Warning, entry, line(i), None, "the id of a game is not always a valid key", Some(hint.into()));
+    }
     let activity = ["playtimeSeconds", "lastPlayed", ".favorite"].into_iter().find(|w| code.contains(w));
     if let Some(w) = activity.filter(|_| has(&Permission::GamesRead) && !has(&Permission::GamesActivity)) {
         let hint = "Add \"games.activity\" to \"permissions\" in hexaddon.json: without it the field is not there.";
@@ -467,14 +500,12 @@ fn check_code(p: &package::Package, r: &mut Report) {
             break;
         }
     }
-    let bare =
-        |name: &str| code.match_indices(name).map(|x| x.0).find(|i| !code[..*i].ends_with(|c: char| c == '.' || c == '_' || c == '$' || c.is_alphanumeric()));
-    if let Some(i) = bare("eval(").or_else(|| bare("new Function(")) {
+    if let Some(i) = bare(code, "eval(").or_else(|| bare(code, "new Function(")) {
         let hint =
             "The sandbox makes no code out of text. Read data with JSON.parse; a bundler has a setting that writes plain code (devtool: false in webpack).";
         r.add_at(Level::Warning, entry, line(i), None, "eval and new Function do not work", Some(hint.into()));
     }
-    if let Some(i) = bare("fetch(") {
+    if let Some(i) = bare(code, "fetch(") {
         r.add_at(
             Level::Warning,
             entry,
@@ -623,6 +654,25 @@ mod tests {
         }
         let good = "hex.on('home.section', () => []); hex.events.on('game.started', () => {});";
         assert!(check("good", &[("hexaddon.json", m), ("main.js", good)]).problems.is_empty());
+    }
+
+    #[test]
+    fn a_permission_for_nothing_and_a_game_without_a_name_are_said() {
+        let m = r#"{ "id": "dev.t.x", "name": "X", "version": "1.0.0", "apiVersion": 2, "author": "a", "entry": "main.js", "permissions": ["events.games", "storage", "notifications", "launch.exe", "net:a.example.com"],
+            "contributes": { "events": ["game.stopped"] } }"#;
+        let r = check("nothing", &[("hexaddon.json", m), ("main.js", "hex.events.on('game.stopped', () => {});")]);
+        let t = text(&r);
+        assert_eq!(t.matches("the script does not use").count(), 4, "{t}");
+        assert!(t.contains("net:a.example.com"), "{t}");
+        let code = "hex.events.on('game.stopped', async ({ game }) => {\n  await hex.storage.set(game.id, 1); hex.toast(game.title); await hex.net.fetch('x'); return { exe: 1 };\n});";
+        let r = check("null", &[("hexaddon.json", m), ("main.js", code)]);
+        let t = text(&r);
+        assert!(t.contains("game.id without the permission") && t.contains("game is null in an event") && t.contains("not always a valid key"), "{t}");
+        assert_eq!((r.problems.len(), r.problems[0].line), (2, Some(2)), "{t}");
+        // an action gets the id without any permission
+        let m = m.replace(r#""events": ["game.stopped"]"#, r#""gameActions": [{ "id": "a", "title": "A" }]"#).replace("events.games", "game.actions");
+        let code = "hex.on('game.action', ({ game }) => { hex.storage; hex.toast(game.id); fetch_(); return { exe: 1 }; });";
+        assert!(check("action", &[("hexaddon.json", &m), ("main.js", code)]).problems.is_empty());
     }
 
     #[test]
