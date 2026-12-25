@@ -174,6 +174,22 @@ const SETTLED: Duration = Duration::from_secs(5);
 const THEN_PAGE: Duration = Duration::from_millis(2500);
 /// The newest install asked for: an older one opens nothing any more.
 static INSTALLS: AtomicU64 = AtomicU64::new(0);
+/// When a Galaxy that does not listen yet was started, and its lock files from before: a second install within that time (nothing seems to
+/// happen, one presses again) is as early as the first, although Galaxy's process is there by now.
+static STARTING: Mutex<Option<(Instant, Locks)>> = Mutex::new(None);
+
+fn starting() -> std::sync::MutexGuard<'static, Option<(Instant, Locks)>> {
+    STARTING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The lock files to compare with; `None`: Galaxy can take a command now. `since`: a start that is still going on.
+fn compare_with(up: bool, since: Option<(Duration, Locks)>, now: impl FnOnce() -> Locks) -> Option<Locks> {
+    match since {
+        Some((ago, before)) if up && ago < INSTALL_COLD => Some(before),
+        _ if up => None,
+        _ => Some(now()),
+    }
+}
 
 /// Open the game's page now? `None`: not needed any more.
 fn page_now(waited: Duration, cold: bool, answered: bool) -> Option<bool> {
@@ -245,8 +261,18 @@ impl Install {
             return None;
         }
         let page = hex_sources::gog::GogSource::page_cmd(game.native_id())?;
-        let cold = !galaxy_up(&app.state::<AppState>().launch);
-        let locks = galaxylocks::folder().filter(|_| cold).map(|d| (d.clone(), Locks::read(&d)));
+        let st = app.state::<AppState>();
+        let up = galaxy_up(&st.launch);
+        // beside a running game nothing is sent later, so the command goes out now
+        let locks = galaxylocks::folder().filter(|_| !st.launch.any_active()).and_then(|d| {
+            let mut s = starting();
+            let before = compare_with(up, s.as_ref().map(|(at, l)| (at.elapsed(), l.clone())), || Locks::read(&d))?;
+            if !up {
+                *s = Some((Instant::now(), before.clone()));
+            }
+            Some((d, before))
+        });
+        let cold = !up || locks.is_some();
         Some(Install { id: game.id.clone(), install: cmd.clone(), page, before: crate::prompts::open_windows(Source::Gog), cold, locks })
     }
 
@@ -282,6 +308,7 @@ impl Install {
             match next_install(Cold { waited: from.elapsed(), ready, sent: sent.map(|s| s.elapsed()), up, over }) {
                 NextInstall::Wait => {}
                 NextInstall::SendInstall => {
+                    *starting() = None;
                     let r = st.launch.run_untracked(&self.install);
                     note(if r.is_ok() { "the install was sent" } else { "the install could not be sent" });
                     sent = Some(Instant::now());
@@ -397,6 +424,21 @@ mod tests {
             assert_eq!(next_install(Cold { ready: true, sent, up: false, ..at(8000) }), Wait, "a closed Galaxy gets nothing");
             assert_eq!(next_install(Cold { ready: true, sent, up: false, ..at(25_000) }), Stop);
         }
+    }
+
+    #[test]
+    fn a_second_install_waits_for_the_same_start() {
+        let d = std::env::temp_dir().join(format!("hex-gogstart-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("a.lock"), "").unwrap();
+        let (old, now) = (Locks::read(&d), Locks::default);
+        std::fs::remove_dir_all(&d).unwrap();
+        let s = Duration::from_secs;
+        assert_ne!(old, now());
+        assert_eq!(compare_with(true, None, now), None, "Galaxy was up all along");
+        assert_eq!(compare_with(true, Some((s(4), old.clone())), now), Some(old.clone()), "still starting: the locks from before the start");
+        assert_eq!(compare_with(true, Some((s(25), old.clone())), now), None);
+        assert_eq!(compare_with(false, Some((s(4), old)), now), Some(now()), "closed again: a start of its own");
     }
 
     #[test]
