@@ -3,9 +3,9 @@ use hex_sources::{all_sources_with, SourceOptions};
 use hex_store::components::Components;
 use hex_store::enhance::ArtService;
 use hex_store::procs::{ProcInfo, ProcessSource};
-use hex_store::{LaunchOptions, LaunchService, LaunchSink, Paths, Store};
+use hex_store::{mended, LaunchOptions, LaunchService, LaunchSink, Paths, Store};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -135,11 +135,10 @@ impl LaunchSink for Sink {
     fn session(&self, game_id: &str, session: Session) {
         let secs = session.secs;
         crate::diag::note(&format!("game {game_id}: session {secs} s recorded"));
-        if let Ok(mut st) = self.store.lock() {
-            // not written: it stays in the journal, and the flusher tries the library again
-            if let Err(e) = self.open.record(&mut st, game_id, session) {
-                crate::diag::step(&format!("session of {game_id} not saved yet: {e}"));
-            }
+        // not written: it stays in the journal, and the flusher tries the library again
+        let recorded = self.open.record(&mut mended(&self.store), game_id, session);
+        if let Err(e) = recorded {
+            crate::diag::step(&format!("session of {game_id} not saved yet: {e}"));
         }
         let _ = crate::commands::emit_library_changed(&self.app);
         if self.away(game_id) {
@@ -279,12 +278,22 @@ impl AppState {
     }
 }
 
+static STORE: OnceLock<Weak<Mutex<Store>>> = OnceLock::new();
+
+/// A thread has just panicked (the hook of `diag.rs`). Should it hold the store, the lock is made usable again as soon as it is let go.
+pub fn mend_after_panic() {
+    if let Some(store) = STORE.get().cloned() {
+        let _ = std::thread::Builder::new().name("mend".into()).spawn(move || store.upgrade().map(|s| drop(mended(&s))));
+    }
+}
+
 /// Favourite, hidden, status and collection clicks only mark the library dirty; this thread, asleep until then, writes them a second later,
 /// so a burst of clicks is one write. The exit path flushes too ([`crate::sysmod::shutdown_cleanup`]).
 /// The click itself has long answered "done", so a disk that refuses the write is told to the user here (`library-save`), once
 /// per trouble; the retries slow down so a full disk is not hammered and the log not flooded.
 fn start_library_flusher(app: &AppHandle, store: &Arc<Mutex<Store>>) {
     let weak = Arc::downgrade(store);
+    let _ = STORE.set(weak.clone());
     let Ok(bell) = store.lock().map(|s| s.bell()) else { return };
     let app = app.clone();
     std::thread::spawn(move || {
@@ -296,9 +305,9 @@ fn start_library_flusher(app: &AppHandle, store: &Arc<Mutex<Store>>) {
             std::thread::sleep(flush_pause(failed));
             let Some(store) = weak.upgrade() else { return };
             // the disk is waited for without the lock
-            let (save, unused) = match store.lock() {
-                Ok(st) => (st.flush_later(), st.take_unused_art()),
-                Err(_) => return,
+            let (save, unused) = {
+                let st = mended(&store);
+                (st.flush_later(), st.take_unused_art())
             };
             let r = save.map_or(Ok(()), |s| s.write());
             if unused {

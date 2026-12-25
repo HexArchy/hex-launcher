@@ -295,10 +295,8 @@ pub fn shutdown_cleanup(app: &AppHandle) {
             crate::diag::step("game tracker did not finish in time");
         }
         // clicks the flusher has not written yet
-        match st.store.lock().map(|s| s.flush()) {
-            Ok(Err(e)) => crate::diag::step(&format!("library save on exit failed: {e}")),
-            Err(_) => crate::diag::step("library save on exit skipped: store lock poisoned"),
-            Ok(Ok(_)) => {}
+        if let Err(e) = hex_store::mended(&st.store).flush() {
+            crate::diag::step(&format!("library save on exit failed: {e}"));
         }
         crate::sync::on_exit(app);
         crate::family::flush();
