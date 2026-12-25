@@ -36,7 +36,7 @@ pub trait Http: Send + Sync {
     }
 }
 
-const HOSTS: [&str; 16] = [
+const HOSTS: [&str; 14] = [
     "steamcommunity.com",
     "store.epicgames.com",
     "store.steampowered.com",
@@ -53,11 +53,10 @@ const HOSTS: [&str; 16] = [
     "www.leagueoflegends.com",
     // facts for games that are not on Steam
     "www.wikidata.org",
-    "ru.wikipedia.org",
-    "en.wikipedia.org",
 ];
 
-/// https only, no credentials / odd ports / backslashes in the authority, host exactly one of [`HOSTS`] (or `*.steamstatic.com`).
+/// https only, no credentials / odd ports / backslashes in the authority, host exactly one of [`HOSTS`], `*.steamstatic.com`, or the
+/// Wikipedia of a language of the interface.
 pub fn allowed(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     if url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\') {
@@ -74,7 +73,10 @@ pub fn allowed(url: &str) -> bool {
         None => auth,
     };
     let host = host.to_ascii_lowercase();
-    HOSTS.contains(&host.as_str()) || host.ends_with(".steamstatic.com") && host.len() > ".steamstatic.com".len()
+    let wiki = |l: &str| hex_core::Lang::ALL.iter().any(|x| x.short() == l);
+    HOSTS.contains(&host.as_str())
+        || host.strip_suffix(".steamstatic.com").is_some_and(|h| !h.is_empty())
+        || host.strip_suffix(".wikipedia.org").is_some_and(wiki)
 }
 
 fn host_of(url: &str) -> &str {
@@ -444,6 +446,13 @@ mod tests {
         assert!(!allowed("https://localhost/x"));
         assert!(!allowed("file:///c:/x"));
         assert!(!allowed(""));
+        // the article about a game is read in the language of the interface
+        for l in hex_core::Lang::ALL {
+            assert!(allowed(&format!("https://{}.wikipedia.org/w/api.php?titles=x", l.short())), "{l:?}");
+        }
+        for h in ["wikipedia.org", "xx.wikipedia.org", "ru.m.wikipedia.org", "evil.com.wikipedia.org", "ru.wikipedia.org.evil.com", "ruwikipedia.org"] {
+            assert!(!allowed(&format!("https://{h}/x")), "{h}");
+        }
     }
 
     #[test]
