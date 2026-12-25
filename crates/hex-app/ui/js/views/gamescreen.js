@@ -105,6 +105,9 @@ export function mountGameScreen(root) {
     } })), { title: t('gs.same'), align: 'right' });
   }
 
+  const resetAsk = () => openMenu(rl.el('reset'), [{ label: t('ask.cancel'), run: () => {} },
+    { label: t('gs.resetYes'), run: () => { rl.fi = 0; save({ hdr: false, mode: null, screen: null, sound: null, plan: null }); } }], { title: t('gs.resetAsk'), align: 'right' });
+
   /** Another display has other modes, and maybe no HDR. */
   function toScreen(to) {
     const p = info.pref || {}, s = targetOf(info, { screen: to });
@@ -143,7 +146,7 @@ export function mountGameScreen(root) {
     }
     const from = takeFrom(info, (id) => (gameById(id) || {}).title);
     if (from.length) out.push({ key: 'same', kind: 'action', chev: true, label: t('gs.same'), desc: t('gs.sameHint'), run: () => sameAs(from) });
-    if (said) out.push({ key: 'reset', kind: 'action', label: t('gs.reset'), run: () => { rl.fi = 0; save({ hdr: false, mode: null, screen: null, sound: null, plan: null }); } });
+    if (said) out.push({ key: 'reset', kind: 'action', label: t('gs.reset'), run: resetAsk });
     return out;
   }
 

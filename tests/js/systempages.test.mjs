@@ -46,6 +46,15 @@ test('a system without messages, windows or a tray has no rows for them', async 
   assert.deepEqual(keys(), ['auto', 'start', 'tray', 'notices']);
 });
 
+test('how many copies of saves are kept is one setting for all games, and says so where all copies are', async () => {
+  await open('backups');
+  assert.deepEqual(keys().slice(0, 3), ['bk-make', 'saves', 'keep']);
+  await api.savesSet({ keep: 10 });
+  assert.equal((await api.savesSettings()).keep, 10);
+  assert.equal((await api.savesInfo('gog:1')).keep, 10);
+  await api.savesSet({ keep: 5 });
+});
+
 test('friends are one consent: it comes with the switch and goes with it, and the card is a switch of its own', async () => {
   const { switchFriends, loadFriendsCfg } = await import('../../crates/hex-app/ui/js/friends.js');
   const { setSocial } = await import('../../crates/hex-app/ui/js/social.js');

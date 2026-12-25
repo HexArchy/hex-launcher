@@ -62,7 +62,7 @@ export function makeSavesCommands({ find, NOW, emit }) {
     },
     saves_delete: async ({ id, backup }) => { const s = st(id); s.backups = s.backups.filter((b) => b.id !== backup); },
     saves_set: async (a) => { if (a.id && a.auto != null) st(a.id).auto = OWN[a.auto]; if (a.autoAll != null) autoAll = a.autoAll; if (a.keep) keep = a.keep; if (a.id && a.travel != null) st(a.id).travel = OWN[a.travel]; if (a.travelAll != null) travelAll = a.travelAll; },
-    saves_settings: async () => ({ autoAll, travelAll: synced() ? travelAll : null }),
+    saves_settings: async () => ({ autoAll, keep, travelAll: synced() ? travelAll : null }),
     saves_ready: async () => {
       const r = { state: 'go', label: '', why: '', cards: [], token: '' };
       if (flag('svwait')) return { ...r, state: 'wait', why: 'notYet', label: 'GAMING-PC' };

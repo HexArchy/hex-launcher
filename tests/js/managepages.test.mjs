@@ -42,10 +42,6 @@ const steam = state.games.find((g) => g.source === 'steam' && g.installed && !g.
 const saves = await page('saves', 'mountSaves'), manage = await page('manage', 'mountManage');
 
 test('a menu that shows a choice starts on it: a second press changes nothing', async () => {
-  await saves.open(steam.id);
-  saves.row('keep').click();
-  assert.equal(item().getAttribute('aria-checked'), 'true');
-  assert.equal(item().textContent.replace('✓', ''), '5');
   await manage.open(state.games.find((g) => g.rating && g.rating < 5 || !g.rating).id, 100);
   manage.row('rating').click();
   assert.equal(item().getAttribute('aria-checked'), 'true');
@@ -96,11 +92,13 @@ test('the warning about mods does not open on the row that removes it for good',
   await mods.open(steam.id, 700);
   assert.equal(mods.focused(), 'play');
   assert.equal(mods.keys().at(-1), 'seen');
+  assert.equal(mods.root.querySelectorAll('.st-head').at(-1).textContent, t('mods.warning'), 'it is no mod');
 });
 
 test('saves: the copies stand before the folders, and a restore shows on its copy', async () => {
   await saves.open('gog:1207658924');
   assert.deepEqual(saves.keys().slice(0, 4), ['now', 'auto', 'travel', 'b-3-auto']);
+  assert.ok(!saves.row('keep'), 'how many are kept is for all games: Settings > Backups');
   const at = (k) => saves.keys().findIndex((x) => x.startsWith(k));
   assert.ok(at('dir') < at('p-') && saves.keys().at(-1) === 'add', String(saves.keys()));
   for (const all of [false, true]) {
@@ -142,6 +140,17 @@ test('screen and sound: what is worth turning on stands in its own row', async (
   await wait(50);
   assert.equal(screen.text('hdr', '.st-d'), t('gs.hdrHint'));
   assert.deepEqual(screen.lines(), [t('gs.about')]);
+  // everything back at once: only after a question that starts on "Cancel"
+  const pref = async () => (await api.displayInfo(steam.id)).pref;
+  screen.row('reset').click();
+  assert.equal(item().textContent, t('ask.cancel'));
+  menuCommand('accept');
+  await wait(50);
+  assert.equal((await pref()).hdr, true);
+  screen.row('reset').click();
+  menu.querySelectorAll('.menu-item')[1].click();
+  await wait(50);
+  assert.ok(!screen.row('reset') && !((await pref()) || {}).hdr);
 });
 
 test('launch arguments are cleared where they are typed', async () => {

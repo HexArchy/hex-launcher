@@ -12,7 +12,7 @@ import { toast } from '../parts/toast.js';
 
 export const openSaves = (id) => set({ manageId: id, overlay: 'saves' });
 
-const KEEP = [3, 5, 10, 20], NEWEST = 3;
+const NEWEST = 3;
 const CODES = ['broad', 'path', 'network', 'link', 'empty', 'locked', 'full', 'toobig', 'changed', 'damaged', 'running', 'unfinished', 'busy'];
 const errText = (e) => { const c = String((e && e.message) || e); return t('sv.e.' + (CODES.includes(c) ? c : 'io')); };
 /** Why the saves of a game do not go to another PC. */
@@ -109,15 +109,6 @@ export function mountSaves(root) {
       run: () => openMenu(rl.el(key), items, { title: row.label, align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) }) };
   }
 
-  /** For all games, and every backup after it prunes to this: the menu starts on the number in use. */
-  function keepMenu() {
-    const items = KEEP.map((k) => ({ label: String(k), check: k === info.keep, run: async () => {
-      info.keep = k; render();
-      try { await api.savesSet({ keep: k }); } catch (e) { console.error(e); toast(t('toast.saveFail')); load(); }
-    } }));
-    openMenu(rl.el('keep'), items, { title: t('sv.keep'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
-  }
-
   const copyRow = (id, b) => ({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b),
     value: restoring && restoring.game === id && restoring.id === b.id ? t('sv.restoring') : '', run: () => backupMenu(id, b) });
 
@@ -154,7 +145,6 @@ export function mountSaves(root) {
       rows.push(...info.backups.slice(0, NEWEST).map((b) => copyRow(id, b)));   // the newest first, of every kind
       if (info.backups.length > NEWEST) rows.push({ key: 'all', kind: 'nav', label: t('sv.all'), value: String(info.backups.length), run: () => { mainFi = rl.fi; all = true; rl.fi = 0; render(true); } });
       if (info.cloud) rows.push({ key: 'cloud', kind: 'info', quiet: true, label: t(info.cloud.sure ? 'sv.cloud' : 'sv.cloudMaybe', { name: info.cloud.name }) });
-      rows.push({ key: 'keep', kind: 'action', chev: true, label: t('sv.keep'), desc: t('sv.keepHint'), value: String(info.keep), run: keepMenu });
       rows.push({ key: 'dir', kind: 'action', label: t('sv.openCopies'), run: () => api.savesOpenBackups(id).catch((e) => { console.error(e); toast(t('sv.e.io')); }) });
     }
     rows.push({ key: 'h-where', kind: 'head', label: t('sv.where') });

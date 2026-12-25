@@ -1134,7 +1134,7 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 | `saves_restore` | `id, backup` | bool: true when the current saves were kept as a safety backup, false when there were none |
 | `saves_delete` | `id, backup` | - |
 | `saves_set` | `id?, auto?, autoAll?, keep?, travel?, travelAll?`; `auto` and `travel` are the answer of one game: `"all"` (as for all games), `"yes"` or `"no"` | - |
-| `saves_settings` | - | `{ autoAll, travelAll: bool or null }` (null: the library is not synced) |
+| `saves_settings` | - | `{ autoAll, keep, travelAll: bool or null }` (null: the library is not synced) |
 | `saves_ready` | `id` | before Play: `{ state: "go" / "ask" / "wait", label, why, cards: [{ here, label, at, secs, bytes }], token }`; puts newer saves of another PC in place when that is safe |
 | `saves_choose` | `id, token, second` | bool; false: the question is an old one, call `saves_ready` again |
 | `saves_skip` | `id` | start without what is not here yet |
@@ -1166,7 +1166,7 @@ Rules that must stay true:
 ## Family: PINs and child profiles
 
 `hex-app/src/family/` (`mod.rs` rules and commands, `gate.rs` what may be asked, `pin.rs`, `clock.rs`), UI `js/family.js`, `parts/pinpad.js`, `parts/familyrows.js`,
-`views/kidgames.js`. Its one place is Settings > Who is playing; without a PIN and without a child profile nothing of it is seen or runs.
+`views/kidgames.js`. Its place is Settings > Who is playing; one game can also be allowed from "Manage game" > "More..." (`allowForChild`); without a PIN and without a child profile nothing of it is seen or runs.
 
 * **What it is.** It keeps people out of the screen, not out of the files, and the page says so. Whoever can delete files of this Windows / macOS / Linux user can undo it.
 * **PIN.** 4 to 6 digits, argon2id with a random salt per PIN, in `pins.json`. After 5 wrong tries there is a wait (30 s, then longer, at most 15 minutes) which a restart does not
@@ -1350,7 +1350,7 @@ Game saves are another feature; the two are named apart in the UI.
 | `backup_list` | none | `{name, at, size, auto, shared}[]`, newest first |
 | `backup_preview` | `name, pin?` | what is inside, `merge` and `replace` effects (`own`: the own games that are new or would start something else, each with program and arguments, shown before the restore button); rejects with `tooBig`, `damaged`, `notOurs`, `newer`, `unreadable`, `family:pin:<profile>` (give its PIN) and the other refusals of a PIN |
 | `backup_restore` | `name, parts: ("library"\|"settings"\|"wishlist"\|"options")[], replace, pin?` | `{settings, safety}`; rejects with the same codes, `safety` or `failed`: then nothing was changed |
-| `backup_open_folder` | none | opens the folder |
+| `backup_open_folder` | none | opens the folder; an error when it could not |
 
 ### Sync between PCs
 

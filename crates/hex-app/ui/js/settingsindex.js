@@ -68,6 +68,7 @@ export const ROWS = {
   backups: {
     'bk-make': ['bk.make'],
     saves: ['set.d.saves'],
+    keep: ['sv.keep'],
     folder: ['bk.folder'],
   },
   net: {

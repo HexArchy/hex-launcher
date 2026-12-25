@@ -80,6 +80,7 @@ export const WORDS = {
   'bk.folder': 'загрузить_копию load_backup восстановить из копии restore вернуть бэкап настройки восстановление backup recover settings',
   'set.cat.sync': 'облако синхронизировать два компьютера второй несколько ноутбук cloud onedrive icloud dropbox two computers second laptop',
   'set.d.saves': 'сейвы бэкап автоматически backup saves automatic',
+  'sv.keep': 'сейвы бэкап количество копий старые backup number saves copies old',
   'set.d.clear': 'кэш кеш очистить cache clear место память временные удалить почистить space temporary files delete',
   'bug.report': 'диагностика логи diagnostics logs отчёт о поиске игр не найдена missing report баг поддержка отчёт проблема не_работает жалоба support issue problem broken not_working help feedback',
   // achievements
@@ -139,6 +140,7 @@ export const WORDS = {
   'det.tro': 'ачивки достижения achievements',
   'help.title': 'гайд прохождение помощь подсказка карта секреты застрял как пройти guide walkthrough wiki map tips stuck',
   'sw.row': 'аккаунт сменить переключить другой switch change another',
+  'fam.allowGame': 'разрешить игру ребенок детям дети родительский контроль allow game child kids parental control',
   'cp.join': 'дубликат дубль повтор одинаковые копии объединить duplicate double merge copies twice',
 };
 
