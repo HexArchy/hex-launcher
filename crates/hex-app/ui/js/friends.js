@@ -28,7 +28,9 @@ export async function setFriendsCfg(patch) {
   try { set({ friendsCfg: await api.friendsSetConfig(patch) }); await loadFriendsCount(); }
   catch (e) { console.error(e); toast(t('toast.saveFail')); }
 }
-
+/** The "show friends" switch where a person presses it. The text beside it also says what an invitation asks Steam, so that is agreed to here
+ * and nowhere else; switching off takes both back (backend). */
+export const switchFriends = (on) => setFriendsCfg({ enabled: on, invites: on });
 
 /** First sign-in (nothing was connected before): the master "show friends" switch comes on by itself. */
 async function autoEnable(wasAny) {
