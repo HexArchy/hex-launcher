@@ -136,6 +136,7 @@ export function mountInput(v) {   // v: the mounted views by name
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */
   const ARROWS = new Set(['up', 'down', 'left', 'right']);
   function dispatch(cmd, repeat) {
+    state.held = !!repeat;
     const handled = run(cmd, repeat);
     followSoon();   // the browser's focus goes where the ring went
     return handled;
@@ -149,9 +150,9 @@ export function mountInput(v) {   // v: the mounted views by name
     if (cmd === 'system') return repeat || toggleCouch();
     if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd, repeat);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
-    const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
+    const before = snapshot(layer), screen = state.screen, overlay = state.overlay, tile = state.focusId;
     const handled = dispatchInner(cmd, repeat);
-    if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
+    if (!layer || screen !== state.screen || overlay !== state.overlay || tile !== state.focusId || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
     if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
   }

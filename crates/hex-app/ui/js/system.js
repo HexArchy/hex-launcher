@@ -124,10 +124,11 @@ async function playAsked(id) {
   setTimeout(() => import('./actions.js').then((m) => m.play(g.id)), 600);   // Home is in place, so the launch screen has something to grow from
 }
 
-/** Mark read and go where the note points. From the list of notes Back returns to the note, wherever it led. `jump`: how that list opens another page of Settings. */
-export async function openNote(n, jump = null) {
+/** Mark read and go where the note points. From the list of notes Back returns to the note, wherever it led. `jump`: how that list opens another page of Settings;
+ *  `out`: what that list was opened over (the bell), for the Back after that. */
+export async function openNote(n, jump = null, out = null) {
   if (!n.read) api.notesRead(n.id).then(loadNotes).catch(() => {});
-  const at = state.overlay === 'settings' ? { page: 'notifications', key: 'note-' + n.id } : null;
+  const at = state.overlay === 'settings' ? { page: 'notifications', key: 'note-' + n.id, ...(out ? { out } : {}) } : null;
   const tab = (patch) => (at ? screenFromOverlay(patch, at) : set({ ...patch, overlay: null }));
   if ((n.kind === 'price' || n.kind === 'release') && /^steam:\d+$/.test(n.key)) openStorePage(n.key, n.title, null, at);
   else if (n.kind === 'free') tab({ screen: 'store', storeTab: 'free' });

@@ -5,7 +5,7 @@ html.edges #app { inset: var(--ey) var(--ex); overflow: visible; }
 html.edges :is(.screen, .pdet, .overlay, .couch, .goodnight, .upd-full, .op, .ask, .fsheet, .yr, .tr, .pview) { inset: calc(-1 * var(--ey)) calc(-1 * var(--ex)); border: 0 solid transparent; border-width: var(--ey) var(--ex); background-origin: border-box; overflow: visible; }
 html.edges .idle:not(.mv) { border: 0 solid transparent; border-width: var(--ey) var(--ex); overflow: visible; }
 /* pictures and shades: all of the screen */
-html.edges :is(.bg, .menu, .mv, .hr-scrim, .fr-scrim, .wz-bg, .wp-bg, .wp-scrim, .wp-bright, .op-back, .yr-bg, .yr-art, .yr-shade, .stt-art, .idle-slide, .pn-pic, .pn-scrim) { inset: calc(-1 * var(--ey)) calc(-1 * var(--ex)); }
+html.edges :is(.bg, .ground, .menu, .mv, .hr-scrim, .fr-scrim, .wz-bg, .wp-bg, .wp-scrim, .wp-bright, .op-back, .yr-bg, .yr-art, .yr-shade, .stt-art, .idle-slide, .pn-pic, .pn-scrim) { inset: calc(-1 * var(--ey)) calc(-1 * var(--ex)); }
 html.edges .osk { left: calc(-1 * var(--ex)); right: calc(-1 * var(--ex)); bottom: calc(-1 * var(--ey)); border: 0 solid transparent; border-width: 0 var(--ex) var(--ey); }
 html.edges .upd-room { width: calc(3440 * var(--u) / (1 - 2 * var(--edge))); height: calc(1440 * var(--u) / (1 - 2 * var(--edge))); }
 html.edges .mv > .tr { inset: 0; }
