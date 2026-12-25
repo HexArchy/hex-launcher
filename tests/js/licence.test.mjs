@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { app } from './helpers/dom.mjs';
 
 const ui = '../../crates/hex-app/ui/js/';
-const { askLicence, promptCommand } = await import(ui + 'parts/prompt.js');
+const { askLicence, promptCommand, isPromptOpen } = await import(ui + 'parts/prompt.js');
 const card = () => app.querySelector('.prompt'), focused = () => card().querySelectorAll('.cbtn').findIndex((b) => b.classList.contains('focus'));
 async function answer(...cmds) {
   const all = askLicence('Game', 'long text');
@@ -24,5 +24,17 @@ test('the main button stays the first, the focus starts on the text', async () =
   assert.equal(focused(), -1);
   assert.deepEqual(card().querySelectorAll('.cbtn').map((b) => b.classList.contains('ghost')), [false, true]);
   promptCommand('back');
+  assert.equal(await all, false);
+});
+
+test('OK on the text marks "No", but not the second press of Play', async () => {
+  const all = askLicence('Game', 'long text');
+  promptCommand('accept');
+  assert.equal(focused(), -1, 'it has only just opened');
+  await new Promise((r) => setTimeout(r, 650));
+  promptCommand('accept');
+  assert.equal(focused(), 1);
+  assert.ok(isPromptOpen(), 'nothing is answered yet');
+  promptCommand('accept');
   assert.equal(await all, false);
 });
