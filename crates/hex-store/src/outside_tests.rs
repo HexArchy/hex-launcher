@@ -87,7 +87,7 @@ impl Pc {
     }
     fn look(&mut self) -> Look {
         if self.watcher.is_old(&self.store) {
-            self.watcher.learn(&self.store, &|_| None);
+            self.watcher.learn(&self.store);
         }
         self.watcher.look(&self.launch)
     }
@@ -291,13 +291,14 @@ fn a_new_game_in_the_library_is_known_at_the_next_look() {
 #[cfg(windows)]
 #[test]
 fn a_microsoft_store_game_is_known_by_its_package() {
-    let mut pc = pc("package", vec![game(Source::Xbox, "Studio.Racer_abc", "Racer", "D:\\XboxGames\\Racer\\Content", None)]);
-    pc.watcher.learn(&pc.store, &|_| Some(LaunchCmd::exe("explorer.exe", vec!["shell:AppsFolder\\Studio.Racer_abc!Game".into()])));
-    pc.run(8, "C:\\Program Files\\WindowsApps\\Studio.Racer_1.0.0.0_x64__abc\\Racer.exe");
-    pc.run(9, "C:\\Program Files\\WindowsApps\\Studio.Other_1.0.0.0_x64__abc\\Other.exe");
-    pc.watcher.look(&pc.launch);
-    pc.watcher.look(&pc.launch);
-    assert_eq!(pc.launch.active().len(), 1);
+    let places = ["C:\\Program Files\\WindowsApps\\Studio.Racer_1.0.0.0_x64__abc\\Racer.exe", "D:\\XboxGames\\Racer\\Content\\Racer.exe"];
+    for (n, path) in places.iter().enumerate() {
+        let mut pc = pc(&format!("package{n}"), vec![game(Source::Xbox, "Studio.Racer_abc", "Racer", "D:\\XboxGames\\Racer\\Content", None)]);
+        pc.run(9, "C:\\Program Files\\WindowsApps\\Studio.Other_1.0.0.0_x64__abc\\Other.exe");
+        assert!(pc.found().is_empty());
+        pc.run(8, path);
+        assert_eq!(pc.found(), ["xbox:Studio.Racer_abc"], "{path}");
+    }
 }
 
 #[test]

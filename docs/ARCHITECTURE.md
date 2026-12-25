@@ -76,6 +76,8 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `launch_give_up` | `{id}` | `null` ("Stop waiting": the client is not asked for the game again; a game that still comes is followed as ever) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
 | `play_direct` | `{id}` | `null` ("Start without Galaxy": the GOG game's own program, once, after the `stage` event `late` and while its launch still waits) |
+| `xbox_trouble` | `{id}` | `"gone"` (Windows does not have this Xbox game any more), `"services"` (a GDK game without Gaming Services) or `null` (nothing known, also after 3 s); asked only when the help menu of a failed start opens (`xboxhelp.rs`) |
+| `open_gaming_services` | none | `null` (their page in the Microsoft Store) |
 | `stage_begin` | `{id, away?}` | `null` (`away`: the game runs on another PC, the window to wait for is the streaming program's; launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
 | `stage_handoff` | none | `null` (the page has faded to black: the window steps down right below the game's window) |
 | `stage_show` | none | `null` (the window that waits for the user above the launch screen: to the front again; a permission prompt: Hex is minimised so the taskbar can be reached) |
@@ -304,6 +306,7 @@ Events (Tauri `listen`):
 | `network-gone` | `bool`; the network went (`true`) or is back (`false`), told once per change |
 | `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
+| `note-open` | id of the note whose system notification was clicked (Windows); never in a locked profile |
 | `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
 | `couch-later` | `{action, left, timer}`: the countdown to a planned sleep or shutdown runs; `{action: "sleep", left: 0, ask: true}`: the sleep timer ran out over a game and asks; `{action: null}`: it is over |
 | `play-asked` | none: a second start named a game, `get_launch_mode` has it |
@@ -445,6 +448,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `mcp.json`, `mcp-token.bin`, `mcp-audit.jsonl`; `secrets/` (Windows) | `mcp.rs`; `hex-platform` |
 | profile | `phone.json`, `phone.bin` (paired phones, sealed) | `phone.rs`, `hex-phone` |
 | | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
+| | `xbox-products.json` | `xboxinstall.rs` |
 | | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json`, `frames.json`, `overlays.json` | `hex-app` |
 | | `accounts.dat` (sealed), `accounts-cache.json`, `signin-share.json` | `hex-accounts`, `signins.rs` |
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
@@ -702,12 +706,15 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
   EA `origin2://game/launch/?offerIds=<content ids of the installed copy, else the offer>&autoDownload=1` (also its install); Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
   GOG `GalaxyClient.exe /launchViaAutostart /gameId=<id> /command=runGame /path=<folder>` only with the setting `gogGalaxy` (off by default), Galaxy on the PC and no launch options of the game's own (`gogstart.rs`: when no game comes the user is asked, nothing starts by itself), else the exe from the registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `Battle.net.exe --exec="launch CODE"` (asked again while the client is starting), test realms and WoW Classic by their page (`--game= --gamepath= --productcode=`);
-  Xbox `explorer.exe shell:AppsFolder\<family>!<app id>` (the app id is read again at every launch).
+  Xbox `explorer.exe shell:AppsFolder\<family>!<app id>` (the app id is read again at every launch, from the game's own package; all packages and drives are read only where that folder does not say it).
 * Xbox (`xbox.rs` over `hex_platform::packages`, Windows, no administrator rights): packages of the per-user registry list, confirmed by
   `GetPackagesByPackageFamily`; files from `<drive>\XboxGames\<title>\Content` (`.GamingRoot` names the folder), else the package folder.
   A package is a game only with a `MicrosoftGame.config`, an entry in Gaming Services, `xboxservices.config` or an `ms-xbl-<title id>`
   protocol. `ms-resource:` titles go through `SHLoadIndirectString`. Uninstall opens the game's page in Windows settings, install its Microsoft
-  Store page. The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
+  Store page: by the `StoreId` of its `MicrosoftGame.config` when the game was ever seen here (`xbox-products.json` in the profile, at most 2000), else by the family.
+  `xboxinstall.rs`: every 10 s the supervisor compares the names of the installed packages; when others have stayed for three looks the Xbox games are read, and
+  the libraries only if those are others. Not while a game runs; hidden only while an install asked for in Hex is open (12 hours at most), which then ends with "ready to play" (`dldone.rs`).
+  The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
 * Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
   public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
 * Smaller launchers (`more/`, one file each; its head names where every fact comes from). All read files and registry only, cap a file at 32 MiB,
