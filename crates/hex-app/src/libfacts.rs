@@ -69,7 +69,9 @@ pub(crate) fn kept(dir: &Path) -> Arc<Facts> {
     if let Some((_, f)) = memo.as_ref().filter(|(s, _)| *s == seen) {
         return f.clone();
     }
-    let f: Arc<Facts> = Arc::new(crate::details::read_cache(&path, 0, true).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default());
+    // held for a moment by another program: looked at again next time
+    let Ok(bytes) = std::fs::read(&path) else { return Default::default() };
+    let f: Arc<Facts> = Arc::new(crate::details::cache_body(&bytes, 0, true).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default());
     *memo = Some((seen, f.clone()));
     f
 }
