@@ -295,7 +295,11 @@ export const toggleCouch = () => { if (open) closeCouch(); else openCouch(); ret
 export function couchCommand(cmd, repeat) {
   if (cmd === 'system') { if (!repeat) closeCouch(); return true; }
   if (cmd === 'back') { if (view === 'main') closeCouch(); else show('main', view); return true; }
-  if (cmd === 'up' || cmd === 'down') { focusRow(idx + (cmd === 'up' ? -1 : 1)); return true; }
+  if (cmd === 'up' || cmd === 'down') {   // round like every menu: the power rows are one Up away; held down it stops at the end
+    const to = idx + (cmd === 'up' ? -1 : 1);
+    focusRow(repeat ? to : (to + rows.length) % rows.length);
+    return true;
+  }
   const r = rows[idx];
   if (!r) return true;
   if (cmd === 'menu') { if (r.more && !repeat) r.more(); return true; }

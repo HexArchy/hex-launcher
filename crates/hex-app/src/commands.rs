@@ -1,5 +1,6 @@
 //! Thin Tauri commands. Contract: docs/ARCHITECTURE.md. All errors are returned as strings.
 
+use crate::scanturn::SCANS;
 use crate::state::AppState;
 use hex_core::{
     ComponentInfo, Environment, LauncherDetection, PlayniteImportReport, PlayniteInfo, PrepareState, Settings, Source, EVENT_COMPONENT_PROGRESS,
@@ -216,15 +217,23 @@ fn after_scan(app: &AppHandle, found: &Found) -> bool {
 /// that listens. The library itself only for a page that does not listen yet: a big one is megabytes to write, parse and draw.
 #[tauri::command]
 pub async fn refresh(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
+    let asked = SCANS.ask();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
-        let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
-        let reports = hex_sources::scan_each(&enabled, |_| {});
-        crate::diag::log_detection();
-        let (found, save) = state.store.lock().map_err(err)?.save_later(|st| keep_scan(st, reports));
-        save.map_or(Ok(()), |s| s.write()).map_err(err)?;
-        let found = found?;
+        let found = match SCANS.wait(asked) {
+            None => Found::default(), // somebody else has just looked, and told what was new
+            Some(turn) => {
+                let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
+                let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
+                let reports = hex_sources::scan_each(&enabled, |_| {});
+                crate::diag::log_detection();
+                let (found, save) = state.store.lock().map_err(err)?.save_later(|st| keep_scan(st, reports));
+                save.map_or(Ok(()), |s| s.write()).map_err(err)?;
+                let found = found?;
+                turn.stored();
+                found
+            }
+        };
         let answer = match (after_scan(&app, &found), page().heard) {
             (false, _) => "null".to_string(),
             (true, true) => "true".to_string(),
@@ -780,6 +789,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     let handle = app;
     tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
+        let turn = SCANS.next();
         let reports = hex_sources::scan_all(&state.sources);
         crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
@@ -798,7 +808,9 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
         let disabled = st.settings().disabled_sources;
         drop(st);
         save.map_or(Ok(()), |s| s.write()).map_err(err)?;
-        after_scan(&handle, &found?);
+        let found = found?;
+        turn.stored();
+        after_scan(&handle, &found);
         Ok::<_, String>(
             facts
                 .into_iter()
