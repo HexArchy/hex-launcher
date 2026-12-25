@@ -79,7 +79,7 @@ pub struct HttpDownloader;
 
 impl Downloader for HttpDownloader {
     fn download(&self, url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String> {
-        let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+        let tls = hex_sources::tls::connector().map_err(|e| e.to_string())?;
         let agent = ureq::AgentBuilder::new()
             .tls_connector(Arc::new(tls))
             .timeout_connect(Duration::from_secs(15))
@@ -98,7 +98,7 @@ pub struct PinnedDownloader(pub &'static [&'static str]);
 
 impl Downloader for PinnedDownloader {
     fn download(&self, url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String> {
-        let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+        let tls = hex_sources::tls::connector().map_err(|e| e.to_string())?;
         let agent = ureq::AgentBuilder::new()
             .tls_connector(Arc::new(tls))
             .timeout_connect(Duration::from_secs(15))

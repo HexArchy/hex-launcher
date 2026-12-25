@@ -118,7 +118,7 @@ fn pause() {
     std::thread::sleep(if cfg!(test) { Duration::ZERO } else { GAP });
 }
 
-fn ask(http: &dyn Http, ids: &[u32], country: &str, now: i64) -> Result<Facts, NetError> {
+pub(crate) fn ask(http: &dyn Http, ids: &[u32], country: &str, now: i64) -> Result<Facts, NetError> {
     let get = |ids: &[u32], country: &str| parse(&http.get(&url(ids, country))?, now).ok_or_else(|| NetError::Net("no list".into()));
     let (mut facts, closed) = get(ids, country)?;
     // What is not sold in this country is the same game everywhere. Without an answer the first one still counts.

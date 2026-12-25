@@ -28,8 +28,9 @@ fn place(s: Source, steam: bool) -> Option<Place> {
         Source::Epic => Place::Page("https://store.epicgames.com/redeem"),
         Source::Ea => Place::Page("https://www.ea.com/redeem"),
         Source::Xbox => Place::Page("https://account.microsoft.com/billing/redeem"),
-        Source::BattleNet => Place::Page("https://shop.battle.net/redeem"),
-        Source::Rockstar => Place::Page("https://www.rockstargames.com/redeem"),
+        // the box "Redeem a Code" is on the account's first page; the shop has no page for it
+        Source::BattleNet => Place::Page("https://account.battle.net/overview"),
+        Source::Rockstar => Place::Page("https://socialclub.rockstargames.com/activate"),
         Source::Riot => Place::Page("https://shop.riotgames.com/redeem"),
         Source::Ubisoft => Place::Open,
         _ => return None,
@@ -54,6 +55,12 @@ pub fn redeem_open(app: AppHandle, source: Source) -> CmdResult<()> {
     }
 }
 
+/// The pages, for the test that asks whether they are there.
+#[cfg(test)]
+pub(crate) fn pages() -> Vec<&'static str> {
+    Source::ALL.iter().filter_map(|s| if let Some(Place::Page(u)) = place(*s, false) { Some(u) } else { None }).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,6 +77,10 @@ mod tests {
         assert_eq!(place(Source::Steam, true), Some(Place::Client(STEAM)));
         assert_eq!(place(Source::Steam, false), Some(Place::Page(STEAM_WEB)), "Game Mode, or no Steam here");
         assert_eq!(place(Source::Ubisoft, true), Some(Place::Open));
+        // both answered 404 in December 2026
+        for gone in ["https://shop.battle.net/redeem", "https://www.rockstargames.com/redeem"] {
+            assert!(!pages().contains(&gone), "{gone}");
+        }
         assert_eq!(place(Source::Custom, true), None);
     }
 }
