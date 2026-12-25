@@ -1116,8 +1116,9 @@ Where the folders come from (`saves.rs` `gather`), each place once and only when
 - GOG: `clientId` of `goggame-<id>.info` (`hex_sources::gog::info`) and Galaxy's own configuration at `remote-config.gog.com`, which GOG does not document. Asked only where the wiki is asked, answers in `store-cache/gog-saves-<client id>.json`: 30 days, "not known" one day, a network error nothing.
 - Epic: `CloudSaveFolder` and `CloudSaveFolder_MAC` of the catalogue the library is read with (`Accounts::epic_saves`); entries of an older build are renewed 200 a sync.
 - A store's text counts only when it begins with a known variable and names a folder below it; no other variable, `..`, `:` or wildcard. Then `resolve` and `Guard` as for the wiki.
-- The store's word about its cloud counts more than the wiki's (`cloud`), also for carrying saves to another PC.
-- Xbox: `Packages\<family>\SystemAppData\wgs` or `xgs` is Xbox's own save store. It is never a place, whoever names it; `byStore` says so, and only its existence is looked at.
+- A store's folder that holds one of the wiki or the user, or lies in one, is left out: theirs stays as exact, and as switched off, as it is.
+- `cloud`: the store's "yes" counts more than the wiki. GOG's "no" counts only where the wiki names no cloud, because GOG says "no" for a number it does not know as well. The same for carrying saves to another PC.
+- Xbox: `Packages\<family>\SystemAppData\wgs` or `xgs` is Xbox's own save store. Neither it nor a folder around it is ever a place, whoever names it; `byStore` says so, and only its existence is looked at.
 
 Storage: `<default data root>/save-backups/<game>/<unix ms>-<manual|auto|safety|before|choice|incoming>/{manifest.json,data/}`, `config.json` and `journal/` next to it; shared by all profiles. The number of backups kept is counted per kind, so automatic ones never push out manual ones.
 

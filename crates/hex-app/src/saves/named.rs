@@ -83,6 +83,16 @@ pub(super) fn is_xbox_store(path: &str) -> bool {
     [r"\systemappdata\wgs\", r"\systemappdata\xgs\"].iter().any(|s| p.contains(s))
 }
 
+/// Such a store lies in this folder: a package, or its `SystemAppData`.
+pub(super) fn holds_xbox_store(dir: &Path) -> bool {
+    let of_system = dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("SystemAppData"));
+    has_store(&if of_system { dir.to_path_buf() } else { dir.join("SystemAppData") })
+}
+
+fn has_store(system: &Path) -> bool {
+    system.join("wgs").is_dir() || system.join("xgs").is_dir()
+}
+
 /// The package of this game has such a store. Only whether it is there: the folders in it carry account numbers.
 pub(super) fn xbox_keeps(c: &Ctx) -> bool {
     let family = c.game.native_id();
@@ -90,7 +100,7 @@ pub(super) fn xbox_keeps(c: &Ctx) -> bool {
         return false;
     }
     let local = c.folders.starts.iter().filter(|(s, _)| s == "%localappdata%").flat_map(|(_, d)| d);
-    local.map(|d| d.join("Packages").join(family).join("SystemAppData")).any(|d| d.join("wgs").is_dir() || d.join("xgs").is_dir())
+    local.map(|d| d.join("Packages").join(family).join("SystemAppData")).any(|d| has_store(&d))
 }
 
 // ------------------------------------------------------------------ from a store's text to a place
@@ -120,13 +130,14 @@ const GOG_NONE_TTL: i64 = 86_400;
 const GOG_MAX: u64 = 256 * 1024;
 const GOG_PLACES: usize = 16;
 
-const GOG_TOKENS: [(&str, &str, Build); 7] = [
+const GOG_TOKENS: [(&str, &str, Build); 8] = [
     ("<?SAVED_GAMES?>", r"%USERPROFILE%\Saved Games", Build::Windows),
     ("<?DOCUMENTS?>", r"%USERPROFILE%\Documents", Build::Windows),
     ("<?APPLICATION_DATA_LOCAL?>", "%LOCALAPPDATA%", Build::Windows),
     ("<?APPLICATION_DATA_LOCAL_LOW?>", r"%USERPROFILE%\AppData\LocalLow", Build::Windows),
     ("<?APPLICATION_DATA_ROAMING?>", "%APPDATA%", Build::Windows),
     ("<?APPLICATION_SUPPORT?>", r"<osxhome>\Library\Application Support", Build::Mac),
+    ("<?HOME?>", "<osxhome>", Build::Mac),
     ("<?INSTALL?>", "<game folder>", Build::Other), // the one that means the same everywhere
 ];
 
@@ -356,6 +367,10 @@ mod tests {
             assert_eq!(gog_place(bad, Build::Windows), None, "{bad}");
         }
         assert_eq!(gog_place("<?DOCUMENTS?>/A", Build::Mac), None);
+        // the ways GOG writes them: several separators, a hidden folder of the home folder
+        assert_eq!(gog_place(r"<?DOCUMENTS?>\\The Witcher 3", Build::Windows).as_deref(), Some(r"%USERPROFILE%\Documents\The Witcher 3\"));
+        assert_eq!(gog_place("<?HOME?>/.config/StardewValley", Build::Mac).as_deref(), Some(r"<osxhome>\.config\StardewValley\"));
+        assert_eq!(gog_place("<?HOME?>/", Build::Mac), None);
         assert_eq!(gog_place(&format!("<?DOCUMENTS?>/{}", "x".repeat(300)), Build::Windows), None);
     }
 

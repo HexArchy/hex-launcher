@@ -278,9 +278,9 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<Stri
             _ => break,
         }
     }
-    // one entry per app name (the library repeats items across platforms)
     // Unreal's marketplace and a developer's own test builds are no games of the library
     items.retain(|i| !i.namespace.eq_ignore_ascii_case("ue") && !i.sandbox_type.eq_ignore_ascii_case("PRIVATE"));
+    // one entry per app name (the library repeats items across platforms)
     let mut seen = BTreeSet::new();
     items.retain(|i| i.record_type.is_empty() || i.record_type.eq_ignore_ascii_case("APPLICATION") || i.record_type.eq_ignore_ascii_case("GAME"));
     items.retain(|i| seen.insert(i.app_name.clone()));
