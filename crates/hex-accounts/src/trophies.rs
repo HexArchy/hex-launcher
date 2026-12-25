@@ -353,7 +353,8 @@ pub fn fetch_global(http: &dyn Http, appid: u32) -> Option<HashMap<String, f32>>
     let r =
         http.get(&format!("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v0002/?gameid={appid}&format=json"), &[]).ok()?;
     match r.status {
-        200 => Some(parse_global(&r.body).unwrap_or_default()),
+        // a page instead of the list is no answer: what is known stays, and the question too
+        200 => parse_global(&r.body).ok(),
         // Steam's own "this game has no percentages": an answer, not a failure
         400 | 403 | 404 => Some(HashMap::new()),
         _ => None,
