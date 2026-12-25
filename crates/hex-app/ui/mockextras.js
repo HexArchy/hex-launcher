@@ -95,8 +95,10 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       // games whose own pre-launcher takes a skip argument (REDprelauncher, Larian's launcher)
       const skipArg = !g.installDir ? null : /cyberpunk|witcher/i.test(g.title) ? '--launcher-skip' : /baldur/i.test(g.title) ? '--skip-launcher' : null;
       const exes = g.installDir ? [g.title.replace(/[^\w]/g, '') + '.exe', 'bin/' + g.title.replace(/[^\w]/g, '') + '64.exe', 'Launcher/start.exe'] : [];
+      // GOG lists the starts of some games by name
+      const tasks = g.source === 'gog' && exes.length ? [{ name: g.title, exe: exes[0], args: '', primary: true }, { name: 'DirectX 12', exe: exes[0], args: '-dx12', primary: false }, { name: 'Settings', exe: 'setup.exe', args: '', primary: false }] : [];
       const noGalaxy = location.hash.includes('&nogalaxy');   // GOG games from offline installers
-      return { args: o.args, exe: o.exe, exes, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', ...(noGalaxy ? [] : ['gog'])].includes(g.source),
+      return { args: o.args, exe: o.exe, exes, tasks, argsDirect: g.source === 'steam', canVerify: g.installed && ['steam', ...(noGalaxy ? [] : ['gog'])].includes(g.source),
         canUninstall: g.installed && UNINSTALLS.includes(g.source), manageOpensPage: !['steam', 'epic', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'].includes(g.source), ownUninstaller: ['legacy', 'riot', 'battlenet', 'ea'].includes(g.source) || (g.source === 'gog' && noGalaxy), skipArg, skipLauncher: !!o.skip, galaxy: g.source === 'gog' && !!g.installed && !noGalaxy };
     },
     set_launch_options: async ({ id, args, exe, skip }) => {

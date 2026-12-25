@@ -8,7 +8,7 @@ use crate::sqlite::Db;
 use crate::util::{exe_from_command, kept, split_args, unix_seconds, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -206,6 +206,83 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     n(a) == n(b)
 }
 
+/// What GOG wrote beside a game: `goggame-<id>.info`. Outside data, read as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Info {
+    pub name: String,
+    pub game_id: String,
+    pub root_game_id: String,
+    /// The number GOG knows the game's own program by. Public, the same for everybody.
+    pub client_id: Option<String>,
+    pub play_tasks: Vec<Task>,
+}
+
+/// One way to start the game.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Task {
+    /// `FileTask`, `URLTask`; empty when the file does not say.
+    pub kind: String,
+    pub name: String,
+    pub path: String,
+    pub arguments: String,
+    pub working_dir: String,
+    pub primary: bool,
+    pub hidden: bool,
+}
+
+const INFO_MAX: u64 = 1024 * 1024;
+
+pub fn read_info(file: &Path) -> Option<Info> {
+    let len = std::fs::metadata(file).ok().filter(std::fs::Metadata::is_file)?.len();
+    if len == 0 || len > INFO_MAX {
+        return None;
+    }
+    let text = std::fs::read_to_string(file).ok()?;
+    let v: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok().filter(serde_json::Value::is_object)?;
+    let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().trim().to_string();
+    let b = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or_default();
+    let tasks = v.get("playTasks").and_then(|t| t.as_array()).into_iter().flatten().take(50);
+    Some(Info {
+        name: s(&v, "name"),
+        game_id: s(&v, "gameId"),
+        root_game_id: s(&v, "rootGameId"),
+        client_id: Some(s(&v, "clientId")).filter(|c| GogSource::is_id(c)),
+        play_tasks: tasks
+            .map(|t| Task {
+                kind: s(t, "type"),
+                name: s(t, "name"),
+                path: s(t, "path"),
+                arguments: s(t, "arguments"),
+                working_dir: s(t, "workingDir"),
+                primary: b(t, "isPrimary"),
+                hidden: b(t, "isHidden"),
+            })
+            .collect(),
+    })
+}
+
+/// The file of game `id` in its folder; on macOS it lies inside the app.
+pub fn info(dir: &Path, id: &str) -> Option<Info> {
+    if !GogSource::is_id(id) {
+        return None;
+    }
+    let file = format!("goggame-{id}.info");
+    let within = |app: &Path| app.join("Contents").join("Resources").join(&file);
+    let own = [dir.join(&file), within(dir)].into_iter().find(|p| p.is_file());
+    let path = own.or_else(|| {
+        let apps = std::fs::read_dir(dir).ok()?.flatten().take(400).map(|e| e.path());
+        apps.filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("app"))).map(|p| within(&p)).find(|p| p.is_file())
+    })?;
+    read_info(&path).filter(|i| i.game_id == id)
+}
+
+/// A relative path from a file, kept inside `dir`.
+pub fn inside(dir: &Path, rel: &str) -> Option<PathBuf> {
+    let rel = if cfg!(windows) { rel.to_string() } else { rel.replace('\\', "/") };
+    let r = Path::new(&rel);
+    (!rel.is_empty() && r.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))).then(|| dir.join(r))
+}
+
 /// Registry entry -> game. DLC entries (they have `dependsOn`) and entries without an existing folder are dropped.
 pub fn entry_to_game(e: &Entry, dir_exists: impl Fn(&PathBuf) -> bool) -> Option<ScannedGame> {
     if e.depends_on.as_deref().is_some_and(|d| !d.trim().is_empty()) {
@@ -218,8 +295,17 @@ pub fn entry_to_game(e: &Entry, dir_exists: impl Fn(&PathBuf) -> bool) -> Option
     Some(g)
 }
 
+/// The program GOG lists first, for a registry entry that names none.
+fn primary_start(dir: &Path, id: &str) -> Option<LaunchCmd> {
+    let i = info(dir, id)?;
+    let t = i.play_tasks.iter().find(|t| t.primary && (t.kind.is_empty() || t.kind == "FileTask"))?;
+    let exe = inside(dir, &t.path).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && p.is_file())?;
+    let cwd = inside(dir, &t.working_dir).filter(|d| d.is_dir()).unwrap_or_else(|| dir.to_path_buf());
+    Some(LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args: split_args(&t.arguments), cwd: Some(cwd.to_string_lossy().into_owned()) })
+}
+
 pub fn launch_from_entry(e: &Entry) -> Option<LaunchCmd> {
-    let exe = e.launch_command.clone().or_else(|| e.exe.clone())?;
+    let Some(exe) = e.launch_command.clone().or_else(|| e.exe.clone()) else { return primary_start(e.path.as_deref()?, &e.id) };
     let args = e.launch_param.as_deref().map(split_args).unwrap_or_default();
     let cwd = e.working_dir.clone().or_else(|| e.path.as_ref().map(|p| p.to_string_lossy().into_owned()));
     Some(LaunchCmd::Exe { exe, args, cwd })
@@ -400,6 +486,32 @@ mod tests {
     }
 
     #[test]
+    fn the_file_beside_a_game_is_read_as_outside_data() {
+        let dir = std::env::temp_dir().join(format!("hex-gog-info-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Game.app/Contents/Resources")).unwrap();
+        let put = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        let text =
+            r#"{"gameId":"11","rootGameId":"11","clientId":"5011","name":" Racer ","playTasks":[{"type":"FileTask","isPrimary":true,"path":"a.exe"},7]}"#;
+        put("goggame-11.info", &format!("\u{feff}{text}"));
+        let i = info(&dir, "11").unwrap();
+        assert_eq!((i.name.as_str(), i.client_id.as_deref(), i.play_tasks.len()), ("Racer", Some("5011"), 2));
+        assert!(i.play_tasks[0].primary && i.play_tasks[0].path == "a.exe" && i.play_tasks[1] == Task::default());
+        // of another game, a number that is none, not json, too large, and an id that would leave the folder
+        put("goggame-12.info", text);
+        put("goggame-13.info", r#"{"gameId":"13","clientId":"50/../x"}"#);
+        put("goggame-14.info", "[1]");
+        put("goggame-15.info", &format!(r#"{{"gameId":"15","name":"{}"}}"#, "x".repeat(INFO_MAX as usize)));
+        assert_eq!(info(&dir, "13").unwrap().client_id, None);
+        for bad in ["12", "14", "15", "16", "../11", ""] {
+            assert_eq!(info(&dir, bad), None, "{bad}");
+        }
+        std::fs::write(dir.join("Game.app/Contents/Resources/goggame-21.info"), r#"{"gameId":"21"}"#).unwrap();
+        assert!(info(&dir, "21").is_some() && info(&dir.join("Game.app"), "21").is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn game_and_dlc() {
         let g = entry_to_game(&entry(), |_| true).unwrap();
         assert_eq!(g.id(), "gog:1207658924");
@@ -408,6 +520,30 @@ mod tests {
         let mut dlc = entry();
         dlc.depends_on = Some("1207658924".into());
         assert!(entry_to_game(&dlc, |_| true).is_none());
+    }
+
+    #[test]
+    fn an_entry_without_a_program_starts_what_gog_lists_first() {
+        let dir = std::env::temp_dir().join(format!("hex-gog-primary-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::write(dir.join("bin").join("game.exe"), b"x").unwrap();
+        let put = |path: &str, kind: &str| {
+            let v = serde_json::json!({ "gameId": "1207658924", "playTasks": [{ "type": "FileTask", "path": "other.exe" },
+                { "type": kind, "isPrimary": true, "path": path, "arguments": "-a \"b c\"", "workingDir": "bin" }] });
+            std::fs::write(dir.join("goggame-1207658924.info"), v.to_string()).unwrap();
+        };
+        let e = Entry { path: Some(dir.clone()), exe: None, launch_command: None, ..entry() };
+        assert_eq!(launch_from_entry(&e), None, "no file: the error of before");
+        put(r"bin\game.exe", "FileTask");
+        let Some(LaunchCmd::Exe { exe, args, cwd }) = launch_from_entry(&e) else { panic!() };
+        assert!(exe.ends_with("game.exe") && args == ["-a", "b c"] && cwd.unwrap().ends_with("bin"));
+        for (path, kind) in [(r"..\game.exe", "FileTask"), (r"bin\none.exe", "FileTask"), ("goggame-1207658924.info", "FileTask"), (r"bin\game.exe", "URLTask")]
+        {
+            put(path, kind);
+            assert_eq!(launch_from_entry(&e), None, "{path} {kind}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

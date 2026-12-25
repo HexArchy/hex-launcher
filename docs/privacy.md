@@ -28,6 +28,7 @@ is "By number and title"; and when you open the game's page.
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
 | "Mods" of a Steam game with Workshop items, when you open that page; the answer is kept for two weeks | `api.steampowered.com` | numbers of the Workshop items |
 | Second screen of a game page, Saves, crossplay | `www.pcgamingwiki.com` | app number or title |
+| Saves of an installed GOG game (which folders GOG's cloud carries), when you open them, and at the backup after playing if you switched that on; kept for 30 days | `remote-config.gog.com` | the game's public client number, the same for everybody who has the game; no account, no cookies |
 | "What changed" on the second screen of a game page, only when you open it; kept for 6 hours | `api.steampowered.com`, `store.steampowered.com` (the same notes in the language of the interface), `*.steamstatic.com` (pictures inside the notes) | app number |
 | "Guides and maps" of a game, only when you open it; kept for 14 days (Steam) and 30 days (Wikidata) | `www.wikidata.org`, `steamcommunity.com`, `store.steampowered.com` | app number, or the number of the game in Wikidata (for a game of another store, the title first, as on its game page); no account, no cookies |
 | macOS: "On Mac" label. macOS and Linux: "Will it run here" for a game without a version for the system (what your PC is made of is compared on it and never sent) | `www.protondb.com` | app number |
