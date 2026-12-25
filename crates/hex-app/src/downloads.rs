@@ -278,9 +278,9 @@ pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
             let game = st.store.lock().ok()?.game(&q.id)?;
             let cmd = st.sources.iter().find(|s| s.id() == source)?.install_cmd(&game).ok()?;
             // it goes out right after this
-            if let Some(g) = crate::gogstart::Install::new(&a, &game, &cmd) {
-                g.follow(&a);
-            }
+            let Some(g) = crate::gogstart::Install::new(&a, &game, &cmd) else { return Some(cmd) };
+            let cmd = g.command(&cmd);
+            g.follow(&a);
             Some(cmd)
         }),
         open: Box::new(move |q| {

@@ -9,11 +9,15 @@
 //! mods) is always started directly: Galaxy takes none.
 //!
 //! **Install.** Shows Galaxy nothing after the call, its page of the game is opened, the documented link.
+//! A Galaxy that has to start drops a command that comes too early. It is therefore started without one and gets it once its lock files
+//! say that it listens (`hex_sources::galaxylocks`); the page follows in any case.
 
 use crate::commands::CmdResult;
 use crate::state::AppState;
 use hex_core::{Game, LaunchCmd, Source};
+use hex_sources::galaxylocks::{self, Locks};
 use hex_store::launch::LaunchService;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -162,6 +166,12 @@ pub fn play_direct(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 /// How long nothing may be seen of an install before the game's page is opened; a Galaxy that has to start needs longer for its window.
 const INSTALL: Duration = Duration::from_secs(10);
 const INSTALL_COLD: Duration = Duration::from_secs(25);
+/// How often the lock files of a starting Galaxy are looked at.
+const LOCK_LOOK: Duration = Duration::from_millis(500);
+/// A window of Galaxy that has been there this long belongs to a Galaxy that is up, whatever its lock files are called.
+const SETTLED: Duration = Duration::from_secs(5);
+/// Between the install command and the page.
+const THEN_PAGE: Duration = Duration::from_millis(2500);
 /// The newest install asked for: an older one opens nothing any more.
 static INSTALLS: AtomicU64 = AtomicU64::new(0);
 
@@ -170,12 +180,62 @@ fn page_now(waited: Duration, cold: bool, answered: bool) -> Option<bool> {
     (!answered).then_some(waited >= if cold { INSTALL_COLD } else { INSTALL })
 }
 
+/// Has Galaxy taken the install? The window a cold start opens is its own and says nothing about the game.
+fn answered(cold: bool, window: bool, there: bool) -> bool {
+    there || window && !cold
+}
+
+/// An install for a Galaxy that is starting.
+#[derive(Debug, Clone, Copy)]
+struct Cold {
+    waited: Duration,
+    /// Galaxy listens.
+    ready: bool,
+    /// How long ago the install command went out.
+    sent: Option<Duration>,
+    /// Galaxy runs now.
+    up: bool,
+    /// Another install was asked for, a game runs, or this one is there already.
+    over: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NextInstall {
+    Wait,
+    SendInstall,
+    SendPage,
+    Stop,
+}
+
+fn next_install(s: Cold) -> NextInstall {
+    let late = s.waited >= INSTALL_COLD;
+    match s.sent {
+        _ if s.over => NextInstall::Stop,
+        // not up yet, or the user closed it: nothing is sent that would start it again
+        _ if !s.up => {
+            if late {
+                NextInstall::Stop
+            } else {
+                NextInstall::Wait
+            }
+        }
+        Some(ago) if ago >= THEN_PAGE => NextInstall::SendPage,
+        Some(_) => NextInstall::Wait,
+        None if s.ready => NextInstall::SendInstall,
+        None if late => NextInstall::SendPage,
+        None => NextInstall::Wait,
+    }
+}
+
 /// An install Galaxy is about to be asked for: made before the command goes out, `follow` after it.
 pub struct Install {
     id: String,
+    install: LaunchCmd,
     page: LaunchCmd,
     before: Vec<u64>,
     cold: bool,
+    /// Galaxy has to start and has lock files to go by: their folder, and how they were before.
+    locks: Option<(PathBuf, Locks)>,
 }
 
 impl Install {
@@ -186,20 +246,72 @@ impl Install {
         }
         let page = hex_sources::gog::GogSource::page_cmd(game.native_id())?;
         let cold = !galaxy_up(&app.state::<AppState>().launch);
-        Some(Install { id: game.id.clone(), page, before: crate::prompts::open_windows(Source::Gog), cold })
+        let locks = galaxylocks::folder().filter(|_| cold).map(|d| (d.clone(), Locks::read(&d)));
+        Some(Install { id: game.id.clone(), install: cmd.clone(), page, before: crate::prompts::open_windows(Source::Gog), cold, locks })
+    }
+
+    /// What to send now in the place of `cmd`: a Galaxy that has to start gets the install later, by `follow`.
+    pub fn command(&self, cmd: &LaunchCmd) -> LaunchCmd {
+        match cmd {
+            LaunchCmd::Exe { exe, .. } if self.locks.is_some() => LaunchCmd::exe(exe.clone(), vec![]),
+            _ => cmd.clone(),
+        }
+    }
+
+    fn there(&self, st: &AppState) -> bool {
+        crate::prompts::is_working(&self.id) || st.store.lock().is_ok_and(|s| s.game(&self.id).is_some_and(|g| g.installed))
+    }
+
+    fn new_window(&self) -> bool {
+        crate::prompts::open_windows(Source::Gog).iter().any(|w| !self.before.contains(w))
+    }
+
+    fn cold_start(&self, app: &AppHandle, mine: u64, folder: &std::path::Path, before: &Locks) {
+        let (st, from) = (app.state::<AppState>(), Instant::now());
+        let (mut ready, mut window, mut sent) = (false, None::<Instant>, None::<Instant>);
+        let note = |what: &str| crate::diag::note(&format!("install {}: GOG Galaxy had to start, {what} after {} s", self.id, from.elapsed().as_secs()));
+        loop {
+            std::thread::sleep(LOCK_LOOK);
+            if !ready {
+                let locks = Locks::read(folder);
+                window = if self.new_window() { window.or(Some(Instant::now())) } else { None };
+                ready = locks.listens(before) || locks.stirred(before) && window.is_some_and(|w| w.elapsed() >= SETTLED);
+            }
+            let over = INSTALLS.load(Ordering::SeqCst) != mine || st.launch.any_active() || self.there(&st);
+            let up = galaxy_up(&st.launch);
+            match next_install(Cold { waited: from.elapsed(), ready, sent: sent.map(|s| s.elapsed()), up, over }) {
+                NextInstall::Wait => {}
+                NextInstall::SendInstall => {
+                    let r = st.launch.run_untracked(&self.install);
+                    note(if r.is_ok() { "the install was sent" } else { "the install could not be sent" });
+                    sent = Some(Instant::now());
+                }
+                NextInstall::SendPage => {
+                    let r = st.launch.run_untracked(&self.page);
+                    note(if r.is_ok() { "its page was sent" } else { "its page could not be sent" });
+                    return;
+                }
+                NextInstall::Stop => {
+                    note("nothing more to do");
+                    return;
+                }
+            }
+        }
     }
 
     pub fn follow(self, app: &AppHandle) {
         let (app, mine) = (app.clone(), INSTALLS.fetch_add(1, Ordering::SeqCst) + 1);
         let _ = std::thread::Builder::new().name("hex-gog-install".into()).spawn(move || {
+            if let Some((folder, before)) = &self.locks {
+                return self.cold_start(&app, mine, folder, before);
+            }
             let from = Instant::now();
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 let st = app.state::<AppState>();
                 // in front counts too: the dialog may be part of a window that was open already
-                let window = crate::prompts::in_front(Source::Gog) || crate::prompts::open_windows(Source::Gog).iter().any(|w| !self.before.contains(w));
-                let there = crate::prompts::is_working(&self.id) || st.store.lock().is_ok_and(|s| s.game(&self.id).is_some_and(|g| g.installed));
-                let answered = window || there || st.launch.any_active() || INSTALLS.load(Ordering::SeqCst) != mine;
+                let window = crate::prompts::in_front(Source::Gog) || self.new_window();
+                let answered = answered(self.cold, window, self.there(&st)) || st.launch.any_active() || INSTALLS.load(Ordering::SeqCst) != mine;
                 match page_now(from.elapsed(), self.cold, answered) {
                     None => return,
                     Some(false) => continue,
@@ -268,6 +380,29 @@ mod tests {
         assert_eq!(through_galaxy(&game(Source::Gog), true, true), None);
         assert_eq!(through_galaxy(&game(Source::Steam), true, false), None);
         assert_eq!(can(&game(Source::Steam)), None);
+    }
+
+    #[test]
+    fn a_starting_galaxy_gets_the_install_when_it_listens() {
+        use NextInstall::*;
+        let s = Duration::from_millis;
+        let at = |ms: u64| Cold { waited: s(ms), ready: false, sent: None, up: true, over: false };
+        assert_eq!(next_install(at(7500)), Wait);
+        assert_eq!(next_install(Cold { ready: true, ..at(8000) }), SendInstall);
+        let after = |ago: u64| next_install(Cold { ready: true, sent: Some(s(ago)), ..at(8000 + ago) });
+        assert_eq!((after(500), after(2000), after(2500)), (Wait, Wait, SendPage));
+        assert_eq!(next_install(at(25_000)), SendPage, "it never said so: only the page");
+        for sent in [None, Some(s(3000))] {
+            assert_eq!(next_install(Cold { ready: true, sent, over: true, ..at(8000) }), Stop, "a newer install, a game, or it is there");
+            assert_eq!(next_install(Cold { ready: true, sent, up: false, ..at(8000) }), Wait, "a closed Galaxy gets nothing");
+            assert_eq!(next_install(Cold { ready: true, sent, up: false, ..at(25_000) }), Stop);
+        }
+    }
+
+    #[test]
+    fn a_window_answers_only_when_galaxy_was_up() {
+        assert!(answered(false, true, false) && !answered(true, true, false));
+        assert!(answered(true, false, true));
     }
 
     #[test]

@@ -886,6 +886,7 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
     }
     let galaxy = crate::gogstart::Install::new(app, &game, &cmd);
     crate::prompts::expect(app, game.source, Some(id), crate::prompts::watch::Why::Install);
+    let cmd = galaxy.as_ref().map_or_else(|| cmd.clone(), |g| g.command(&cmd));
     state.launch.run_untracked(&cmd).map_err(|e| e.to_string())?;
     if let Some(g) = galaxy {
         g.follow(app);

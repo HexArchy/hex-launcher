@@ -371,7 +371,7 @@ impl DownloadService {
                 }
                 Ok((ActionRoute::Quiet, true)) => self.request(req),
                 // the client that starts looks after all of its games by itself
-                Ok((ActionRoute::Quiet, false)) => started.entry(req.source).or_insert_with(|| self.request(req)).clone(),
+                Ok((ActionRoute::Quiet, false)) => *started.entry(req.source).or_insert_with(|| self.request(req)),
                 Ok(_) => Err(DownloadIssue::NotNow),
                 Err(i) => Err(i),
             };
