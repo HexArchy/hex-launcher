@@ -16,9 +16,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -271,16 +271,29 @@ fn is_guard(name: &str) -> bool {
     crate::prompts::who::is_anticheat(name) && !matches!(name.to_ascii_lowercase().as_str(), "vgc.exe" | "vgtray.exe")
 }
 
-type Input = Arc<Mutex<Option<ChildStdin>>>;
+/// Lines for the helper; `None` ends its input. Only the thread that writes ever waits for a helper that does not read.
+type Input = Sender<Option<String>>;
 
-fn write(input: &Input, line: &str) {
-    // a helper that is gone has said why, or `finish` says that it failed
-    let _ = input.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(|i| i.write_all(line.as_bytes()));
+fn feed(mut to: impl Write + Send + 'static) -> Input {
+    let (tx, rx) = channel::<Option<String>>();
+    std::thread::spawn(move || {
+        while let Ok(Some(line)) = rx.recv() {
+            // a helper that is gone has said why, or `finish` says that it failed
+            if to.write_all(line.as_bytes()).is_err() {
+                return;
+            }
+        }
+    });
+    tx
+}
+
+fn write(input: &Input, line: String) {
+    let _ = input.send(Some(line));
 }
 
 fn write_told(input: &Input, t: &Tell) {
     if let Ok(s) = serde_json::to_string(t) {
-        write(input, &(s + "\n"));
+        write(input, s + "\n");
     }
 }
 
@@ -304,7 +317,8 @@ impl Helper {
     fn start(app: &AppHandle, id: &str, since: i64) -> std::io::Result<Helper> {
         let exe = std::env::current_exe()?;
         let mut child = Command::new(exe).arg(hex_play::FLAG).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
-        let (input, out): (Input, _) = (Arc::new(Mutex::new(child.stdin.take())), child.stdout.take());
+        let to = child.stdin.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
+        let (input, out) = (feed(to), child.stdout.take());
         let (tx, answer) = channel();
         let (app, id) = (app.clone(), id.to_string());
         let h = Helper { child, input: input.clone(), app: app.clone(), id: id.clone(), since, answer };
@@ -323,7 +337,7 @@ impl Helper {
         Ok(h)
     }
     fn tell(&mut self, pids: &[u32]) {
-        write(&self.input, &(pids.iter().map(u32::to_string).collect::<Vec<_>>().join(" ") + "\n"));
+        write(&self.input, pids.iter().map(u32::to_string).collect::<Vec<_>>().join(" ") + "\n");
     }
     fn say(&self, t: &Tell) {
         write_told(&self.input, t);
@@ -335,7 +349,7 @@ impl Helper {
         }
     }
     fn finish(mut self) -> Summary {
-        drop(self.input.lock().unwrap_or_else(|e| e.into_inner()).take());
+        let _ = self.input.send(None);
         let said = self.answer.recv_timeout(LAST_WORD).ok().flatten();
         if said.is_none() {
             self.kill();
@@ -485,6 +499,40 @@ mod tests {
         for bad in ["", "{\"say\":\"format\"}\n", "x", &"x".repeat(9000)] {
             assert_eq!(listen(bad.as_bytes(), |_| panic!("nothing was chosen")), None);
         }
+    }
+
+    /// A helper that stands still and reads nothing any more: only the thread that writes to it waits.
+    #[test]
+    fn a_helper_that_does_not_read_holds_nobody_up() {
+        struct Full(Receiver<()>, Sender<&'static str>);
+        impl Write for Full {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.recv().map(|()| b.len()).map_err(|_| std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        impl Drop for Full {
+            fn drop(&mut self) {
+                let _ = self.1.send("closed");
+            }
+        }
+        let ((reads, rx), (tx, closed)) = (channel(), channel());
+        let input = feed(Full(rx, tx));
+        (0..1000).for_each(|_| write(&input, "7\n".into()));
+        input.send(None).unwrap();
+        assert!(closed.try_recv().is_err());
+        drop(reads); // killed
+        assert_eq!(closed.recv_timeout(Duration::from_secs(20)), Ok("closed"));
+
+        let ((reads, rx), (tx, closed)) = (channel(), channel());
+        let input = feed(Full(rx, tx));
+        write(&input, "7\n".into());
+        input.send(None).unwrap();
+        reads.send(()).unwrap();
+        assert_eq!(closed.recv_timeout(Duration::from_secs(20)), Ok("closed"), "the end of the input, though somebody still holds the sender");
+        drop(input);
     }
 
     #[test]
