@@ -30,7 +30,7 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 | tool | what |
 |---|---|
 | `hex-perf` | the real app (selftest build, off-screen): frames, input, memory, idle CPU. The only one that sees WebView2 and a real GPU |
-| `node tools/perf-ui.mjs` and `start`, `screens`, `load`, `art`, `leaks`, `info`, `gallery`, `ways`, `trace` or `hour` | the page alone in headless Edge; `ways` is every way through the interface in CPU time and frames, `trace` the functions and forced layouts behind it, `hour` a session of an hour in fast motion; `--uis=old@<folder>,now@<folder>` compares. `--ipc=<ms>` is the way to the backend and back, `--delay=<ms>` the wait for a backdrop |
+| `node tools/perf-ui.mjs` and `start`, `screens`, `load`, `art`, `leaks`, `walks`, `info`, `gallery`, `ways`, `trace` or `hour` | the page alone in headless Edge; `ways` is every way through the interface in CPU time and frames, `trace` the functions and forced layouts behind it, `hour` a session of an hour in fast motion; `--uis=old@<folder>,now@<folder>` compares. `--ipc=<ms>` is the way to the backend and back, `--delay=<ms>` the wait for a backdrop |
 | `node tools/perf-play.mjs` | from Play to the launch screen; `--only=again` is a second start right after the game |
 | `node tools/start-files.mjs` | what `main.js` loads, and through which module |
 | `cargo run --release -p hex-sources --example scan_cost` | the scan, reader by reader |
@@ -150,6 +150,9 @@ With a backend that answers at once, `head.js` brings nothing.
 | Library, 5000 games, a held letter jump | p95 17 ms |
 | arrow held in the Library, 5000 games: 1920x1080 / 2560x1080 / 3440x1440 | 52 / 49 / 21 frames a second |
 | arrow held on Home, the same windows | 33 / 26 / 9 frames a second (the crossfade of window-sized pictures decides) |
+| 2000 games, eight walks through every screen with other games each time (`walks`): nodes / listeners / JS heap / private memory of the renderer after the 2nd and the 8th | 6127, 6053 / 1320, 1325 / 16.8, 19.2 MB / 139, 157 MB |
+| the pages of 100, 200, 300 games one after the other (`walks --pages=300 --walks=0`), JS heap | 13.5, 13.7, 14.0 MB (before the trophies of only the last 60 games were kept: 14.0, 15.4, 16.7) |
+| main thread with no input: Home / beside a game, window seen / minimised | 1.4-2.1 / 0.4-0.9 / 0.1-0.8 ms a second (once 7.4 minimised) |
 | 5000 games, sort / a letter in the search | 17 / 18-20 ms to the next frame; at 4x 29-147 / 99-106 ms |
 
 ### Rust side
