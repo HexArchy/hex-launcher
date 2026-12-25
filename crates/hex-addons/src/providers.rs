@@ -234,12 +234,14 @@ fn money(v: Option<&Value>) -> Option<f64> {
     (n.is_finite() && (0.0..=100_000.0).contains(&n)).then(|| (n * 100.0).round() / 100.0)
 }
 
+pub const MAX_OFFERS: usize = 60;
+
 /// Store data: `{ items: [{ id, title, url?, art?, currency?, price?, regular? }] }`, up to 60. The discount is computed here.
 pub fn sanitize_store_items(v: &Value) -> Vec<StoreItem> {
     let arr = items_of(v);
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for x in arr.iter().take(120) {
+    for x in arr.iter().take(MAX_OFFERS * 2) {
         let Some(o) = x.as_object() else { continue };
         let Some(id) = o.get("id").and_then(Value::as_str).filter(|s| valid_item_key(s)) else { continue };
         let Some(title) = o.get("title").and_then(|t| clean_text(t, 80)) else { continue };
@@ -267,7 +269,7 @@ pub fn sanitize_store_items(v: &Value) -> Vec<StoreItem> {
             regular: regular.filter(|r| price.is_some_and(|p| *r > p)),
             discount,
         });
-        if out.len() >= 60 {
+        if out.len() >= MAX_OFFERS {
             break;
         }
     }
