@@ -292,7 +292,7 @@ mod tests {
         c.kill().unwrap();
         c.wait().unwrap();
         let pid = c.id();
-        drop(c); // an ended process stays in the list while somebody holds its handle
+        drop(c);
         let end = Instant::now() + Duration::from_secs(10);
         while snapshot().iter().any(|p| p.pid == pid && p.name.eq_ignore_ascii_case("ping.exe")) {
             assert!(Instant::now() < end, "still there");
@@ -301,6 +301,23 @@ mod tests {
         let known = KNOWN.lock().unwrap();
         let left = known.paths.iter().flatten().any(|(k, _)| Some(*k) == seq);
         assert!(!left, "its path is forgotten with it");
+    }
+
+    #[test]
+    fn an_ended_program_is_gone_while_somebody_still_holds_it() {
+        let ping = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32").join("PING.EXE");
+        let mut c = std::process::Command::new(&ping).args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let pid = c.id();
+        let there = |l: Vec<ClientProc>| l.iter().any(|p| p.info.pid == pid);
+        assert!(there(documented()) && there(snapshot_with_parents()));
+        c.kill().unwrap();
+        c.wait().unwrap(); // `c` keeps its handle: so do store clients and protections for a game that ended
+        let end = Instant::now() + Duration::from_secs(5);
+        while there(snapshot_with_parents()) {
+            assert!(Instant::now() < end, "still there; in the documented list: {}", there(documented()));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        drop(c);
     }
 
     #[test]

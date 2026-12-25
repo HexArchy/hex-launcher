@@ -231,7 +231,6 @@ finds a function that asks for itself again with `setTimeout`.
 * `html.lite` switches blur and filters off for the session after three long tasks (> 80 ms) within 10 s.
 * `html.battery`: the backdrop moves in 5 steps a second instead of 10 and changes every 30 s instead of 15 s; a pad nobody has touched for 30 s is read 20 times a second instead of 40. GPU process at
   rest, software drawing: Home 19-21 -> 10-11 % of a core, Library 22-23 -> 9-10, game page 16-17 -> 6-7. Watts were not measured.
-
 * Pictures are resized by `available_parallelism() - 2` threads, six at most (1 in background), each on the lowest priority. All launchers are scanned side by side (`scan_all`).
 
 ## The texts in one file
