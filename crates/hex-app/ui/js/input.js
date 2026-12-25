@@ -11,7 +11,7 @@ import { isPinOpen, pinCommand } from './parts/pinpad.js';
 import { isPromptOpen, promptCommand, promptScroll } from './parts/prompt.js';
 import { isUpdateOpen, updateCommand, updateScroll } from './parts/update.js';
 import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
-import { isStageOpen, stageCommand } from './parts/stage.js';
+import { isStageOpen, stageCommand, endReturn } from './parts/stage.js';
 import { isCouchOpen, couchCommand, toggleCouch } from './parts/couch.js';
 import { t, IS_MAC } from './i18n.js';
 import { wheelSteps } from './wheel.js';
@@ -137,6 +137,7 @@ export function mountInput(v) {   // v: the mounted views by name
   const press = (cmd, repeat) => (heard() ? padCommand(cmd, (c) => dispatch(c, repeat)) : dispatch(cmd, repeat));
   function run(cmd, repeat) {
     if (state.opening) { state.opening(); return true; }   // the opening before the first screen: any button ends it
+    if (!repeat && endReturn(cmd)) return true;
     if (isCouchOpen()) return couchCommand(cmd, repeat);
     if (cmd === 'system') return repeat || toggleCouch();
     if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd);
