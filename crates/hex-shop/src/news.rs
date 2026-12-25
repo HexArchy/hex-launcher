@@ -264,7 +264,18 @@ pub fn updates(http: Option<&dyn Http>, cache: &Cache, appid: u32, lang: Lang, n
     if lang != Lang::En && !posts.is_empty() {
         let url =
             format!("https://store.steampowered.com/events/ajaxgetpartnereventspageable/?clan_accountid=0&appid={appid}&offset=0&count=20&l={}", lang.steam());
-        translate(&mut posts, &http.get(&url).map(|b| parse_events(&b, appid)).unwrap_or_default(), lang);
+        let list = http.get(&url).ok().filter(|b| serde_json::from_slice::<Value>(b).is_ok_and(|v| v.get("events").is_some()));
+        match list {
+            Some(b) => translate(&mut posts, &parse_events(&b, appid), lang),
+            // no answer: what was read in this language before stays in it
+            None => {
+                for old in c.value.into_iter().flatten() {
+                    if let Some(p) = posts.iter_mut().find(|p| p.id == old.id) {
+                        *p = old;
+                    }
+                }
+            }
+        }
     }
     cache.put(&key, &posts, now);
     cache.prune("news2", 200);
@@ -381,7 +392,10 @@ mod tests {
         assert_eq!(updates(Some(&http), &c, 7, Lang::Ru, 200).posts.unwrap(), ru);
         assert_eq!(http.count(), 3, "each language is kept by itself");
         // the event list says no: English, and nothing has failed
-        let half = FakeHttp::new().with_contains("GetNewsForApp", feed);
+        let half = FakeHttp::new().with_contains("GetNewsForApp", feed.clone());
+        // what was read in Russian once does not turn English when only that list is silent
+        let hotel = FakeHttp::new().with_contains("GetNewsForApp", feed).with_contains("l=russian", "<html>Hotel</html>");
+        assert_eq!(updates(Some(&hotel), &c, 7, Lang::Ru, 200 + TTL).posts.unwrap(), ru);
         let de = updates(Some(&half), &c, 7, Lang::De, 100);
         assert_eq!((de.posts.unwrap(), de.failed), (en, false));
         assert!(parse_events(events.as_bytes(), 8).is_empty() && parse_events(b"<html>", 7).is_empty(), "another app, no answer");

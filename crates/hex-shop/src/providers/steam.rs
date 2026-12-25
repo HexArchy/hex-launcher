@@ -287,14 +287,17 @@ pub fn releases(ctx: &Ctx, appids: &[u32], region: &str, network: bool) -> HashM
         need.sort_unstable();
         need.dedup();
         for chunk in need.chunks(100) {
-            let Ok(b) = ctx.http.get(&get_items_url(chunk, "english", region, "include_release")) else { continue };
+            let mut chunk = chunk.to_vec();
+            let Ok(b) = ctx.http.get(&get_items_url(&chunk, "english", region, "include_release")) else { continue };
             let mut found = parse_releases(&b);
             // a game that is not sold in this country comes with its name only; its date is the same everywhere
             let closed: Vec<u32> = parse_closed(&b);
             if !closed.is_empty() && steam_cc(region) != "US" {
-                if let Ok(us) = ctx.http.get(&get_items_url(&closed, "english", "US", "include_release")) {
-                    found.retain(|(id, _)| !closed.contains(id));
-                    found.extend(parse_releases(&us));
+                found.retain(|(id, _)| !closed.contains(id));
+                match super::get_json_with(ctx, &get_items_url(&closed, "english", "US", "include_release"), "/response") {
+                    Some(us) => found.extend(parse_releases(&us)),
+                    // not known now: neither kept as "out" nor put in the place of what was known
+                    None => chunk.retain(|id| !closed.contains(id)),
                 }
             }
             // ids Steam did not return are remembered too (as "out, no date"), so a search does not repeat the call
@@ -395,8 +398,8 @@ pub fn search(ctx: &Ctx, term: &str, region: &str, network: bool) -> Cached<Vec<
         return c;
     }
     let url = format!("https://store.steampowered.com/api/storesearch/?term={}&l={lang}&cc={cc}", enc(term.trim()));
-    match ctx.http.get(&url) {
-        Ok(b) if serde_json::from_slice::<Value>(&b).is_ok() => {
+    match super::get_json_with(ctx, &url, "/items") {
+        Some(b) => {
             let hits = parse_storesearch(&b);
             ctx.cache.put(&key, &hits, ctx.now);
             ctx.cache.prune("search3", 200);
@@ -475,8 +478,8 @@ pub fn specials(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<Special>> 
         return c;
     }
     let url = format!("https://store.steampowered.com/api/featuredcategories?cc={cc}&l={lang}");
-    match ctx.http.get(&url) {
-        Ok(b) if serde_json::from_slice::<Value>(&b).is_ok() => {
+    match super::get_json_with(ctx, &url, "/specials") {
+        Some(b) => {
             let s = parse_specials(&b);
             ctx.cache.put(&key, &s, ctx.now);
             Cached { value: Some(s), fetched_at: ctx.now, stale: false }
@@ -636,6 +639,44 @@ mod tests {
         let calls = http.calls.lock().unwrap();
         assert_eq!(calls.iter().filter(|u| u.contains("l=german")).count(), 2, "{calls:?}");
         assert_eq!(calls.len(), 4, "each language keeps its own answers: {calls:?}");
+        let _ = std::fs::remove_dir_all(&cache.root);
+    }
+
+    #[test]
+    fn an_answer_that_says_nothing_replaces_nothing() {
+        let cache = temp_cache("steam-nothing");
+        let s = ShopSettings::default();
+        let good = FakeHttp::new()
+            .with_contains("storesearch", r#"{"total":1,"items":[{"type":"app","id":1,"name":"Portal"}]}"#)
+            .with_contains("featuredcategories", fx("steam_specials.json"))
+            .with_contains(
+                &enc("\"country_code\":\"US\""),
+                r#"{"response":{"store_items":[{"id":7,"appid":7,"release":{"is_coming_soon":true,"steam_release_date":1900000000}}]}}"#,
+            )
+            .with_contains("GetItems", r#"{"response":{"store_items":[{"id":7,"appid":7,"unvailable_for_country_restriction":true}]}}"#);
+        fn at<'a>(old: &Ctx<'a>, http: &'a FakeHttp, now: i64) -> Ctx<'a> {
+            Ctx { http, now, ..*old }
+        }
+        let old = Ctx { http: &good, cache: &cache, now: 1000, rates: None, settings: &s };
+        let (found, deals) = (search(&old, "portal", "RU", true).value, specials(&old, "RU", true).value);
+        assert!(found.as_ref().is_some_and(|v| v.len() == 1) && deals.as_ref().is_some_and(|v| !v.is_empty()));
+        let known = releases(&old, &[7], "RU", true);
+        assert!(known[&7].coming_soon);
+        let later = 1000 + TTL_PRICE + 5;
+        for body in ["null", "{}", "<html>Hotel</html>"] {
+            let bad = FakeHttp::new()
+                .with_contains("storesearch", body)
+                .with_contains("featuredcategories", body)
+                .with_contains(&enc("\"country_code\":\"US\""), body)
+                .with_contains("GetItems", r#"{"response":{"store_items":[{"id":7,"appid":7,"unvailable_for_country_restriction":true}]}}"#);
+            let ctx = at(&old, &bad, later);
+            let c = search(&ctx, "portal", "RU", true);
+            assert!(c.stale && c.value == found, "{body}");
+            let c = specials(&ctx, "RU", true);
+            assert!(c.stale && c.value == deals, "{body}");
+            assert_eq!(releases(&ctx, &[7], "RU", true), known, "{body}");
+            assert_eq!(releases(&ctx, &[7], "RU", false), known, "{body}: on the disk too");
+        }
         let _ = std::fs::remove_dir_all(&cache.root);
     }
 
