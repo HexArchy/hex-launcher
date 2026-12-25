@@ -790,12 +790,18 @@ fn pick_hero(g: &hex_core::Game) -> Option<PathBuf> {
 }
 
 fn plan(store: &SharedStore) -> Vec<Job> {
+    plan_of(store, |_| true)
+}
+
+/// The jobs of the games whose normalised title is `wanted`.
+fn plan_of(store: &SharedStore, wanted: impl Fn(&str) -> bool) -> Vec<Job> {
     // copies in id order, taken under the lock; everything that asks the disk comes after it
     let (covers, copies) = {
         let Ok(st) = store.lock() else { return Vec::new() };
         let copies: Vec<(String, hex_core::Game, bool)> = st
             .copy_ids()
             .into_iter()
+            .filter(|id| wanted(&norm(&st.title_of(id).unwrap_or_default())))
             .filter_map(|id| {
                 let (g, installed) = (st.game(&id)?, st.is_installed(&id));
                 Some((id, g, installed))
@@ -1064,6 +1070,18 @@ fn local_phase(store: &SharedStore, jobs: &[Job], manners: &Manners, rep: &mut R
         }
     });
     *rep = shared.into_inner().unwrap_or_else(PoisonError::into_inner);
+}
+
+/// Makes the square of these copies again at once, from what is on disk: the picture it was made from has changed, and the tile
+/// should not wait for the pass over the whole library. Returns whether the store has a new one.
+pub(crate) fn make_again(store: &SharedStore, ids: &[String]) -> bool {
+    let titles: Vec<String> = store.lock().map(|st| ids.iter().filter_map(|i| st.title_of(i)).map(|t| norm(&t)).collect()).unwrap_or_default();
+    let mut changed = false;
+    for j in plan_of(store, |t| titles.iter().any(|x| x == t)).iter().filter(|j| j.ids.iter().any(|i| ids.contains(i))) {
+        compose_local(j, &mut Report::default());
+        changed |= apply(store, j);
+    }
+    changed
 }
 
 /// One pass over the library. Blocks; the app uses [`spawn_pass`]. `on_change` is called for the first new picture, then

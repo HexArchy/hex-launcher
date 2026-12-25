@@ -1125,9 +1125,13 @@ pub fn run_pass_progress(
                 if arts.first().is_some_and(|a| wants_extras(a.heroes.iter().filter(|h| h.path.starts_with(&dir)))) {
                     weak.lock().unwrap_or_else(PoisonError::into_inner).insert(i);
                 }
+                let mut bare = false;
                 if let Ok(mut st) = store.lock() {
                     for (id, mut a) in ids.iter().zip(arts) {
-                        a.square = st.art(id).and_then(|x| x.square.clone()).filter(|p| !gone.contains(p));
+                        a.square = st.art(id).and_then(|x| x.square.clone());
+                        if a.square.as_ref().is_some_and(|p| gone.contains(p)) {
+                            (a.square, bare) = (None, true);
+                        }
                         if st.art(id) != Some(&a) {
                             st.set_art(id, a);
                             news.art();
@@ -1139,6 +1143,9 @@ pub fn run_pass_progress(
                     for m in &misses {
                         st.mark_art_failed(m);
                     }
+                }
+                if bare && opts.manners.calm(|| crate::squareart::make_again(store, ids)) {
+                    news.art();
                 }
                 add(&rep);
                 let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
@@ -1637,12 +1644,30 @@ mod tests {
         let left: Vec<bool> =
             ["art-hero-ai.jpg", "art-hero-lz.jpg", "art-sq-c3.jpg", "art-sq-fit.jpg", "art-sq-xbox.jpg"].iter().map(|f| dir.join(f).is_file()).collect();
         assert_eq!(left, [false, false, false, false, true], "what was made from the old ones is gone");
-        assert!(!small.is_file() && store.lock().unwrap().art("steam:7").unwrap().square.is_none());
+        assert!(!small.is_file());
+        assert_eq!(store.lock().unwrap().art("steam:7").unwrap().square, Some(dir.join("art-sq-xbox.jpg")), "the best one left");
         assert_eq!(store.lock().unwrap().shown_games()[0].cover, Some(own.clone()));
         assert!(own.is_file());
         cdn.asked();
         assert_eq!(pass(&cdn).renewed, 0);
         assert!(cdn.asked().is_empty(), "fetched once");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_tile_does_not_lose_its_square_with_the_old_background() {
+        let (d, store, steam) = with_pictures("square-again", &[7], Some(crate::store::now_unix() - 3600));
+        let dir = art_dir(&store.lock().unwrap().paths().covers(), 7);
+        std::fs::write(dir.join("art-logo.png"), logo_png(1200, 300)).unwrap();
+        let square = dir.join(crate::squareart::COMPOSED);
+        std::fs::write(&square, png(64, 64)).unwrap();
+        store.lock().unwrap().set_art("steam:7", ArtSet { square: Some(square.clone()), ..Default::default() });
+        app_list(&steam, &[7], H);
+        let cdn = Steam::default().file(7, &format!("{H}/library_hero_2x.jpg"), 3000, 900);
+        // the Steam pass alone: the square pass comes minutes later
+        assert_eq!(run_pass(&store, Some(steam), Arc::new(cdn), &one_by_one(), &|| {}).renewed, 1);
+        assert_eq!(store.lock().unwrap().art("steam:7").unwrap().square, Some(square.clone()));
+        assert!(width_of(&square).unwrap() > 64, "made from the new background");
         let _ = std::fs::remove_dir_all(&d);
     }
 
