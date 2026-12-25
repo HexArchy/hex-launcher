@@ -23,13 +23,15 @@
 .pn-list li.d1 { padding-left: calc(50 * var(--u)); }
 .pn-list li.d2 { padding-left: calc(100 * var(--u)); }
 .pn-list i { flex: none; font-style: normal; min-width: calc(12 * var(--u)); }
+.pn-list i:not(:empty) { min-width: calc(28 * var(--ut)); font-variant-numeric: tabular-nums; }
+.pn-list.long i:not(:empty) { min-width: calc(48 * var(--ut)); }
 .pn-list i:empty { width: calc(10 * var(--u)); height: calc(10 * var(--u)); margin-top: .66em; min-width: 0; border-radius: 50%; background: rgba(255, 255, 255, .6); }
 .pn-list span { min-width: 0; }
 .pn-post table { width: 100%; border-collapse: collapse; margin: calc(20 * var(--u)) 0 calc(40 * var(--u)); font-size: var(--fs-text); line-height: 1.35; }
 .pn-post th, .pn-post td { text-align: left; vertical-align: top; padding: calc(14 * var(--u)) calc(28 * var(--u)) calc(14 * var(--u)) 0; border-bottom: calc(2 * var(--u)) solid rgba(255, 255, 255, .16); }
 .pn-post th { font-weight: 600; color: #fff; }
-.pn-end { margin-top: calc(64 * var(--u)); padding-left: calc(8 * var(--u)); }
-.pn-end p { margin-left: calc(-8 * var(--u)); font-size: var(--fs-text); color: var(--text-quiet); }
+.pn-end { margin-top: calc(64 * var(--u)); }
+.pn-end p { font-size: var(--fs-text); color: var(--text-quiet); }
 
 /* what is new since the last start: how many beside the game's name, and the place where the player stopped */
 .pn-game:has(.pn-new) { display: flex; }

@@ -32,6 +32,7 @@ export function blockNodes(blocks) {
     if (b.k !== 'li') list = null;
     if (b.k === 'li') {
       if (!list) out.push(list = h('ul', { class: 'pn-list' }));
+      if (b.n > 9) list.classList.add('long');   // room for two digits
       list.append(h('li', { class: 'd' + (b.d || 0) }, h('i', { 'aria-hidden': b.n == null ? 'true' : null }, b.n == null ? '' : b.n + '.'), h('span', null, b.t)));
     } else if (b.k === 'h') out.push(h(b.l === 1 ? 'h2' : 'h3', null, b.t));
     else if (b.k === 'p') out.push(h('p', null, b.t));
