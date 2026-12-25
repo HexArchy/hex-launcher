@@ -150,7 +150,7 @@ function mockPlatforms() {
   }));
 }
 
-const games = RAW.map(([source, native, title, installed, gb, hours, ago, favorite, hidden, withArt], i) => ({
+export const games = RAW.map(([source, native, title, installed, gb, hours, ago, favorite, hidden, withArt], i) => ({
   id: `${source}:${native}`,
   source,
   title,
@@ -254,7 +254,8 @@ let prepState = { phase: 'idle', done: 0, total: 0, label: null, offline: false,
 const listeners = new Map();
 /** What is left of a value on its way between Rust and the page: a copy, no undefined, null for nothing. */
 const wire = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
-function emit(event, payload) {
+/** Says something the way the backend does. tools/monkey.mjs uses it from outside too. */
+export function emit(event, payload) {
   (listeners.get(event) || []).forEach((fn) => fn({ event, payload: wire(payload) }));
 }
 

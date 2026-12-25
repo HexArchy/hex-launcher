@@ -137,6 +137,39 @@ or fix them in the UI, do not allow-list them:
 - `store.kbd`: in the empty wishlist the button of the empty page keeps its focus class while the focus is on the tabs (only one ring is drawn).
 - Warnings only: very long titles end with an ellipsis in the search/stats lists.
 
+## Endurance (`tools/monkey.mjs`)
+
+A player who presses quickly and without sense: one headless Edge on the mocks, a fake pad, the keyboard and the mouse, a thousand
+presses or more in a minute. Meanwhile games start and end, downloads run, stores ask, friends can be joined, an update comes, the network goes, the library
+is suddenly empty or huge and a child's profile takes over. No window is opened, nothing real is started or read.
+
+```
+node tools/monkey.mjs                         a new seed, about a minute
+node tools/monkey.mjs --seed=42 --secs=300    this seed, longer
+node tools/monkey.mjs --world='home/0&child' --lang=en
+node tools/monkey.mjs --world='search/an' --play='key:ArrowDown say:prompt wait:200 pad:B check'
+```
+
+After every few presses it looks at what must always hold:
+
+- no exception, no unhandled rejection, no `console.error` that the world did not ask for;
+- exactly one visible focus, on the screen, with nothing over it;
+- the hint bar offers a way back in every overlay, and a hint that is pressed changes something;
+- Back leads Home from anywhere in at most 24 steps, and never does nothing three times in a row;
+- no text `undefined`, `null`, `NaN`, `[object Object]` or a bare text key;
+- back at Home, no part of the page is longer every time.
+
+A finding prints its seed, its world and the shortest sequence that still shows it, as a command to paste (`--play`); `--shots=<folder>` adds a picture.
+The exit code is 1 when something was found. The same seed plays the same worlds, but how far a press gets depends on the speed of the PC: the printed
+sequence is what to keep, not the seed. "Not seen again when repeated" means that it hangs on the moment: run it a few times.
+
+Steps: `pad:A` (`A B X Y LB RB LT RT V S L3 R3 U D L R`; `pad:D*400` holds it for 400 ms), `stick:1*200`, `key:Ctrl+f`, `click:x,y`, `right:x,y`, `move:x,y`, `wheel:x,y,300`,
+`say:<event>` (the backend speaks: the list `EVENTS`), `wait:ms`, `check`, `hint:<name>`, `home`. Options: `--shrink=<seconds for each finding>` (0 = none; this time comes on top),
+`--most=8` (findings after which it stops), `--ui=<folder>`, `--verbose`.
+
+What to do with a finding: repair the cause and add a normal test (`tests/js/endurance.test.mjs`), or, when the screen is right, teach the tool the exception with its reason. A new
+overlay or event of the backend belongs into `WORLDS` or `EVENTS`. It judges no looks: `tools/walk.mjs` and `tools/a11y.mjs` do.
+
 ## The engine of macOS (WKWebView)
 
 The tests above see Chromium. On a Mac the same UI runs in Safari's engine, and two small tools show it there without a window on the screen

@@ -110,6 +110,7 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
   opacity: 0; transform: translate3d(calc(40 * var(--u)), 0, 0); transition: opacity var(--dur-fade) ease, transform var(--dur-sheet) var(--ease); }
 .joincard.shown { opacity: 1; transform: none; }
 [data-screen="home"] .joincard { top: calc(470 * var(--u)); right: calc(120 * var(--u)); }   /* below the row of games: no tile lies under it; ends where the clock and the plate below end */
+.joincard.low, [data-screen="home"] .joincard.low { top: auto; bottom: calc(150 * var(--u)); }   /* above the hint bar */
 .jc-t { font-size: var(--fs-row); font-weight: 600; line-height: 1.25; }
 .jc-s { margin-top: calc(-18 * var(--u)); font-size: var(--fs-text); font-weight: 400; line-height: 1.35; color: var(--text-dim); }
 .jc-btns { display: flex; flex-wrap: wrap; gap: calc(16 * var(--u)); }

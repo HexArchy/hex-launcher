@@ -19,6 +19,13 @@ function openKeys(press = true) {
   openOsk(input, { kind: kindNow, press, ondone: () => { if (quick) { submit(); return; } f = 1; if (document.activeElement === input) input.blur(); paint(); } });
 }
 
+const cards = new Set();
+/** The cards of ask.js, pinpad.js, prompt.js and update.js share one mark on the page. It goes with the last of them: one may close while another stands. */
+export function cardShown(card, on) {
+  if (on) cards.add(card); else cards.delete(card);
+  document.documentElement.classList.toggle('ask-open', cards.size > 0);
+}
+
 export const isAskOpen = () => open;
 /** A text to read before saying yes, not a line to type. */
 export const isReviewOpen = () => open && reading;
@@ -34,7 +41,7 @@ function finish(value) {
   open = false;
   clearTimeout(sayLater);
   el.classList.remove('shown');
-  document.documentElement.classList.remove('ask-open');
+  cardShown('ask', false);
   closeOsk();
   const cb = done; done = null;
   if (input && document.activeElement === input) input.blur();
@@ -62,7 +69,7 @@ function show(title, box, first) {
   el.setAttribute('aria-label', title);
   el.replaceChildren(box);
   el.hidden = false;
-  document.documentElement.classList.add('ask-open');
+  cardShown('ask', true);
   open = true; f = 0; paint();
   requestAnimationFrame(() => { el.classList.add('shown'); first(); });
   return new Promise((res) => { done = res; });

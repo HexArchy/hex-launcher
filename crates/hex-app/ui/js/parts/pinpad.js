@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { state } from '../state.js';
 import { toast } from './toast.js';
 import { isMenuOpen } from './menu.js';
+import { cardShown } from './ask.js';
 import { isUpdateOpen } from './update.js';
 import { isCouchOpen } from './couch.js';
 import { isIdle } from './idle.js';
@@ -63,7 +64,7 @@ function finish(result) {
   if (!open) return;
   open = false; clearInterval(timer); timer = 0; value = '';
   el.classList.remove('shown');
-  document.documentElement.classList.remove('ask-open');
+  cardShown('pin', false);
   const { done } = job; job = null;
   setTimeout(() => { if (!open) { el.hidden = true; el.replaceChildren(); } }, 180);
   done(result);
@@ -139,7 +140,7 @@ export function askPin({ title, hint = '', note = '', run, wait: secs = 0, lock 
     if (only) pinInfo(title, only.text, only.btn || null);
     else { drawPad(); wait(secs, note); }
     el.hidden = false;
-    document.documentElement.classList.add('ask-open');
+    cardShown('pin', true);
     requestAnimationFrame(() => el.classList.add('shown'));
   });
 }

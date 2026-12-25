@@ -6,6 +6,7 @@ import { api } from '../ipc.js';
 import { t } from '../i18n.js';
 import { playDash } from './dashplay.js';
 import { unitPx } from '../scale.js';
+import { isChild } from '../state.js';
 
 let muted = false;
 let volume = (() => { let v = 0; try { v = Number(localStorage.getItem('hex.trailerVolume')); } catch { /* no storage */ } return v > 0 && v <= 1 ? v : 0.8; })();
@@ -106,7 +107,7 @@ export function createViewer() {
     stage.textContent = '';
     failed = m;
     stage.append(h('div', { class: 'vfail' }, t('det.noPlay')));
-    bWeb.hidden = !(m.dash || m.hls || m.mp4 || m.webm);
+    bWeb.hidden = isChild() || !(m.dash || m.hls || m.mp4 || m.webm);
     layout();
     setFocus(bWeb.hidden ? bClose : bWeb);
   }
@@ -161,7 +162,7 @@ export function createViewer() {
     }
   }
 
-  function togglePlay() { if (video) (video.paused ? video.play() : video.pause()); }
+  function togglePlay() { if (video) (video.paused ? video.play().catch(() => {}) : video.pause()); }
   function seek(d) { if (video && video.duration) video.currentTime = Math.max(0, Math.min(video.duration - 0.1, video.currentTime + d)); }
 
   function open(k, items, i) {

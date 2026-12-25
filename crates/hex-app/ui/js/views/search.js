@@ -199,20 +199,24 @@ export function mountSearch(root) {
     fi = -1; paint(false);
   }
 
-  /** The answer came: a setting may have joined or gone, the focus stays where it is. */
+  /** The focus stays on what had it. When that is gone (another list, an answer that never came) it is in the field: never nowhere. */
+  function stay(keep) {
+    if (keep) fi = flat().findIndex((x) => x.kind === keep.kind && x.id === keep.id);
+    if (fi < 0 && state.overlay === 'search') input.focus();
+  }
+  /** The answer came: a setting may have joined or gone. */
   function again() {
     const keep = fi >= 0 ? flat()[fi] : null;
     setList = settingsFor(input.value);
     renderSets(); renderShop();
-    if (keep) fi = flat().findIndex((x) => x.kind === keep.kind && x.id === keep.id);
-    paint(false);
+    stay(keep); paint(false);
   }
   const askStore = debounce(async (term, my) => {
     if (my !== ticket) return;
     let items;
     try { items = await api.shopSearch(term); } catch { items = null; }
     if (my !== ticket || state.overlay !== 'search') return;
-    if (!Array.isArray(items)) { shopState = shopList.length ? 'done' : 'hidden'; renderShop(); paint(false); return; }
+    if (!Array.isArray(items)) { shopState = shopList.length ? 'done' : 'hidden'; wanted = null; renderShop(); paint(false); return; }
     answered = { term, items };
     showStore(items);
   }, 300);
@@ -229,9 +233,9 @@ export function mountSearch(root) {
     shopList = items.filter((s) => !(s.ownership && s.ownership.owned && s.ownership.gameId && gameById(s.ownership.gameId)));
     shopState = 'done';
     if (shopFirst()) { renderShop(); renderLib(); } else { renderLib(); renderShop(); }   // the tiles in view are drawn by where they stand
-    if (wanted && fi < 0) { fi = flat().findIndex((x) => x.id === wanted); wanted = null; paint(true); return; }
+    if (wanted && fi < 0) { fi = flat().findIndex((x) => x.id === wanted); wanted = null; if (fi >= 0) input.blur(); paint(true); return; }
     wanted = null;
-    if (keep) fi = flat().findIndex((x) => x.kind === keep.kind && x.id === keep.id);
+    stay(keep);
     paint(shopFirst());   // the cards came in above the focus
   }
   onNetworkBack(() => { if (state.overlay === 'search' && !shopList.length && ['hidden', 'done'].includes(shopState)) askStore(shopTerm, ++ticket); });
@@ -239,7 +243,7 @@ export function mountSearch(root) {
   function useQ(x) { input.value = x; run(); input.focus(); input.setSelectionRange(x.length, x.length); }
   function focusResult(i) {
     const n = flat().length;
-    if (!n) return;
+    if (!n) { focusInput(); return; }
     fi = Math.max(0, Math.min(n - 1, i));
     input.blur();
     paint(true);
@@ -267,7 +271,7 @@ export function mountSearch(root) {
 
   function vertical(dir) {
     const n = flat().length;
-    if (!n) return;
+    if (!n) return focusInput();
     if (fi < 0) { focusResult(0); return; }
     const s = sectionOf(fi), len = lens(), lo = start(s), cols = colsOf(s), col = s ? (fi - lo) % cols : 0;
     if (fi + dir * cols >= lo && fi + dir * cols < lo + len[s]) return focusResult(fi + dir * cols);
@@ -279,11 +283,12 @@ export function mountSearch(root) {
     focusResult(start(to) + Math.min(len[to] - 1, row + (to ? Math.min(col, colsOf(to) - 1) : 0)));
   }
 
-  input.addEventListener('input', (e) => { if (!unfinished(e)) run(); });
-  input.addEventListener('compositionend', run);
+  input.addEventListener('input', (e) => { if (!unfinished(e)) { run(); stay(); } });
+  input.addEventListener('compositionend', run);   // `stay`: Ctrl+Z of the browser changes the field also while a result has the focus
+  input.addEventListener('focus', () => { if (fi >= 0) { fi = -1; paint(false); } });   // Tab came back to it: one ring at a time
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) enter(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); focusResult(0); }
+    else if (e.key === 'ArrowDown' || e.key === 'Tab') { e.preventDefault(); if (!e.shiftKey) focusResult(0); }   // the browser's Tab would leave the field for nothing
     else if (e.key === 'Escape') { e.preventDefault(); leave(); }
     e.stopPropagation();
   });
@@ -311,7 +316,7 @@ export function mountSearch(root) {
       requestAnimationFrame(() => root.classList.add('shown'));
       input.value = at.q; run();
       fi = flat().findIndex((x) => (x.kind === 'lib' || x.kind === 'set') && x.id === at.id);
-      if (fi < 0) wanted = at.id; else paint(true);
+      if (fi < 0) { wanted = at.id; input.focus(); } else paint(true);   // a store card: once the store has answered
       if (answered && answered.term === shopTerm && shopState === 'loading') showStore(answered.items);   // at once; the store is asked again behind it. Without an answer the card waits for one
     } else if (on) { warmSearch(); setTimeout(ready, 60); requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
     else {

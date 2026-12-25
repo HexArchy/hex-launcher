@@ -3,7 +3,7 @@ import { api, onBackendEvent } from './ipc.js';
 import { unitPx } from './scale.js';
 import { onBattery } from './power.js';
 import { state, set, subscribe, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
-import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
+import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand, stepAside } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, blurMenu, openMenu, closeMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
@@ -71,7 +71,8 @@ export function mountInput(v) {   // v: the mounted views by name
   mountPadCursor(root);
 
   const zones = () => ZONES[state.screen] || [];
-  const items = (sel) => [...document.querySelector(sel).querySelectorAll(FOCUSABLE)].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
+  /** Empty while the view it belongs to is still on its way (lazy.js). */
+  const items = (sel) => [...(document.querySelector(sel)?.querySelectorAll(FOCUSABLE) || [])].filter((e) => !e.closest('[inert]') && !e.closest('[hidden]'));
   const zoneIndex = () => {
     const ae = document.activeElement;
     if (!ae || ae === document.body) return -1;
@@ -140,6 +141,7 @@ export function mountInput(v) {   // v: the mounted views by name
     state.held = !!repeat;
     const handled = run(cmd, repeat);
     followSoon();   // the browser's focus goes where the ring went
+    stepAside();
     return handled;
   }
   /** A key or a side button of the mouse: heard when the interface sounds are on (the pad comes through padCommand anyway). */

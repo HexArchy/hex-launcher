@@ -18,7 +18,7 @@ const reachable = (e) => e.isConnected && !e.closest('[inert], [hidden]') && e.g
 const root = document.documentElement;
 
 /** The layer the keys act on. */
-function top() {
+export function top() {
   if (root.classList.contains('staging')) { const s = document.getElementById('stage'); if (s) return s; }
   for (const id of LAYERS) {
     if (id === 'couch' && !root.classList.contains('couch-open') || FIND[id] && !root.classList.contains('ask-open') && id !== 'update') continue;
@@ -42,9 +42,13 @@ function marked(layer) {
   return null;
 }
 
+/** What is marked right now, or null. */
+export const markedNow = () => { const l = top(); return l ? marked(l) : null; };
+
 // ---- the open layer is all there is
 
 let shown = null, behind = new Set(), nr = 0;
+let left = null;   // the field somebody was typing in when a card came over it: it has the focus again afterwards
 const SCREEN_NAMES = { home: () => t('home.games'), library: () => t('lib.title'), store: () => t('tab.store'), storepage: () => (document.querySelector('#storepage h1') || {}).textContent || state.storePageTitle, page: () => (gameById(state.pageId) || {}).title };
 const put = (e, k, v) => { if (e.getAttribute(k) !== v) e.setAttribute(k, v); };
 /** Names the layer and hides the rest. Run again at any time: parts that came later are hidden too, and nothing is written twice. */
@@ -59,7 +63,7 @@ function enterLayer(layer) {
   }
   for (const e of behind) if (!now.has(e)) { e.removeAttribute('aria-hidden'); delete e.dataset.behind; }
   const at = document.activeElement;
-  if (at && !screen && !layer.contains(at) && at !== document.body) at.blur();   // the browser refuses to hide a part that has the focus
+  if (at && !screen && !layer.contains(at) && at !== document.body) { if (isField(at)) left = at; at.blur(); }   // the browser refuses to hide a part that has the focus
   for (const e of now) if (!behind.has(e)) { e.setAttribute('aria-hidden', 'true'); e.dataset.behind = ''; }
   behind = now;
   if (screen) {
@@ -93,7 +97,7 @@ function follow() {
   if (seen) seen.takeRecords();   // what the key changed is seen now, not once more in a moment
   enterLayer(layer);
   const ae = document.activeElement, own = ae && ae !== document.body ? ae : null;
-  if (root.classList.contains('osk-open')) {   // the field keeps the focus, the key under the ring is its active descendant
+  if (root.classList.contains('osk-open') && !layer.matches('#couch, #stage, .upd, .upd-full')) {   // the field keeps the focus, the key under the ring is its active descendant
     const key = own && isField(own) && document.querySelector('.osk .on, .osk .focus');
     if (key) { key.id ||= 'a11y-k' + ++nr; if (own.getAttribute('aria-activedescendant') !== key.id) { own.setAttribute('aria-activedescendant', key.id); tell(key); } }
     return;
@@ -101,7 +105,9 @@ function follow() {
   if (own && isField(own)) own.removeAttribute('aria-activedescendant');
   const mine = own && layer.contains(own);
   if (own && (own.closest(ZONES) && layer.matches('.screen') || mine && isField(own)) && reachable(own)) { tell(own); return; }
-  const m = marked(layer) || (mine && own !== layer && reachable(own) && own.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ? own : layer);
+  const back = left && layer.contains(left) && reachable(left) ? left : null;
+  if (back || layer.matches('.screen')) left = null;
+  const m = back || marked(layer) || (mine && own !== layer && reachable(own) && own.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ? own : layer);
   if (m !== own) {
     if (m.tabIndex < 0 && !m.hasAttribute('tabindex')) m.tabIndex = -1;
     m.focus({ preventScroll: true });

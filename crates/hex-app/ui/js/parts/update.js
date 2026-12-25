@@ -9,7 +9,7 @@ import { unitPx } from '../scale.js';
 import { shortNotes } from '../notes.js';
 import { isMenuOpen, calm } from './menu.js';
 import { isSheetOpen } from './filtersheet.js';
-import { isAskOpen } from './ask.js';
+import { isAskOpen, cardShown } from './ask.js';
 import { isPromptOpen } from './prompt.js';
 import { isStageOpen } from './stage.js';
 import { isOskOpen } from './osk.js';
@@ -51,7 +51,7 @@ function openCard(key, title, body, btns, back) {
   root.setAttribute('aria-label', title);
   root.replaceChildren(h('div', { class: 'ask-box' }, h('h2', null, title), ...body.filter(Boolean), h('div', { class: 'ask-btns' }, btns)));
   root.hidden = false;
-  document.documentElement.classList.add('ask-open');
+  cardShown('update', true);
   paint();
   requestAnimationFrame(() => { if (card) root.classList.add('shown'); });
   set({ card: key });
@@ -60,7 +60,7 @@ function closeCard() {
   if (!card) return;
   card = null;
   root.classList.remove('shown');
-  document.documentElement.classList.remove('ask-open');
+  cardShown('update', false);
   setTimeout(() => { if (!card) root.hidden = true; }, 180);
   set({ card: null });
   if (field && field.isConnected && field.offsetParent) field.focus({ preventScroll: true });

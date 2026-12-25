@@ -19,7 +19,7 @@ export function makeMediaCommands({ games, NOW, mockShot, setHero, child = () =>
   const step = flag('media10k') ? 5200 : 86400 * 1.7;
   const items = Array.from({ length: count }, (_, i) => {
     const clip = i % 9 === 4;
-    return [clip ? 24 : (i * 5) % 24, i + (clip ? '.mp4' : i % 23 === 5 ? '.jxr' : '.png'), Math.round(NOW - i * step - 4000), 2e6, i % 11 === 7 ? -1 : (i * 7 + (i >> 3)) % owners.length];
+    return [clip ? 24 : (i * 5) % 24, i + (clip ? '.mp4' : i % 23 === 5 ? '.jxr' : '.png'), Math.round(NOW - i * step - 4000), 2e6, i % 11 === 7 || !owners.length ? -1 : (i * 7 + (i >> 3)) % owners.length];
   });
   const path = (it) => dirs[it[0]] + '#' + it[1];
   const favs = new Set(flag('favs') ? items.filter((_, i) => i % 7 === 2).slice(0, 12).map(path) : []);

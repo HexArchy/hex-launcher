@@ -2,8 +2,8 @@
 // the mouse clicks it, L3 or Ctrl J goes to it. Never over a game, the launch screen, the first start or the friends list (it says the same).
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
-import { state } from '../state.js';
-import { say } from './a11y.js';
+import { state, subscribe } from '../state.js';
+import { say, markedNow } from './a11y.js';
 import { isStageOpen } from './stage.js';
 import { hintNode } from './glyphs.js';
 import { joinFriend } from '../social.js';
@@ -36,6 +36,18 @@ export function focusJoinCard() {
   return true;
 }
 
+const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+/** The card never hides what is marked: it goes to the lower corner when the ring comes under it, and back when it comes there. After every command (input.js). */
+export function stepAside() {
+  if (!el || f >= 0) return;
+  requestAnimationFrame(() => {
+    const m = el && f < 0 && state.input !== 'mouse' && markedNow();
+    const hides = () => over(el.getBoundingClientRect(), m.getBoundingClientRect());
+    if (m && hides()) { el.classList.toggle('low'); if (hides()) el.classList.toggle('low'); }   // something as high as the screen: it stays
+  });
+}
+subscribe((keys) => { if (el && (keys.has('overlay') && ['wizard', 'friends'].includes(state.overlay) || keys.has('stage') && state.stage)) closeJoinCard(); });
+
 export function joinCardCommand(cmd) {
   if (cmd === 'left' || cmd === 'up') f = Math.max(0, f - 1);
   else if (cmd === 'right' || cmd === 'down') f = Math.min(btns.length - 1, f + 1);
@@ -61,6 +73,7 @@ export function showJoinCard(j) {
   document.getElementById('app').append(el);
   say(t('a11y.join', { t: j.name + '. ' + line, k: state.input === 'pad' ? 'L3' : state.platform && state.platform.os === 'macos' ? 'Cmd J' : 'Ctrl J' }));
   const mine = el;
+  stepAside();
   requestAnimationFrame(() => mine.classList.add('shown'));
   timer = setTimeout(closeJoinCard, STAYS);
 }
