@@ -209,7 +209,7 @@ fn owned_of(st: &hex_store::Store) -> hex_shop::Owned {
         .into_iter()
         .filter(|id| !hidden.contains(id))
         .filter_map(|id| st.game(&id))
-        .filter(|g| g.owned)
+        .filter(hex_core::Game::is_bought)
         .map(|g| hex_shop::OwnedRef { id: g.id, title: g.title, installed: g.installed })
         .collect();
     hex_shop::Owned::new(list)
@@ -333,7 +333,11 @@ impl Backend for AppBackend {
                 })
             })
             .collect();
-        Ok(json!({ "items": v }))
+        let mut out = json!({ "items": v });
+        if items.first().is_some_and(|i| i.guess) {
+            out["note"] = json!("The store has no game of that name. These only have a similar one.");
+        }
+        Ok(out)
     }
 
     fn friends_enabled(&self) -> bool {

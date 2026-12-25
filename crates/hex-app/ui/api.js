@@ -105,6 +105,7 @@ export const api = {
   downloadsStores: () => call('downloads_stores'),
   downloadsPlan: (id, action, size = null, variant = null) => call('downloads_plan', { id, action, size, variant }),
   downloadsRequest: (id, action, target, size = null, variant = null) => call('downloads_request', { id, action, target, size, variant }),
+  downloadsUpdateAll: (ids) => call('downloads_update_all', { ids }),
   itchGames: () => call('itch_games'),
   downloadsClear: () => call('downloads_clear'),
   openLauncher: (source) => call('open_launcher', { source }),
@@ -169,7 +170,8 @@ export const api = {
   launcherSetupCancel: () => call('launcher_setup_cancel'),
   getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
   getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
-  getGameNews: (id) => call('get_game_news', { id }),
+  getGameNews: (id, lang) => call('get_game_news', { id, lang }),
+  getGamePost: (id, post, lang) => call('get_game_post', { id, post, lang }),
   helpPlaces: (id, lang) => call('help_places', { id, lang }),
   helpOpen: (id, kind, achievement, to, lang) => call('help_open', { id, kind, achievement, to, lang }),
   updatedSincePlayed: (id) => call('game_updated_since', { id }),
@@ -392,6 +394,10 @@ export const api = {
   // Hex as an entry of the Steam library: { available, installed, running }
   steamEntryStatus: () => call('steam_entry_status'),
   steamEntrySet: (on) => call('steam_entry_set', { on }),
+  // favourites, hidden games and collections of Steam's own library: { favorites, hidden, collections: [{ name, games, partly }], leftOut } or null
+  steamShelvesPreview: () => call('steam_shelves_preview'),
+  steamShelvesTake: () => call('steam_shelves_take'),
+  steamShelvesUndo: () => call('steam_shelves_undo'),
   protonInfo: (id) => call('proton_info', { id }),
   protonSet: (id, tool, anyway) => call('proton_set', { id, tool: tool || null, anyway: !!anyway }),
   protonOpen: (id) => call('proton_open', { id }),

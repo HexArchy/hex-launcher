@@ -711,6 +711,15 @@ mod tests {
     }
 
     #[test]
+    fn what_the_steam_family_lends_is_in_no_backup() {
+        let mut l = lib();
+        l["owned"] = json!({ "steam:9": { "source": "steam", "nativeId": "9", "title": "Lent by Ann", "installed": false, "family": true } });
+        l["user"]["steam:9"] = json!({ "favorite": true });
+        let text = export(&l, &here()).to_string();
+        assert!(text.contains("steam:9") && !text.contains("Lent") && !text.contains("family"), "{text}");
+    }
+
+    #[test]
     fn merging_keeps_what_is_here_and_replacing_does_not() {
         let part = export(&lib(), &here());
         let now = json!({

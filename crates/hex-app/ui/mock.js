@@ -361,7 +361,7 @@ const commands = {
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero, child: () => { const l = library().games; return l.length < everything().games.length ? l.map((g) => g.id) : null; } }),
   ...edits.commands,
-  ...makeSteamCommands({ games, find, emit }),
+  ...makeSteamCommands({ games, find, emit, library: () => library(), collections: () => collections, setCollections: (v) => { collections = v; } }),
   ...makeGoodForCommands({ games, find }),
   ...makeOverlayCommands({ find }),
   ...makeCopyCommands({ games, find, emit, library }),

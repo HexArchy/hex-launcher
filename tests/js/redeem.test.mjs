@@ -26,12 +26,12 @@ test('half a key is held back too, a title is not', () => {
 });
 
 // ---- the search screen
-const x = (globalThis.hexKeys = { asked: [], stored: [], said: [], logged: [], opened: [], menus: [], toasts: [], copied: [], child: false, listeners: [], state: { overlay: null, input: 'kbd' }, launchers: {} });
+const x = (globalThis.hexKeys = { shop: [], asked: [], stored: [], said: [], logged: [], opened: [], menus: [], toasts: [], copied: [], child: false, listeners: [], state: { overlay: null, input: 'kbd' }, launchers: {} });
 const G = 'const x = globalThis.hexKeys;';
 const STUBS = {
   'dom.js': null, 'keyshape.js': null, 'redeem.js': null, 'searchindex.js': null,
   'fly.js': 'export const flyToPage = () => {};', 'offline.js': 'export const onNetworkBack = () => {};',
-  'ipc.js': G + 'export const api = new Proxy({}, { get: (_, cmd) => async (...a) => { x.asked.push([cmd, ...a]); return cmd === "shopSearch" ? [] : undefined; } });',
+  'ipc.js': G + 'export const api = new Proxy({}, { get: (_, cmd) => async (...a) => { x.asked.push([cmd, ...a]); return cmd === "shopSearch" ? x.shop : undefined; } });',
   'state.js': G + `export const state = x.state; export const set = (s) => Object.assign(x.state, s); export const subscribe = (f) => x.listeners.push(f); export const isChild = () => x.child;
     export const launcherInfo = (s) => x.launchers[s] || null; export const gameById = () => null; export const searchGames = (q) => (/half/i.test(q) ? [{ id: 'steam:1', title: 'Half' }] : []);
     export const recentlyPlayed = () => []; export const pageFromOverlay = () => {}; export const takeOverlayAt = () => null; export const warmSearch = () => {};`,
@@ -102,6 +102,17 @@ test('below what was found, and not for a child', async () => {
   // an old entry of the history that looks like a key is not offered again
   await type('');
   assert.deepEqual(root.querySelectorAll('.s-q').map((q) => q.dataset.q), ['doom']);
+});
+
+test('what the store only guesses is said to be a guess, and the word stays as typed', async () => {
+  const head = () => root.querySelectorAll('.s-head').at(-1).textContent;
+  x.shop = [{ key: 'steam:1', title: 'Cyberpunk 2077', guess: true }];
+  await type('cyberpnk');
+  assert.deepEqual([head(), root.querySelector('.s-input').value, x.said.at(-1)], ['search.guess', 'cyberpnk', 'search.guess: Cyberpunk 2077']);
+  x.shop = [{ key: 'steam:1', title: 'Cyberpunk 2077' }];
+  await type('cyberpunk');
+  assert.equal(head(), 'search.inStore');
+  x.shop = [];
 });
 
 test('the shape only sorts the stores', async () => {

@@ -8,7 +8,7 @@ import { sourceApp } from '../util.js';
 import { createRows } from '../parts/rows.js';
 import { lostRows } from '../parts/lost.js';
 import { emptyPage } from '../parts/empty.js';
-import { allDownloads, describe, progressText, downloadMenu, retryAction, isBusy, readDownloads, reloadStores } from '../downloads.js';
+import { allDownloads, describe, progressText, downloadMenu, retryAction, isBusy, readDownloads, reloadStores, updatable, updateAll } from '../downloads.js';
 import { promptTitle, showLabel, showPrompt } from '../prompts.js';
 import { clearStoreDownloads } from '../addonstores.js';
 import { cancelSetup } from '../getlauncher.js';
@@ -63,6 +63,8 @@ export function mountDownloads(root) {
     if (stuck.length) { if (!loose.length) out.push({ key: 'h-ask', kind: 'head', label: t('pr.play') }); out.push(...stuck.map((d) => row(d, 'ask'))); }
     section('now', t('dl.now'), now);
     section('next', t('dl.next'), next);
+    const all = updatable(next);
+    if (all.length > 1) out.splice(out.findIndex((r) => r.key === 'h-next') + 1, 0, { key: 'all', kind: 'action', icon: 'download', label: t('dl.all', { n: all.length }), run: () => updateAll(all, rl.el('all')) });
     section('recent', t('dl.recent'), recent.filter((d) => !stuck.includes(d)));
     if (recent.length) out.push({ key: 'clear', kind: 'action', icon: 'close', label: t('dl.clear'), run: () => { clearStoreDownloads(); if (recent.some((d) => d.own)) cancelSetup(); api.downloadsClear().catch((e) => console.error(e)); } });
     if (state.dlRead !== 'wait') lost = state.dlRead === 'lost';

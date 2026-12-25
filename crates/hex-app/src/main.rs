@@ -76,6 +76,7 @@ mod stage;
 mod state;
 mod stats;
 mod steamentry;
+mod steamshelves;
 mod steamswitch;
 mod storage;
 mod stream;
@@ -571,6 +572,7 @@ fn main() {
             downloads::downloads_stores,
             downloads::downloads_plan,
             downloads::downloads_request,
+            downloads::downloads_update_all,
             downloads::downloads_clear,
             itch::itch_games,
             addons::addons_list,
@@ -792,6 +794,7 @@ fn main() {
             details::get_game_details,
             details::get_game_reviews,
             news::get_game_news,
+            news::get_game_post,
             news::game_updated_since,
             gamehelp::help_places,
             gamehelp::help_open,
@@ -881,6 +884,9 @@ fn main() {
             steamswitch::steam_forget,
             steamentry::steam_entry_status,
             steamentry::steam_entry_set,
+            steamshelves::steam_shelves_preview,
+            steamshelves::steam_shelves_take,
+            steamshelves::steam_shelves_undo,
             extras::get_extras_settings,
             extras::set_extras_settings,
             friends::friends_get,

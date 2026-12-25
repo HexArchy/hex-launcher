@@ -1,6 +1,7 @@
 // Mock of the Steam account switcher (see crates/hex-app/src/steamswitch.rs and hex-accounts/src/steamswitch.rs).
 // Design-time: #...&nosteam (no accounts), #...&steamone (one account), #...&steam2 (two accounts),
 // #...&steamlogin (Steam asks for the password after the restart), #...&steamfail (Steam does not exit in time),
+// #...&shelves (Steam has favourites, hidden games and collections that Hex does not),
 // #...&steamrun (a Steam game is running, the switch is refused), #...&steamoff (Steam is closed: no question before Hex is added to it).
 
 const flag = (f) => location.hash.includes(f);   // read on every call: design-time routes change the hash after load
@@ -20,10 +21,13 @@ function avatar(name, i) {
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
-export function makeSteamCommands({ games, find, emit }) {
+export function makeSteamCommands({ games, find, emit, library, collections, setCollections }) {
   let active = 0;                       // index into PEOPLE
   let inSteam = false;                  // Hex is an entry of the Steam library
   const entry = () => ({ available: !flag('nosteam') && !flag('deck'), installed: inSteam, running: !flag('steamoff') });
+  let taken = null;                     // what the shelves of Steam brought, for the undo
+  const shelf = (name, n, partly = false) => ({ name, games: n, partly });
+  const shelves = () => (!flag('shelves') || taken ? null : { favorites: 3, hidden: 5, leftOut: 2, collections: [shelf('Co-op', 4), shelf('Roguelike', 6, true), shelf('На вечер', 2), shelf('RPG', 5), shelf('Demos', 1), shelf('Racing', 2), shelf('Strategy', 3), shelf('Later', 7)] });
   const gone = new Set();               // removed by steam_forget
   // indexes into PEOPLE that exist now: 1 with &steamone, 2 with &steam2, otherwise all 5
   const alive = () => PEOPLE.map((p, i) => i).filter((i) => !gone.has(i) && i < (flag('steamone') ? 1 : flag('steam2') ? 2 : PEOPLE.length));
@@ -45,6 +49,26 @@ export function makeSteamCommands({ games, find, emit }) {
       if (flag('steamfail')) throw 'shutdown-timeout';
       inSteam = !!on;
       return entry();
+    },
+    steam_shelves_preview: async () => shelves(),
+    steam_shelves_take: async () => {
+      const v = shelves(), of = (n, from = 0) => games.slice(from, from + n);
+      if (!v) return { favorites: 0, hidden: 0, collections: 0, games: 0 };
+      const old = games.map((g) => [g, { favorite: g.favorite, collections: [...g.collections] }]), colls = [...collections()];
+      for (const g of of(v.favorites)) g.favorite = true;
+      setCollections([...new Set([...colls, ...v.collections.map((c) => c.name)])]);
+      v.collections.forEach((c, i) => { for (const g of of(c.games, i)) if (!g.collections.includes(c.name)) g.collections.push(c.name); });
+      taken = { old, colls };
+      emit('library-changed', library());
+      return { favorites: v.favorites, hidden: v.hidden, collections: v.collections.length, games: 14 };
+    },
+    steam_shelves_undo: async () => {
+      if (!taken) throw 'nothing to undo';
+      for (const [g, v] of taken.old) Object.assign(g, v);
+      setCollections(taken.colls);
+      taken = null;
+      emit('library-changed', library());
+      return 14;
     },
     steam_accounts: async () => { await sleep(120); return view(); },
     steam_game_owner: async ({ id }) => {

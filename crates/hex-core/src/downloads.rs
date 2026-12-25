@@ -3,6 +3,7 @@
 
 use crate::{LaunchCmd, Source, SourceError};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -122,6 +123,8 @@ pub enum DownloadWait {
     ClosingClient,
     /// The store shows a question (an agreement, a folder, a sign-in) and goes on when the user has answered it there.
     YourAnswer,
+    /// The store has no connection and tries again by itself.
+    NoConnection,
 }
 
 /// Why something failed. Codes, not text: the UI has the words.
@@ -153,6 +156,14 @@ pub enum DownloadIssue {
     SignIn,
     /// The store's own tool that Hex drives could not be fetched, checked or started.
     ToolFailed,
+    /// The store cannot write or read files on the drive.
+    DiskError,
+    /// The store has no rights in the game's folder.
+    NoAccess,
+    /// Another program holds a file of the game.
+    FileLocked,
+    /// The store does not hand this game out now (not released, region, parental control, purchase pending).
+    NotAvailable,
 }
 
 /// One row of the Downloads screen.
@@ -185,6 +196,12 @@ pub struct DownloadItem {
     /// Unix seconds.
     pub started_at: i64,
     pub finished_at: Option<i64>,
+    /// When the store will start it by itself (Unix seconds). Only for one in the store's own queue, and only when the store says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<i64>,
+    /// With `DownloadWait::GameRunning`: the name of what has to be closed, when it is not a game Hex shows as running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_for: Option<String>,
 }
 
 /// A place a store can install to.
@@ -251,7 +268,7 @@ pub struct DownloadRequest {
     pub action: DownloadAction,
     #[serde(default)]
     pub target: Option<PathBuf>,
-    /// The account signed in to Hex owns it, or it is installed. Without that Hex leaves the install to the store's dialog.
+    /// The account signed in to Hex owns it or may play it through its Steam family, or it is installed. Without that Hex leaves the install to the store's dialog.
     #[serde(default)]
     pub owned: bool,
     #[serde(default)]
@@ -307,6 +324,9 @@ pub struct FileEdit {
     pub after: Option<Vec<u8>>,
 }
 
+/// Per library folder the native ids of the games that are completely installed there.
+pub type InstalledMark = BTreeMap<PathBuf, BTreeSet<String>>;
+
 /// One store. Reads the client's local files; never executes or writes anything itself: it answers with data
 /// (`BackendStep`) and the download service carries it out, with the same safety steps for every store.
 pub trait DownloadBackend: Send + Sync {
@@ -314,6 +334,15 @@ pub trait DownloadBackend: Send + Sync {
     fn info(&self) -> BackendInfo;
     /// Downloads in the store now. Called every few seconds, so it must be cheap. `client_running` tells a stopped download from a live one.
     fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError>;
+    /// What is installed, as of the last `watch` and without another look at the disk, to notice what the store installs or removes by
+    /// itself. `None`: this store does not tell, or something could not be read this time.
+    fn installed_mark(&self) -> Option<InstalledMark> {
+        None
+    }
+    /// When the store will start this queued download by itself (Unix seconds), as of the last `watch`. Called under the service's lock.
+    fn due_at(&self, _native_id: &str) -> Option<i64> {
+        None
+    }
     /// The store is busy with something that is not a download of its own (workshop items): it must not be closed now.
     fn busy_elsewhere(&self) -> bool {
         false
@@ -365,6 +394,12 @@ impl<T: DownloadBackend + ?Sized> DownloadBackend for std::sync::Arc<T> {
     }
     fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError> {
         (**self).watch(client_running)
+    }
+    fn installed_mark(&self) -> Option<InstalledMark> {
+        (**self).installed_mark()
+    }
+    fn due_at(&self, native_id: &str) -> Option<i64> {
+        (**self).due_at(native_id)
     }
     fn busy_elsewhere(&self) -> bool {
         (**self).busy_elsewhere()

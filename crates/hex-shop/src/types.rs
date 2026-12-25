@@ -14,6 +14,9 @@ pub struct Price {
     /// Price before the discount; `None` when not discounted.
     pub initial: Option<Money>,
     pub discount_percent: u32,
+    /// When the discount ends (Steam only, and only when it is known and still ahead).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +97,9 @@ pub struct StoreItem {
     /// How exact `release_at` is for a game that is not out: `day` | `month` | `quarter` | `year` (Steam gives the last day of the span).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_by: Option<String>,
+    /// Not what was typed into the search but close to it: the store knows no game of that name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guess: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -476,6 +482,16 @@ pub struct DropReport {
     #[serde(default)]
     pub released: Vec<(String, String)>,
     pub badge: bool,
+}
+
+impl DropReport {
+    pub(crate) fn join(&mut self, next: DropReport) {
+        self.drops.extend(next.drops);
+        self.wish_free.extend(next.wish_free);
+        self.new_free.extend(next.new_free);
+        self.released.extend(next.released);
+        self.badge = next.badge;
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

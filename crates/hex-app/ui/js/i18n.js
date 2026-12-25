@@ -344,8 +344,8 @@ return { ru, en };
 export const patchnotes = (() => {
 // Strings of the update notes on a game's page and of the release dates in the wishlist; i18n.js adds them to its two dictionaries.
 const ru = {
-  'news.title': 'Что изменилось', 'news.updated': 'обновлена {date}', 'news.cut': 'Это начало длинной заметки. Целиком она есть на странице Steam.',
-  'news.steam': 'Открыть в Steam', 'news.steamCopy': 'Это заметки к версии игры в Steam. В другом магазине обновление может выйти в другой день.',
+  'news.title': 'Что изменилось', 'news.updated': 'обновлена {date}', 'news.cut': 'Это начало длинной заметки. Целиком она есть на странице Steam.', 'news.cutSite': 'Это начало длинной заметки. Целиком она есть на сайте игры.',
+  'news.steam': 'Открыть в Steam', 'news.site': 'Открыть на сайте игры', 'news.steamCopy': 'Это заметки к версии игры в Steam. В другом магазине обновление может выйти в другой день.',
   'news.newer': 'Новее', 'news.older': 'Раньше', 'news.hint': 'Листать',
   'rd.today': 'сегодня', 'rd.tomorrow': 'завтра', 'rd.days': 'через {n} {u}', 'rd.year': 'в {y} году', 'rd.quarter': 'в {q} квартале {y}', 'rd.month': '{m} {y}',
   'rd.months': 'в январе|в феврале|в марте|в апреле|в мае|в июне|в июле|в августе|в сентябре|в октябре|в ноябре|в декабре',
@@ -355,8 +355,8 @@ const ru = {
   'note.release': 'Вышла игра из желаемого: {title}',
 };
 const en = {
-  'news.title': 'What changed', 'news.updated': 'updated {date}', 'news.cut': 'This is the start of a long post. The whole of it is on its Steam page.',
-  'news.steam': 'Open in Steam', 'news.steamCopy': 'These notes are for the Steam version. Another store may get the update on another day.',
+  'news.title': 'What changed', 'news.updated': 'updated {date}', 'news.cut': 'This is the start of a long post. The whole of it is on its Steam page.', 'news.cutSite': 'This is the start of a long post. The whole of it is on the game\'s site.',
+  'news.steam': 'Open in Steam', 'news.site': 'Open on the game\'s site', 'news.steamCopy': 'These notes are for the Steam version. Another store may get the update on another day.',
   'news.newer': 'Newer', 'news.older': 'Older', 'news.hint': 'Browse',
   'rd.today': 'today', 'rd.tomorrow': 'tomorrow', 'rd.days': 'in {n} {u}', 'rd.year': 'in {y}', 'rd.quarter': 'in Q{q} {y}', 'rd.month': '{m} {y}',
   'rd.months': 'in January|in February|in March|in April|in May|in June|in July|in August|in September|in October|in November|in December',
@@ -1200,6 +1200,22 @@ const en = {
 return { ru, en };
 })();
 
+// ==== steamshelves
+export const steamshelves = (() => {
+// "Shelves from Steam" on the page of Steam (parts/shelvesrow.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'sh.row': 'Полки из Steam', 'sh.ask': 'Добавить полки из Steam?', 'sh.fav': 'избранное {n}', 'sh.hid': 'скрытые {n}', 'sh.coll': 'коллекции {n}',
+  'sh.only': 'Hex только добавит. В Steam ничего не меняется', 'sh.partly': 'только добавленные вручную', 'sh.left': 'Нет в библиотеке Hex: {n}',
+  'sh.done': 'Добавлено из Steam: {n}', 'sh.fail': 'Не удалось добавить полки из Steam',
+};
+const en = {
+  'sh.row': 'Shelves from Steam', 'sh.ask': 'Add the shelves from Steam?', 'sh.fav': 'favourites {n}', 'sh.hid': 'hidden {n}', 'sh.coll': 'collections {n}',
+  'sh.only': 'Hex only adds. Nothing changes in Steam', 'sh.partly': 'only games added by hand', 'sh.left': 'Not in the library of Hex: {n}',
+  'sh.done': 'Added from Steam: {n}', 'sh.fail': 'Could not add the shelves from Steam',
+};
+return { ru, en };
+})();
+
 // ==== storesaves
 export const storesaves = {
   ru: {
@@ -1474,6 +1490,25 @@ const en = {
   'ov.off': 'Turn off the Steam overlay', 'ov.offHint': 'For this game only. It sells nothing and is made for one player',
   'ov.back': 'Bring back the Steam overlay', 'ov.done': 'Done. It counts from the next start of the game',
   'ov.err.open': 'Quit Steam first, or it will put its own setting back', 'ov.err.other': 'That did not work. Hex changed nothing in Steam',
+};
+return { ru, en };
+})();
+
+// ==== dltruth: what a download waits for and why it failed
+export const dltruth = (() => {
+const ru = {
+  'dl.wait.noConnection': 'Нет связи. {app} продолжит сам', 'dl.wait.named': 'Начнётся, когда вы закроете «{t}»',
+  'dl.all': 'Обновить все ({n})', 'dl.askAll': 'Обновить все ({n})?', 'dl.t.all': 'Обновлений в очереди: {n}', 'dl.t.allFailed': 'Не удалось начать: {n}',
+  'dl.u.at.today': '{app} обновит сегодня в {t}', 'dl.u.at.tomorrow': '{app} обновит завтра в {t}', 'dl.u.at.day': '{app} обновит {d} в {t}',
+  'dl.issue.diskError': '{app} не может записать или прочитать файлы на диске', 'dl.issue.noAccess': 'Нет прав на папку игры',
+  'dl.issue.fileLocked': 'Файл игры занят другой программой', 'dl.issue.notAvailable': '{app} сейчас не отдаёт эту игру',
+};
+const en = {
+  'dl.wait.noConnection': 'No connection. {app} goes on by itself', 'dl.wait.named': 'Starts when you close {t}',
+  'dl.all': 'Update all ({n})', 'dl.askAll': 'Update all ({n})?', 'dl.t.all': 'Updates queued: {n}', 'dl.t.allFailed': 'Could not be started: {n}',
+  'dl.u.at.today': '{app} updates it today at {t}', 'dl.u.at.tomorrow': '{app} updates it tomorrow at {t}', 'dl.u.at.day': '{app} updates it on {d} at {t}',
+  'dl.issue.diskError': '{app} cannot read or write files on the drive', 'dl.issue.noAccess': 'No permission for the game folder',
+  'dl.issue.fileLocked': 'Another program is using a file of the game', 'dl.issue.notAvailable': '{app} does not offer this game right now',
 };
 return { ru, en };
 })();
@@ -1770,6 +1805,7 @@ const ru = {
   'store.free0': 'Бесплатно', 'store.discount': '-{n}%', 'store.lowNote': 'Минимум',
   'store.menu.open': 'Страница игры', 'store.menu.web': 'Открыть в магазине ↗', 'store.menu.epic': 'Забрать в Epic ↗',
   'store.openFail': 'Не удалось открыть ссылку', 'store.wishAdded': 'Добавлено в желаемое', 'store.wishRemoved': 'Убрано из желаемого',
+  'search.guess': 'Возможно, вы искали',
   'search.inLibrary': 'В библиотеке', 'search.inStore': 'В магазине', 'search.storeNone': 'В магазине ничего нет', 'search.storeLoading': 'Ищу в магазине...',
   'set.shop.region': 'Регион магазина', 'set.shop.currency': 'Показывать цены в', 'set.shop.currencyHint': 'Пересчёт по курсу ЦБ, со знаком ≈', 'set.shop.curAuto': 'Как в Steam ({cur})', 'set.shop.curOffline': 'Курсы валют пока не загрузились: нет сети', 'set.shop.find': 'Найти', 'set.shop.findHint': 'Название или код', 'set.shop.findNone': 'Ничего не нашлось. Искать ещё',
   'set.shop.riskyHint': 'Продавцы с низкой долей положительных отзывов и аккаунты вместо ключей не показываются',
@@ -2348,6 +2384,7 @@ const en = {
   'store.free0': 'Free', 'store.discount': '-{n}%', 'store.lowNote': 'Low',
   'store.menu.open': 'Game page', 'store.menu.web': 'Open in the store ↗', 'store.menu.epic': 'Claim on Epic ↗',
   'store.openFail': 'Could not open the link', 'store.wishAdded': 'Added to the wishlist', 'store.wishRemoved': 'Removed from the wishlist',
+  'search.guess': 'Perhaps you meant',
   'search.inLibrary': 'In your library', 'search.inStore': 'In the store', 'search.storeNone': 'Nothing in the store', 'search.storeLoading': 'Searching the store...',
   'set.shop.region': 'Store region', 'set.shop.currency': 'Show prices in', 'set.shop.currencyHint': 'Converted at the CBR rate, marked ≈', 'set.shop.curAuto': 'As in Steam ({cur})', 'set.shop.curOffline': 'Exchange rates have not loaded yet: no network', 'set.shop.find': 'Search', 'set.shop.findHint': 'Name or code', 'set.shop.findNone': 'Nothing found. Search again',
   'set.shop.riskyHint': 'Sellers with few positive reviews, and accounts instead of keys, are not shown',
@@ -2799,11 +2836,13 @@ Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
 Object.assign(ru, pcsaves.ru); Object.assign(en, pcsaves.en);
+Object.assign(ru, steamshelves.ru); Object.assign(en, steamshelves.en);
 Object.assign(ru, storesaves.ru); Object.assign(en, storesaves.en);
 Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, offline.ru); Object.assign(en, offline.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
+Object.assign(ru, dltruth.ru); Object.assign(en, dltruth.en);
 Object.assign(ru, leftovers.ru); Object.assign(en, leftovers.en);
 Object.assign(ru, xboxhelp.ru); Object.assign(en, xboxhelp.en);
 export const IS_MAC = OS === 'mac', IS_LINUX = OS === 'linux';
