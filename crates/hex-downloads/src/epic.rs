@@ -8,8 +8,9 @@ use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
     DownloadState, DownloadTarget, FileEdit, ObservedDownload, Source, SourceError,
 };
+use hex_sources::epic::{read_log, InstallLog};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const PATHS: [&str; 3] = ["InstallLocation", "StagingLocation", "ManifestLocation"];
@@ -98,20 +99,10 @@ impl EpicBackend {
             .collect()
     }
 
-    /// Lines of the per-user launcher's log: the last one of each install wins. Only version 1 is known.
-    fn user_installs(&self) -> Vec<Value> {
-        let Some(t) = self.user.as_ref().and_then(|u| std::fs::read_to_string(u.join("installations.jsonl")).ok()) else { return Vec::new() };
-        let mut lines = t.lines().filter_map(parse);
-        if lines.next().and_then(|h| h.get("version")?.as_u64()) != Some(1) {
-            return Vec::new();
-        }
-        let mut by_id: HashMap<String, Value> = HashMap::new();
-        for v in lines {
-            if let Some(id) = text(&v, "installationId").map(str::to_string) {
-                by_id.insert(id, v);
-            }
-        }
-        by_id.into_values().filter(|v| !is(v, "deleted", true) && !is(v, "removed", true)).collect()
+    /// The per-user launcher's log. Only version 1 is known.
+    fn user_log(&self) -> InstallLog {
+        let text = self.user.as_ref().and_then(|u| hex_sources::util::read_text(&u.join("installations.jsonl")).ok());
+        text.map(|t| read_log(&t)).filter(|l| l.header_version == Some(1)).unwrap_or_default()
     }
 
     fn relocate(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
@@ -120,7 +111,7 @@ impl EpicBackend {
         let mut own = all.iter().filter(|(_, _, v)| text(v, "AppName") == Some(&req.native_id));
         let (_, _, v) = own.next().filter(|_| own.next().is_none()).ok_or(bad)?;
         // the per-user launcher took this game over: the classic files no longer decide
-        if self.user_installs().iter().any(|u| text(u, "artifactId") == Some(&req.native_id)) {
+        if self.user_log().installs.iter().any(|u| u.app == req.native_id) {
             return Err(bad);
         }
         let old = text(v, "InstallLocation").ok_or(bad)?.to_string();
@@ -232,12 +223,13 @@ impl DownloadBackend for EpicBackend {
                 out.push(seen(id, text(&v, "DisplayName"), DownloadKind::Install, live, text(&v, "InstallLocation")));
             }
         }
-        for v in self.user_installs() {
-            let Some(id) = text(&v, "artifactId") else { continue };
-            if is(&v, "complete", false) {
-                out.push(seen(id, None, DownloadKind::Install, live, text(&v, "dir")));
-            } else if text(&v, "pendingVersion").is_some() {
-                out.push(seen(id, None, DownloadKind::Update, DownloadState::Queued, text(&v, "dir")));
+        for i in self.user_log().games(|_| true) {
+            let dir = Some(i.dir.as_str()).filter(|d| !d.is_empty());
+            if !i.complete {
+                let kind = if i.updating() { DownloadKind::Update } else { DownloadKind::Install };
+                out.push(seen(&i.app, None, kind, live, dir));
+            } else if i.pending.is_some() {
+                out.push(seen(&i.app, None, DownloadKind::Update, DownloadState::Queued, dir));
             }
         }
         let mut ids = std::collections::HashSet::new();
@@ -247,7 +239,8 @@ impl DownloadBackend for EpicBackend {
 
     fn is_installed(&self, native_id: &str) -> bool {
         self.items().iter().any(|(_, _, v)| text(v, "AppName") == Some(native_id) && is(v, "bIsIncompleteInstall", false))
-            || self.user_installs().iter().any(|v| text(v, "artifactId") == Some(native_id) && !is(v, "complete", false))
+            // no for a game that is being updated as well: the service sees by this that its download is over
+            || self.user_log().games(|_| true).iter().any(|i| i.app == native_id && i.complete)
     }
 
     fn targets(&self) -> Vec<DownloadTarget> {
@@ -354,6 +347,45 @@ mod tests {
         assert!(b.is_installed("Sugar") && b.is_installed("Upd") && !b.is_installed("Half") && !b.is_installed("Old"));
         d.put("u/installations.jsonl", "{\"version\":2}\n{\"installationId\":\"1\",\"artifactId\":\"New\",\"complete\":false}\n");
         assert_eq!(b.watch(true).unwrap().len(), 1, "an unknown version is not read");
+    }
+
+    #[test]
+    fn add_ons_and_fab_content_are_no_downloads() {
+        let d = Dir::new("epic");
+        let b = setup(&d);
+        let log = include_str!("../../hex-sources/tests/fixtures/epic-installations.jsonl");
+        let half = log.replace("\"complete\":true", "\"complete\":false").replace("@ROOT@", "D:/Invented");
+        d.put("u/installations.jsonl", &half);
+        let mut ids: Vec<String> = b.watch(true).unwrap().into_iter().map(|o| o.native_id).filter(|i| i != "Half").collect();
+        ids.sort();
+        assert_eq!(ids, ["GameA", "GameF"]);
+        assert!(!b.is_installed("GameA"));
+        d.put("u/installations.jsonl", &log.replace("@ROOT@", "D:/Invented"));
+        assert!(b.is_installed("GameA") && !b.is_installed("GameD"));
+    }
+
+    #[test]
+    fn an_update_of_the_new_launcher_is_no_first_install() {
+        let d = Dir::new("epic");
+        let b = setup(&d);
+        d.put("Games/Upd/g.exe", "x");
+        let line = |complete: bool, dir: &str| {
+            let dir = d.0.join("Games").join(dir);
+            let v = serde_json::json!({"installationId": "1", "artifactId": "Upd", "complete": complete, "dir": dir, "launchExecutable": "g.exe"});
+            format!("{v}\n")
+        };
+        let row = |lines: &[String], up: bool| {
+            d.put("u/installations.jsonl", &format!("{{\"version\":1}}\n{}", lines.concat()));
+            b.watch(up).unwrap().into_iter().find(|o| o.native_id == "Upd").map(|o| (o.kind, o.state))
+        };
+        let (done, busy) = (line(true, "Upd"), line(false, "Upd"));
+        assert_eq!(row(&[done.clone(), busy.clone()], true), Some((DownloadKind::Update, DownloadState::Downloading)));
+        assert_eq!(row(&[done.clone(), busy.clone()], false), Some((DownloadKind::Update, DownloadState::Paused)));
+        assert!(!b.is_installed("Upd"), "not before the update is over");
+        assert_eq!(row(std::slice::from_ref(&busy), true), Some((DownloadKind::Install, DownloadState::Downloading)));
+        assert_eq!(row(&[done.clone(), line(false, "Else")], true), Some((DownloadKind::Install, DownloadState::Downloading)));
+        assert_eq!(row(&[done.clone(), busy, done], true), None);
+        assert!(b.is_installed("Upd"));
     }
 
     #[test]

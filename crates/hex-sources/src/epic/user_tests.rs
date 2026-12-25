@@ -1,0 +1,104 @@
+//! The per-user launcher: its log of installs and its catalogue. All data is invented.
+
+use super::*;
+
+const LOG: &str = include_str!("../../tests/fixtures/epic-installations.jsonl");
+
+struct Pc(PathBuf);
+impl Pc {
+    fn new(name: &str) -> Pc {
+        let p = std::env::temp_dir().join(format!("hex-epic-user-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(p.join("classic")).unwrap();
+        Pc(p)
+    }
+    fn put(&self, rel: &str, text: &str) {
+        let p = self.0.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+    fn dir(&self, name: &str) -> String {
+        self.0.join("games").join(name).to_string_lossy().into_owned()
+    }
+    fn scan(&self) -> Vec<ScannedGame> {
+        EpicSource::with_roots(self.0.join("classic"), self.0.join("user")).scan().unwrap()
+    }
+    /// The log's lines, a header first, and what is installed after a scan.
+    fn after(&self, lines: &[serde_json::Value]) -> Vec<String> {
+        let text: String = lines.iter().map(|v| format!("{v}\n")).collect();
+        self.put("user/installations.jsonl", &format!("{{\"version\":1}}\n{text}"));
+        self.scan().into_iter().filter(|g| g.installed).map(|g| g.native_id).collect()
+    }
+}
+impl Drop for Pc {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn apps(v: &[&UserInstall]) -> Vec<String> {
+    v.iter().map(|i| i.app.clone()).collect()
+}
+
+#[test]
+fn only_games_of_the_log_are_games() {
+    let pc = Pc::new("log");
+    for d in ["GameA", "FabC", "GameD", "GameE", "GameF-old", "GameF-new", "Torn"] {
+        pc.put(&format!("games/{d}/g.exe"), "x");
+    }
+    let root = pc.0.join("games").to_string_lossy().replace('\\', "/");
+    pc.put("user/installations.jsonl", &LOG.replace("@ROOT@", &root));
+    let games = pc.scan();
+    let mut got: Vec<(&str, Option<PathBuf>)> = games.iter().map(|g| (g.native_id.as_str(), g.install_dir.clone())).collect();
+    got.sort();
+    assert_eq!(got, [("GameA", Some(win_path(&pc.dir("GameA")))), ("GameF", Some(win_path(&pc.dir("GameF-new"))))]);
+}
+
+#[test]
+fn reading_the_log() {
+    let log = read_log(LOG);
+    assert_eq!((log.header_version, log.installs.len()), (Some(1), 5));
+    assert_eq!(read_log(&format!("\u{feff}{LOG}")).header_version, Some(1));
+    // wrong types are the same as nothing, and a missing `complete` is a yes
+    let odd = r#"{"installationId":"1","artifactId":"A","dir":"D:/A","complete":"no","deleted":"yes","isFab":1,"parentInstallationId":7,"pendingVersion":[]}"#;
+    let log = read_log(odd);
+    assert_eq!((log.header_version, apps(&log.installed())), (None, vec!["A".to_string()]));
+    assert!(log.installs[0].pending.is_none());
+    // two records of one game written in the same second: the later line
+    let two = |a: &str, b: &str| {
+        let l = |id: &str, dir: &str, at: &str| format!(r#"{{"installationId":"{id}","artifactId":"A","dir":"{dir}","writtenAt":"{at}"}}"#);
+        read_log(&[l("1", "D:/one", a), l("2", "D:/two", b)].join("\n")).installed()[0].dir.clone()
+    };
+    assert_eq!(two("2030-01-01", "2030-01-01"), "D:/two");
+    assert_eq!(two("2030-01-02", "2030-01-01"), "D:/one");
+}
+
+#[test]
+fn a_game_that_is_being_updated_stays_installed() {
+    let pc = Pc::new("update");
+    pc.put("games/G/bin/g.exe", "x");
+    pc.put("games/Other/bin/g.exe", "x");
+    let line = |complete: bool, dir: &str| serde_json::json!({"installationId": "1", "artifactId": "G", "namespace": "n", "itemId": "i", "complete": complete, "dir": dir, "launchExecutable": "bin/g.exe"});
+    let (g, none) = (pc.dir("G"), Vec::<String>::new());
+    let (done, busy) = (line(true, &g), line(false, &format!("{}/", g.replace('\\', "/").to_uppercase())));
+    assert_eq!(
+        pc.after(&[done.clone(), busy.clone()]),
+        if cfg!(windows) { vec!["G".to_string()] } else { none.clone() },
+        "the same folder, written another way"
+    );
+    let busy = line(false, &g);
+    assert_eq!(pc.after(&[done.clone(), busy.clone()]), ["G"]);
+    let path = catalog_path("G", None, Some(&pc.0.join("user")));
+    assert_eq!(path.as_deref(), Some("n:i:G"), "its link stays the same");
+    assert_eq!(pc.after(&[done.clone(), busy.clone(), done.clone()]), ["G"]);
+    assert_eq!(pc.after(std::slice::from_ref(&busy)), none, "a first install");
+    assert_eq!(pc.after(&[done.clone(), line(false, &pc.dir("Other"))]), none, "a new install in another folder");
+    let gone = serde_json::json!({"installationId": "1", "deleted": true});
+    assert_eq!(pc.after(&[done.clone(), busy.clone(), gone.clone()]), none);
+    assert_eq!(pc.after(&[done.clone(), gone, busy.clone()]), none, "installed anew after a removal");
+    for exe in ["bin/none.exe", "../Other/bin/g.exe"] {
+        let mut other = busy.clone();
+        other["launchExecutable"] = exe.into();
+        assert_eq!(pc.after(&[done.clone(), other]), none, "{exe}");
+    }
+}

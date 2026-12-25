@@ -234,14 +234,60 @@ pub fn decode_catcache(raw: &[u8]) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// One install of the per-user launcher (a line of `installations.jsonl`).
+/// One install of the per-user launcher (the last line of its id in `installations.jsonl`). Texts it lacks are empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserInstall {
+    pub id: String,
     pub app: String,
     pub namespace: String,
     pub item: String,
     pub dir: String,
     pub exe: Option<String>,
+    /// The install this one belongs to: it is an add-on.
+    pub parent: Option<String>,
+    /// From Fab, Epic's shop for makers of games.
+    pub fab: bool,
+    /// `false`: being installed or updated, see [`UserInstall::updating`].
+    pub complete: bool,
+    /// The version an update waits for.
+    pub pending: Option<String>,
+    pub written_at: String,
+    /// The folder in the last line that said `complete`.
+    was_in: Option<String>,
+}
+
+impl UserInstall {
+    /// Why this is no game of its own. Not even with a program: the launcher itself says that it belongs to another install.
+    fn not_a_game(&self) -> Option<&'static str> {
+        if self.parent.is_some() {
+            return Some("DLC / add-on (per-user launcher)");
+        }
+        self.fab.then_some("Fab content")
+    }
+
+    /// An installed game the launcher works on. The log says `complete: false` then as it does for a first install, so three things have
+    /// to agree: it was complete in this folder before, the folder still holds a game, and the program it starts by is there. On a drive
+    /// that is not connected the log is all there is.
+    pub fn updating(&self) -> bool {
+        if self.complete || self.was_in.as_deref().is_none_or(|d| place(d) != place(&self.dir)) {
+            return false;
+        }
+        let dir = win_path(&self.dir);
+        let exe = || self.exe.as_deref().is_none_or(|e| inside(&dir, e).is_some_and(|p| p.is_file()));
+        is_away(&dir) || holds_game(&dir) && exe()
+    }
+}
+
+/// A folder for comparing: Epic writes the same one with either slash and in different case.
+fn place(p: &str) -> String {
+    p.trim().replace('\\', "/").trim_end_matches('/').to_lowercase()
+}
+
+/// A program the launcher names by its path below the game's folder; `None` for a path that leaves it.
+fn inside(dir: &Path, rel: &str) -> Option<PathBuf> {
+    let rel = rel.replace('\\', "/");
+    let parts = rel.split('/').filter(|p| !p.is_empty() && *p != ".");
+    parts.into_iter().try_fold(dir.to_path_buf(), |d, p| (p != ".." && !p.contains(':')).then(|| d.join(p)))
 }
 
 /// `%LocalAppData%\com.epicgames.eglv2` (or where the launcher's registry value points). `None` off Windows.
@@ -260,88 +306,146 @@ fn json(text: &str) -> Option<Value> {
     serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
 }
 
-/// `installations.jsonl` is a log: a header line, then one line per write of an install; the last line of an install wins.
-/// Incomplete installs and lines without a folder are dropped.
-pub fn parse_installations(text: &str) -> Vec<UserInstall> {
-    let mut by_id: BTreeMap<String, Option<UserInstall>> = BTreeMap::new();
+/// `installations.jsonl` as it stands now.
+#[derive(Debug, Clone, Default)]
+pub struct InstallLog {
+    pub header_version: Option<u64>,
+    /// In the order of their last lines.
+    pub installs: Vec<UserInstall>,
+}
+
+/// The file is a log: a header line, then one line per write of an install. The last line of an install wins, and one that says
+/// `deleted` or `removed` ends it whatever else it holds. A line without an id, or one cut off while it was written, says nothing.
+pub fn read_log(text: &str) -> InstallLog {
+    let mut log = InstallLog::default();
     for v in text.lines().map(str::trim).filter(|l| !l.is_empty()).filter_map(json) {
-        let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string).filter(|x| !x.is_empty());
-        let Some(id) = s("installationId") else { continue };
-        // a line without `complete` counts as complete (only an explicit `false` is an install in progress)
-        let gone = v.get("complete").and_then(Value::as_bool) == Some(false) || v.get("removed").and_then(Value::as_bool) == Some(true);
-        let one = match (gone, s("artifactId"), s("dir")) {
-            (false, Some(app), Some(dir)) => {
-                Some(UserInstall { app, namespace: s("namespace").unwrap_or_default(), item: s("itemId").unwrap_or_default(), dir, exe: s("launchExecutable") })
-            }
-            _ => None,
+        let s = |k: &str| v.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()).map(str::to_string);
+        let is = |k: &str| v.get(k).and_then(Value::as_bool);
+        let Some(id) = s("installationId") else {
+            log.header_version = log.header_version.or_else(|| v.get("version")?.as_u64());
+            continue;
         };
-        by_id.insert(id, one);
+        let old = log.installs.iter().position(|i| i.id == id).map(|at| log.installs.remove(at));
+        if is("deleted") == Some(true) || is("removed") == Some(true) {
+            continue;
+        }
+        let (dir, complete) = (s("dir"), is("complete") != Some(false));
+        log.installs.push(UserInstall {
+            id,
+            app: s("artifactId").unwrap_or_default(),
+            namespace: s("namespace").unwrap_or_default(),
+            item: s("itemId").unwrap_or_default(),
+            exe: s("launchExecutable"),
+            parent: s("parentInstallationId"),
+            fab: is("isFab") == Some(true),
+            complete,
+            pending: s("pendingVersion"),
+            written_at: s("writtenAt").unwrap_or_default(),
+            was_in: if complete { dir.clone() } else { old.and_then(|o| o.was_in) },
+            dir: dir.unwrap_or_default(),
+        });
     }
-    by_id.into_values().flatten().collect()
+    log
+}
+
+impl InstallLog {
+    /// The games among the records `keep` lets through. Of two records of one game the one written last (their times are ISO texts).
+    pub fn games(&self, keep: impl Fn(&UserInstall) -> bool) -> Vec<&UserInstall> {
+        let mut out: Vec<&UserInstall> = Vec::new();
+        for i in self.installs.iter().filter(|i| i.not_a_game().is_none() && !i.app.is_empty() && keep(i)) {
+            match out.iter_mut().find(|o| (&o.namespace, &o.item, &o.app) == (&i.namespace, &i.item, &i.app)) {
+                Some(o) if i.written_at >= o.written_at => *o = i,
+                Some(_) => {}
+                None => out.push(i),
+            }
+        }
+        out
+    }
+
+    /// The installed games. One that is being updated is still one.
+    pub fn installed(&self) -> Vec<&UserInstall> {
+        self.games(|i| !i.dir.is_empty() && (i.complete || i.updating()))
+    }
+}
+
+/// What the launcher's copy of a classic manifest (`import-scan\v1-items\*.item`) says about an app.
+#[derive(Default)]
+struct ItemCopy {
+    title: Option<String>,
+    size: Option<u64>,
+    exe: Option<String>,
 }
 
 /// The installs of the per-user launcher as games. Titles, sizes and the DLC filter come from the launcher's copy of the
-/// classic manifests (`import-scan\v1-items\*.item`) when it has one; otherwise the app name stands in for the title.
-pub fn scan_user_data(root: &Path) -> Vec<ScannedGame> {
+/// classic manifests when it has one. A game without a title has an empty one: `scan` looks further.
+fn scan_user_data(root: &Path) -> Result<Vec<ScannedGame>, SourceError> {
     let file = root.join("installations.jsonl");
     if !report::path("per-user launcher installs", &file) {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let text = match read_text(&file) {
         Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => {
             report::unreadable("installations.jsonl", &e);
-            return Vec::new();
+            return Err(e.into());
         }
     };
     let bad = text.lines().map(str::trim).filter(|l| !l.is_empty() && json(l).is_none()).count();
     report::not_understood("installations.jsonl (lines)", bad, text.lines().count());
     let lines = text.lines().filter(|l| l.contains("\"installationId\"")).count();
     report::read(lines);
-    let mut meta: BTreeMap<String, ScannedGame> = BTreeMap::new();
+    let mut meta: BTreeMap<String, ItemCopy> = BTreeMap::new();
     let mut skip: Vec<String> = Vec::new();
     if let Ok(rd) = std::fs::read_dir(root.join("import-scan").join("v1-items")) {
         for e in rd.flatten().filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("item"))) {
             let Ok(t) = read_text(&e.path()) else { continue };
+            let v = json(&t);
             match classify_item(&t) {
-                Ok(mut g) => {
+                Ok(g) => {
+                    let title = v.as_ref().and_then(|v| v.get("DisplayName")?.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
                     // the size of the copy, whatever its folder says (the install itself is checked below)
-                    g.size_bytes = json(&t).and_then(|v| v.get("InstallSize")?.as_u64()).filter(|&n| n > 0);
-                    meta.insert(g.native_id.clone(), g);
+                    let size = v.as_ref().and_then(|v| v.get("InstallSize")?.as_u64()).filter(|&n| n > 0);
+                    meta.insert(g.native_id, ItemCopy { title, size, exe: g.exe_hint });
                 }
                 // DLC, engines: not games of their own
-                Err(_) => skip.extend(json(&t).and_then(|v| v.get("AppName")?.as_str().map(str::to_string))),
+                Err(_) => skip.extend(v.and_then(|v| v.get("AppName")?.as_str().map(str::to_string))),
             }
         }
     }
+    let log = read_log(&text);
+    for i in &log.installs {
+        if let Some(why) = i.not_a_game() {
+            report::dropped(&i.app, why);
+        }
+    }
     let mut out = Vec::new();
-    for i in parse_installations(&text) {
+    for i in log.installed() {
         if skip.contains(&i.app) || i.app.starts_with("UE_") {
             report::dropped(&i.app, "DLC or engine (per-user launcher)");
             continue;
         }
         let dir = win_path(&i.dir);
-        let m = meta.remove(&i.app);
-        let title = m.as_ref().map(|g| g.title.clone()).unwrap_or_else(|| i.app.clone());
-        let mut g = ScannedGame::new(Source::Epic, i.app.clone(), title, false);
+        let m = meta.remove(&i.app).unwrap_or_default();
+        let mut g = ScannedGame::new(Source::Epic, i.app.clone(), m.title.unwrap_or_default(), false);
         if installed_in(&dir) {
             g.installed = true;
             g.install_dir = Some(dir);
-            g.size_bytes = m.as_ref().and_then(|g| g.size_bytes);
+            g.size_bytes = m.size;
         } else {
-            report::game_note(format!("not installed: {} (folder missing: {})", g.title, dir.display()));
+            report::game_note(format!("not installed: {} (folder missing: {})", i.app, dir.display()));
         }
-        g.exe_hint = i.exe.map(|s| if cfg!(windows) { s.replace('/', "\\") } else { s }).or_else(|| m.and_then(|g| g.exe_hint));
+        g.exe_hint = i.exe.as_ref().map(|s| if cfg!(windows) { s.replace('/', "\\") } else { s.clone() }).or(m.exe);
         out.push(g);
     }
-    out
+    Ok(out)
 }
 
 /// The launcher's full app path (`namespace:item:app`) of a game, for the launch link; `None` when unknown.
 fn catalog_path(app: &str, data: Option<&Path>, user: Option<&Path>) -> Option<String> {
     let from_user = user
         .and_then(|u| read_text(&u.join("installations.jsonl")).ok())
-        .and_then(|t| parse_installations(&t).into_iter().find(|i| i.app == app && !i.namespace.is_empty() && !i.item.is_empty()));
+        .and_then(|t| read_log(&t).installed().into_iter().find(|i| i.app == app && !i.namespace.is_empty() && !i.item.is_empty()).cloned());
     if let Some(i) = from_user {
         return Some(format!("{}:{}:{}", i.namespace, i.item, i.app));
     }
@@ -535,15 +639,20 @@ impl LibrarySource for EpicSource {
             report::note("per-user launcher data folder (com.epicgames.eglv2): not found");
         }
         if let Some(u) = user {
-            for g in scan_user_data(&u) {
+            for g in scan_user_data(&u)? {
                 match out.iter_mut().find(|o| o.native_id == g.native_id) {
                     Some(o) if (g.installed || !o.installed) && (in_reach(&g) || !in_reach(o)) => {
-                        let title = if g.title == g.native_id { o.title.clone() } else { g.title.clone() };
+                        let title = if g.title.is_empty() { o.title.clone() } else { g.title.clone() };
                         *o = ScannedGame { title, size_bytes: g.size_bytes.or(o.size_bytes), ..g };
                     }
                     Some(_) => {}
                     None => out.push(g),
                 }
+            }
+            // only after the classic launcher was asked: its title is better than the name of a folder
+            for g in out.iter_mut().filter(|g| g.title.is_empty()) {
+                let folder = g.install_dir.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
+                g.title = folder.unwrap_or_else(|| g.native_id.clone());
             }
         }
         out.sort_by_key(|g| g.title.to_lowercase());
@@ -577,6 +686,9 @@ impl LibrarySource for EpicSource {
         }
     }
 }
+
+#[cfg(test)]
+mod user_tests;
 
 #[cfg(test)]
 mod tests {
@@ -681,8 +793,8 @@ mod tests {
             r#"{"AppName":"Fortnite","DisplayName":"Fortnite","InstallSize":42,"CatalogNamespace":"fn","CatalogItemId":"4fe7","MainGameAppName":""}"#,
         )
         .unwrap();
-        let installs = parse_installations(&std::fs::read_to_string(user.join("installations.jsonl")).unwrap());
-        assert_eq!(installs.iter().map(|i| i.app.as_str()).collect::<Vec<_>>(), ["Fortnite", "NoMeta"]);
+        let log = read_log(&std::fs::read_to_string(user.join("installations.jsonl")).unwrap());
+        assert_eq!(log.installed().iter().map(|i| i.app.as_str()).collect::<Vec<_>>(), ["Fortnite", "NoMeta"]);
         let classic = root.join("classic");
         std::fs::create_dir_all(&classic).unwrap();
         let s = EpicSource::with_roots(&classic, &user);
