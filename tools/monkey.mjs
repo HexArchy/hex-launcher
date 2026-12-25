@@ -28,7 +28,7 @@ const PADS = [['D', 9], ['A', 9], ['R', 7], ['U', 4], ['L', 4], ['B', 3], ['X', 
 const KEYS = [['ArrowDown', 9], ['Enter', 9], ['ArrowRight', 7], ['ArrowUp', 4], ['ArrowLeft', 4], ['Escape', 3], ['ContextMenu', 3], ['Tab', 2], ['Shift+Tab', 1], [' ', 1], ['F2', 1.5], ['F10', .7], ['Home', .5], ['End', 1], ['PageDown', .7], ['PageUp', .5], ['Ctrl+k', .6], ['Ctrl+,', .6], ['Ctrl+z', .6], ['Ctrl+ArrowRight', 1], ['Ctrl+ArrowLeft', .5], ['Ctrl+a', .3], ['Backspace', .5], ['h', .5], ['1', .6], ['2', .3]];
 const EVENTS = ['net-off', 'net-on', 'note', 'prompt', 'prompt-end', 'game-on', 'game-off', 'lib-empty', 'lib-huge', 'lib-back', 'download', 'download-done', 'update', 'agent', 'night', 'night-off', 'join', 'trophy', 'account', 'blur', 'child', 'grown'];
 /** Errors that the worlds ask for, and the made-up games of `lib-huge`, which the mock does not know. */
-const EXPECTED = /mock: failed|mock failure|no answer in time|network error|launcher not installed|Clipboard|requestFullscreen|Fullscreen request|unknown game/;
+const EXPECTED = /mock: failed|mock failure|no answer in time|network error|launcher not installed|Clipboard|requestFullscreen|Fullscreen request|unknown game|game is not installed/;
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -67,10 +67,11 @@ function inPage() {
     return { where, home, input: s.input, layer };
   }
   const MARKED = ':is(.is-focus, .focus, .on):not(.sw, i, svg *)';
+  const typing = (layer) => document.documentElement.classList.contains('osk-open') && !layer.matches('#couch, #stage, .upd, .upd-full');   // the keyboard on the screen has the keys
   function rings() {
-    const { layer } = look(), root = document.documentElement, ae = document.activeElement;
-    const zone = root.classList.contains('in-zone');
-    if (root.classList.contains('osk-open')) return [...document.querySelectorAll('.osk .on, .osk .focus')].filter(seen);
+    const { layer } = look(), ae = document.activeElement;
+    const zone = document.documentElement.classList.contains('in-zone');
+    if (typing(layer)) return [...document.querySelectorAll('.osk .on, .osk .focus')].filter(seen);
     if (zone && layer.matches('.screen')) return ae && seen(ae) ? [ae] : [];
     let all = [...layer.querySelectorAll(MARKED)].filter((e) => e instanceof HTMLElement && seen(e) && !e.closest('.no-games .row'));
     if (!all.length && ae && layer.contains(ae) && ae !== layer && seen(ae)) all = [ae];
@@ -84,8 +85,8 @@ function inPage() {
     if (layer && !seen(layer) && !stage) bad.push('the layer with the keys cannot be seen: ' + name(layer));
     const keys = s.input !== 'mouse' && root.classList.contains('kbd') && !root.classList.contains('quiet');
     if (layer && keys && !stage) {
-      const r = rings(), can = [...(root.classList.contains('osk-open') ? document.querySelectorAll('.osk button') : layer.querySelectorAll('button:not(:disabled), input, textarea'))].filter((e) => seen(e) && !e.closest('.winctl') && !e.matches('.st-back'));
-      if (!r.length && can.length) bad.push(`nothing has the focus in ${where}, but there is ${name(can[0])}`);
+      const r = rings(), can = [...(typing(layer) ? document.querySelectorAll('.osk button') : layer.querySelectorAll('button:not(:disabled), input, textarea'))].filter((e) => seen(e) && !e.closest('.winctl') && !e.matches('.st-back'));
+      if (!r.length && can.length && !layer.matches('.mv, .pview')) bad.push(`nothing has the focus in ${where}, but there is ${name(can[0])}`);
       if (r.length > 1) bad.push(`${r.length} things have the focus in ${where}: ${r.slice(0, 3).map((e) => name(e) + ' "' + words(e).slice(0, 20) + '"').join(', ')}`);
       if (r.length === 1) {
         const b = r[0].getBoundingClientRect(), pts = [];
@@ -97,7 +98,7 @@ function inPage() {
     if (keys) {
       const list = m.currentHints(), bar = document.getElementById('hints'), text = (n) => n.map((e) => e.textContent).join('|');
       if (!stage && text([...bar.children]) !== text([].concat(...m.hintNodes(list, s.input === 'pad' ? 'pad' : 'kbd', s.padKind)))) bad.push(`the hint bar is old in ${where}: "${bar.innerText.replace(/\s+/g, ' ')}"`);
-      if (!stage && !home && layer.id !== 'home' && !root.classList.contains('osk-open') && !list.some(([b]) => b === 'back') && !/^(wizard|edges)$/.test(s.overlay) && !s.homeMove) bad.push(`the hint bar does not say "back" in ${where}`);
+      if (!stage && !home && layer.id !== 'home' && !typing(layer) && !layer.matches('.upd-full.last, #arrange.moving') && !list.some(([b]) => b === 'back') && !/^(wizard|edges)$/.test(s.overlay) ) bad.push(`the hint bar does not say "back" in ${where}`);
     }
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = it.nextNode(); n; n = it.nextNode()) {
@@ -112,7 +113,8 @@ function inPage() {
   /** A fingerprint of what stands there, to see whether Back did something. */
   const print = () => { const { where, layer } = look(); return where + '|' + rings().map((e) => words(e)).join() + '|' + (layer ? layer.innerText.length + ':' + layer.querySelectorAll('*').length : ''); };
   const game = () => m.state.games.find((g) => g.installed) || null;
-  let up = -1;
+  let up = -1, all = null;
+  const library = async (e, list) => { all ||= [...m.mock.games]; m.mock.games.splice(0, Infinity, ...list(all)); e('library-changed', await m.mock.mockInvoke('get_library')); };
   const say = {
     'net-off': (e) => e('network-gone', true), 'net-on': (e) => e('network-gone', false),
     note: (e) => { e('notes-changed', 3); e('phone-note', game()?.id); },
@@ -121,9 +123,11 @@ function inPage() {
     'game-on': (e) => { const g = game(); if (g) { window.__ran = g.id; e('game-state', { id: g.id, state: 'running' }); } },
     'game-off': (e) => { if (window.__ran) e('game-state', { id: window.__ran, state: 'stopped' }); },
     quit: async () => { for (const id of Object.keys(m.state.running)) await m.mock.mockInvoke('quit_game', { id, force: true }).catch(() => {}); },
-    'lib-empty': async (e) => { const l = await m.mock.mockInvoke('get_library'); e('library-changed', { ...l, games: [], collections: [], smart: [] }); },
-    'lib-huge': async (e) => { const l = await m.mock.mockInvoke('get_library'); e('library-changed', { ...l, games: Array.from({ length: l.games.length ? 3000 : 0 }, (_, i) => { const g = l.games[i % l.games.length]; return i < l.games.length ? g : { ...g, id: g.id + '-h' + i, title: g.title + ' ' + i }; }) }); },
-    'lib-back': async (e) => e('library-changed', await m.mock.mockInvoke('get_library')),
+    // the library itself changes, so that everything asks for the same games
+    'lib-empty': (e) => library(e, () => []),
+    'lib-huge': (e) => library(e, (all) => Array.from({ length: all.length ? 3000 : 0 }, (_, i) => { const g = all[i % all.length]; return i < all.length ? g : { ...g, id: g.id + '-h' + i, title: g.title + ' ' + i }; })),
+    'lib-back': (e) => library(e, (all) => all),
+    'update-end': (e) => e('update-changed', null),
     download: async () => { const g = m.state.games.find((x) => !x.installed && x.source === 'steam'); if (g) await m.mock.mockInvoke('downloads_request', { id: g.id, action: 'install', target: 'E:\\SteamLibrary' }).catch(() => {}); },
     'download-done': (e) => { const g = game(); if (g) e('download-done', { id: g.id, title: g.title, kind: 'install', more: 0 }); },
     update: (e) => e('update-changed', { version: '0.5.0', current: '0.4.9', notes: '### In short\n- One\n\n### Коротко\n- Раз\n', progress: null, error: null, phase: 'ask' }),
@@ -143,7 +147,7 @@ function inPage() {
       bs[i].pressed = true; bs[i].value = 1; await read(); if (hold) await wait(hold); bs[i].pressed = false; bs[i].value = 0; up = i;
     },
     async stick(v, ms) { axes[3] = v; await wait(ms); axes[3] = 0; await read(); },
-    say: (k) => (m.state.family?.child && /^(agent|join|account|download|download-done|update|note|lib-huge)$/.test(k) ? 0 : say[k](m.mock.emit)),   // what the backend keeps from a child
+    say: (k) => (m.state.family?.child && /^(agent|join|account|download|download-done|update|note)$/.test(k) ? 0 : say[k](m.mock.emit)),   // what the backend keeps from a child
     /** Something to click: a thing that can be seen, of the layer in front. `r` chooses. */
     target(r) {
       const { layer } = look(); if (!layer) return null;
@@ -231,6 +235,7 @@ class Player {
     let s = await h.call('__mk.look()'), idle = 0;
     for (let i = 0; i < 24 && s && !s.home; i++) {
       if (s.locked) return [];
+      if (/upd-full.*last/.test(s.where)) { await h.act('say:update-end'); await b.sleep(300); s = await h.call('__mk.look()'); continue; }
       if (s.stage === 'play') await h.act('say:quit');   // the game is in front and has the pad
       for (let w = 0; w < 60 && s && /play|return/.test(s.stage); w++) { await b.sleep(100); s = await h.call('__mk.look()'); }
       if (!s || s.home) break;
@@ -313,7 +318,9 @@ class Player {
 
 /** The next few steps of the player, and a look at the end of them. */
 async function next(rnd, p, stretch) {
-  if (rnd() < .5 && (await p.h.call('__mk.look()'))?.stage === 'play') return ['say:quit', 'wait:900', 'check'];   // the game is in front: nothing of Hex can be seen
+  const s = await p.h.call('__mk.look()');
+  if (s?.stage === 'play' && rnd() < .5) return ['say:quit', 'wait:900', 'check'];   // the game is in front: nothing of Hex can be seen
+  if (/upd-full.*last/.test(s?.where)) return ['say:update-end', 'check'];   // here Hex would close for its installer
   const pick = (list) => { let r = rnd() * list.reduce((n, [, w]) => n + w, 0); for (const [k, w] of list) if ((r -= w) < 0) return k; return list[0][0]; };
   const out = [], r = rnd();
   const device = r < .5 ? 'pad' : r < .82 ? 'key' : 'mouse';

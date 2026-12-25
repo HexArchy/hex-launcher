@@ -137,10 +137,9 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
 
   function scrollRow(s, btn, instant) {
     const behavior = reduced() || instant ? 'auto' : 'smooth';
-    const first = rows()[0] === s;
     // the focused row is parked fully below the fixed header; the last row stops at the end of the content.
     // A smooth scroll can be cut short by a newer one or a re-layout, so a timer finishes both moves.
-    const topOf = () => (first ? 0 : Math.max(0, Math.min(s.el.offsetTop - 56 * U(), scroller.scrollHeight - scroller.clientHeight)));
+    const topOf = () => (rows()[0] === s ? 0 : Math.max(0, Math.min(s.el.offsetTop - 56 * U(), scroller.scrollHeight - scroller.clientHeight)));
     scroller.scrollTo({ top: topOf(), behavior });
     clearTimeout(scroller._fix);
     scroller._fix = setTimeout(() => { const t2 = topOf(); if (Math.abs(scroller.scrollTop - t2) > 2) scroller.scrollTop = t2; }, behavior === 'auto' ? 0 : 600);
@@ -630,7 +629,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   function open(game) {
     active = true;
     arrange(game);
-    scroller.scrollTop = 0;
+    scroller.scrollTop = 0; pos = null;   // the top is shown, so the ring is there too
     if (!cur || old || cur.id !== game.id || !rows().length) { cur = game; load(game); return; }
     if ((gameById(game.id) || {}).installed) clearSec(by.fit);   // installed since: "will it run" is answered
     refocus();

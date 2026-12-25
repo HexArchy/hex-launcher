@@ -40,6 +40,9 @@ function marked(layer) {
   return null;
 }
 
+/** What is marked right now, or null. */
+export const markedNow = () => { const l = top(); return l ? marked(l) : null; };
+
 // ---- the open layer is all there is
 
 let shown = null, behind = new Set(), nr = 0;
@@ -90,7 +93,7 @@ function follow() {
   if (seen) seen.takeRecords();   // what the key changed is seen now, not once more in a moment
   enterLayer(layer);
   const ae = document.activeElement, own = ae && ae !== document.body ? ae : null;
-  if (root.classList.contains('osk-open')) {   // the field keeps the focus, the key under the ring is its active descendant
+  if (root.classList.contains('osk-open') && !layer.matches('#couch, #stage, .upd, .upd-full')) {   // the field keeps the focus, the key under the ring is its active descendant
     const key = own && isField(own) && document.querySelector('.osk .on, .osk .focus');
     if (key) { key.id ||= 'a11y-k' + ++nr; if (own.getAttribute('aria-activedescendant') !== key.id) { own.setAttribute('aria-activedescendant', key.id); tell(key); } }
     return;

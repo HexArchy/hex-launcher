@@ -148,7 +148,7 @@ function mockPlatforms() {
   }));
 }
 
-const games = RAW.map(([source, native, title, installed, gb, hours, ago, favorite, hidden, withArt], i) => ({
+export const games = RAW.map(([source, native, title, installed, gb, hours, ago, favorite, hidden, withArt], i) => ({
   id: `${source}:${native}`,
   source,
   title,

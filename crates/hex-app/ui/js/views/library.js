@@ -140,6 +140,7 @@ export function mountLibrary(root) {
   }
 
   function rebuild(top) {
+    const near = state.input !== 'mouse' && !!state.libFocusId && vg.has(state.libFocusId);
     list = libraryGames();
     vg.setList(list, { top, marked: repeated(list) });
     drawEmpty();
@@ -147,6 +148,7 @@ export function mountLibrary(root) {
     if (state.sel && state.sel.size) { const ids = new Set(list.map((g) => g.id)), kept = [...state.sel].filter((id) => ids.has(id)); if (kept.length < state.sel.size) setSelection(kept); }
     // the focused game left the list (hidden, removed): its place goes to the next one; a new list (no id) starts at the top
     if (list.length && idx() < 0) set({ libFocusId: list[state.libFocusId && !top ? Math.min(lastIdx, list.length - 1) : 0].id });
+    if (near && state.screen === 'library') vg.reveal(idx());   // games came in before it: the marked tile stays in view
     lastIdx = Math.max(0, idx());
     vg.paintFocus(state.libFocusId);
   }
