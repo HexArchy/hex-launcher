@@ -1836,7 +1836,7 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "ureq",
  "url",
@@ -1873,7 +1873,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
@@ -1908,7 +1908,7 @@ dependencies = [
  "hex-store",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -1940,7 +1940,7 @@ dependencies = [
  "rmcp",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "tokio",
  "windows-sys 0.61.2",
 ]
@@ -1989,7 +1989,7 @@ dependencies = [
  "httparse",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -2041,7 +2041,7 @@ name = "hex-setup"
 version = "0.5.1"
 dependencies = [
  "png",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "tauri-winres",
  "windows",
  "windows-core",
@@ -2085,7 +2085,7 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "ureq",
  "windows-sys 0.61.2",

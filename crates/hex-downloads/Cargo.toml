@@ -13,7 +13,7 @@ hex-platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # itch.io: the sign-in proof (PKCE) for butler
-sha2 = "0.10"
+sha2 = "0.11"
 base64 = "0.22"
 getrandom = "0.3"
 

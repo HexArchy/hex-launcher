@@ -39,7 +39,7 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 # the password of the shared folder (src/synckey.rs); the versions hex-phone uses
 chacha20poly1305 = "0.10"
 hmac = "0.12"
-sha2 = "0.10"
+sha2 = "0.11"
 ureq = { version = "2", default-features = false, features = ["native-tls", "json", "gzip"] }
 
 [build-dependencies]
