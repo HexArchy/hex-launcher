@@ -1234,6 +1234,7 @@ impl Store {
             self.lib.launchers.push((r.source, r.info));
             match r.result {
                 Ok(games) => {
+                    let games = self.with_known_names(games);
                     let games = if r.source == Source::Emulators { games } else { self.with_away(r.source, games, found, client.and_then(|c| c.exe)) };
                     self.errors.remove(&r.source);
                     let prefix = format!("{}:", r.source.as_str());
@@ -1271,6 +1272,22 @@ impl Store {
             return self.save_library();
         }
         Ok(())
+    }
+
+    /// A store that cannot read its own list of names still says which games it saw: they keep what the library knew of them. One it never
+    /// knew stays out, nobody could say what it is. Installed games and those on missing drives (`away`) have their own rules.
+    fn with_known_names(&self, mut games: Vec<ScannedGame>) -> Vec<ScannedGame> {
+        games.retain_mut(|g| {
+            if !g.title.is_empty() || g.installed || g.away.is_some() {
+                return true;
+            }
+            let Some(old) = self.lib.scanned.get(&g.id()).filter(|o| !o.title.is_empty()) else { return false };
+            g.title = old.title.clone();
+            g.playtime_secs = g.playtime_secs.max(old.playtime_secs);
+            g.last_played = g.last_played.max(old.last_played);
+            true
+        });
+        games
     }
 
     /// Emulated games whose file or emulator lies on a drive that is not connected now: they are not gone, only out of reach.
@@ -3054,6 +3071,28 @@ mod tests {
         assert_eq!(st.games().into_iter().find(|g| g.id == "steam:570").unwrap().playtime_secs, 500 * 3600);
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    #[test]
+    fn a_game_seen_without_a_name_keeps_the_one_it_had() {
+        let d = tmp("nameless");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let game = |id: &str, title: &str, secs, last| {
+            let mut g = ScannedGame::new(Source::Steam, id, title, false);
+            (g.playtime_secs, g.last_played) = (secs, last);
+            g
+        };
+        let healthy = vec![game("1", "One", 600, Some(100)), game("2", "Two", 60, None)];
+        st.apply_scan(vec![report(Source::Steam, Ok(healthy.clone()))]).unwrap();
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![game("1", "", 0, Some(200)), game("2", "", 90, None), game("3", "", 5, None)]))]).unwrap();
+        let seen: Vec<_> = st.games().into_iter().map(|g| (g.id, g.title, g.playtime_secs, g.last_played)).collect();
+        assert_eq!(seen, [("steam:1".into(), "One".to_string(), 600, Some(200)), ("steam:2".into(), "Two".into(), 90, None)], "3 was never known");
+        assert!(st.lib.scanned.values().all(|g| !g.title.is_empty()));
+        // the list is healthy again: it alone counts
+        st.apply_scan(vec![report(Source::Steam, Ok(healthy[..1].to_vec()))]).unwrap();
+        assert_eq!(st.games().iter().map(|g| (g.id.as_str(), g.last_played)).collect::<Vec<_>>(), [("steam:1", Some(100))]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn owned_layer_merges_with_scan_survives_rescan_and_clears() {
         let d = tmp("owned");

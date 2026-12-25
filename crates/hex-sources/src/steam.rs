@@ -255,6 +255,8 @@ pub struct SteamData {
     /// Libraries on drives that are not connected, with what Steam says is installed there.
     pub away: Vec<(PathBuf, Vec<(u32, u64)>)>,
     pub meta: HashMap<u32, AppMeta>,
+    /// Steam's list of apps could not be read in full: an app that is not in `meta` may be a game all the same.
+    pub meta_broken: bool,
     /// appid -> (playtime minutes, last played), maximum over all local Steam accounts.
     pub local: HashMap<u32, (u64, i64)>,
     /// Numeric folder names of `appcache/librarycache`.
@@ -311,9 +313,10 @@ pub fn load(root: &Path) -> SteamData {
         d.manifests.extend(read.into_iter().flatten().map(|m| (lib.clone(), m)));
     }
 
-    // without it the games that are not installed have no names and are gone from the library
+    // without it the games that are not installed have no names: the library then keeps those it knew
+    const MISSING: &str = "missing";
     let info = par_map(&hex_platform::steam::app_info_files(root), DISK_THREADS, |p| {
-        let b = std::fs::read(p).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "missing".into() } else { format!("{:?}", e.kind()) })?;
+        let b = std::fs::read(p).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { MISSING.into() } else { format!("{:?}", e.kind()) })?;
         vdf::parse_appinfo(&b)
     });
     const LIST: &str = "appcache/appinfo (Steam's list of apps)";
@@ -323,9 +326,12 @@ pub fn load(root: &Path) -> SteamData {
         report::problem(LIST, format!("{} of {all} files: {first}", bad.len()));
     }
     d.meta = info.into_iter().flatten().flatten().collect();
-    if bad.len() < all && d.meta.is_empty() {
+    let nothing = bad.len() < all && d.meta.is_empty();
+    if nothing {
         report::problem(LIST, "no app in it was understood");
     }
+    // a list that is not there at all (Steam just installed) is no fault
+    d.meta_broken = nothing || bad.iter().any(|e| e != MISSING);
 
     const TIMES: &str = "userdata/*/config/localconfig.vdf (play time)";
     if let Ok(rd) = std::fs::read_dir(root.join("userdata")) {
@@ -437,7 +443,13 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
         if out.contains_key(&id) || NON_GAME_IDS.contains(&id) {
             continue;
         }
-        let Some(meta) = d.meta.get(&id) else { continue };
+        let Some(meta) = d.meta.get(&id) else {
+            // seen, but nobody can say what it is: the library knows the name from before, or leaves it out
+            if d.meta_broken {
+                out.insert(id, ScannedGame::new(Source::Steam, id.to_string(), "", false));
+            }
+            continue;
+        };
         let (true, Some(name)) = (is_game(meta.kind.as_deref()), meta.name.clone()) else { continue };
         if is_non_game_name(&name) {
             continue;
@@ -538,6 +550,34 @@ mod tests {
             assert!(p.contains(part), "{part}: {p}");
         }
         assert!(!p.contains("Secret") && !p.contains("12345678"), "{p}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Played games stay in the scan without a name while Steam's list of apps is unreadable, and only then.
+    #[test]
+    fn played_games_are_seen_without_steams_list_of_apps() {
+        let d = std::env::temp_dir().join(format!("hex-steam-nolist-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let put = |p: &str, t: &[u8]| {
+            std::fs::create_dir_all(d.join(p).parent().unwrap()).unwrap();
+            std::fs::write(d.join(p), t).unwrap();
+        };
+        let apps: String = [11, 12, 13, 480].map(|id| format!("\"{id}\" {{ \"LastPlayed\" \"1790000000\" \"Playtime\" \"5\" }} ")).concat();
+        let config = format!("\"UserLocalConfigStore\" {{ \"Software\" {{ \"Valve\" {{ \"Steam\" {{ \"apps\" {{ {apps} }} }} }} }} }}");
+        put("userdata/7/config/localconfig.vdf", config.as_bytes());
+        let seen = |s: &SteamData| build_games(s).into_iter().map(|g| (g.native_id, g.title, g.playtime_secs)).collect::<Vec<_>>();
+        assert!(seen(&load(&d)).is_empty(), "no list at all: a client that was only just installed");
+        put("appcache/appinfo.vdf", b"not the list of apps");
+        let mut s = load(&d);
+        assert_eq!(seen(&s), ["11", "12", "13"].map(|id| (id.to_string(), String::new(), 300)), "Spacewar is never a game");
+        // a healthy list that does not know an app: it is none
+        s.meta_broken = false;
+        s.meta.insert(11, AppMeta { name: Some("Eleven".into()), kind: Some("Game".into()) });
+        assert_eq!(seen(&s), [("11".to_string(), "Eleven".to_string(), 300)]);
+        // one of several files is damaged: what the others say still counts
+        s.meta_broken = true;
+        s.meta.insert(12, AppMeta { name: Some("A tool".into()), kind: Some("Tool".into()) });
+        assert_eq!(seen(&s).iter().map(|g| g.1.as_str()).collect::<Vec<_>>(), ["", "Eleven"]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
