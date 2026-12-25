@@ -21,6 +21,7 @@ const FIRST = {
   minecarft: 'Minecraft', майнкрафт: 'Minecraft', ьштускфае: 'Minecraft', vfqyrhfan: 'Minecraft', валорант: 'VALORANT', rocketleague: 'Rocket League', кщслуе: 'Rocket League', киберпанк: 'Cyberpunk 2077', 'cyberpunk 20': 'Cyberpunk 2077',
   скайрим: 'The Elder Scrolls V: Skyrim', tes5: 'The Elder Scrolls V: Skyrim', фоллаут: 'Fallout 4', 'одни из нас': 'The Last of Us Part I', tlou: 'The Last of Us Part I', 'бог войны': 'God of War', gow: 'God of War', pokemon: 'Pokémon Quest',
   дум: 'DOOM Eternal', форнайт: 'Fortnite', wow: 'World of Warcraft', вов: 'World of Warcraft', дота: 'Dota 2', 'assassins creed 2': 'Assassin’s Creed II', ызудгтлн: 'Spelunky', silksong: 'Hollow Knight: Silksong',
+  'ведмак 3': 'The Witcher 3: Wild Hunt', 'ведьмаг 3': 'The Witcher 3: Wild Hunt', скайрм: 'The Elder Scrolls V: Skyrim', 'ред дед': 'Red Dead Redemption 2', 'ред дэд 2': 'Red Dead Redemption 2', 'холлоу найт': 'Hollow Knight: Silksong', 'холоу найт': 'Hollow Knight: Silksong',
 };
 
 test('a renamed game is found by both names', () => {

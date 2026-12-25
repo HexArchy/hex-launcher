@@ -5,7 +5,7 @@
 //   3. few sure hits: close matches of both (typos, sounds: fuzzy.js).
 // A title is taken apart once and remembered, so a key press at 5000 games is a walk over ready strings.
 import { normalize } from './util.js';
-import { translit, matcherFor } from './fuzzy.js';
+import { translit, matcherFor, within } from './fuzzy.js';
 import { cjkAlias, cjkMatcher, hangulKeys } from './searchcjk.js';
 
 const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU = 'йцукенгшщзхъфывапролджэячсмитьбюё';
@@ -26,7 +26,7 @@ const ALIAS = {
   батла: 'battlefield', батлфилд: 'battlefield', колда: 'call of duty', 'кол оф дьюти': 'call of duty', 'смертельная битва': 'mortal kombat', мортал: 'mortal kombat', мк: 'mortal kombat',
   'элден ринг': 'elden ring', 'дарк соулс': 'dark souls', 'хогвартс': 'hogwarts legacy', 'принц персии': 'prince of persia', 'космические рейнджеры': 'space rangers', 'тихий холм': 'silent hill',
   майн: 'minecraft', овер: 'overwatch', 'врата балдура': 'baldurs gate', 'балдурс гейт': 'baldurs gate', балда: 'baldurs gate', старкрафт: 'starcraft', варкрафт: 'warcraft', метро: 'metro', мафия: 'mafia', симс: 'sims', форза: 'forza', раст: 'rust',
-  роблокс: 'roblox', валик: 'valorant',
+  роблокс: 'roblox', валик: 'valorant', 'ред дед': 'red dead', 'холлоу найт': 'hollow knight',
   // Ukrainian, where the name is another one than in Russian
   відьмак: 'witcher', кібер: 'cyberpunk', кіберпанк: 'cyberpunk', 'останні з нас': 'last of us', 'бог війни': 'god of war', 'світ танків': 'world of tanks', 'світ кораблів': 'world of warships', 'ліга легенд': 'league of legends',
   герої: 'heroes', 'герої меча і магії': 'heroes of might and magic', 'герої меча та магії': 'heroes of might and magic', цивілізація: 'civilization', 'оселя зла': 'resident evil', 'кредо асасина': 'assassins creed',
@@ -95,14 +95,15 @@ function sure(q, e) {
   return +(q.glued.length > 1 && e.ini.some((a) => (q.glued.length > 2 ? a.startsWith(q.glued) : a.replace(/\d+$/, '') === q.glued)));
 }
 
-/** The query with a well-known name replaced, or null. The last word may be unfinished from 4 letters on ("ведьм"). */
+/** The query with a well-known name replaced, or null. The last word may be unfinished from 4 letters on ("ведьм"); from 6 on one slip is allowed ("ведмак 3"). */
 function alias(text) {
   const s = normalize(text).trim().replace(/[\s-]+/g, ' ');
   for (const [name, to] of ALIASES) {
     if (s === name || (s.length > 3 && name.startsWith(s))) return to;
     if (s.startsWith(name) && /^[\s\d]/.test(s.slice(name.length))) return to + ' ' + s.slice(name.length).trim();
   }
-  return null;
+  const [, said, num] = /^(.*?)( \d+)?$/.exec(s), near = said.length > 5 && ALIASES.find(([name]) => name.length > 5 && within(said, name, 1));
+  return near ? near[1] + (num || '') : null;
 }
 
 /** Takes titles apart ahead of the first key press, a slice at a time, so that typing never waits for it. */
