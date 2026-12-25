@@ -58,9 +58,11 @@ export function mountSearch(root) {
     const gap = ruler.textContent && (input.selectionStart == null || input.selectionStart === input.value.length) ? 16 * unitPx() : 0;
     caret.style.left = Math.max(0, input.offsetLeft + ruler.offsetWidth - input.scrollLeft + gap) + 'px';
   }
-  ['input', 'keyup', 'click', 'focus', 'blur', 'scroll'].forEach((ev) => input.addEventListener(ev, () => requestAnimationFrame(placeCaret)));
-  document.addEventListener('selectionchange', () => { if (state.overlay === 'search') placeCaret(); });
-  new MutationObserver(() => requestAnimationFrame(placeCaret)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  let careting = 0;   // a letter tells of itself three times: placed once, in the frame that shows it
+  const caretSoon = () => { careting ||= requestAnimationFrame(() => { careting = 0; placeCaret(); }); };
+  ['input', 'keyup', 'click', 'focus', 'blur', 'scroll'].forEach((ev) => input.addEventListener(ev, caretSoon));
+  document.addEventListener('selectionchange', () => { if (state.overlay === 'search') caretSoon(); });
+  new MutationObserver(caretSoon).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
 
   const QKEY = 'hex.searchRecent', QMAX = 6;

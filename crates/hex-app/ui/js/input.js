@@ -137,6 +137,7 @@ export function mountInput(v) {   // v: the mounted views by name
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */
   const ARROWS = new Set(['up', 'down', 'left', 'right']);
   function dispatch(cmd, repeat) {
+    state.held = !!repeat;
     const handled = run(cmd, repeat);
     followSoon();   // the browser's focus goes where the ring went
     return handled;

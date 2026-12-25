@@ -93,6 +93,7 @@ export const state = {
   env: null,           // get_environment
   family: null,        // family_state: PINs, the child profile, what waits for a PIN (js/family.js)
   scanFailed: false,
+  held: false,         // the last command came from a button that is held down, not from a new press
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
   padSwap: false,      // "yes" is the right button on the pad in use
   padMouse: false,     // the pad works as a mouse in a store's window (js/pads.js)
