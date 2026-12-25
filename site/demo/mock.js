@@ -288,7 +288,7 @@ export const own = {
   game_return: async () => false,
   game_process_count: async ({ id }) => (host.isRunning(id) ? 1 : 0),
   games_running: async () => [],
-  get_launch_options: async (a) => { const o = await extras.get_launch_options(a); return { ...o, exes: [], skipArg: null }; },
+  get_launch_options: async (a) => { const o = await extras.get_launch_options(a); return { ...o, exes: [], tasks: [], skipArg: null }; },
   // store games outside this library come from the launcher's mock, minus its made-up trailer addresses
   get_game_details: async (a) => { const g = find(a.id); if (!g) return { ...(await coreInvoke('get_game_details', a)), movies: [] }; await sleep(200); return details(g, a.lang); },
   get_game_news: async () => [],

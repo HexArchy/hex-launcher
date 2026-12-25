@@ -3,9 +3,10 @@
 //! few best programs are read. Links and junctions are never followed.
 
 use crate::custom::{clean_stem, is_interpreter, usable, GENERIC_DIRS};
+use hex_sources::gog::{inside, read_info};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -667,46 +668,17 @@ fn read_tree(dir: &Path, cx: &Ctx, depth_max: usize) -> Tree {
 
 // ------------------------------------------------------------------ GOG's own description
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-#[derive(Default)]
-struct GogInfo {
-    name: String,
-    game_id: String,
-    root_game_id: String,
-    play_tasks: Vec<GogTask>,
-}
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct GogTask {
-    is_primary: bool,
-    path: String,
-    arguments: String,
-    working_dir: String,
-}
-
-/// A relative path from a file, kept inside `dir`.
-fn inside(dir: &Path, rel: &str) -> Option<PathBuf> {
-    let rel = if cfg!(windows) { rel.to_string() } else { rel.replace('\\', "/") };
-    let r = Path::new(&rel);
-    (!rel.is_empty() && r.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))).then(|| dir.join(r))
-}
-
 /// Title and main program from `goggame-<id>.info` (the base game, not an add-on).
 fn gog_info(files: &[PathBuf]) -> Option<(String, Option<Program>)> {
     let mut files = files.to_vec();
     files.sort();
     for f in files.iter().take(20) {
-        if std::fs::metadata(f).map_or(true, |m| m.len() == 0 || m.len() > 1024 * 1024) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(f) else { continue };
-        let Ok(i) = serde_json::from_str::<GogInfo>(text.trim_start_matches('\u{feff}')) else { continue };
-        if i.name.trim().is_empty() || (!i.root_game_id.is_empty() && i.root_game_id != i.game_id) {
+        let Some(i) = read_info(f) else { continue };
+        if i.name.is_empty() || (!i.root_game_id.is_empty() && i.root_game_id != i.game_id) {
             continue;
         }
         let dir = f.parent()?;
-        let program = i.play_tasks.iter().find(|t| t.is_primary).and_then(|t| {
+        let program = i.play_tasks.iter().find(|t| t.primary).and_then(|t| {
             let path = inside(dir, &t.path)?;
             let ok = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) && !is_interpreter(&path);
             ok.then(|| Program {
@@ -716,7 +688,7 @@ fn gog_info(files: &[PathBuf]) -> Option<(String, Option<Program>)> {
                 path,
             })
         });
-        return Some((i.name.trim().to_string(), program));
+        return Some((i.name, program));
     }
     None
 }
