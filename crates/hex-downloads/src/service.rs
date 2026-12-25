@@ -618,7 +618,8 @@ impl DownloadService {
                 }
                 s.speed.remove(&id);
                 let native = id.split_once(':').map_or("", |x| x.1);
-                let there = self.backend(k.item.source).is_some_and(|b| b.is_installed(native));
+                // what the files of a removed client still list was not finished by it
+                let there = self.backend(k.item.source).is_some_and(|b| b.info().installed && b.is_installed(native));
                 if there && (k.busy || k.item.kind == DownloadKind::Install) {
                     let item = DownloadItem { state: DownloadState::Done, issue: None, bytes_done: k.item.bytes_total, ..k.item };
                     self.host.finished(&item);
@@ -1144,22 +1145,29 @@ mod tests {
     fn a_download_of_a_client_that_was_removed_goes_from_the_list() {
         let d = Dir::new("svc-removed");
         d.put("m/half.item", r#"{"AppName":"Half","DisplayName":"Half","InstallLocation":"D:/Games/Half","bIsIncompleteInstall":true}"#);
+        let upd = r#"{"installationId":"2","artifactId":"Upd","complete":true,"pendingVersion":"2"}"#;
+        d.put("u/installations.jsonl", &format!("{{\"version\":1}}\n{upd}\n"));
         let epic = |installed| crate::epic::EpicBackend {
             installed,
             manifests: Some(d.0.join("m")),
             installed_dat: None,
-            user: None,
+            user: Some(d.0.join("u")),
             official: crate::official::Official::none(Source::Epic),
         };
-        let open = |installed| DownloadService::new(Arc::new(Fake::new()), vec![Box::new(epic(installed))], d.0.join("hex"));
+        let f = Arc::new(Fake::new());
+        let open = |installed| DownloadService::new(f.clone(), vec![Box::new(epic(installed))], d.0.join("hex"));
         let s = open(true);
         s.tick();
-        assert_eq!(s.view().active.iter().map(|i| (i.id.as_str(), i.state)).collect::<Vec<_>>(), [("epic:Half", DownloadState::Downloading)]);
+        assert_eq!(s.view().active.len(), 2);
+        // the update was on its way
+        s.lock().saved.known.values_mut().for_each(|k| k.busy = true);
+        hex_store::persist::write_json_atomic(&d.0.join("hex/downloads.json"), &s.lock().saved).unwrap();
         drop(s);
         // Hex starts again and Epic is gone
         let s = open(false);
         s.tick();
         assert!(s.view().active.is_empty() && s.view().recent.is_empty(), "{:?}", s.view());
+        assert_eq!(f.calls(), "", "nobody finished that update");
     }
 
     /// Seen with the real Steam: 20 seconds of "paused" with a "resume" while it was starting.
