@@ -172,9 +172,8 @@ pub fn free_stored(ctx: &Ctx, country: &str) -> Cached<Vec<FreeGame>> {
 pub fn free_cached(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<FreeGame>> {
     let country = country.to_ascii_uppercase();
     let ttl = if network && overdue(&free_stored(ctx, &country), ctx.now).is_some() { -1 } else { TTL_FREE };
-    let mut c = cached_fetch(ctx, &free_key(&country), ttl, network, || {
-        get_json_with(ctx, &url(&country, lang), ELEMENTS).map(|b| parse_free(&b, lang, ctx.now))
-    });
+    let mut c =
+        cached_fetch(ctx, &free_key(&country), ttl, network, || get_json_with(ctx, &url(&country, lang), ELEMENTS).map(|b| parse_free(&b, lang, ctx.now)));
     c.value = c.value.map(|v| rederive(v, ctx.now));
     c
 }

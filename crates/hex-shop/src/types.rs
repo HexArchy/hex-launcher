@@ -14,6 +14,9 @@ pub struct Price {
     /// Price before the discount; `None` when not discounted.
     pub initial: Option<Money>,
     pub discount_percent: u32,
+    /// When the discount ends (Steam only, and only when it is known and still ahead).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
