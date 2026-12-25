@@ -937,6 +937,15 @@ fn main() {
         ]))
         .build(context);
     let result = result.map(|app| {
+        // HEX_OFFSCREEN: macOS brings a program to the front as it starts, and the keys of whoever works there would go to the unseen window
+        #[cfg(target_os = "macos")]
+        let app = {
+            let mut app = app;
+            if devenv::is_set("HEX_OFFSCREEN") {
+                app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
+            }
+            app
+        };
         app.run(|app, event| {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {

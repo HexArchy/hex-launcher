@@ -153,7 +153,7 @@ room", messages of the page. Known traps of this engine: `user-select` works onl
 is computed differently, there is no `requestIdleCallback`, `steps()` animations are drawn by the page and not by the compositor.
 
 **The app itself.** A selftest build takes pictures of its own page: `HEX_SHOTS=<folder>:600,2000,quit` (milliseconds after the window is shown;
-`quit` leaves the way "Exit" does, so the exit code can be checked). With `HEX_OFFSCREEN=1` it stays outside the screen and is silent. Build with
+`quit` leaves the way "Exit" does, so the exit code can be checked). With `HEX_OFFSCREEN=1` it stays outside the screen, is silent and never becomes the active program (`lsappinfo front` shows which one is). Build with
 `TAURI_CONFIG='{"identifier":"local.hex.selftest.mac"}'` and give the same switches as in the list above. Its page keeps no data between runs.
 
 ## When the web engine stops (by hand, Windows)

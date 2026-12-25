@@ -34,7 +34,7 @@
 /* what is new since the last start: how many beside the game's name, and the place where the player stopped */
 .pn-game:has(.pn-new) { display: flex; }
 .pn-game > span:first-child { overflow: hidden; text-overflow: ellipsis; }
-.pn-game .pn-new { flex: none; color: var(--text-quiet); }
+.pn-game .pn-new { flex: none; }
 .pn-game .pn-new::before { content: '·'; margin: 0 calc(16 * var(--u)); }
 .pn-post .pn-here { display: flex; align-items: center; gap: calc(28 * var(--u)); margin-bottom: calc(56 * var(--u)); font-size: var(--fs-text); color: var(--text-dim); }
 .pn-here::after { content: ''; flex: 1; height: calc(2 * var(--u)); background: rgba(255, 255, 255, .22); }
