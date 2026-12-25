@@ -106,6 +106,7 @@ mod tests {
     #[test]
     fn only_this_user_and_the_system_are_left() {
         let d = std::env::temp_dir().join(format!("hex-acl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("old"), "x").unwrap();
         close_to_others(&d).unwrap();

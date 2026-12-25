@@ -314,6 +314,7 @@ mod tests {
         drop(s);
         reader.join().unwrap();
         println!("cut off after {took:?}");
-        assert!(took < Duration::from_millis(1900), "{took:?}");
+        // at this pace the whole answer would take most of half an hour
+        assert!(took < Duration::from_secs(20), "{took:?}");
     }
 }

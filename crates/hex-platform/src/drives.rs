@@ -661,13 +661,18 @@ mod tests {
 
     #[test]
     fn two_askers_at_once_both_get_an_answer() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
+        // no answer before both have asked
         fn slow(_: &Path) -> Option<(u64, u64)> {
-            std::thread::sleep(Duration::from_millis(200));
+            ASKED.fetch_add(1, Ordering::SeqCst);
+            while ASKED.load(Ordering::SeqCst) < 2 {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             Some((10, 5))
         }
         let ask = || spaces(&["/hex-test-two-askers".into()], slow);
         let other = std::thread::spawn(ask);
-        std::thread::sleep(Duration::from_millis(50));
         assert_eq!((ask(), other.join().unwrap()), (vec![Some((10, 5))], vec![Some((10, 5))]));
     }
 
@@ -688,7 +693,8 @@ mod tests {
         let all: Vec<bool> = std::thread::scope(|s| (0..8).map(|_| s.spawn(ask)).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
         assert!(!all.contains(&true));
         assert!(!(0..1000).any(|_| ask()), "known to hang: no further wait");
-        assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+        // a thousand waits would take five minutes
+        assert!(start.elapsed() < Duration::from_secs(60), "{:?}", start.elapsed());
         assert_eq!(CALLS.load(Ordering::SeqCst), 1, "one thread for one dead share");
         BACK.store(true, Ordering::SeqCst);
         let end = std::time::Instant::now() + Duration::from_secs(20);

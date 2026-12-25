@@ -280,15 +280,21 @@ mod tests {
     #[test]
     fn a_program_that_starts_and_ends_is_seen_with_its_path_and_gone_after() {
         let ping = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32").join("PING.EXE");
-        snapshot();
+        // what one looker remembers. The one of the program is shared: a test beside this one may still be at a list from before the end
+        let mut known = Known { paths: None, devices: Vec::new(), drives: 0, since: None };
         let mut c = std::process::Command::new(&ping).args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
         for _ in 0..2 {
             let p = snapshot().into_iter().find(|p| p.pid == c.id()).expect("just started");
             assert!(p.name.eq_ignore_ascii_case("ping.exe"));
             assert!(p.image.unwrap().as_os_str().eq_ignore_ascii_case(ping.as_os_str()));
         }
-        let sequence = |pid| basic_list().and_then(|b| Entries::new(&b).find(|e| e.pid == pid).map(|e| e.sequence));
-        let seq = sequence(c.id());
+        let list = basic_list(); // `None`: an older Windows
+        let seq = list.as_ref().and_then(|b| Entries::new(b).find(|e| e.pid == c.id()).map(|e| e.sequence));
+        let remembered = |k: &Known| k.paths.iter().flatten().any(|(s, _)| Some(*s) == seq);
+        for l in list.iter().chain(&list) {
+            known.name(l);
+            assert!(remembered(&known));
+        }
         c.kill().unwrap();
         c.wait().unwrap();
         let pid = c.id();
@@ -298,9 +304,10 @@ mod tests {
             assert!(Instant::now() < end, "still there");
             std::thread::sleep(Duration::from_millis(50));
         }
-        let known = KNOWN.lock().unwrap();
-        let left = known.paths.iter().flatten().any(|(k, _)| Some(*k) == seq);
-        assert!(!left, "its path is forgotten with it");
+        if let Some(l) = basic_list() {
+            known.name(&l);
+            assert!(!remembered(&known), "its path is forgotten with it");
+        }
     }
 
     #[test]

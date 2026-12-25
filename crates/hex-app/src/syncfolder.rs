@@ -287,6 +287,9 @@ mod tests {
     #[test]
     fn a_folder_that_never_answers_is_given_up() {
         assert_eq!(within(5, || 7), Some(7));
-        assert_eq!(within(0, || std::thread::sleep(Duration::from_secs(1))), None);
+        // it answers when nobody waits any more
+        let (go, gate) = std::sync::mpsc::channel::<()>();
+        assert_eq!(within(0, move || gate.recv().is_ok()), None);
+        drop(go);
     }
 }

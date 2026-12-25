@@ -800,6 +800,7 @@ mod tests {
     #[test]
     fn a_kept_meta_keeps_its_date_until_steam_was_asked() {
         let dir = std::env::temp_dir().join(format!("hex-trophy-meta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("trophy-meta-1.json");
         let meta = Meta { global: [("a".to_string(), 5.0)].into(), global_asked: true, ..Default::default() };
@@ -821,6 +822,7 @@ mod tests {
     #[test]
     fn one_read_tells_the_copy_and_its_age() {
         let dir = std::env::temp_dir().join(format!("hex-trophy-age-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("trophy-1.json");
         let put = |ago: i64, body: serde_json::Value| {

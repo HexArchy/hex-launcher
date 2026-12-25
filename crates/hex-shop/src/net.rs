@@ -414,7 +414,12 @@ impl Errand {
     pub fn wait(&self, most: Duration) {
         let began = self.began();
         let Some(at) = *began else { return };
-        let _ = self.done.wait_timeout_while(began, most.saturating_sub(at.elapsed()), |b| *b == Some(at));
+        let _ = self.done.wait_timeout_while(began, Self::left(most, at.elapsed()), |b| *b == Some(at));
+    }
+
+    /// Of `most`, counted from the start of the work: the second caller does not wait again.
+    fn left(most: Duration, since: Duration) -> Duration {
+        most.saturating_sub(since)
     }
 }
 
@@ -592,11 +597,12 @@ mod tests {
         e.start(|| panic!("a second one must not start"));
         let t0 = Instant::now();
         e.wait(Duration::from_millis(60));
-        e.wait(Duration::from_millis(60)); // counted from the start of the work: the second caller does not wait again
-        assert!(t0.elapsed() >= Duration::from_millis(50) && t0.elapsed() < Duration::from_millis(1000), "{:?}", t0.elapsed());
+        assert!(t0.elapsed() >= Duration::from_millis(50) && e.began().is_some(), "back although the work goes on: {:?}", t0.elapsed());
+        let ms = Duration::from_millis;
+        assert_eq!((Errand::left(ms(60), ms(20)), Errand::left(ms(60), ms(60)), Errand::left(ms(60), ms(90))), (ms(40), ms(0), ms(0)));
         go.send(()).unwrap();
         e.wait(Duration::from_secs(60));
-        assert!(e.began().is_none() && t0.elapsed() < Duration::from_secs(30));
+        assert!(e.began().is_none(), "over");
     }
 
     /// 64 KB of zeros, packed. Packed pieces may follow one another: many of them are one long answer.

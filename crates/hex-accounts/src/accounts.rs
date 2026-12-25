@@ -490,6 +490,11 @@ impl Accounts {
 
 /// Removes the folder of a sign-in window, waiting for a WebView2 that is still closing. No folder is fine; `Err`: it is still there.
 pub fn remove_session_dir(dir: &Path) -> Result<()> {
+    remove_session_dir_with(dir, &mut std::thread::sleep)
+}
+
+/// `pause`: waits between two tries.
+fn remove_session_dir_with(dir: &Path, pause: &mut dyn FnMut(std::time::Duration)) -> Result<()> {
     let mut last = None;
     for i in 0..8 {
         match std::fs::remove_dir_all(dir) {
@@ -497,7 +502,7 @@ pub fn remove_session_dir(dir: &Path) -> Result<()> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => {
                 last = Some(e);
-                std::thread::sleep(std::time::Duration::from_millis(150 * (i + 1)));
+                pause(std::time::Duration::from_millis(150 * (i + 1)));
             }
         }
     }
@@ -631,15 +636,20 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("Cookies"), b"session").unwrap();
         // as WebView2 has it open for a moment after its window
-        let held = std::fs::File::options().read(true).share_mode(1).open(d.join("Cookies")).unwrap();
+        let mut held = Some(std::fs::File::options().read(true).share_mode(1).open(d.join("Cookies")).unwrap());
         assert!(std::fs::remove_dir_all(&d).is_err() && d.join("Cookies").exists(), "one try is not enough");
-        assert!(remove_session_dir(&d).is_err(), "held for good: told, so that nobody signs in on it");
-        let free = std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            drop(held);
-        });
-        remove_session_dir(&d).unwrap();
-        free.join().unwrap();
+        let mut waited = std::time::Duration::ZERO;
+        assert!(remove_session_dir_with(&d, &mut |t| waited += t).is_err(), "held for good: told, so that nobody signs in on it");
+        assert!(waited >= std::time::Duration::from_secs(3), "WebView2 gets its time: {waited:?}");
+        let mut pauses = 0;
+        let mut pause = |_| {
+            pauses += 1;
+            if pauses == 2 {
+                held.take();
+            }
+        };
+        remove_session_dir_with(&d, &mut pause).unwrap();
+        assert_eq!(pauses, 2);
         assert!(!d.exists());
         remove_session_dir(&d).unwrap();
     }

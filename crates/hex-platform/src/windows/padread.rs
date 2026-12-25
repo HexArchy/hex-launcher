@@ -285,7 +285,8 @@ mod tests {
                 assert!([f.left.0, f.left.1, f.right.0, f.right.1].iter().all(|v| v.abs() <= 1.0));
             }
         }
-        assert!(t.elapsed() < Duration::from_millis(1500), "{:?}", t.elapsed());
+        // a read that waits would wait for somebody to touch the pad; how busy this PC is does not matter
+        assert!(t.elapsed() < Duration::from_secs(20), "{:?}", t.elapsed());
     }
 
     #[test]

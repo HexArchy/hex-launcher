@@ -1,4 +1,4 @@
-//! The server from outside, on 127.0.0.1 only: what a phone does, and what each attacker of docs/phone.md would try.
+//! The server from outside, on addresses of this PC only (127.x.x.x): what a phone does, and what each attacker of docs/phone.md would try.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
@@ -8,7 +8,7 @@ use hex_platform::lan::{LanKind, LanNet};
 use hex_platform::secret::{KeySealer, MemoryStore};
 use hex_platform::Sealer;
 use serde_json::{json, Value};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -138,6 +138,7 @@ impl Backend for Fake {
 struct Rig {
     phone: Phone,
     fake: Arc<Fake>,
+    net: LanNet,
     addr: SocketAddr,
     dir: PathBuf,
     sealer: Arc<dyn Sealer>,
@@ -149,15 +150,30 @@ impl Drop for Rig {
     }
 }
 
+/// An address of this PC for one test alone: a port that a test has closed and wants back must not go to its neighbour meanwhile.
+/// macOS has only 127.0.0.1.
+fn own_net() -> LanNet {
+    static NR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let [_, _, a, b] = std::process::id().to_be_bytes();
+    let own = LanNet { addr: [127, a | 64, b, 1 + (NR.fetch_add(1, Ordering::SeqCst) % 250) as u8].into(), ..LanNet::this_pc() };
+    if std::net::TcpListener::bind((own.addr, 0)).is_ok() {
+        own
+    } else {
+        LanNet::this_pc()
+    }
+}
+
 fn rig_with(name: &str, limits: Limits) -> Rig {
     let dir = std::env::temp_dir().join(format!("hex-phone-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let (fake, sealer): (Arc<Fake>, Arc<dyn Sealer>) = (Arc::default(), Arc::new(KeySealer::new(MemoryStore::default())));
     fake.on("home", "", "");
     let phone = Phone::new(fake.clone(), &dir.join("phone.bin"), sealer.clone(), "place", limits);
-    assert!(phone.listen_on(&[LanNet::this_pc()], 0).is_empty());
+    let net = own_net();
+    assert!(phone.listen_on(std::slice::from_ref(&net), 0).is_empty());
     let addr = phone.addresses()[0];
-    Rig { phone, fake, addr, dir, sealer }
+    Rig { phone, fake, net, addr, dir, sealer }
 }
 fn rig(name: &str) -> Rig {
     rig_with(name, Limits { greetings: 1000, wait: Duration::from_millis(400), ..Limits::default() })
@@ -259,7 +275,8 @@ impl Client {
 
 #[test]
 fn a_phone_pairs_steers_and_comes_back() {
-    let r = rig("flow");
+    // as patient as the real one: the news below has to come before the end of `wait`
+    let r = rig_with("flow", Limits { greetings: 1000, ..Limits::default() });
     let mut c = pair(&r);
     let s = c.ask(r#"{"c":"wait"}"#);
     assert_eq!((&s["zone"], &s["volume"]["level"], &s["field"]["value"]), (&json!("open"), &json!(40), &json!("sk-secret")));
@@ -290,9 +307,7 @@ fn a_phone_pairs_steers_and_comes_back() {
         std::thread::sleep(Duration::from_millis(100));
         phone.poke();
     });
-    let at = Instant::now();
-    assert_eq!(c.ask(&format!(r#"{{"c":"wait","rev":{known}}}"#))["rev"], known + 1);
-    assert!(at.elapsed() >= Duration::from_millis(80));
+    assert_eq!(c.ask(&format!(r#"{{"c":"wait","rev":{known}}}"#))["rev"], known + 1, "not before there is news");
     t.join().unwrap();
 
     // the next visit: with its own key, and the older page ends
@@ -356,8 +371,12 @@ fn threat_2_the_code_is_short_lived_single_use_and_not_guessable() {
     assert_eq!(all.into_iter().map(|t| t.join().unwrap()).filter(|ok| *ok).count(), 1);
 
     let short = rig_with("codetime", Limits { code: Duration::from_millis(50), ..Limits::default() });
-    short.phone.show_code();
-    let code = short.phone.view().code.unwrap().code;
+    // read before its end, also on a busy PC
+    let code = std::iter::repeat_with(|| {
+        short.phone.show_code();
+        short.phone.view().code
+    });
+    let code = code.flatten().next().unwrap().code;
     std::thread::sleep(Duration::from_millis(80));
     assert_eq!(enter(short.addr, PAIR_ID, &code_key(&code)).err(), Some(410));
 }
@@ -538,38 +557,65 @@ fn threat_9_only_private_networks_and_neighbours() {
     }
 }
 
+/// A connection that has a place at the server and keeps it: its first question was answered. It asks again where the place of an earlier one
+/// is not free yet.
+fn seated(r: &Rig) -> TcpStream {
+    let ask = format!("GET /key HTTP/1.1\r\nHost: {}\r\n\r\n", r.addr);
+    loop {
+        let mut s = TcpStream::connect(r.addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        if s.write_all(ask.as_bytes()).is_ok() && answer(&mut s).0 == 200 {
+            return s;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+/// The server has a place for a new caller, in good time: less than its usual limits, so those of the test were at work.
+fn served_soon(r: &Rig) {
+    let end = Instant::now() + Duration::from_secs(15);
+    while get(r.addr, "/", &r.addr.to_string(), "").0 != 200 {
+        assert!(Instant::now() < end, "nobody makes room");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
-fn threat_10_many_and_slow_connections() {
+fn threat_10_many_connections() {
+    let r = rig_with("many", Limits { connections: 6, per_caller: 6, ..Limits::default() });
+    let mut held: Vec<TcpStream> = (0..6).map(|_| seated(&r)).collect();
+    assert_eq!(get(r.addr, "/", &r.addr.to_string(), "").0, 0, "the seventh is dropped");
+    held.pop();
+    served_soon(&r);
+}
+
+#[test]
+fn threat_10_silent_and_slow_connections() {
     let r = rig_with(
         "slow",
         Limits { connections: 6, per_caller: 6, idle: Duration::from_millis(500), request: Duration::from_millis(300), greetings: 1000, ..Limits::default() },
     );
     let host = r.addr.to_string();
     let mut c = pair(&r);
-    std::thread::sleep(Duration::from_millis(100));
-    // six that say nothing, or a byte now and then
-    let mut held: Vec<TcpStream> = (0..6).map(|_| TcpStream::connect(r.addr).unwrap()).collect();
-    std::thread::sleep(Duration::from_millis(150));
-    assert_eq!(get(r.addr, "/", &host, "").0, 0, "the seventh is dropped");
+    let soon = Duration::from_secs(15);
+    // some that say nothing more, and one with a byte now and then
+    let (silent, mut slow): (Vec<TcpStream>, _) = ((0..5).map(|_| seated(&r)).collect(), seated(&r));
     let at = Instant::now();
-    held[0].write_all(b"GET / HTTP/1.1\r\n").unwrap();
-    let mut slow = held.remove(0);
-    // now: macOS refuses it on a connection the server has closed
-    slow.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-    let drip = std::thread::spawn(move || {
-        for _ in 0..40 {
-            if slow.write_all(b"X").is_err() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(40));
+    let _ = slow.write_all(b"GET / HTTP/1.1\r\n");
+    slow.set_read_timeout(Some(Duration::from_millis(40))).unwrap();
+    let mut b = [0u8; 64];
+    // until it gets its 408 or is cut off
+    while slow.write_all(b"X").is_ok() && slow.read(&mut b).is_err_and(|e| matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)) {
+        assert!(at.elapsed() < soon, "a request in drops goes on for ever");
+    }
+    for mut s in silent {
+        // now and then macOS refuses it: then the server has closed the connection already
+        if s.set_read_timeout(Some(soon)).is_ok() {
+            let r = s.read(&mut b);
+            assert!(!r.is_err_and(|e| matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)), "a silent one stays");
         }
-        let mut b = [0u8; 64];
-        slow.read(&mut b).unwrap_or(0)
-    });
-    std::thread::sleep(Duration::from_millis(900));
+    }
+    served_soon(&r);
     assert_eq!(c.ask(r#"{"c":"nav","d":"up"}"#), json!({"ok":true}), "all of them are gone, the phone is served");
-    assert!(at.elapsed() < Duration::from_secs(2));
-    drip.join().unwrap();
 
     let long = format!("GET / HTTP/1.1\r\nHost: {host}\r\nX: {}\r\n\r\n", "a".repeat(9000));
     assert_eq!(raw(r.addr, long.as_bytes()).0, 431);
@@ -591,8 +637,7 @@ fn threat_10_a_reader_who_does_not_read() {
             s
         })
         .collect();
-    std::thread::sleep(Duration::from_millis(1500));
-    assert_eq!(get(r.addr, "/", &host, "").0, 200);
+    served_soon(&r);
     drop(held);
 }
 
@@ -736,16 +781,16 @@ fn a_restart_and_a_change_of_network_keep_the_phones() {
     std::thread::sleep(Duration::from_millis(400));
     assert!(TcpStream::connect_timeout(&r.addr, Duration::from_millis(1500)).is_err(), "off means closed");
     let next = Phone::new(r.fake.clone(), &r.dir.join("phone.bin"), r.sealer.clone(), "place", Limits::default());
-    assert!(next.listen_on(&[LanNet::this_pc()], port).is_empty(), "the same port is free again");
+    assert!(next.listen_on(std::slice::from_ref(&r.net), port).is_empty(), "the same port is free again");
     let mut back = enter(r.addr, &c.id, &c.device).unwrap();
     assert_eq!(back.ask(r#"{"c":"nav","d":"up"}"#), json!({"ok":true}));
     // the network goes and comes; what stays is not touched
     next.listen_on(&[], port);
     assert!(next.addresses().is_empty());
     std::thread::sleep(Duration::from_millis(400));
-    assert!(next.listen_on(&[LanNet::this_pc()], port).is_empty());
+    assert!(next.listen_on(std::slice::from_ref(&r.net), port).is_empty());
     let now = next.addresses();
-    next.listen_on(&[LanNet::this_pc()], port);
+    next.listen_on(std::slice::from_ref(&r.net), port);
     assert_eq!(now, next.addresses());
     assert_eq!(back.ask(r#"{"c":"nav","d":"up"}"#), json!({"ok":true}), "the page goes on by itself");
     next.stop();
@@ -798,11 +843,11 @@ fn the_port_is_free_again_at_once() {
         s.write_all(format!("GET /key HTTP/1.1\r\nHost: {}\r\n\r\n", r.addr).as_bytes()).unwrap();
         assert_eq!(answer(&mut s).0, 200);
         r.phone.stop();
-        let failed = r.phone.listen_on(&[LanNet::this_pc()], port);
+        let failed = r.phone.listen_on(std::slice::from_ref(&r.net), port);
         assert!(failed.is_empty(), "off and on: {failed:?}");
     }
     // Windows has just been told that the network is private, or the router gave another mask
-    let other = LanNet { kind: LanKind::Unknown, ..LanNet::this_pc() };
+    let other = LanNet { kind: LanKind::Unknown, ..r.net.clone() };
     let failed = r.phone.listen_on(&[other], port);
     assert!(failed.is_empty(), "the network has another kind now: {failed:?}");
 }
@@ -814,7 +859,7 @@ fn childs(r: &Rig) -> (Phone, Arc<Fake>, SocketAddr) {
     fake.child.store(true, Ordering::SeqCst);
     let limits = Limits { greetings: 1000, wait: Duration::from_millis(400), ..Limits::default() };
     let phone = Phone::new(fake.clone(), &r.dir.join("phone.bin"), r.sealer.clone(), "place", limits);
-    assert!(phone.listen_on(&[LanNet::this_pc()], 0).is_empty());
+    assert!(phone.listen_on(std::slice::from_ref(&r.net), 0).is_empty());
     let addr = phone.addresses()[0];
     (phone, fake, addr)
 }

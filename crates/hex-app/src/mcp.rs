@@ -608,6 +608,7 @@ mod tests {
     fn a_file_in_use_at_the_start_stays_until_the_user_chooses() {
         use std::os::windows::fs::OpenOptionsExt;
         let d = std::env::temp_dir().join(format!("hex-mcp-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let file = d.join(CFG_FILE);
         std::fs::write(&file, r#"{"enabled":true}"#).unwrap();

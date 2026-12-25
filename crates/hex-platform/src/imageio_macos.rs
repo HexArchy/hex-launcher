@@ -187,6 +187,7 @@ mod tests {
     #[test]
     fn a_picture_comes_out_the_right_way_round() {
         let d = std::env::temp_dir().join(format!("hex-imageio-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         // red on top, blue below
         let p = Picture { rgb: (0..64 * 32).flat_map(|i| if i < 64 * 16 { [255, 0, 0] } else { [0, 0, 255] }).collect(), width: 64, height: 32 };

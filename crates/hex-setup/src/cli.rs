@@ -176,6 +176,7 @@ mod tests {
     #[test]
     fn the_place_is_read_when_the_picture_opens() {
         let d = std::env::temp_dir().join(format!("hex place {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let f = d.join("update.at");
         let arg = format!("@{}", f.display()).replace(' ', "%20");

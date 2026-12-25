@@ -169,6 +169,7 @@ mod tests {
     #[test]
     fn finds_layout_animation_and_will_change() {
         let d = std::env::temp_dir().join(format!("hex-perf-lint-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("a.css"), ".a { transition: width .2s, opacity .2s, color 1s; will-change: transform }\n@keyframes k { from { left: 0; opacity: 0 } to { left: 9px; opacity: 1 } }\n.b { animation: k 1s }").unwrap();
         let f = lint(&d);

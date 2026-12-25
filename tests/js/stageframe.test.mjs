@@ -6,47 +6,57 @@ import './helpers/dom.mjs';
 const { frame, preText } = await import('../../crates/hex-app/ui/js/parts/stage.js');
 const { setLang } = await import('../../crates/hex-app/ui/js/i18n.js');
 
-test('a hidden page gets no frames, and the return from a game ends all the same', async () => {
+/** Whether `p` is through by now, on a clock that stands still. */
+const through = async (p) => { let yes = false; p.then(() => { yes = true; }); for (let i = 0; i < 20; i++) await null; return yes; };
+
+test('a hidden page gets no frames, and the return from a game ends all the same', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   globalThis.requestAnimationFrame = () => 0;
-  let late;
-  const never = new Promise((r) => { late = setTimeout(() => r('stuck'), 3000); });
-  assert.equal(await Promise.race([frame().then(() => 'went on'), never]), 'went on');
-  clearTimeout(late);
+  const p = frame();
+  assert.equal(await through(p), false);
+  t.mock.timers.tick(250);
+  assert.ok(await through(p));
 });
 
-test('a page that is drawn goes on with the frame', async () => {
-  globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
-  const from = performance.now();
-  await frame();
-  assert.ok(performance.now() - from < 200);
+test('a page that is drawn goes on with the frame', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.requestAnimationFrame = (fn) => queueMicrotask(fn);
+  assert.ok(await through(frame()));
 });
 
-test('a window that grows is measured when it covers the screen, also when the page hears of it before the answer', async () => {
+test('a window that grows is measured when it covers the screen, also when the page hears of it before the answer', async (t) => {
   const { grown } = await import('../../crates/hex-app/ui/js/parts/stage.js');
-  const heard = new Set(), resize = () => [...heard].forEach((f) => f());
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const heard = new Set(), resize = () => [...heard].forEach((f) => f()), after = (ms) => t.mock.timers.tick(ms);
   globalThis.addEventListener = (k, f) => { if (k === 'resize') heard.add(f); };
   globalThis.removeEventListener = (k, f) => heard.delete(f);
   globalThis.screen = { width: 1920, height: 1080 };
   const size = (w, h) => { globalThis.innerWidth = w; globalThis.innerHeight = h; };
-  const took = async (p) => { const from = performance.now(); await p; return performance.now() - from; };
-  // first the size, then the answer
+  // the size comes, the answer never does
   size(1280, 720);
-  let first = grown(new Promise((r) => { setTimeout(r, 150); }));
-  setTimeout(() => { size(1920, 1080); resize(); }, 20);
-  assert.ok(await took(first) < 140);
+  const first = grown(new Promise(() => {}));
+  assert.equal(await through(first), false);
+  size(1920, 1080); resize();
+  assert.ok(await through(first));
   assert.equal(heard.size, 0, 'the listener is gone');
   // the size fits already
-  assert.ok(await took(grown(new Promise(() => {}))) < 20);
+  assert.ok(await through(grown(new Promise(() => {}))));
   // a bar stays: the size that came is the one
   size(1280, 720);
-  first = grown(Promise.resolve());
-  setTimeout(() => { size(1920, 1040); resize(); }, 20);
-  const bar = await took(first);
-  assert.ok(bar > 90 && bar < 300, String(bar));
+  const bar = grown(Promise.resolve());
+  await through(bar);
+  after(20); size(1920, 1040); resize(); after(99);
+  assert.equal(await through(bar), false);
+  after(1);
+  assert.ok(await through(bar));
   // no window at all: 400 ms like before
   size(1280, 720);
-  const none = await took(grown(Promise.resolve()));
-  assert.ok(none > 380 && none < 700, String(none));
+  const none = grown(Promise.resolve());
+  await through(none);
+  after(399);
+  assert.equal(await through(none), false);
+  after(1);
+  assert.ok(await through(none));
 });
 
 test('a client that only opened the page: the screen says which button to press', () => {
@@ -70,7 +80,8 @@ test('after Back on the launch screen the next button ends the way back and is f
   const bg = document.createElement('i');
   bg.attrs.id = 'bg';
   document.body.append(bg);
-  const opened = async () => { openStage(g); await wait(600); assert.ok(isStageOpen()); };
+  // the picture and the frames before it take as long as they take
+  const opened = async () => { openStage(g); for (let i = 0; i < 2000 && !document.querySelector('.stage-title'); i++) await wait(5); assert.ok(document.querySelector('.stage-title') && isStageOpen()); };
   await opened();
   assert.equal(endReturn('menu'), false, 'while the game starts everything stays here');
   stageCommand('back');

@@ -44,9 +44,10 @@ test('a key press stays far below a frame', () => {
 });
 
 test('a line of hostile text costs no time', () => {
-  const at = performance.now();
+  const from = process.cpuUsage();   // not the clock on the wall: that also counts what else the PC does
   for (const q of ['а'.repeat(5000), 'x'.repeat(5000), 'не '.repeat(2000), '_'.repeat(3000), '((((.*+'.repeat(500)]) assert.ok(find(q).length <= 5);
-  assert.ok(performance.now() - at < 2000, `${performance.now() - at} ms`);
+  const took = process.cpuUsage(from).user / 1000;
+  assert.ok(took < 2000, `${took} ms`);
 });
 
 test('every language has its file of everyday words, all of one shape', async () => {

@@ -636,6 +636,7 @@ mod content_id_launch {
     #[test]
     fn installed_game_launches_by_content_id() {
         let root = std::env::temp_dir().join(format!("hex-test-ea-cid-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
         let pd = root.join("pd");
         let games = root.join("games");
         let inst = games.join("Hex Test Game").join("__Installer");

@@ -1925,7 +1925,17 @@ mod tests {
         let playing = Arc::new(AtomicBool::new(false));
         let fetcher = Arc::new(Starts(playing.clone(), AtomicUsize::new(0)));
         let (p2, f2, s2) = (playing.clone(), fetcher.clone(), store.clone());
-        let manners = Manners::quick(move || p2.load(Ordering::SeqCst), Duration::from_secs(600));
+        // the workers that have heard of the game: each of them asks before its next job and does nothing until it is over
+        let standing = Arc::new(Mutex::new(std::collections::HashSet::new()));
+        let hears = standing.clone();
+        let game_runs = move || {
+            let yes = p2.load(Ordering::SeqCst);
+            if yes {
+                hears.lock().unwrap().insert(std::thread::current().id());
+            }
+            yes
+        };
+        let manners = Manners::quick(game_runs, Duration::from_secs(600));
         let finished = Arc::new(AtomicUsize::new(0));
         let f3 = finished.clone();
         let pass = std::thread::spawn(move || {
@@ -1938,12 +1948,11 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         let at_start = finished.load(Ordering::SeqCst);
-        // until nobody asks any more: on a busy PC a worker may still be on its way to its last request
-        let mut asked = 0;
-        while std::mem::replace(&mut asked, fetcher.1.load(Ordering::SeqCst)) != asked {
-            std::thread::sleep(Duration::from_millis(200));
+        // on a busy PC a worker may still be on its way to its last request
+        while standing.lock().unwrap().len() < 3 {
+            std::thread::sleep(Duration::from_millis(1));
         }
-        let held = finished.load(Ordering::SeqCst);
+        let (held, asked) = (finished.load(Ordering::SeqCst), fetcher.1.load(Ordering::SeqCst));
         assert!(held <= at_start + 3, "at most the job each worker was at: {at_start} -> {held}");
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(fetcher.1.load(Ordering::SeqCst), asked, "no request while the game runs");

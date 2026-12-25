@@ -145,6 +145,7 @@ mod tests {
     fn only_executable_files_run() {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("hex-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let put = |n: &str, mode: u32| {
             let p = dir.join(n);

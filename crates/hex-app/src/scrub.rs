@@ -771,22 +771,23 @@ mod tests {
             let out = s.line(&(line.clone() + " | DOOM Eternal | Ivan"));
             assert!(!out.contains("| DOOM") && !out.contains("| Ivan"), "{line:?} -> {out:?}");
         }
-        let began = std::time::Instant::now();
-        for long in [
-            "a.".repeat(100_000),
-            "steam.exe ".repeat(20_000),
-            "a:".repeat(100_000),
-            "C:\\x ".repeat(50_000),
-            "steam:1 ".repeat(20_000),
-            "Some long title ".repeat(9000),
-        ] {
-            assert!(s.line(&long).chars().count() < 10_000);
-        }
-        let log = "[    16 ms] play steam:1000005: starting Some long title of a game number 5 -> failed: C:\\Games\\x.exe (os error 5)\n".repeat(3000);
-        assert!(!s.text(&log).contains("long title"));
-        let took = began.elapsed().as_secs_f32();
-        assert!(took < 20.0, "{took} s in a build without optimisation");
-        println!("{took} s");
+        // what is eight times as long takes eight times as long: against eight short ones, as the speed of the PC of the moment is no measure
+        let mut time = |part: usize| {
+            let began = hex_platform::cputime::this_thread();
+            for _ in 0..part {
+                for (piece, n) in
+                    [("a.", 100_000), ("steam.exe ", 20_000), ("a:", 100_000), ("C:\\x ", 50_000), ("steam:1 ", 20_000), ("Some long title ", 9000)]
+                {
+                    assert!(s.line(&piece.repeat(n / part)).chars().count() < 10_000);
+                }
+                let log = "[    16 ms] play steam:1000005: starting Some long title of a game number 5 -> failed: C:\\Games\\x.exe (os error 5)\n";
+                assert!(!s.text(&log.repeat(3000 / part)).contains("long title"));
+            }
+            (hex_platform::cputime::this_thread() - began).as_secs_f32()
+        };
+        let (short, long) = (time(8), time(1));
+        println!("{short} s, {long} s");
+        assert!(long < short * 4.0, "{long} s for one, {short} s for its eighths");
         // a name that the end of a long line cut in two
         let torn = "x ".repeat(LONGEST / 2 - 4) + "DOOM Eternal";
         assert!(!s.line(&torn).contains("DOOM"));

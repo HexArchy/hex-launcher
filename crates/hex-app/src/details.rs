@@ -1249,9 +1249,8 @@ mod tests {
 
         let p = d.join("1.json");
         keep(&p, 25 * 3600, "old");
-        let t0 = Instant::now();
+        // both are back although the store has not said a word yet
         let ((tx, one), (_tx2, two)) = (ask(&p), ask(&p));
-        assert!(t0.elapsed() < Duration::from_millis(500));
         assert_eq!((one.unwrap().as_deref(), two.unwrap().as_deref()), (Some("old"), Some("old")));
         tx.send(body("new")).unwrap();
         settled(&p);
@@ -1374,10 +1373,11 @@ mod tests {
     /// A publisher writes this text: what is in it must not make the reading slower than its length.
     #[test]
     fn a_text_full_of_scripts_or_signs_is_read_in_one_pass() {
-        let at = std::time::Instant::now();
+        let from = hex_platform::cputime::this_thread();
         assert_eq!(html_to_paragraphs(&("<script>x</script>".repeat(30_000) + "<STYLE>a</Style>end")), ["end"]);
         assert_eq!(html_to_paragraphs(&"&".repeat(500_000))[0].len(), 500_000);
-        assert!(at.elapsed() < std::time::Duration::from_secs(2), "{:?}", at.elapsed());
+        let took = hex_platform::cputime::this_thread() - from;
+        assert!(took.as_secs() < 2, "{took:?}");
     }
 
     #[test]

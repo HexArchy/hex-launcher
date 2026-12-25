@@ -377,6 +377,7 @@ mod tests {
     #[test]
     fn disc_images_and_codes() {
         let d = std::env::temp_dir().join(format!("hex-emu-iso-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         make::disc(&d.join("a.iso"), "SYSTEM.CNF", b"BOOT2 = cdrom0:\\SLUS_203.12;1\r\nVER = 1.00\r\n", false);
         assert_eq!(ps_serial(&d.join("a.iso")).as_deref(), Some("SLUS-20312"));

@@ -133,6 +133,7 @@ mod tests {
             [47998, 5353]
         );
         let d = std::env::temp_dir().join(format!("hexplat-stream-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("sunshine.conf"), "port = 50000\n").unwrap();
         let host = StreamingHostInfo {

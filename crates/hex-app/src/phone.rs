@@ -803,6 +803,7 @@ mod tests {
     fn a_file_in_use_is_not_written_over() {
         use std::os::windows::fs::OpenOptionsExt;
         let d = std::env::temp_dir().join(format!("hex-test-phone-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let file = d.join(CFG_FILE);
         std::fs::write(&file, r#"{"enabled":true,"port":0,"place":"abc"}"#).unwrap();

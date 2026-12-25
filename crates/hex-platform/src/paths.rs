@@ -135,6 +135,7 @@ mod tests {
         use crate::caps::Paths;
         use std::os::unix::fs::PermissionsExt;
         let base = std::env::temp_dir().join(format!("hex-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
         let env = PathEnv { home: Some(base.clone()), ..Default::default() };
         let p = resolve(Os::Linux, &env, |_| false);
         std::fs::create_dir_all(&p.data).unwrap();

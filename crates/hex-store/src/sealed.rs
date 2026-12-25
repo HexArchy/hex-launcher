@@ -122,6 +122,7 @@ mod tests {
     #[test]
     fn a_link_left_in_the_folder_is_not_written_through() {
         let d = std::env::temp_dir().join(format!("hex-sealed-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let (mine, to) = (d.join("mine.txt"), d.join("a.json"));
         std::fs::write(&mine, "mine").unwrap();
