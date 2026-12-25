@@ -2,6 +2,7 @@
 // Same command names and JSON shapes as the IPC contract in docs/ARCHITECTURE.md.
 // Some games get inline SVG art, others null, so the UI has to handle both.
 
+import { copyIn } from './js/rules.js';
 import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
 import { makeExtraCommands } from './mockextras.js';
@@ -266,7 +267,7 @@ function everything() {
   const all = games.filter((g) => !off.includes(g.source));
   if (realLaunchers) return { games: shownGames(games), launchers: structuredClone(realLaunchers), collections: [...collections], smart: libMock.smart() };
   const launchers = ORDER.map((s) => {
-    const mine = all.filter((g) => g.source === s && !g.hidden);
+    const mine = all.filter((g) => !g.hidden).map((g) => copyIn(g, s)).filter(Boolean);
     return {
       source: s, name: SOURCE_NAMES[s], installed: !!LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
@@ -364,7 +365,7 @@ const commands = {
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero, child: () => { const l = library().games; return l.length < everything().games.length ? l.map((g) => g.id) : null; } }),
   ...edits.commands,
-  ...makeSteamCommands({ games, find, emit }),
+  ...makeSteamCommands({ games, find, emit, library: () => library(), collections: () => collections, setCollections: (v) => { collections = v; } }),
   ...makeGoodForCommands({ games, find }),
   ...makeOverlayCommands({ find }),
   ...makeCopyCommands({ games, find, emit, library }),
@@ -493,7 +494,9 @@ const commands = {
   warm_genres: async () => true,
   library_platforms: async () => mockPlatforms(),
   get_settings: () => ({ ...settings }),
-  set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
+  set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) };
+    if (r.autostart && location.hash.includes('autoblocked')) { settings.autostart = false; return { ...settings, autostartBlocked: true }; }
+    return { ...settings }; },
   get_components: () => [{ ...comp }],
   get_data_notices: () => [],
   get_environment: () => ({ version: '0.1.0', systemLanguage: (/sys=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || ((navigator.language || 'en').startsWith('ru') ? 'ru' : 'en'),

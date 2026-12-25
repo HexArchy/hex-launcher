@@ -5,6 +5,10 @@ import fs from 'node:fs';
 
 const APP = new URL('../../crates/hex-app/', import.meta.url), read = (f) => fs.readFileSync(new URL(f, APP), 'utf8').replaceAll('\r\n', '\n');
 
+test('a game app that is no game itself', () => {
+  for (const k of ['GCSupportsGameMode', 'GCSupportsControllerUserInteraction', 'GCDisableInferringGameMetadata']) assert.match(read('Info.plist'), new RegExp(`<key>${k}</key>\\s*<true/>`));
+});
+
 test('each permission question speaks every language', () => {
   const asked = [...read('Info.plist').matchAll(/<key>(NS\w+UsageDescription)<\/key>\s*<string>(.+)<\/string>/g)].map((m) => [m[1], m[2]]);
   assert.ok(asked.length > 5);

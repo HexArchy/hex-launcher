@@ -70,14 +70,14 @@ export const ALLOWED = [
 ];
 
 /** Design switches the mocks are asked with, together, in one address each. */
-export const HASHES = ['', 'acc=in&steam&tmock&fmock&syncon&phon&mcpon&kidparent&colls&social&nowait', 'child&emus', 'aupd&acat&gfn&screens&morestores&laptop&dlslow&xpad&addondev&ovl&ptn&sgask&vpgames'];
+export const HASHES = ['', 'acc=in&steam&tmock&fmock&syncon&phon&mcpon&kidparent&colls&social&nowait', 'child&emus', 'aupd&acat&gfn&screens&morestores&laptop&dlslow&xpad&addondev&ovl&ptn&sgask&vpgames&shelves'];
 
 const GAMES = ['steam:1245620', 'epic:Sugar', 'gog:1207658924', 'steam:271590', 'custom:c1', 'riot:valorant', 'xbox:Contoso.TidalOdyssey_8wekyb3d8bbwe', 'ea:apex'];
 const ADDON = ['dev.hex.random-game', 'dev.example.clock', 'dev.hex.ea-fix', 'dev.hex.mock-store', 'dev.hex.theme-dusk'], SHOP = ['steam:1145350', 'epic:abc', 'gog:1'];
 const CATALOG = ['dev.example.clock', 'dev.example.quotes'];
 /** What to ask with, by the name of an argument or by `command.argument`. The first is the usual one; each other is tried once. */
 const BY_NAME = {
-  'addons_pick.own': [false], 'folder_pick.own': [false],   // with true they wait for path_picked
+  'profile_rename.name': ['Zoe'], 'addons_pick.own': [false], 'folder_pick.own': [false],   // with true they wait for path_picked
   id: GAMES, ids: [GAMES.slice(0, 3)], game: [null, GAMES[0]], other: [GAMES[2]], lang: ['english', 'russian'], pin: ['1234'], 'media_game.id': GAMES.slice(0, 1), 'addons_wallpaper_apply.id': ['x'], 'family_allow.game': GAMES.slice(0, 1), title: ['Hades II'], term: ['hades'], source: ['steam', 'epic', 'gog', 'ea', 'ubisoft'],
   key: SHOP, name: ['Evening'], month: [null, '2026-11'], period: ['2026', '2026-12'], appid: [1145350], path: ['D:\\Games\\Some\\game.exe'], minutes: [15], builtin: ['steam', 'ea'], addon: ADDON.slice(3, 4),
   tzOffsetMin: [180], zones: [[[0, 180]]], status: ['playing', null], rating: [4, null], kind: ['hero', 'cover'], pc: ['99999999-1111-2222-3333-444455556666', 'sync:ab12'], profile: ['p1', 'p2'], profileId: ['p1'],
@@ -93,7 +93,7 @@ const BY_NAME = {
   'display_try.screen': ['x'], 'media_trim.path': [{ from: 'media_game', at: ['items', 0, 'path'] }], 'media_trim.from': [1], 'media_trim.to': [4], 'saves_restore.backup': ['3-auto'], 'saves_delete.backup': ['1-manual'], 'proton_info.id': GAMES.slice(0, 2), 'suggest_games.minutes': [null, 60], 'set_user_title.title': ['Another'],
 };
 /** These close the door behind them: asked last, in this order. */
-const LAST = ['sign_out', 'friends_set_config', 'addons_dev_set', 'social_set', 'shop_wishlist_remove', 'folder_scan_edit', 'folder_scan_add', 'folder_scan_undo', 'set_hidden', 'join_games', 'separate_copy', 'remove_custom_game', 'delete_smart_collection', 'delete_collection', 'notes_clear', 'addons_remove', 'steam_forget', 'signin_share_unlink', 'folder_scan_cancel', 'storage_remove', 'family_child_end', 'profile_delete', 'family_parent_end', 'profile_switch', 'family_lock', 'family_unlock'];
+const LAST = ['steam_shelves_undo', 'sign_out', 'friends_set_config', 'addons_dev_set', 'social_set', 'shop_wishlist_remove', 'folder_scan_edit', 'folder_scan_add', 'folder_scan_undo', 'set_hidden', 'join_games', 'separate_copy', 'remove_custom_game', 'delete_smart_collection', 'delete_collection', 'notes_clear', 'addons_remove', 'steam_forget', 'signin_share_unlink', 'folder_scan_cancel', 'storage_remove', 'family_child_end', 'profile_delete', 'family_parent_end', 'profile_switch', 'family_lock', 'family_unlock'];
 /** The search in a folder needs a while until its rows can be asked for: it starts first. */
 const rank = (n) => (n === 'folder_scan_start' ? -2 : LAST.indexOf(n));
 export const inOrder = (names) => [...names].sort((a, b) => rank(a) - rank(b));

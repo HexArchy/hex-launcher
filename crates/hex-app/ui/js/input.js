@@ -4,14 +4,14 @@ import { unitPx } from './scale.js';
 import { onBattery } from './power.js';
 import { state, set, subscribe, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand } from './parts/joincard.js';
-import { isMenuOpen, menuCommand, blurMenu, openMenu } from './parts/menu.js';
+import { isMenuOpen, menuCommand, blurMenu, openMenu, closeMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
 import { isAskOpen, askCommand } from './parts/ask.js';
 import { isPinOpen, pinCommand } from './parts/pinpad.js';
 import { isPromptOpen, promptCommand, promptScroll } from './parts/prompt.js';
 import { isUpdateOpen, updateCommand, updateScroll } from './parts/update.js';
 import { isOskOpen, oskCommand, oskRelease } from './parts/osk.js';
-import { isStageOpen, stageCommand } from './parts/stage.js';
+import { isStageOpen, stageCommand, endReturn } from './parts/stage.js';
 import { isCouchOpen, couchCommand, toggleCouch } from './parts/couch.js';
 import { t, IS_MAC } from './i18n.js';
 import { wheelSteps } from './wheel.js';
@@ -29,6 +29,8 @@ const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#
 const FOCUSABLE = 'button:not([disabled])';
 /** Steps of their own, which Start does not leave for the menu. */
 const NO_MENU = ['settings', 'wizard', 'edges', 'padtest', 'kidgames'];
+/** The menu and the screens it leads to: the search opens over them, and Back from it is there again. */
+const SEARCHED = ['settings', 'downloads', 'storage', 'trophies', 'stats', 'friends', 'media', 'whatplay'];
 /** Something lies over the screen or the overlay and has the keys. */
 const layerOpen = () => isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isPinOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen() || isStageOpen();
 
@@ -105,8 +107,11 @@ export function mountInput(v) {   // v: the mounted views by name
     return true;
   }
 
-  /** B / Esc on Home: a small menu instead of quitting by accident, hanging under the right end of the top bar. */
+  let leaving = false;   // the menu below is open
+  /** B / Esc on Home: a small menu instead of quitting by accident, hanging under the right end of the top bar. With a controller it is mostly
+   *  one Back too many on the way home, and the next press must not send Hex away: it starts on Cancel, and Start leads on to the menu. */
   function exitDialog() {
+    const onclose = () => { leaving = false; }, index = state.input === 'pad' ? 0 : 1;
     const bar = document.getElementById('topbar');
     const last = bar && [...bar.querySelectorAll('button, .clock, time, span')].filter((e) => e.offsetParent && e.getBoundingClientRect().width).pop();
     const r = last ? last.getBoundingClientRect() : null;
@@ -115,7 +120,8 @@ export function mountInput(v) {   // v: the mounted views by name
       openMenu(null, [
         { label: t('ask.cancel'), run: () => {} },
         { label: t('exit.leaveMode'), run: () => api.quitApp().catch(() => {}) },
-      ], { at, title: t('exit.title'), index: 1 });
+      ], { at, title: t('exit.title'), index, onclose });
+      leaving = true;
       return;
     }
     openMenu(null, [
@@ -123,7 +129,8 @@ export function mountInput(v) {   // v: the mounted views by name
       { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) },
       { label: inTray() ? t('exit.toTray') : t('exit.close'), run: () => api.windowClose().catch(() => {}) },
       ...(inTray() ? [{ label: t('exit.quit'), run: () => api.quitApp().catch(() => {}) }] : []),
-    ], { at, title: t('exit.title'), index: 1 });
+    ], { at, title: t('exit.title'), index, onclose });
+    leaving = true;
   }
 
   /** One command from the keyboard / gamepad. An arrow that moved nothing scrolls the content instead. */
@@ -137,12 +144,13 @@ export function mountInput(v) {   // v: the mounted views by name
   const press = (cmd, repeat) => (heard() ? padCommand(cmd, (c) => dispatch(c, repeat)) : dispatch(cmd, repeat));
   function run(cmd, repeat) {
     if (state.opening) { state.opening(); return true; }   // the opening before the first screen: any button ends it
+    if (!repeat && endReturn(cmd)) return true;
     if (isCouchOpen()) return couchCommand(cmd, repeat);
     if (cmd === 'system') return repeat || toggleCouch();
-    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd);
+    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd, repeat);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
-    const handled = dispatchInner(cmd);
+    const handled = dispatchInner(cmd, repeat);
     if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
     if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
@@ -151,11 +159,12 @@ export function mountInput(v) {   // v: the mounted views by name
   // no key was pressed here, so the mode stays; only the focus must be seen
   remote = (cmd) => { if (state.input === 'mouse') setMode('kbd', true); root.classList.add('kbd'); return dispatch(cmd); };
 
-  function dispatchInner(cmd) {
+  function dispatchInner(cmd, repeat) {
     if (isStageOpen()) return stageCommand(cmd);
     if (isUpdateOpen()) return updateCommand(cmd);
     if (isOskOpen()) return oskCommand(cmd);
     if (isAskOpen()) return askCommand(cmd);
+    if (leaving && cmd === 'settings') { closeMenu(); return set({ overlay: 'settings' }), true; }
     if (isMenuOpen()) return menuCommand(cmd);   // before the sheet: a long choice of the sheet is a menu
     if (isSheetOpen()) return sheetCommand(cmd);
     if (isPinOpen()) return pinCommand(cmd);
@@ -167,6 +176,10 @@ export function mountInput(v) {   // v: the mounted views by name
     if (cmd === 'settings' && state.overlay && !NO_MENU.includes(state.overlay)) {   // the menu, and Back from it is here again
       const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
       if (at) { settingsFrom('menu', null, { ...at, keep: true, line: row && row.dataset.key }); return true; }   // false: a picture is open, something is being moved
+    }
+    if (cmd === 'search' && SEARCHED.includes(state.overlay)) {
+      const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
+      if (at) { set({ overlay: 'search', searchFrom: { overlay: state.overlay, at: { ...at, keep: true, line: row && row.dataset.key } } }); return true; }
     }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);
@@ -209,7 +222,7 @@ export function mountInput(v) {   // v: the mounted views by name
         n && n.focus();
         return true;
       }
-      if (cmd === 'up') { enterFrom(zi, -1); return true; }
+      if (cmd === 'up') { if (!repeat) enterFrom(zi, -1); return true; }
       if (cmd === 'down') { if (!enterFrom(zi, 1)) leaveZone(); return true; }
       if (cmd === 'accept') { ae.click(); return true; }
       if (cmd === 'back') { leaveZone(); return true; }
@@ -217,7 +230,7 @@ export function mountInput(v) {   // v: the mounted views by name
     }
     const view = v[state.screen];
     if (view.command(cmd)) return true;
-    if (cmd === 'up' && zones().length) { enterFrom(zones().length, -1); return true; }
+    if (cmd === 'up' && zones().length) { if (!repeat) enterFrom(zones().length, -1); return true; }   // Up held down ends at the first row, the bars above take a press of their own
     if (cmd === 'back' && state.screen === 'home') { if (!backToOverlay()) exitDialog(); return true; }
     return false;
   }
@@ -461,7 +474,7 @@ function mountGamepad(dispatch, root, stick) {
       const bit = 1 << i;
       if (!(mask & bit) || !MAP[i]) continue;
       if (!(heldMask & bit)) { heldMask |= bit; downAt[i] = t; if (act) noteActive(act); dueAt[i] = fire(MAP[i]) ? t + FIRST_REPEAT : Infinity; }
-      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i]); }
+      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i], true); }
     }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
@@ -494,13 +507,13 @@ function mountGamepad(dispatch, root, stick) {
   }
   // a throwing command must not end the polling loop: the pad would stay dead until the window is hidden and shown
   // false: the press only woke the interface (parts/idle.js), so holding it on does nothing either
-  function fire(cmd) {
+  function fire(cmd, repeat) {
     lastPadAt = performance.now();
     padUsed(lastPadAt);
     if (idleInput()) return false;
     if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
-    try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
+    try { padCommand(cmd, (c) => dispatch(c, repeat)); } catch (e) { console.error(e); }
     lookAtCharge(lastPadAt);
     return true;
   }

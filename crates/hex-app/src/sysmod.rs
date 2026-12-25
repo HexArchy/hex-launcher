@@ -781,6 +781,12 @@ pub fn profile_delete(id: String, pin: Option<String>) -> CmdResult<Vec<crate::p
     Ok(crate::family::profile_views())
 }
 
+#[tauri::command(async)]
+pub fn profile_rename(id: String, name: String, pin: Option<String>) -> CmdResult<Vec<crate::profiles::ProfileView>> {
+    crate::family::rename_profile(&id, &name, pin.as_deref())?;
+    Ok(crate::family::profile_views())
+}
+
 /// Makes the profile active and restarts the launcher (each profile has its own data folder, opened at start).
 /// `pin`: when the profile asks for one (see `family`).
 #[tauri::command]

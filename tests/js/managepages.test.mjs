@@ -164,12 +164,12 @@ test('launch arguments are cleared where they are typed', async () => {
   assert.equal(manage.text('args', '.st-v'), t('lo.none'));
 });
 
-test('a game with two versions says so in "More...", and the menu starts there', async () => {
+test('a game with two versions has a row that names their stores, the others keep joining behind "More..."', async () => {
   await manage.open(state.games.find((g) => g.copies && g.installed).id, 300);
-  assert.ok(manage.text('more', '.st-d').startsWith(t('cp.row')));
-  manage.row('more').click();
-  assert.equal(item().textContent, t('cp.row'));
+  assert.equal(manage.text('copies', '.st-l'), t('cp.row'));
+  assert.equal(manage.text('copies', '.st-v'), 'Steam, GOG');
   await manage.open(steam.id, 300);
+  assert.ok(!manage.row('copies'));
   assert.ok(!manage.text('more', '.st-d').startsWith(t('cp.join').slice(0, 5)));
 });
 

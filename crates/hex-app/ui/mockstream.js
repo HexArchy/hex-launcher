@@ -46,6 +46,7 @@ export function makeStreamCommands({ games, emit }) {
     stream_site: async () => {},
     cloud_start: async ({ id }) => { await sleep(100); if (flag('gfngone') || !view.cloud) throw 'noCloud'; return view.cloud.games.includes(id); },
     bluetooth_open: async () => {},
+    autostart_open: async () => {},
     stream_set_mac: async ({ pc, mac }) => {
       if (mac && !/^([0-9a-f]{2}[:.\- ]?){5}[0-9a-f]{2}$/i.test(mac.trim())) throw 'badMac';
       view.pcs = view.pcs.map((p) => (p.id === pc ? { ...p, mac: mac || null, wake: !!mac || p.wake } : p));

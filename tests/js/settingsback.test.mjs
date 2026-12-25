@@ -8,7 +8,7 @@ globalThis.setInterval = (...a) => every(...a).unref();
 const ui = '../../crates/hex-app/ui/';
 location.hash = '#settings';
 const { api } = await import(ui + 'js/ipc.js');
-const { state, set, settingsFrom } = await import(ui + 'js/state.js');
+const { state, set, settingsFrom, returnTo } = await import(ui + 'js/state.js');
 const { t } = await import(ui + 'js/i18n.js');
 const { mountSettings } = await import(ui + 'js/views/settings.js');
 
@@ -92,6 +92,22 @@ test('Start over a screen: from the other tab Back leads there too, and two scre
   assert.equal(state.overlay, 'downloads');
   // its own Back leads to the settings: from there Back does not lead to it again
   set({ overlay: 'settings', overlayAt: { page: 'menu', key: null } }); await wait(120);
+  await back();
+  assert.equal(state.overlay, null);
+});
+
+test('the search over a page of Settings: Back is on the same row again, and then goes up as before', async () => {
+  set({ overlay: null }); await wait(5);
+  set({ overlay: 'settings', settingsPage: 'devices' }); await wait(120);
+  view.command('down');
+  const row = root.querySelectorAll('.st-row').find((r) => r.names.has('on')).dataset.key, at = { ...view.here(), keep: true };
+  assert.deepEqual(at, { page: 'devices', key: row, keep: true });
+  set({ overlay: 'search' }); await wait(5);
+  returnTo({ overlay: 'settings', at }); await wait(120);
+  assert.equal(root.querySelector('.st-title').textContent, t('set.cat.devices'));
+  assert.equal(root.querySelectorAll('.st-row').find((r) => r.names.has('on')).dataset.key, row);
+  await back();
+  assert.ok(keys().includes('nav-devices'));
   await back();
   assert.equal(state.overlay, null);
 });

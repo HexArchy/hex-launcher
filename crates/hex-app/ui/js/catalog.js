@@ -158,8 +158,8 @@ export function summary(q = cat.query, meta = cat.meta, most = 3) {
   return parts.length > most ? [...parts.slice(0, most), t('cat.sum.more', { n: parts.length - most })].join(' · ') : parts.join(' · ');
 }
 
-/** How many filters are set. */
+/** How many filters are set. "Coming soon" is one choice that changes two of them. */
 export function filtersCount(q = cat.query) {
   const d = defaultQuery();
-  return FILTER_KEYS.filter((k) => JSON.stringify(q[k]) !== JSON.stringify(d[k])).length;
+  return FILTER_KEYS.filter((k) => !(k === 'releasedOnly' && q.comingSoon) && JSON.stringify(q[k]) !== JSON.stringify(d[k])).length;
 }

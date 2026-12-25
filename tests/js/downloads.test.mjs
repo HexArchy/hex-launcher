@@ -106,7 +106,7 @@ test('a drive that is too small says so and leads to its games instead of the qu
   assert.deepEqual(went, ['room C:', 'E:\\S', 'F:\\S']);
 });
 
-test('stopping what is half there is asked, stopping what has not begun is not', async () => {
+test('stopping what is half there is asked, stopping what has not begun stands behind "Cancel"', async () => {
   const sent = [];
   api.downloadsRequest = async (id, action) => { sent.push(action); return 'quiet'; };
   const d = row({ id: 'itch:1', source: 'itch', bytesDone: 210 * 1024 ** 2, bytesTotal: GB, speedBps: 8 * 1024 ** 2, drive: 'D:', actions: [{ action: 'cancel', route: 'quiet' }] });
@@ -118,8 +118,16 @@ test('stopping what is half there is asked, stopping what has not begun is not',
   menuCommand('accept');
   assert.deepEqual(sent, [], 'the first answer is No');
   downloadMenu(d, null); menuCommand('accept'); menuCommand('down'); menuCommand('accept');
-  downloadMenu({ ...d, state: 'queued', bytesDone: null }, null); menuCommand('accept');
+  assert.deepEqual(sent, ['cancel']);
+  const waits = { ...d, state: 'queued', bytesDone: null };
+  downloadMenu(waits, null);
+  assert.deepEqual(shown().items, ['Отмена', 'Прекратить загрузку']);
+  menuCommand('accept');
+  assert.deepEqual(sent, ['cancel'], 'two quick presses end nothing');
+  downloadMenu(waits, null); menuCommand('down'); menuCommand('accept');
   assert.deepEqual(sent, ['cancel', 'cancel']);
+  downloadMenu({ ...waits, actions: [{ action: 'cancel', route: 'clientWindow' }] }, null);
+  assert.equal(shown().items.length, 1, "the store's own window asks for itself");
 });
 
 test('update all takes only what a store keeps waiting and Hex can start, and says which program closes', async () => {

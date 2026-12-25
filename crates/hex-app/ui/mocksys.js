@@ -75,6 +75,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     profiles_list: async () => views(),
     ...family.commands,
     profile_create: async ({ name }) => { create(name); return views(); },
+    profile_rename: async ({ id, name, pin }) => { profiles = family.rename(profiles, id, name, pin); return views(); },
     profile_delete: async ({ id, pin }) => {
       const p = profiles.find((x) => x.id === id);
       if (!p) throw 'unknown profile';

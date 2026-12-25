@@ -91,7 +91,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
       family_child_new: async ({ name }) => { parent(); f.kids.set(profiles.create(name), { ...BLANK }); return state(); },
       family_child_set: async ({ profile, rules }) => { parent(); f.kids.set(profile, { ...BLANK, ...rules }); return state(); },
       family_child_end: async ({ profile }) => { parent(); f.kids.delete(profile); f.pins.delete(profile); return state(); },
-      family_week: async () => { parent(); return flag('weeknone') ? 0 : 310; },
+      family_week: async () => { parent(); return flag('weeknone') ? { minutes: 0, games: [], more: false } : { minutes: 310, games: library().games.slice(0, 4).map((g) => g.title), more: true }; },
       family_ages: async ({ ids, fetch }) => {
         parent();
         const us = flag('agesus'), said = us ? [13, 17, 0, 10, 17, 13, 10] : [12, 18, 3, 7, 16, 12, 7], all = library().games.map((g) => g.id);
@@ -119,6 +119,13 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
     },
     /** Before a switch or a removal. */
     allow(id, pin) { if (asks(id)) pass(pin, f.pins.has(id) ? [id] : adults()); },
+    rename(list, id, name, pin) {
+      const n = String(name).split(/\s+/).filter(Boolean).join(' ').slice(0, 30);
+      if (f.kids.has(id)) parent(); else if (id !== me() && f.pins.has(id)) pass(pin, [id]);
+      if (!n && id !== 'default') throw 'empty profile name';
+      if (n && list.some((p) => p.id !== id && p.name.toLowerCase() === n.toLowerCase())) throw 'a profile with this name exists';
+      return list.map((p) => ({ ...p, name: p.id === id ? n : p.name }));
+    },
     remove(id, pin) { if (f.kids.has(id)) { parent(); f.kids.delete(id); } else if (f.pins.has(id)) pass(pin, [id]); f.pins.delete(id); },
   };
 }

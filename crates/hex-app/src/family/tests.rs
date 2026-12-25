@@ -759,16 +759,34 @@ fn a_childs_library_is_ready_and_knows_the_games_added_by_hand() {
 fn a_parent_sees_the_week_of_a_child() {
     let h = home("week");
     let mut theirs = library(&profiles::root_of(&h.dir, &h.kid));
-    for (days, secs) in [(0, 1800), (6, 3600), (8, 7200)] {
-        theirs.record_session("steam:1", hex_core::Session { start: NOON.utc - days * 86_400 - 7200, secs }).unwrap();
+    for (id, days, secs) in [("steam:2", 0, 1800), ("steam:1", 6, 3600), ("steam:3", 8, 7200)] {
+        theirs.record_session(id, hex_core::Session { start: NOON.utc - days * 86_400 - 7200, secs }).unwrap();
     }
     theirs.flush().unwrap();
     let (f, utc) = (h.open(), hex_store::zone::Zone::new(Vec::new(), 0));
     f.unlock("1234", h.clock).unwrap();
     assert_eq!(f.week(&h.kid, NOON.utc, &utc, h.clock), Err("family:pin".into()));
     f.parent("1234", h.clock).unwrap();
-    assert_eq!(f.week(&h.kid, NOON.utc, &utc, h.clock), Ok(90));
+    assert_eq!(f.week(&h.kid, NOON.utc, &utc, h.clock), Ok(Week { minutes: 90, games: vec!["Doom".into(), "Quake".into()], more: false }));
     assert!(f.week(&h.guest(), NOON.utc, &utc, h.clock).is_err());
+}
+
+#[test]
+fn who_may_give_a_profile_another_name() {
+    let h = home("rename");
+    let f = h.open();
+    f.unlock("1234", h.clock).unwrap();
+    f.may_rename(DEFAULT_ID, None, h.clock).unwrap();
+    f.may_rename(&h.guest(), None, h.clock).unwrap();
+    assert_eq!(f.may_rename(&h.kid, None, h.clock), Err("family:pin".into()));
+    f.parent("1234", h.clock).unwrap();
+    f.may_rename(&h.kid, None, h.clock).unwrap();
+    // from a profile without a PIN the one of a grown-up asks for it
+    let g = h.open_as(&h.guest());
+    g.unlock("1234", h.clock).unwrap();
+    assert_eq!(g.may_rename(DEFAULT_ID, None, h.clock), Err("family:pin".into()));
+    assert!(g.may_rename(DEFAULT_ID, Some("0000"), h.clock).is_err());
+    g.may_rename(DEFAULT_ID, Some("1234"), h.clock).unwrap();
 }
 
 #[test]
