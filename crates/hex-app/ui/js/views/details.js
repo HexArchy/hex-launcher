@@ -470,7 +470,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (!people.length) return;
     const row = prow();
     for (const p of people) {
-      const line = p.join ? t('soc.can', { g: p.game.title }) : platformName(p.gamePlatform);
+      const line = p.join ? t('soc.can') + ' · ' + p.game.title : platformName(p.gamePlatform);
       row.append(register(s, card('pfact friend same', h('b', { class: 'pfv' }, p.name), h('span', { class: 'pfl' }, line)),
         () => set({ overlayAt: { friend: p.key, top: true }, friendsFrom: null, overlay: 'friends' })));
     }

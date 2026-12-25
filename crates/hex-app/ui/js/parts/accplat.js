@@ -120,7 +120,7 @@ export function accountDetailRows(p, acc, ctl) {
   if (w && w.state === 'signedIn') rows.push({ key: 'act-refresh', kind: 'action', label: t('acc.refresh'), run: () => accountSync(p) });
   if (w || (acc.steam && !acc.active)) {
     rows.push(...awayRows([{ key: 'act-remove', label: t('acc.removeIt', { name: acc.name }),
-      run: () => confirm(ctl.anchor('act-remove'), acc.steam ? t('acc.removeSteamAsk', { name: acc.name }) : t('acc.removeAsk', { name: sourceName(p) }), t('acc.removeDo'), async () => {
+      run: () => confirm(ctl.anchor('act-remove'), acc.steam && !acc.active ? t('acc.removeSteamAsk', { name: acc.name }) : t('acc.removeAsk', { name: sourceName(p) }), t('acc.removeDo'), async () => {
         if (w) await accountSignOut(p);
         if (acc.steam && !acc.active) await forgetSteam(acc.steam);
         ctl.done();
