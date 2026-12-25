@@ -21,7 +21,7 @@ setLang('en');
 Object.assign(state, { input: 'pad', screen: 'page' });
 
 const about = (text, more = {}) => ({ hasData: true, source: 'steam', shortDescription: text, about: ['x'.repeat(80)], developers: [], publishers: [], genres: [], releaseDate: '', movies: [], screenshots: [], ...more });
-const played = { count: 1, secs: 3600, sessions: [], removed: [] };
+const played = { count: 1, secs: 3600, sessions: [{ start: 1750000000, secs: 3600 }], removed: [] };
 let nr = 0;
 /** A page of a game nobody asked about yet, with `mine` for what this PC says and the store as slow as told. */
 function open(installed, store, mine = {}) {
@@ -176,4 +176,16 @@ test('an arrow to the side before the ring is there brings the ring', async () =
   p.det.command('right');   // it scrolled the row under the place where the ring came then
   assert.equal(p.ring(), 'sess');
   p.end();
+});
+
+test('the total of the sessions stands only where there are several', async () => {
+  const at = 1750000000, cards = (p) => p.det.el.querySelectorAll('.psect').find((x) => x.className.includes('sess')).querySelectorAll('.pfact').length;
+  const once = open(true, () => about('words'), { game_sessions: () => ({ count: 1, secs: 4800, sessions: [{ start: at, secs: 4800 }], removed: [] }) });
+  await sleep(30);
+  assert.equal(cards(once), 1);
+  once.end();
+  const twice = open(true, () => about('words'), { game_sessions: () => ({ count: 2, secs: 9600, sessions: [{ start: at, secs: 4800 }, { start: at - 9000, secs: 4800 }], removed: [] }) });
+  await sleep(30);
+  assert.equal(cards(twice), 3);
+  twice.end();
 });

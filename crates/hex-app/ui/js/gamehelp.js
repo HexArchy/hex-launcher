@@ -35,7 +35,7 @@ export function openPlace(id, place, anchor) {
   else openMenu(anchor, list, { title: place.label, align: 'right' });
 }
 
-/** Help with one trophy that is not earned yet: what it asks for, the pin, and the search (`web`: not for a child). */
-export function openTrophyHelp(id, x, anchor, { pin, web }) {
-  openMenu(anchor, [pin, ...(web ? ways(id, null, x.name, SEARCH_HOST, t('help.trophy'), t('help.trophyPhone')) : [])], { title: x.desc ? x.name + '. ' + x.desc : x.name || t('tro.hidden'), full: true });
+/** Help with one trophy that is not earned yet: what it asks for, `acts` (the pin, or what a hidden one is), and the search (`web`: not for a child). */
+export function openTrophyHelp(id, x, anchor, { acts, web }) {
+  openMenu(anchor, [...acts, ...(web ? ways(id, null, x.name, SEARCH_HOST, t('help.trophy'), t('help.trophyPhone')) : [])], { title: x.desc ? x.name + '. ' + x.desc : x.name || t('tro.hidden'), full: true });
 }

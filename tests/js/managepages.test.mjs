@@ -195,3 +195,19 @@ test('a version shown as a game of its own comes back with one key, and the chos
     assert.deepEqual(await now(), was);
   }
 });
+
+test('Back from the mods leads to where they were opened', async () => {
+  const mods = await page('mods', 'mountMods'), { openMods } = await import(ui + 'js/views/mods.js');
+  set({ overlay: null });
+  const { launchHelp } = await import(ui + 'js/actions.js');
+  const failed = () => { launchHelp(steam.id, true, 'the chosen mod setup is not there'); assert.equal(item().textContent, t('mods.title')); menuCommand('accept'); };
+  failed();
+  assert.equal(state.overlay, 'mods');
+  failed();   // once more, on that very screen: Back still leaves it
+  mods.command('back');
+  assert.equal(state.overlay, null);
+  openMods(steam.id);
+  mods.command('back');
+  assert.equal(state.overlay, 'manage');
+  set({ overlay: null });
+});

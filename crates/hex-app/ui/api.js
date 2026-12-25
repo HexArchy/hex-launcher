@@ -44,7 +44,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 // design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock, the library and settings stay real.
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
-  friends: (c) => c.startsWith('friends_') || c.startsWith('social_'), trophies: (c) => c === 'get_trophies' || c === 'trophies_overview' || c === 'get_trophy_pins' || c === 'set_trophy_pins',
+  friends: (c) => c.startsWith('friends_') || c.startsWith('social_'), trophies: (c) => c === 'get_trophies' || c === 'trophies_overview' || c === 'get_trophy_pins' || c === 'set_trophy_pins' || c === 'show_trophy',
   media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), phone: (c) => c.startsWith('phone_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
@@ -59,7 +59,7 @@ const call = (cmd, args) => within(ask(cmd, args), waitFor(cmd), cmd);
 const ask = async (cmd, args) => {
   if (isTauri && mockGroups().some((g) => MOCK_GROUPS[g](cmd))) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && smock() && cmd.startsWith('steam_')) return (await import('./mock.js')).mockInvoke(cmd, args);
-  if (isTauri && TMOCK && ['get_trophies', 'trophies_overview', 'get_trophy_pins', 'set_trophy_pins'].includes(cmd)) return (await import('./mock.js')).mockInvoke(cmd, args);
+  if (isTauri && TMOCK && ['get_trophies', 'trophies_overview', 'get_trophy_pins', 'set_trophy_pins', 'show_trophy'].includes(cmd)) return (await import('./mock.js')).mockInvoke(cmd, args);
   if (isTauri && FMOCK && (cmd.startsWith('friends_') || cmd.startsWith('social_'))) return (await import('./mock.js')).mockInvoke(cmd, args);
   const early = isTauri && !args && window.__early && window.__early[cmd];   // asked by js/head.js; its answer counts once
   if (early) delete window.__early[cmd];
@@ -411,6 +411,7 @@ export const api = {
   ingameGameSet: (id, choice) => call('ingame_game_set', { id, choice }),
   getTrophies: (id, lang) => call('get_trophies', { id, lang }),
   getTrophyPins: (id) => call('get_trophy_pins', { id }),
+  showTrophy: (id, trophy, lang) => call('show_trophy', { id, trophy, lang }),
   setTrophyPins: (id, pins) => call('set_trophy_pins', { id, pins }),
   retroAccount: () => call('retro_account'),
   setRetroAccount: (user, key) => call('set_retro_account', { user, key }),

@@ -1,5 +1,5 @@
 // "Моды": which mods a game has, how it starts with or without them, and the way to the program that manages them. Opened from
-// "Управление игрой". Two pages: the game, then one group of mods. The backend is src/mods.rs; it is never sent a path, only names it gave.
+// "Управление игрой", or from the message of a start that failed (actions.js). Two pages: the game, then one group of mods. The backend is src/mods.rs; it is never sent a path, only names it gave.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, gameById, backFromMenu } from '../state.js';
@@ -10,7 +10,7 @@ import { emptyPage } from '../parts/empty.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 
-export const openMods = (id) => set({ manageId: id, overlay: 'mods' });
+export const openMods = (id) => set({ manageId: id, overlay: 'mods', modsFrom: 'manage' });
 
 const count = (n) => numbered('u.mod', n);
 const day = (at) => new Date(at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');   // a sentence goes on after it
@@ -27,7 +27,7 @@ export function modsLine(info) {
 }
 
 export function mountMods(root) {
-  const leave = () => (page ? closeGroup() : set({ overlay: 'manage' }));
+  const leave = () => (page ? closeGroup() : set({ overlay: state.modsFrom }));
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
   const title = h('h1', { class: 'st-title' });
   const sub = h('p', { class: 'st-sub' });

@@ -333,7 +333,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (cards.length) rowOf(s, cards, t('det.hltb'));
   }
 
-  // what Hex Launcher recorded: the sum first, then the latest sessions
+  // what Hex Launcher recorded: the sum of several first, then the latest sessions
   function fillSessions(r) {
     keepOwn('sess', r);
     const s = by.sess;
@@ -341,7 +341,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (!r || !(r.count || r.removed.length)) return;
     // choosing one corrects it; the page hears of the change like of any other and asks again
     const done = () => {}, row = prow(), add = (el, run) => row.append(register(s, el, run && (() => run(el))));
-    if (r.count) add(fact(t('hist.viaHex') + ' · ' + sessionsText(r.count), fmtDur(r.secs)));
+    if (r.count > 1) add(fact(t('hist.viaHex') + ' · ' + sessionsText(r.count), fmtDur(r.secs)));
     for (const x of r.sessions) add(fact(sessionWhen(x), fmtDur(x.secs)), (el) => sessionMenu(el, x, { done }));
     if (r.removed.length) add(fact(t('sf.removed'), String(r.removed.length)), (el) => removedMenu(el, r.removed, { done }));
     s.el.append(heading(t('hist.game')), row);
@@ -438,7 +438,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     const secret = x.hidden && !x.unlocked;
     const sub = x.unlocked ? (x.at ? t('tro.at', { date: dayOf(x.at) }) : '') : t('tro.locked');
     return card('pfact trophy' + (x.unlocked ? '' : ' locked') + (secret ? ' secret' : ''), trophyIcon(x),
-      h('span', { class: 'tbody' }, h('b', { class: 'pfv' }, trophyName(x)), secret ? h('span', { class: 'pfl' }, t('tro.hiddenHint')) : (x.desc ? h('span', { class: 'pfl' }, x.desc) : null),
+      h('span', { class: 'tbody' }, h('b', { class: 'pfv' }, trophyName(x)), secret ? h('span', { class: 'pfl' }, t(x.canShow ? 'tro.showHint' : 'tro.hiddenHint')) : (x.desc ? h('span', { class: 'pfl' }, x.desc) : null),
         h('span', { class: 'pfl trar' }, h('em', null, rarityText(x))), sub ? h('span', { class: 'pfl dim' }, sub) : null));
   }
   function fillTrophies(g) {

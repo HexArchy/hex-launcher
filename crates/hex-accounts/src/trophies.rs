@@ -63,6 +63,9 @@ pub struct Trophy {
     /// `tier` is the metal the game's makers gave it (PlayStation 3), not a share of players.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub graded: bool,
+    /// The name is kept back here, and known: it can be asked for, one trophy at a time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_show: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -272,6 +275,11 @@ pub fn parse_xml(xml: &str) -> Option<Vec<Raw>> {
     (!out.is_empty()).then_some(out)
 }
 
+/// A list that has the names of its hidden ones in itself, as the `schema` of [`assemble`]: so they count as known.
+pub fn by_id(raws: &[Raw]) -> HashMap<String, Raw> {
+    raws.iter().map(|r| (r.id.clone(), r.clone())).collect()
+}
+
 /// Joins what the sources said into the game's trophies (the player's list is the truth for "earned", the schema for the looks).
 pub fn assemble(appid: u32, source: &str, player: Vec<Raw>, schema: &HashMap<String, Raw>, global: &HashMap<String, f32>) -> GameTrophies {
     let mut items: Vec<Trophy> = player
@@ -306,6 +314,7 @@ pub fn assemble(appid: u32, source: &str, player: Vec<Raw>, schema: &HashMap<Str
                 rarity,
                 tier: tier_of(rarity),
                 graded: false,
+                can_show: secret && s.is_some_and(|s| !s.name.is_empty()),
             }
         })
         .collect();
@@ -872,6 +881,12 @@ mod tests {
         assert_eq!(g.items[2].tier, Tier::VeryRare);
         let secret = &g.items[3];
         assert!(secret.hidden && secret.name.is_empty() && secret.desc.is_empty(), "a locked hidden trophy leaks nothing");
+        assert!(secret.can_show && g.items.iter().filter(|t| t.can_show).count() == 1, "only a secret has something to ask for");
+        let guess = Raw { id: "x".into(), name: "Y".into(), hidden: Some(true), ..Default::default() };
+        assert!(!assemble(10, "token", vec![guess.clone()], &HashMap::new(), &HashMap::new()).items[0].can_show, "no list to look it up in");
+        let own = by_id(std::slice::from_ref(&guess));
+        let t = assemble(10, "local", vec![guess], &own, &HashMap::new()).items.remove(0);
+        assert!(t.can_show && t.name.is_empty());
         assert!(secret.icon.is_some());
         // a hostile locked icon was dropped, the earned icon is used instead of nothing
         assert!(g.items[0].icon.is_some());

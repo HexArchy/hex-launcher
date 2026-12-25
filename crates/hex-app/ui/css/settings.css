@@ -64,6 +64,7 @@ html.kbd .st-row.on::after { opacity: .9 !important; }
 /* addons: the "..." at the end of a row (the row's own menu), and the invisible sandbox frames */
 .st-more { flex: none; width: calc(68 * var(--u)); height: calc(68 * var(--u)); margin-right: calc(-14 * var(--u)); border-radius: 50%; display: grid; place-items: center; color: var(--text-dim); transition: background-color 140ms ease; cursor: pointer; }
 .st-more .ico { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+.st-row[data-kind="radio"] .st-more { order: 1; }   /* the tick comes and goes beside it */
 .st-more:hover { background: rgba(255, 255, 255, .16); color: #fff; }
 /* the picture of an addon, or its first letter: a small square, larger on its own page */
 .settings .st-thumb[data-shape="addon"] { width: calc(84 * var(--u)); height: calc(84 * var(--u)); border-radius: var(--r-pic); color: var(--text-dim); }

@@ -3,7 +3,7 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { fmtDur } from '../util.js';
-import { dateText } from './priceline.js';
+import { dayOf } from '../trophies.js';
 
 const SHOTS = 3;
 const TROPHIES = 2;
@@ -17,7 +17,7 @@ export function leftParts(own, isClip = () => false) {
   return [session, note, shots.length, trophies.length].filter(Boolean).length < 2 ? null : { session, note, shots, trophies };
 }
 
-export const sessionLine = (s) => h('p', { class: 'lo-last' }, t('left.last', { date: dateText(s.start), d: fmtDur(s.secs) }));
+export const sessionLine = (s) => h('p', { class: 'lo-last' }, t('left.last', { date: dayOf(s.start, 'short'), d: fmtDur(s.secs) }));
 /** The note as a card; `card` builds the page's own kind of card. */
 export const noteCard = (note, card) => card('pfact lo-note', h('span', { class: 'pfl' }, t('my.note')), h('b', { class: 'pfv' }, note));
 

@@ -885,6 +885,7 @@ fn main() {
             trophies::trophies_overview,
             trophies::get_trophy_pins,
             trophies::set_trophy_pins,
+            trophies::show_trophy,
             emutrophies::retro_account,
             emutrophies::set_retro_account,
             steamswitch::steam_accounts,
