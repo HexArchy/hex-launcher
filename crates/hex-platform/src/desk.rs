@@ -1,7 +1,7 @@
 //! What the desktop does for a program: the system's own "choose a folder / a file" dialogs and the clipboard.
 
 use crate::caps::Support;
-use crate::error::Result;
+use crate::error::{Capability, PlatformError, Reason, Result};
 use std::path::{Path, PathBuf};
 
 pub type Job = Box<dyn FnOnce() + Send>;
@@ -107,6 +107,10 @@ pub trait Clipboard: Send + Sync {
     /// Puts the file (for chats and the file manager) and, for a picture, its content (for editors) on the clipboard. `picture` is
     /// called only by systems that need the decoded points.
     fn copy_file(&self, window: &Window, path: &Path, picture: &dyn Fn() -> Option<Picture>) -> Result<()>;
+    /// Plain text. The page copies its own; this is for what is asked for while Hex is not in front.
+    fn copy_text(&self, _: &Window, _: &str) -> Result<()> {
+        Err(PlatformError::unsupported(Capability::Clipboard, Reason::NotImplemented))
+    }
 }
 
 /// The same answer to every question (tests).
