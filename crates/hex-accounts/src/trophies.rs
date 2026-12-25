@@ -6,10 +6,12 @@
 //! 3. the public community XML (`steamcommunity.com/profiles/<id>/stats/<appid>/achievements/?xml=1`) - public profiles only. Steam is
 //!    moving these pages (December 2026); when the XML goes, [`GONE`] says so and nothing is taken for "no trophies".
 //!
-//! Names, pictures and what is hidden, when 1 and 2 cannot say: the public page of the game ([`crate::trophypage`]).
+//! Names, pictures, what is hidden and how rare it is come from one public call without a key ([`fetch_looks`]). It is not in Valve's
+//! published list, so the older ways stay behind it: GetSchemaForGame (key), the public page of the game ([`crate::trophypage`]) and, for
+//! the rarity, GetGlobalAchievementPercentagesForApp.
 //!
-//! Rarity comes from GetGlobalAchievementPercentagesForApp (public, no key). Icons are accepted only as Steam image paths and are
-//! rebuilt on one CDN host, so a hostile answer cannot point the UI at another server. Nothing here logs or returns a token.
+//! Icons are accepted only as Steam image paths and are rebuilt on one CDN host, so a hostile answer cannot point the UI at another
+//! server. Nothing here logs or returns a token.
 
 use crate::error::{AccError, Result};
 use crate::http::Http;
@@ -188,10 +190,55 @@ pub fn parse_global(json: &str) -> Result<HashMap<String, f32>> {
         .iter()
         .filter_map(|a| {
             let n = a.get("name").and_then(Value::as_str)?;
-            let p = a.get("percent").and_then(|p| p.as_f64().or_else(|| p.as_str().and_then(|s| s.parse().ok())))?;
-            (0.0..=100.0).contains(&p).then(|| (n.to_string(), p as f32))
+            Some((n.to_string(), a.get("percent").and_then(percent)?))
         })
         .collect())
+}
+
+/// What one game's achievements look like and how many players have each, by api name.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Looks {
+    pub schema: HashMap<String, SchemaLook>,
+    pub global: HashMap<String, f32>,
+    /// Steam's mark of this version of the list.
+    pub hash: Option<u32>,
+}
+
+fn schema_hash(v: &Value) -> Option<u32> {
+    v.pointer("/response/schema_hash").and_then(Value::as_u64).and_then(|h| u32::try_from(h).ok())
+}
+
+/// `IPlayerService/GetGameAchievements`. No list in the answer is "unknown", never "no trophies". The names of hidden ones are in it:
+/// [`assemble`] keeps them back.
+pub fn parse_game_achievements(json: &str, appid: u32) -> Result<Looks> {
+    let v: Value = serde_json::from_str(json).map_err(|_| AccError::Parse("looks: not json".into()))?;
+    let mut out = Looks { hash: schema_hash(&v), ..Default::default() };
+    for a in v.pointer("/response/achievements").and_then(Value::as_array).into_iter().flatten().take(MAX_ITEMS) {
+        let text = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("");
+        let id = text("internal_name");
+        if id.is_empty() || a.get("archived").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        // a bare file name; an address from the answer is never used
+        let icon = |k: &str| icon_url(&format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{appid}/{}", text(k)));
+        let look = SchemaLook {
+            name: clean(text("localized_name"), 120),
+            desc: clean(text("localized_desc"), 400),
+            icon: icon("icon"),
+            icon_locked: icon("icon_gray"),
+            hidden: a.get("hidden").and_then(Value::as_bool).unwrap_or(false),
+        };
+        if let Some(p) = a.get("player_percent_unlocked").and_then(percent) {
+            out.global.insert(id.to_string(), p);
+        }
+        out.schema.insert(id.to_string(), look);
+    }
+    Ok(out)
+}
+
+/// Steam writes a share as a string or as a number.
+fn percent(v: &Value) -> Option<f32> {
+    v.as_f64().or_else(|| v.as_str()?.parse().ok()).filter(|p| (0.0..=100.0).contains(p)).map(|p| p as f32)
 }
 
 fn xml_tag(s: &str, name: &str) -> Option<String> {
@@ -313,6 +360,28 @@ pub fn fetch_global(http: &dyn Http, appid: u32) -> Option<HashMap<String, f32>>
     }
 }
 
+/// `Err`: Steam could not be asked. `Ok(None)`: it answered without a list.
+pub fn fetch_looks(http: &dyn Http, appid: u32, lang: &str) -> std::result::Result<Option<Looks>, ()> {
+    let r = looks_call(http, appid, lang, "")?;
+    Ok(r.and_then(|body| parse_game_achievements(&body, appid).ok()).filter(|l| !l.schema.is_empty()))
+}
+
+/// The mark alone: a few bytes instead of the whole list.
+fn fetch_hash(http: &dyn Http, appid: u32, lang: &str) -> std::result::Result<Option<u32>, ()> {
+    let r = looks_call(http, appid, lang, "&hash_only=true")?;
+    Ok(r.and_then(|body| schema_hash(&serde_json::from_str(&body).ok()?)))
+}
+
+fn looks_call(http: &dyn Http, appid: u32, lang: &str, more: &str) -> std::result::Result<Option<String>, ()> {
+    let url = format!("https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid={appid}&language={}{more}", lang_ok(lang));
+    match http.get(&url, &[]) {
+        Ok(r) if r.status == 200 => Ok(Some(r.body)),
+        // the call is gone, or not meant for this game: the older ways answer
+        Ok(r) if (400..500).contains(&r.status) && r.status != 429 => Ok(None),
+        _ => Err(()),
+    }
+}
+
 fn fetch_schema(http: &dyn Http, a: Auth, appid: u32, lang: &str) -> Option<HashMap<String, Raw>> {
     let p = auth_param(a)?;
     let r = http.get(&format!("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?{p}&appid={appid}&l={}", lang_ok(lang)), &[]).ok()?;
@@ -359,7 +428,7 @@ pub fn fetch_xml(http: &dyn Http, steamid: &str, appid: u32, lang: &str) -> Resu
 }
 
 /// Meta of the game that does not depend on the player (rarity + looks): asked once and cached by the caller.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
     pub schema: HashMap<String, SchemaLook>,
     pub global: HashMap<String, f32>,
@@ -371,6 +440,14 @@ pub struct Meta {
     pub page_icons: HashMap<String, String>,
     #[serde(default)]
     pub page_asked: bool,
+    /// [`fetch_looks`] was answered, possibly with nothing.
+    #[serde(default)]
+    pub looks_asked: bool,
+    #[serde(default)]
+    pub hash: Option<u32>,
+    /// When `global` came with the looks.
+    #[serde(default)]
+    pub global_at: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -382,7 +459,46 @@ pub struct SchemaLook {
     pub hidden: bool,
 }
 
+/// Shares of players move slowly: this old, they are read again even when the list is the same.
+const GLOBAL_KEEP: i64 = 28 * 86_400;
+
 impl Meta {
+    /// Names, pictures and rarity in one call, once.
+    pub fn look(&mut self, http: &dyn Http, appid: u32, lang: &str) {
+        if self.looks_asked || !self.schema.is_empty() {
+            return;
+        }
+        if let Ok(answer) = fetch_looks(http, appid, lang) {
+            self.looks_asked = true;
+            if let Some(l) = answer {
+                (self.schema, self.hash) = (l.schema, l.hash);
+                if !l.global.is_empty() {
+                    (self.global, self.global_asked, self.global_at) = (l.global, true, crate::util::now_unix());
+                }
+            }
+        }
+    }
+
+    /// A kept meta that is due for a look: the same as before when Steam's mark is, else a new one. `false`: Steam could not be asked,
+    /// and what was known stays.
+    pub fn renewed(self, http: &dyn Http, appid: u32, lang: &str) -> (Meta, bool) {
+        let young = (0..GLOBAL_KEEP).contains(&(crate::util::now_unix() - self.global_at));
+        if self.hash.is_some() && young {
+            match fetch_hash(http, appid, lang) {
+                Ok(h) if h == self.hash => return (self, true),
+                Ok(_) => {}
+                Err(()) => return (self, false),
+            }
+        }
+        let mut new = Meta::default();
+        new.look(http, appid, lang);
+        if new.looks_asked {
+            (new, true)
+        } else {
+            (self, false)
+        }
+    }
+
     pub fn schema_raw(&self) -> HashMap<String, Raw> {
         self.schema
             .iter()
@@ -433,6 +549,7 @@ pub fn fetch_player(
         match http.get(&url, &[]) {
             Ok(r) if r.status == 200 => match parse_player(&r.body) {
                 Ok(Some(list)) => {
+                    meta.look(http, appid, lang);
                     if meta.schema.is_empty() {
                         if let Some(s) = fetch_schema(http, a, appid, lang) {
                             meta.schema = s
@@ -477,7 +594,7 @@ pub fn fetch_player(
     }
 }
 
-/// One game, all sources: player list, looks (schema, or the XML's own icons) and rarity.
+/// One game, all sources: player list, looks (the XML has icons of its own) and rarity.
 pub fn fetch_game(
     http: &dyn Http,
     auth: Auth,
@@ -489,13 +606,14 @@ pub fn fetch_game(
 ) -> Result<Option<(GameTrophies, Meta)>> {
     let mut meta = meta_in.unwrap_or_default();
     let Some((mut list, source)) = fetch_player(http, auth, fallback_key, steamid, appid, lang, &mut meta)? else { return Ok(None) };
+    meta.look(http, appid, lang); // the public list knows neither what is hidden nor how rare it is
     if !meta.global_asked && meta.global.is_empty() {
         if let Some(g) = fetch_global(http, appid) {
             meta.global = g;
             meta.global_asked = true;
         }
     }
-    // No schema icons (the token path cannot ask GetSchemaForGame, or the key is missing): the public page has the same.
+    // No icons yet (the one call gave nothing, and GetSchemaForGame wants a key): the public page has the same.
     if source != "public" && !meta.schema.values().any(|s| s.icon.is_some()) {
         if !meta.page_asked {
             if let Some(p) = crate::trophypage::fetch(http, appid, lang) {
@@ -561,6 +679,84 @@ mod tests {
     }
 
     const GLOBAL: &str = r#"{"achievementpercentages":{"achievements":[{"name":"A_FIRST","percent":"61.5"},{"name":"A_LATE","percent":3.04},{"name":"A_LOCKED","percent":"12.26"},{"name":"A_SECRET","percent":"0.9"}]}}"#;
+
+    const LOOKS: &str = "https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/";
+
+    /// The shape of Steam's answers for 400 and 1145360, with other games' words.
+    fn looks_json(hash: u32) -> String {
+        format!(
+            r#"{{"response":{{"schema_version":34,"schema_hash":{hash},"achievements":[
+            {{"internal_name":"A_FIRST","localized_name":"First blood","localized_desc":"Win once","icon":"portal_getportalguns.jpg","icon_gray":"{HASH}.jpg","hidden":false,"player_percent_unlocked":"81.7","internal_key":0,"groupid":0,"archived":false,"progress_type":0}},
+            {{"internal_name":"A_LATE","localized_name":"Late","localized_desc":"Later","icon":"../x.jpg","icon_gray":"https://evil.example/x.jpg","hidden":false,"player_percent_unlocked":3.04}},
+            {{"internal_name":"A_LOCKED","localized_name":"Locked easy","localized_desc":"Do it","icon":"{HASH}.jpg","hidden":false,"player_percent_unlocked":"140"}},
+            {{"internal_name":"A_SECRET","localized_name":"Real secret name","localized_desc":"Spoiler","icon":"{HASH}.jpg","icon_gray":"{HASH}.jpg","hidden":true,"player_percent_unlocked":"0.9"}},
+            {{"internal_name":"A_GONE","localized_name":"Old","archived":true,"player_percent_unlocked":"1.0"}},
+            {{"localized_name":"Nameless"}}]}}}}"#
+        )
+    }
+
+    #[test]
+    fn the_looks_of_a_game_come_from_one_answer() {
+        let l = parse_game_achievements(&looks_json(7), 400).unwrap();
+        assert_eq!((l.schema.len(), l.hash), (4, Some(7)), "nameless and archived ones are left out");
+        let base = "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/400";
+        assert_eq!(l.schema["A_FIRST"].icon.as_deref(), Some(format!("{base}/portal_getportalguns.jpg").as_str()));
+        assert_eq!(l.schema["A_FIRST"].icon_locked.as_deref(), Some(format!("{base}/{HASH}.jpg").as_str()));
+        assert_eq!((&l.schema["A_LATE"].icon, &l.schema["A_LATE"].icon_locked), (&None, &None), "neither a way out nor another server");
+        assert_eq!((l.global["A_FIRST"], l.global["A_LATE"], l.global.get("A_LOCKED")), (81.7, 3.04, None));
+        for empty in [r#"{"response":{}}"#, r#"{"response":{"achievements":[]}}"#, "{}"] {
+            assert!(parse_game_achievements(empty, 400).unwrap().schema.is_empty());
+        }
+        assert!(parse_game_achievements("<html>", 400).is_err());
+    }
+
+    #[test]
+    fn without_a_key_one_call_brings_names_pictures_and_rarity() {
+        let h = MockHttp::default();
+        h.on(LOOKS, 200, &looks_json(7));
+        h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player_json().replace(r#""name":"First blood","#, ""));
+        let (g, meta) = fetch_game(&h, Auth::Token("T"), None, "76561198000000001", 400, "english", None).unwrap().unwrap();
+        assert_eq!(h.log.lock().unwrap().len(), 2, "the player's list and the looks: no schema, no page, no percentages");
+        assert_eq!(g.items.len(), 4, "what only the looks know is not added");
+        let by = |id: &str| g.items.iter().find(|t| t.id == id).unwrap();
+        assert_eq!((by("A_FIRST").name.as_str(), by("A_FIRST").rarity), ("First blood", Some(81.7)));
+        let secret = by("A_SECRET");
+        assert!(secret.hidden && secret.name.is_empty() && secret.desc.is_empty() && secret.icon.is_some());
+        assert!(meta.looks_asked && meta.global_asked && meta.hash == Some(7) && meta.global_at > 0);
+    }
+
+    #[test]
+    fn the_whole_list_is_read_again_only_when_it_changed() {
+        let read = |h: &MockHttp| {
+            let mut m = Meta::default();
+            m.look(h, 400, "english");
+            m
+        };
+        let first = MockHttp::default();
+        first.on(LOOKS, 200, &looks_json(7));
+        let meta = read(&first);
+        let hash = |n: u32| format!(r#"{{"response":{{"schema_version":1,"schema_hash":{n}}}}}"#);
+        let ask = |answers: &[(u16, String)], meta: &Meta| {
+            let h = MockHttp::default();
+            answers.iter().for_each(|(s, b)| _ = h.on(LOOKS, *s, b));
+            let (m, ok) = meta.clone().renewed(&h, 400, "english");
+            let urls = h.full_urls.lock().unwrap().clone();
+            (m, ok, urls.iter().map(|u| u.contains("hash_only=true")).collect::<Vec<_>>())
+        };
+        let (m, ok, asked) = ask(&[(200, hash(7))], &meta);
+        assert!(ok && m.schema == meta.schema && asked == [true], "the same mark");
+        let (m, ok, asked) = ask(&[(200, hash(8)), (200, looks_json(8))], &meta);
+        assert!(ok && m.hash == Some(8) && asked == [true, false], "another mark");
+        let old = Meta { global_at: meta.global_at - GLOBAL_KEEP, ..meta.clone() };
+        assert_eq!(ask(&[(200, looks_json(7))], &old).2, [false], "the shares are a month old");
+        for answers in [&[(500, String::new())][..], &[(200, hash(8)), (500, String::new())]] {
+            let (m, ok, _) = ask(answers, &meta);
+            assert!(!ok && m.schema == meta.schema && m.global == meta.global, "no answer: what was known stays");
+        }
+        // a meta of an older version has none of the new fields
+        let before: Meta = serde_json::from_str(r#"{"schema":{},"global":{"A":1.0}}"#).unwrap();
+        assert!(!before.looks_asked && before.hash.is_none() && before.global_at == 0);
+    }
 
     #[test]
     fn tiers_follow_the_ps5_thresholds() {
@@ -709,6 +905,7 @@ mod tests {
     #[test]
     fn token_path_sends_the_token_to_the_api_only_and_assembles() {
         let h = MockHttp::default();
+        h.on(LOOKS, 200, r#"{"response":{}}"#);
         h.on("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/", 200, &player_json());
         h.on("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/", 200, &schema_json());
         h.on("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/", 200, GLOBAL);
@@ -716,10 +913,11 @@ mod tests {
         assert_eq!((g.source.as_str(), g.unlocked, g.total), ("token", 2, 4));
         assert!(!meta.global.is_empty() && !meta.schema.is_empty());
         let urls = h.full_urls.lock().unwrap().clone();
-        assert_eq!(urls.len(), 3);
+        assert_eq!(urls.len(), 4);
+        assert!(urls[1].contains("GetGameAchievements") && !urls[1].contains("TOKEN-SECRET"));
         assert!(urls[0].contains("access_token=TOKEN-SECRET") && urls[0].contains("steamid=76561198000000001") && urls[0].contains("appid=10"));
-        assert!(urls[1].contains("access_token=TOKEN-SECRET"));
-        assert!(!urls[2].contains("TOKEN-SECRET") && !urls[2].contains("key="), "the rarity call is public");
+        assert!(urls[2].contains("GetSchemaForGame") && urls[2].contains("access_token=TOKEN-SECRET"));
+        assert!(!urls[3].contains("TOKEN-SECRET") && !urls[3].contains("key="), "the rarity call is public");
         // the logged form never has the query
         assert!(h.log.lock().unwrap().iter().all(|u| !u.contains("TOKEN-SECRET")));
         // with the meta already known, only the player's list is asked
