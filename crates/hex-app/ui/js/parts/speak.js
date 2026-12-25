@@ -48,6 +48,8 @@ export function wordsOf(el) {
   return clean([...el.childNodes].map(words).join(' '));
 }
 const nameOf = (el) => el.getAttribute('aria-label') || clean((document.getElementById(el.getAttribute('aria-labelledby')) || {}).textContent) || '';
+/** The name of a layer: its own, or that of the menu or the dialog inside it, which is the question it asks. */
+export const titleOf = (layer) => { const box = !nameOf(layer) && layer.querySelector('[role=menu], [role=dialog]'); return cut(clean(nameOf(box || layer))); };
 /** What is said about an element: at once, and after a pause. */
 function about(el) {
   if (el.matches('.st-row')) {
@@ -59,7 +61,7 @@ function about(el) {
   return [phrase({ name: text, value: field ? el.value : '', stateText: stateOf(el), pos: posOf(el) }), el.getAttribute('aria-description') || ''];
 }
 
-let on = false, quiet = false, native = false, voice = null, timer = 0, later = 0, layerNow = null;
+let on = false, quiet = false, native = false, voice = null, timer = 0, later = 0, layerNow = null, titleNow = '';
 const allowed = () => on && !quiet && !document.hidden && document.hasFocus() && state.stage !== 'play';
 
 function stop() {
@@ -79,11 +81,11 @@ function speak(text) {
 export function speakFocus(el, layer) {
   stop();
   if (!allowed()) return;
-  const title = layer && layer !== layerNow ? nameOf(layer) : '';
+  const named = layer ? titleOf(layer) : '', title = layer !== layerNow || named !== titleNow ? named : '';   // another menu or question in the same place is new too
   timer = setTimeout(() => {
     if (!el.isConnected) return;
-    layerNow = layer;
-    const [now, more] = about(el), head = title && title !== now && !now.startsWith(title) ? title + '. ' : '';
+    layerNow = layer; titleNow = named;
+    const [now, more] = about(el), head = title && title !== now && !now.startsWith(title) ? title + (/[.?!]$/.test(title) ? ' ' : '. ') : '';
     speak(head + now);
     if (more) later = setTimeout(() => speak(cut(clean(more))), PAUSE + (head + now).length * 60);
   }, WAIT);

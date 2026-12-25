@@ -213,13 +213,15 @@ function paint(focusKey) {
   if (!open) return;
   const asking = view in ICON;
   rows = view === 'main' ? mainRows() : view === 'output' ? outputRows() : view === 'game' ? gameRows() : askRows();
-  const now = new Date();
+  const now = new Date(), title = view === 'main' ? t('couch.title') : view === 'output' ? t('couch.output') : view === 'game' ? (gameById(gameId) || {}).title : t('couch.ask.' + view);
+  let warn = '';
   const head = view === 'main'
     ? [h('div', { class: 'cm-clock' }, clockText(now)), h('div', { class: 'cm-date' }, now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })), h('div', { class: 'cm-facts' }, facts())]
-    : [h('h2', { class: 'cm-title' }, view === 'output' ? t('couch.output') : view === 'game' ? (gameById(gameId) || {}).title : t('couch.ask.' + view))];
+    : [h('h2', { class: 'cm-title' }, title)];
   if (asking && view !== 'exit' && games().length) {
     const g = gameNames();
-    head.push(h('p', { class: 'cm-warn' }, (g ? t('couch.game', { g }) : t('couch.gameUnknown')) + ' ' + t(view === 'sleep' ? 'couch.gameSleep' : 'couch.gameLost')));
+    warn = (g ? t('couch.game', { g }) : t('couch.gameUnknown')) + ' ' + t(view === 'sleep' ? 'couch.gameSleep' : 'couch.gameLost');
+    head.push(h('p', { class: 'cm-warn' }, warn));
   }
   rows.forEach((r, i) => {
     r.el.addEventListener('pointerenter', () => { if (state.input === 'mouse') focusRow(i); });
@@ -227,7 +229,7 @@ function paint(focusKey) {
   });
   const keep = rows.findIndex((r) => r.key === focusKey);
   box.replaceChildren(h('div', { class: 'cm-head' }, head), h('div', { class: 'cm-rows' }, rows.map((r) => r.el)));
-  box.setAttribute('aria-label', asking ? t('couch.ask.' + view) : t('couch.title'));
+  box.setAttribute('aria-label', [title, warn].filter(Boolean).join(' '));
   paintVolume();
   focusRow(keep >= 0 ? keep : view === 'output' ? Math.max(0, status.audio.outputs.findIndex((o) => o.current)) : 0);
 }
