@@ -1,6 +1,6 @@
 //! Valve KeyValues: text format (`.vdf`, `.acf`) and the binary `appinfo.vdf`. Pure parsing, no IO.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Vdf {
@@ -318,24 +318,86 @@ fn walk_app(r: &mut Rd, strings: Option<&[&[u8]]>, depth: usize, at: At, f: &mut
 /// A damaged entry is skipped; a damaged header is an error.
 pub fn parse_appinfo(data: &[u8]) -> Result<HashMap<u32, AppMeta>, String> {
     let mut out = HashMap::new();
-    each_app(data, None, |appid, r, strings| {
-        let mut f = Found::default();
-        if walk_app(r, strings, 0, At::Root, &mut f).is_ok() && f.common {
-            out.insert(appid, AppMeta { name: f.name.flatten(), kind: f.kind.flatten() });
-        }
-    })?;
+    each_app(
+        data,
+        |_| true,
+        |appid, r, strings| {
+            let mut f = Found::default();
+            if walk_app(r, strings, 0, At::Root, &mut f).is_ok() && f.common {
+                out.insert(appid, AppMeta { name: f.name.flatten(), kind: f.kind.flatten() });
+            }
+            true
+        },
+    )?;
+    Ok(out)
+}
+
+/// Where the library pictures of an app are, under the app's folder on Steam's picture hosts: `name` or `<40 hex digits>/name`,
+/// best first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LibraryArt {
+    pub cover: Vec<String>,
+    pub hero: Vec<String>,
+    pub logo: Vec<String>,
+}
+
+/// Whether `path` names a picture in an app's own folder and nothing else: it becomes part of a web address.
+pub fn art_path_ok(path: &str) -> bool {
+    let (hash, name) = path.split_once('/').map_or((None, path), |(h, n)| (Some(h), n));
+    hash.is_none_or(|h| h.len() == 40 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+        && (1..=80).contains(&name.len())
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+        && !name.contains("..")
+        && [".jpg", ".jpeg", ".png"].iter().any(|e| name.ends_with(e))
+}
+
+/// The pictures the app list names for the apps in `want`; an app without any is not in the answer, a damaged entry is skipped.
+pub fn library_art(data: &[u8], want: &HashSet<u32>) -> Result<HashMap<u32, LibraryArt>, String> {
+    let mut out = HashMap::new();
+    let mut left = want.len();
+    if left == 0 {
+        return Ok(out);
+    }
+    each_app(
+        data,
+        |id| want.contains(&id),
+        |appid, r, strings| {
+            if let Ok(root) = bin_object(r, strings, 0) {
+                let root = Vdf::Obj(root);
+                let of = |kind: &str| -> Vec<String> {
+                    let files = root.path(&["appinfo", "common", "library_assets_full", kind]);
+                    let in_size = |size: &str| {
+                        let by_language = files?.get(size)?;
+                        let first = || by_language.children().iter().filter(|(_, v)| v.as_str().is_some()).min_by_key(|(k, _)| k.to_ascii_lowercase());
+                        by_language.get_str("english").or_else(|| first()?.1.as_str())
+                    };
+                    ["image2x", "image"].iter().filter_map(|s| in_size(s)).filter(|p| art_path_ok(p)).map(String::from).collect()
+                };
+                let art = LibraryArt { cover: of("library_capsule"), hero: of("library_hero"), logo: of("library_logo") };
+                if art != LibraryArt::default() {
+                    out.insert(appid, art);
+                }
+            }
+            left -= 1;
+            left > 0
+        },
+    )?;
     Ok(out)
 }
 
 /// The `appinfo` tree of one app (`common`, `config`, `depots`); the others are skipped without being decoded.
 pub fn appinfo_entry(data: &[u8], appid: u32) -> Option<Vdf> {
     let mut found = None;
-    each_app(data, Some(appid), |_, r, strings| found = bin_object(r, strings, 0).ok().and_then(|root| Vdf::Obj(root).get("appinfo").cloned())).ok()?;
+    let read = |_, r: &mut Rd, strings: Option<&[&[u8]]>| {
+        found = bin_object(r, strings, 0).ok().and_then(|root| Vdf::Obj(root).get("appinfo").cloned());
+        false
+    };
+    each_app(data, |id| id == appid, read).ok()?;
     found
 }
 
-/// Calls `f` with the body of every app, or of `only` that one.
-fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Option<&[&[u8]]>)) -> Result<(), String> {
+/// Calls `f` with the body of every app in `want`, until it answers false; the others are stepped over.
+fn each_app(data: &[u8], want: impl Fn(u32) -> bool, mut f: impl FnMut(u32, &mut Rd, Option<&[&[u8]]>) -> bool) -> Result<(), String> {
     let mut r = Rd { b: data, p: 0 };
     let magic = r.u32()?;
     if magic >> 8 != 0x075644 {
@@ -343,7 +405,7 @@ fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Opti
     }
     let version = magic & 0xff;
     if version == 0x2a {
-        return each_app_split(r, only, f);
+        return each_app_split(r, want, f);
     }
     if !(0x27..=0x29).contains(&version) {
         return Err(format!("unsupported appinfo version {version:#x}"));
@@ -368,12 +430,11 @@ fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Opti
         let Ok(size) = r.u32() else { break };
         let size = size as usize;
         let Ok(body) = r.take(size) else { break };
-        if size < hdr || only.is_some_and(|o| o != appid) {
+        if size < hdr || !want(appid) {
             continue;
         }
         let mut br = Rd { b: &body[hdr..], p: 0 };
-        f(appid, &mut br, strings.as_deref());
-        if only.is_some() {
+        if !f(appid, &mut br, strings.as_deref()) {
             break;
         }
     }
@@ -383,7 +444,7 @@ fn each_app(data: &[u8], only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Opti
 /// Version 42 (first seen in December 2026): `appcache/appinfo/appinfo_00.vdf` to `appinfo_ff.vdf`, each with some of the apps. After the
 /// magic: universe, number of this file, number of files, apps, bytes of the index, strings, bytes of the strings, bytes of the data,
 /// checksum (8 bytes). Then the index, the strings, the data. An index entry is app id, offset, size, bytes that follow in the entry.
-fn each_app_split(mut r: Rd, only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, Option<&[&[u8]]>)) -> Result<(), String> {
+fn each_app_split(mut r: Rd, want: impl Fn(u32) -> bool, mut f: impl FnMut(u32, &mut Rd, Option<&[&[u8]]>) -> bool) -> Result<(), String> {
     /// The checksum in front of an app's tree.
     const SUM: usize = 20;
     r.take(12)?;
@@ -399,14 +460,11 @@ fn each_app_split(mut r: Rd, only: Option<u32>, mut f: impl FnMut(u32, &mut Rd, 
     for _ in 0..apps {
         let (appid, at, size, more) = (index.u32()?, index.u32()? as usize, index.u32()? as usize, index.u32()? as usize);
         index.take(more)?;
-        if only.is_some_and(|o| o != appid) {
+        if !want(appid) {
             continue;
         }
         let body = at.checked_add(size).and_then(|end| data.get(at..end)).and_then(|b| b.get(SUM..));
-        if let Some(b) = body {
-            f(appid, &mut Rd { b, p: 0 }, Some(&strings));
-        }
-        if only.is_some() {
+        if body.is_some_and(|b| !f(appid, &mut Rd { b, p: 0 }, Some(&strings))) {
             break;
         }
     }
@@ -484,6 +542,105 @@ mod tests {
         assert_eq!(appinfo_entry(&file, 480).unwrap().path(&["common", "name"]).unwrap().as_str(), Some("Two"));
         assert!(appinfo_entry(&file, 5).is_none() && appinfo_entry(&file, 490).is_none());
         assert!(parse_appinfo(&file[..60]).is_err());
+    }
+
+    /// A binary tree with its keys collected into the string table.
+    fn write_tree(v: &[(String, Vdf)], keys: &mut Vec<String>, out: &mut Vec<u8>) {
+        for (k, v) in v {
+            let at = keys.iter().position(|x| x == k).unwrap_or_else(|| {
+                keys.push(k.clone());
+                keys.len() - 1
+            }) as u32;
+            match v {
+                Vdf::Str(s) => kv_str(out, at, s),
+                Vdf::Obj(o) => {
+                    out.push(0);
+                    out.extend(at.to_le_bytes());
+                    write_tree(o, keys, out);
+                }
+            }
+        }
+        out.push(8);
+    }
+
+    /// The same apps as one version 41 file and as one part of version 42.
+    fn app_lists(apps: &[(u32, &str)]) -> [Vec<u8>; 2] {
+        let (mut keys, mut bodies) = (Vec::new(), Vec::new());
+        for (id, text) in apps {
+            let Vdf::Obj(tree) = parse_text(text).unwrap() else { panic!() };
+            let mut b = Vec::new();
+            write_tree(&tree, &mut keys, &mut b);
+            bodies.push((*id, b));
+        }
+        let table: Vec<u8> = keys.iter().flat_map(|s| s.bytes().chain([0])).collect();
+        let mut v41 = [0x0756_4429u32.to_le_bytes(), 1u32.to_le_bytes()].concat();
+        let entries: Vec<u8> =
+            bodies.iter().flat_map(|(id, b)| [&id.to_le_bytes()[..], &(b.len() as u32 + 60).to_le_bytes(), &[0; 60], b].concat()).chain([0; 4]).collect();
+        v41.extend((16 + entries.len() as u64).to_le_bytes());
+        v41.extend(entries);
+        v41.extend((keys.len() as u32).to_le_bytes());
+        v41.extend(&table);
+        let (mut index, mut data) = (Vec::new(), Vec::new());
+        for (id, b) in &bodies {
+            for n in [*id, data.len() as u32, b.len() as u32 + 20, 0] {
+                index.extend(n.to_le_bytes());
+            }
+            data.extend([7; 20]);
+            data.extend(b);
+        }
+        let mut v42 = 0x0756_442au32.to_le_bytes().to_vec();
+        for n in [1, 0, 1, bodies.len(), index.len(), keys.len(), table.len(), data.len(), 0, 0] {
+            v42.extend((n as u32).to_le_bytes());
+        }
+        v42.extend([index, table, data].concat());
+        [v41, v42]
+    }
+
+    #[test]
+    fn library_art_names_the_pictures_of_the_wanted_apps() {
+        let h = "0123456789abcdef0123456789abcdef01234567";
+        let app = |assets: &str| format!(r#""appinfo" {{ "appid" "1" "common" {{ "name" "X" "library_assets_full" {{ {assets} }} }} }}"#);
+        let full = app(&format!(
+            r#""library_capsule" {{ "image" {{ "english" "{h}/c.jpg" "french" "{h}/cf.jpg" }} "image2x" {{ "french" "{h}/cf2.jpg" "english" "{h}/c2.jpg" }} }}
+               "library_hero" {{ "image" {{ "russian" "hr.jpg" "german" "hg.jpg" }} }}
+               "library_logo" {{ "image2x" {{ "english" "../x.png" }} "image" {{ "english" "logo.png" }} "logo_position" {{ "width_pct" "50" }} }}"#
+        ));
+        let bad = app(r#""library_capsule" { "image" { "english" "a/b/c.png" } "image2x" { "english" "https://evil.example/x.png" } } "library_hero" "x""#);
+        let plain = r#""appinfo" { "common" { "name" "Y" } }"#;
+        let files = app_lists(&[(10, &full), (20, &bad), (30, plain), (40, &full)]);
+        for f in &files {
+            let m = library_art(f, &HashSet::from([10, 20, 30, 50])).unwrap();
+            assert_eq!(m.len(), 1, "unusable and missing ones are left out, 40 was not asked for");
+            let a = &m[&10];
+            assert_eq!(a.cover, [format!("{h}/c2.jpg"), format!("{h}/c.jpg")]);
+            assert_eq!((a.hero.clone(), a.logo.clone()), (vec!["hg.jpg".to_string()], vec!["logo.png".to_string()]));
+            assert_eq!(parse_appinfo(f).unwrap().len(), 4);
+            assert!(library_art(f, &HashSet::new()).unwrap().is_empty());
+        }
+        let split = files[1].len();
+        // the first entry is damaged, the last one is still read
+        let mut torn = files[1].clone();
+        let at = torn.windows(20).position(|w| w == [7; 20]).unwrap() + 20;
+        assert!(at < split);
+        torn[at] = 0x55;
+        let m = library_art(&torn, &HashSet::from([10, 40])).unwrap();
+        assert_eq!(m.keys().collect::<Vec<_>>(), [&40]);
+        assert!(library_art(b"nonsense-data-here", &HashSet::from([1])).is_err());
+    }
+
+    #[test]
+    fn only_pictures_in_the_folder_of_the_app_are_named() {
+        let h = "0123456789abcdef0123456789abcdef01234567";
+        for ok in ["logo.png", "library_600x900.jpg", &format!("{h}/library_capsule_2x.jpg"), "a-b.jpeg"] {
+            assert!(art_path_ok(ok), "{ok}");
+        }
+        let long = format!("{}.jpg", "a".repeat(80));
+        let upper = format!("{}/a.jpg", h.to_uppercase());
+        for bad in ["", "../x.png", "a/b/c.png", "https://evil.example/x.png", "a..b.png", "x.gif", "x.png?y", "x y.png", "/x.png", "abc/x.png", &long, &upper]
+        {
+            assert!(!art_path_ok(bad), "{bad}");
+        }
+        assert!(!art_path_ok(&format!("{h}/{h}/x.png")) && !art_path_ok(&format!("{h}/")));
     }
 
     #[test]
