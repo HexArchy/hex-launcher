@@ -18,6 +18,9 @@ test('without the feature nobody is asked', async () => {
   set({ platform: { features: { ingame: false } } });
   await open('steam:7');
   assert.deepEqual([asked, ingameItem('steam:7')], [[], null]);
+  set({ platform: null });   // the question what this PC can do has failed
+  await open('steam:6');
+  assert.deepEqual([asked, ingameItem('steam:6')], [[], null]);
 });
 
 test('with it the row names what holds for this game', async () => {

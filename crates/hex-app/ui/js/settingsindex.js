@@ -207,9 +207,10 @@ export function findSettings(query, max = 5) {
   return found.length || query.trim().length < 4 ? found : find(swapLayout(query), max);   // the other keyboard layout: "pder" is "звук"
 }
 function find(query, max) {
+  // while Hex's own overlay is switched off its words do not even count as known: "overlay sound" finds what it found without it
   const q = meant(asked(query)).map((x, i, all) => ({ ...x, next: i < all.length - 1, last: i > 0 && i === all.length - 1 })), whole = q.map((x) => x.w).join(' ');
   if (!q.length || (whole.length < 3 && !(CJK.test(whole) && whole.length > 1) && !/^(?:ии|ai|тв|tv|pc|пк)$/.test(whole))) return [];
-  const all = lines(), hits = [], named = new Map();
+  const all = feature('ingame') ? lines() : lines().filter((l) => l.page !== 'ingame' && l.row !== 'nav-ingame'), hits = [], named = new Map();
   const fits = all.map((l) => q.map((x) => Math.max(best(x, l.own), best(x, l.alias), 0.85 * best(x, l.more))));
   // a word that many lines know says less
   const weight = q.map((_, i) => { const n = fits.filter((f) => f[i]).length; return n ? 1 / (1 + Math.log(n)) : 0; });
