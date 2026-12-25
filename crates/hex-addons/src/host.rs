@@ -2,7 +2,7 @@
 //! `hex.*` call passes through ([`AddonHost::call`]).
 
 use crate::content::{self, Item, ItemRules, Launch, NoLaunch, Policy};
-use crate::explain::{self, Around, List};
+use crate::explain::{self, List};
 use crate::manifest::{ext_of, is_image_path, safe_rel_path, Contributes, Manifest, Text};
 use crate::net;
 use crate::package;
@@ -203,6 +203,8 @@ pub struct AddonInfo {
     pub description: Text,
     pub icon: Option<String>,
     pub has_entry: bool,
+    /// The name of the script, for messages about a line of it.
+    pub entry: Option<String>,
     /// Folders the user picked for this addon's programs.
     pub exe_roots: Vec<String>,
     /// Built-in integrations this addon can replace (`overrides` in the manifest).
@@ -585,6 +587,7 @@ impl AddonHost {
             description: m.description.clone(),
             icon: m.icon.clone(),
             has_entry: m.entry.is_some(),
+            entry: m.entry.clone(),
             exe_roots: st.exe_roots.clone(),
             overrides: m.overrides.clone(),
             enabled: st.enabled,
@@ -1409,7 +1412,7 @@ impl AddonHost {
             "library" => explain::list(List::ProviderGames, value, a),
             "storeData" => explain::list(List::Offers, value, a),
             "launch" => explain::no_launch(value.get("launch").unwrap_or(&Value::Null), a.policy).into_iter().collect(),
-            _ => Vec::new(),
+            _ => explain::art(value, a),
         });
         match Capability::parse(cap) {
             Some(Capability::Library) => Ok(to_json(&providers::sanitize_games(value, &policy))),

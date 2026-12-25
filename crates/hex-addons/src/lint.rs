@@ -4,6 +4,7 @@
 use crate::manifest::{ext_of, Manifest, MANIFEST_FILE};
 use crate::package::{self, ALLOWED_EXTS, MAX_FILE};
 use crate::perms::{event_need, Permission, EVENTS, HOST_METHODS};
+use crate::shape::{self, Places};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
@@ -21,6 +22,7 @@ pub enum Level {
 pub struct Problem {
     pub level: Level,
     pub file: String,
+    pub line: Option<usize>,
     pub field: Option<String>,
     pub message: String,
     pub hint: Option<String>,
@@ -37,46 +39,16 @@ pub struct Report {
 
 impl Report {
     pub(crate) fn add(&mut self, level: Level, file: &str, field: Option<&str>, message: impl Into<String>, hint: Option<String>) {
+        self.add_at(level, file, None, field, message, hint);
+    }
+
+    pub(crate) fn add_at(&mut self, level: Level, file: &str, line: Option<usize>, field: Option<&str>, message: impl Into<String>, hint: Option<String>) {
         if self.problems.len() < 40 {
-            self.problems.push(Problem { level, file: file.into(), field: field.map(Into::into), message: message.into(), hint });
+            self.problems.push(Problem { level, file: file.into(), line, field: field.map(Into::into), message: message.into(), hint });
         }
     }
 }
 
-pub(crate) const TOP: [&str; 14] = [
-    "$schema",
-    "id",
-    "name",
-    "version",
-    "apiVersion",
-    "author",
-    "description",
-    "icon",
-    "entry",
-    "permissions",
-    "overrides",
-    "contributes",
-    "updateUrl",
-    "whatsNew",
-];
-pub(crate) const CONTRIBUTES: [&str; 16] = [
-    "homeSections",
-    "gameActions",
-    "librarySources",
-    "themes",
-    "settings",
-    "provider",
-    "gamePanels",
-    "storeSources",
-    "metadata",
-    "wallpapers",
-    "launchHooks",
-    "commands",
-    "tasks",
-    "stores",
-    "events",
-    "locales",
-];
 pub(crate) const PERMISSIONS: [&str; 20] = [
     "storage",
     "notifications",
@@ -115,7 +87,7 @@ fn distance(a: &str, b: &str) -> usize {
 }
 
 /// `Did you mean "x"?` for a close enough name.
-pub(crate) fn near<'a>(word: &str, known: impl IntoIterator<Item = &'a str>) -> Option<String> {
+pub fn near<'a>(word: &str, known: impl IntoIterator<Item = &'a str>) -> Option<String> {
     let best = known.into_iter().filter(|k| !k.is_empty()).map(|k| (distance(word, k), k)).min()?;
     (best.0 <= 3 && best.0 < best.1.len()).then(|| format!("Did you mean \"{}\"?", best.1))
 }
@@ -127,6 +99,7 @@ pub fn check_folder(dir: &Path) -> Report {
         r.add(Level::Error, "", None, "this is not a folder", None);
         return r;
     }
+    let mut places = Places::default();
     let raw = match std::fs::metadata(dir.join(MANIFEST_FILE)).map_err(|e| e.to_string()) {
         Ok(m) if m.len() > 256 * 1024 => Err("the file is too large".to_string()),
         Ok(_) => std::fs::read_to_string(dir.join(MANIFEST_FILE)).map_err(|e| e.to_string()),
@@ -137,10 +110,13 @@ pub fn check_folder(dir: &Path) -> Report {
             r.add(Level::Error, MANIFEST_FILE, None, "the file is missing", Some("Every add-on needs hexaddon.json at the top of its folder.".into()));
         }
         Err(e) => r.add(Level::Error, MANIFEST_FILE, None, e, Some("Save it as UTF-8 text.".into())),
-        Ok(text) => check_manifest(&text, &mut r),
+        Ok(text) => {
+            places = Places::of(&text);
+            check_manifest(&text, &places, &mut r);
+        }
     }
     check_files(dir, &mut r);
-    check_named(dir, &mut r);
+    check_named(dir, &places, &mut r);
     let has_error = |r: &Report| r.problems.iter().any(|p| p.level == Level::Error);
     if !has_error(&r) {
         match package::read_source(dir) {
@@ -156,15 +132,25 @@ pub fn check_folder(dir: &Path) -> Report {
         }
     }
     r.ok = !has_error(&r);
+    for p in r.problems.iter_mut().filter(|p| p.file == MANIFEST_FILE && p.line.is_none()) {
+        p.line = p.field.as_ref().and_then(|f| places.line(f));
+    }
     r
 }
 
-fn check_manifest(text: &str, r: &mut Report) {
+const JSON_HINT: &str = "JSON allows no comments and no comma after the last item, and every name is in double quotes.";
+
+/// `trailing comma at line 3 column 1` without the place, which stands beside it.
+fn json_fault(e: &serde_json::Error) -> String {
+    let what = e.to_string();
+    format!("not valid JSON at line {}, column {}: {}", e.line(), e.column(), what.split(" at line ").next().unwrap_or_default())
+}
+
+fn check_manifest(text: &str, places: &Places, r: &mut Report) {
     let v: Value = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
         Ok(v) => v,
         Err(e) => {
-            let hint = "JSON allows no comments and no comma after the last item, and every name is in double quotes.";
-            r.add(Level::Error, MANIFEST_FILE, None, format!("not valid JSON at line {}, column {}", e.line(), e.column()), Some(hint.into()));
+            r.add_at(Level::Error, MANIFEST_FILE, Some(e.line()), None, json_fault(&e), Some(JSON_HINT.into()));
             return;
         }
     };
@@ -174,57 +160,60 @@ fn check_manifest(text: &str, r: &mut Report) {
     };
     r.id = o.get("id").and_then(Value::as_str).map(str::to_string);
     r.version = o.get("version").and_then(Value::as_str).map(str::to_string);
-    let before = r.problems.len();
-    for k in o.keys().filter(|k| !TOP.contains(&k.as_str())) {
-        r.add(Level::Error, MANIFEST_FILE, Some(k), "unknown field", near(k, TOP));
+    let taken = Manifest::read(text);
+    for (field, message, hint) in if taken.is_ok() { Vec::new() } else { shape::wrong(&v) } {
+        // the fields every manifest has: with the example that fits exactly there
+        let example =
+            [("id", "\"dev.yourname.my-addon\""), ("name", "\"My add-on\""), ("version", "\"1.0.0\""), ("apiVersion", "2"), ("author", "\"Your name\"")];
+        let hint = example.iter().find(|(k, _)| *k == field).map(|(k, e)| format!("Write \"{k}\": {e}")).or(hint);
+        r.add(Level::Error, MANIFEST_FILE, Some(&field), message, hint);
     }
-    for (k, example) in
-        [("id", "\"dev.yourname.my-addon\""), ("name", "\"My add-on\""), ("version", "\"1.0.0\""), ("apiVersion", "2"), ("author", "\"Your name\"")]
-    {
-        match o.get(k) {
-            None => r.add(Level::Error, MANIFEST_FILE, Some(k), "required field is missing", Some(format!("Add \"{k}\": {example}"))),
-            Some(x) if k == "apiVersion" && x.as_u64().is_none() => {
-                r.add(Level::Error, MANIFEST_FILE, Some(k), "must be a whole number, without quotes", Some(format!("\"apiVersion\": {example}")));
-            }
-            Some(x) if matches!(k, "id" | "version" | "author") && !x.is_string() => {
-                r.add(Level::Error, MANIFEST_FILE, Some(k), "must be text in double quotes", Some(format!("\"{k}\": {example}")));
-            }
-            _ => {}
-        }
+    if taken.is_err() && o.get("apiVersion").is_some_and(|x| x.as_u64().is_none()) {
+        r.add(Level::Error, MANIFEST_FILE, Some("apiVersion"), "must be a whole number, without quotes", Some("Write \"apiVersion\": 2".into()));
     }
-    if let Some(p) = o.get("permissions").and_then(Value::as_array) {
-        for x in p {
-            let Some(s) = x.as_str() else {
-                r.add(Level::Error, MANIFEST_FILE, Some("permissions"), "every permission is text in double quotes", None);
-                continue;
+    let list = |v: Option<&Value>| v.and_then(Value::as_array).cloned().unwrap_or_default();
+    for (i, x) in list(o.get("permissions")).iter().enumerate() {
+        let line = places.line(&format!("permissions.{i}"));
+        let Some(s) = x.as_str() else {
+            r.add_at(Level::Error, MANIFEST_FILE, line, Some("permissions"), "every permission is text in double quotes", None);
+            continue;
+        };
+        if Permission::parse(s).is_none() {
+            let hint = if s.starts_with("net") {
+                Some("Write the host only, like \"net:api.example.com\" or \"net:*.example.com\": no https://, no path, no local address.".into())
+            } else {
+                near(s, PERMISSIONS).or_else(|| Some(format!("One of {}, net:<host>, override:<store>", PERMISSIONS.join(", "))))
             };
-            if Permission::parse(s).is_none() {
-                let hint = if s.starts_with("net") {
-                    Some("Write the host only, like \"net:api.example.com\" or \"net:*.example.com\": no https://, no path, no local address.".into())
-                } else {
-                    near(s, PERMISSIONS)
+            r.add_at(Level::Error, MANIFEST_FILE, line, Some("permissions"), format!("unknown permission \"{s}\""), hint);
+        }
+    }
+    for (i, e) in list(o.get("contributes").and_then(|c| c.get("events"))).iter().enumerate() {
+        if let Some(e) = e.as_str().filter(|e| event_need(e).is_none()) {
+            let hint = near(e, EVENTS.iter().map(|x| x.0)).unwrap_or_else(|| format!("One of {}", EVENTS.map(|x| x.0).join(", ")));
+            let line = places.line(&format!("contributes.events.{i}"));
+            r.add_at(Level::Error, MANIFEST_FILE, line, Some("contributes.events"), format!("unknown event \"{e}\""), Some(hint));
+        }
+    }
+    // the manifest parser of Hex has the last word
+    let friendly = r.problems.len();
+    match taken {
+        Ok(m) => {
+            for e in m.problems() {
+                let told = |text: &str| r.problems[..friendly].iter().any(|p| p.message.contains(text) || p.hint.as_ref().is_some_and(|h| h.contains(text)));
+                let hint = match e.message.split_once(" is required by ") {
+                    // "home.section" is written there, and the hint about it said the right name
+                    Some((p, _)) if told(&format!("\"{p}\"")) => continue,
+                    Some((p, _)) => Some(format!("Add \"{p}\" to \"permissions\".")),
+                    None => None,
                 };
-                r.add(Level::Error, MANIFEST_FILE, Some("permissions"), format!("unknown permission \"{s}\""), hint);
+                if e.message.starts_with("unknown permission") || e.message.starts_with("unknown event") {
+                    continue;
+                }
+                r.add(Level::Error, MANIFEST_FILE, Some(e.field.as_str()), e.message, hint);
             }
         }
-    }
-    if let Some(c) = o.get("contributes").and_then(Value::as_object) {
-        for k in c.keys().filter(|k| !CONTRIBUTES.contains(&k.as_str())) {
-            r.add(Level::Error, MANIFEST_FILE, Some(&format!("contributes.{k}")), "unknown field", near(k, CONTRIBUTES));
-        }
-        for e in c.get("events").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            if event_need(e).is_none() {
-                r.add(Level::Error, MANIFEST_FILE, Some("contributes.events"), format!("unknown event \"{e}\""), near(e, EVENTS.iter().map(|x| x.0)));
-            }
-        }
-    }
-    if r.problems.len() == before {
-        // the friendly checks found nothing: the real parser has the last word
-        if let Err(e) = Manifest::parse(text) {
-            let hint = if e.message.contains("is required by") { Some("Add it to \"permissions\".".to_string()) } else { None };
-            let field = if e.field == "manifest" { None } else { Some(e.field.as_str()) };
-            r.add(Level::Error, MANIFEST_FILE, field, e.message.clone(), hint);
-        }
+        Err(e) if friendly == 0 => r.add(Level::Error, MANIFEST_FILE, None, e.message, None),
+        Err(_) => {}
     }
 }
 
@@ -259,22 +248,25 @@ fn check_files(dir: &Path, r: &mut Report) {
 }
 
 /// The files the manifest names: is each there, and can the language files be read?
-fn check_named(dir: &Path, r: &mut Report) {
+fn check_named(dir: &Path, places: &Places, r: &mut Report) {
     let Some(m) = std::fs::read_to_string(dir.join(MANIFEST_FILE)).ok().and_then(|t| Manifest::parse(&t).ok()) else { return };
     let c = &m.contributes;
     let named = [("entry", m.entry.as_ref()), ("icon", m.icon.as_ref())].into_iter().filter_map(|(f, p)| Some((f, p?)));
     let named = named.chain(c.wallpapers.iter().map(|w| ("contributes.wallpapers", &w.image))).chain(c.locales.values().map(|p| ("contributes.locales", p)));
     for (field, path) in named {
         if !dir.join(path).is_file() {
-            r.add(Level::Error, path, None, "the file is missing", Some(format!("\"{field}\" in hexaddon.json names it.")));
+            r.add(Level::Error, path, None, "the file is missing", {
+                let line = places.line(field).map(|l| format!(" (line {l})")).unwrap_or_default();
+                Some(format!("\"{field}\" in hexaddon.json names it{line}. Put the file there, or take the line out."))
+            });
         } else if field == "contributes.locales" && std::fs::metadata(dir.join(path)).is_ok_and(|m| m.len() <= MAX_FILE) {
             let text = std::fs::read_to_string(dir.join(path)).unwrap_or_default();
             match serde_json::from_str::<Value>(&text) {
                 Ok(v) if v.is_object() => {}
                 Ok(_) => r.add(Level::Error, path, None, "the file must be one JSON object: { \"key\": \"text\" }", None),
                 Err(e) => {
-                    let hint = "JSON allows no comments and no comma after the last item, and every name is in double quotes. Save it as UTF-8 without a byte order mark.";
-                    r.add(Level::Error, path, None, format!("not valid JSON at line {}, column {}", e.line(), e.column()), Some(hint.into()));
+                    let hint = format!("{JSON_HINT} Save it as UTF-8 without a byte order mark.");
+                    r.add_at(Level::Error, path, Some(e.line()), None, json_fault(&e), Some(hint));
                 }
             }
         }
@@ -310,6 +302,16 @@ fn mentions(code: &str, name: &str) -> bool {
     ['\'', '"', '`'].iter().any(|q| code.contains(&format!("{q}{name}{q}")))
 }
 
+/// The names a script hands to `hex.on(` or `hex.events.on(` as a plain literal, and where.
+fn calls<'a>(code: &'a str, call: &'static str) -> impl Iterator<Item = (&'a str, usize)> {
+    code.match_indices(call).filter_map(move |(i, _)| {
+        let rest = code[i + call.len()..].trim_start();
+        let q = rest.chars().next().filter(|q| matches!(q, '\'' | '"' | '`'))?;
+        let name = rest[1..].split(q).next()?;
+        (name.len() < 60 && !name.contains(['\n', '$', '\\'])).then_some((name, i))
+    })
+}
+
 /// Hints from the text of the script. It is a text search, not a parser, so everything here is a warning at most.
 fn check_code(p: &package::Package, r: &mut Report) {
     let m = &p.manifest;
@@ -318,12 +320,13 @@ fn check_code(p: &package::Package, r: &mut Report) {
     let Some(entry) = &m.entry else { return };
     let Some(code) = p.files.iter().find(|(f, _)| f == entry).and_then(|(_, b)| std::str::from_utf8(b).ok()) else { return };
     // whole-line comments often name what the script does not use
-    let code: String = code.lines().filter(|l| !l.trim_start().starts_with("//")).flat_map(|l| [l, "\n"]).collect();
+    let code: String = code.lines().flat_map(|l| [if l.trim_start().starts_with("//") { "" } else { l }, "\n"]).collect();
     let code = code.as_str();
+    let line = |i: usize| Some(code[..i].matches('\n').count() + 1);
+    let line_of = |what: &str| code.find(what).and_then(line);
     let caps = c.provider.as_ref().map(|d| d.capabilities.clone()).unwrap_or_default();
     let store = |cap: &str| c.stores.iter().any(|s| s.capabilities.iter().any(|x| x == cap));
-    let mut wanted: Vec<(String, String)> = Vec::new();
-    for (on, handler, field) in [
+    let mut handlers = vec![
         (!c.home_sections.is_empty(), "home.section", "homeSections"),
         (!c.game_actions.is_empty(), "game.action", "gameActions"),
         (!c.library_sources.is_empty(), "library.games", "librarySources"),
@@ -344,18 +347,49 @@ fn check_code(p: &package::Package, r: &mut Report) {
         (store("cancel"), "store.cancel", "stores"),
         (store("move"), "store.move", "stores"),
         (store("progress"), "store.downloads", "stores"),
-    ] {
-        if on {
-            wanted.push((handler.into(), field.into()));
+    ];
+    let cap = |c: &str| caps.iter().any(|x| x == c);
+    handlers.extend([
+        (!c.home_sections.is_empty(), "tile.activate", "homeSections"),
+        (cap("library"), "provider.library", "provider"),
+        (cap("launch"), "provider.launch", "provider"),
+        (cap("art"), "provider.art", "provider"),
+        (cap("storeData"), "provider.storeData", "provider"),
+    ]);
+    debug_assert_eq!(handlers.len(), HOST_METHODS.len());
+    let mut silent: Vec<(&str, Vec<&str>)> = Vec::new();
+    for (_, handler, field) in handlers.iter().filter(|(on, h, _)| *on && *h != "tile.activate" && !mentions(code, h)) {
+        match silent.iter_mut().find(|(f, _)| f == field) {
+            Some((_, list)) => list.push(handler),
+            None => silent.push((field, vec![handler])),
         }
     }
-    wanted.extend(caps.iter().map(|c| (format!("provider.{c}"), "provider".to_string())));
-    for (h, field) in wanted {
-        debug_assert!(HOST_METHODS.contains(&h.as_str()), "{h}");
-        if !mentions(code, &h) {
-            let hint = format!("Add hex.on('{h}', async (request) => ...)");
-            r.add(Level::Warning, entry, Some(&format!("contributes.{field}")), format!("the script never answers '{h}'"), Some(hint));
-        }
+    for (field, list) in silent {
+        let hint = format!("Add hex.on('{}', async (request) => ...){}", list[0], if list.len() > 1 { ", and the others the same way" } else { "" });
+        let message = format!("the script never answers '{}'", list.join("', '"));
+        r.add_at(Level::Warning, entry, None, Some(&format!("contributes.{field}")), message, Some(hint));
+    }
+    for (name, at) in calls(code, "hex.on(") {
+        let (message, hint) = match handlers.iter().find(|(_, h, _)| *h == name) {
+            Some((true, ..)) => continue,
+            Some((false, _, field)) => {
+                let what = if *field == "stores" { "a capability of contributes.stores".to_string() } else { format!("contributes.{field}") };
+                (format!("Hex never asks for '{name}'"), format!("It is asked for only with {what} in hexaddon.json."))
+            }
+            None if event_need(name).is_some() => (format!("'{name}' is an event"), format!("Write hex.events.on('{name}', (data) => ...)")),
+            None => (format!("there is no '{name}' to answer"), near(name, HOST_METHODS).unwrap_or_else(|| format!("One of {}", HOST_METHODS.join(", ")))),
+        };
+        r.add_at(Level::Warning, entry, line(at), None, message, Some(hint));
+    }
+    for (name, at) in calls(code, "hex.events.on(").filter(|(n, _)| !c.events.iter().any(|e| e == n)) {
+        let (message, hint) = match event_need(name) {
+            Some(p) => (format!("'{name}' is not declared"), format!("Add it to \"contributes\": {{ \"events\": [...] }}, and \"{p}\" to \"permissions\".")),
+            None => {
+                let names = EVENTS.map(|x| x.0);
+                (format!("there is no event '{name}'"), near(name, names).unwrap_or_else(|| format!("One of {}", names.join(", "))))
+            }
+        };
+        r.add_at(Level::Warning, entry, line(at), None, message, Some(hint));
     }
     for e in c.events.iter().filter(|e| !mentions(code, e)) {
         r.add(
@@ -376,9 +410,10 @@ fn check_code(p: &package::Package, r: &mut Report) {
         ("hex.net.fetch", any_net, "net:<host>"),
     ] {
         if code.contains(used) && !ok {
-            r.add(
+            r.add_at(
                 Level::Warning,
                 entry,
+                line_of(used),
                 Some("permissions"),
                 format!("the script uses {} without the permission", used.trim_end_matches(['.', '('])),
                 Some(format!("Add \"{perm}\" to \"permissions\" in hexaddon.json.")),
@@ -388,39 +423,61 @@ fn check_code(p: &package::Package, r: &mut Report) {
     let activity = ["playtimeSeconds", "lastPlayed", ".favorite"].into_iter().find(|w| code.contains(w));
     if let Some(w) = activity.filter(|_| has(&Permission::GamesRead) && !has(&Permission::GamesActivity)) {
         let hint = "Add \"games.activity\" to \"permissions\" in hexaddon.json: without it the field is not there.";
-        r.add(Level::Warning, entry, Some("permissions"), format!("the script uses {} without the permission", w.trim_start_matches('.')), Some(hint.into()));
+        r.add_at(
+            Level::Warning,
+            entry,
+            line_of(w),
+            Some("permissions"),
+            format!("the script uses {} without the permission", w.trim_start_matches('.')),
+            Some(hint.into()),
+        );
     }
     if m.api_version < 2 {
         for used in ["hex.events.", "hex.log.", "hex.permissions.", "hex.refresh(", "hex.games.get("] {
             if code.contains(used) {
                 let what = used.trim_end_matches(['.', '(']);
-                r.add(Level::Warning, entry, None, format!("{what} needs API 2"), Some("Write \"apiVersion\": 2 in hexaddon.json.".into()));
+                r.add_at(Level::Warning, entry, line_of(used), None, format!("{what} needs API 2"), Some("Write \"apiVersion\": 2 in hexaddon.json.".into()));
             }
         }
     }
     let low = code.to_lowercase();
     if c.provider.is_none() {
         for link in ["steam://run", "steam://install", "steam://open", "?action=launch", "?action=install", "uplay://", "battlenet://"] {
-            if low.contains(link) {
-                r.add(Level::Warning, entry, None, format!("Hex does not open links like {link}"), Some(crate::links::REFUSED.into()));
+            if let Some(i) = low.find(link) {
+                r.add_at(
+                    Level::Warning,
+                    entry,
+                    Some(low[..i].matches('\n').count() + 1),
+                    None,
+                    format!("Hex does not open links like {link}"),
+                    Some(crate::links::REFUSED.into()),
+                );
             }
         }
     }
-    for line in code.lines().map(str::trim_start) {
+    for (n, line) in code.lines().map(str::trim_start).enumerate() {
         if line.starts_with("import ") || line.starts_with("export ") || line.contains("require(") {
             let hint = "An add-on is one script. Join the files with a bundler (for example esbuild --bundle).";
-            r.add(Level::Warning, entry, None, "import, export and require do not work", Some(hint.into()));
+            r.add_at(Level::Warning, entry, Some(n + 1), None, "import, export and require do not work", Some(hint.into()));
             break;
         }
     }
-    let bare_fetch = code.match_indices("fetch(").any(|(i, _)| !code[..i].ends_with(|c: char| c == '.' || c == '_' || c == '$' || c.is_alphanumeric()));
-    if bare_fetch {
-        r.add(Level::Warning, entry, None, "fetch() is not available", Some("Use hex.net.fetch(url) and declare the host as a net: permission.".into()));
-    }
-    if code.contains("document.") || code.contains("localStorage") {
-        r.add(
+    let bare_fetch = code.match_indices("fetch(").find(|(i, _)| !code[..*i].ends_with(|c: char| c == '.' || c == '_' || c == '$' || c.is_alphanumeric()));
+    if let Some((i, _)) = bare_fetch {
+        r.add_at(
             Level::Warning,
             entry,
+            line(i),
+            None,
+            "fetch() is not available",
+            Some("Use hex.net.fetch(url) and declare the host as a net: permission.".into()),
+        );
+    }
+    if let Some(l) = line_of("document.").or_else(|| line_of("localStorage")) {
+        r.add_at(
+            Level::Warning,
+            entry,
+            Some(l),
             None,
             "there is no page: document and localStorage do not exist",
             Some("Return data and Hex draws it; keep values with hex.storage.".into()),
@@ -477,6 +534,63 @@ mod tests {
     }
 
     #[test]
+    fn every_mistake_has_its_line_and_its_cure() {
+        let m = r#"{ "id": "dev.t.x", "name": "X", "version": "1.0",
+          "apiVersion": 2, "author": "a", "entry": "main.js",
+          "permissions": ["home.section",
+             "storage"],
+          "contributes": { "homeSections": [
+             { "id": "Bad Id", "title": "A" }],
+             "tasks": [{ "id": "t", "everyMinutes": 5 }],
+             "events": ["game.start"] } }"#;
+        let r = check("lines", &[("hexaddon.json", m), ("main.js", "")]);
+        let at = |what: &str| r.problems.iter().find(|p| p.message.contains(what)).unwrap_or_else(|| panic!("{what} in\n{}", text(&r))).line;
+        assert_eq!(at("semantic version"), Some(1));
+        assert_eq!(at("unknown permission"), Some(3));
+        assert_eq!(at("Bad Id"), Some(5));
+        assert_eq!(at("15 to 1440"), Some(7));
+        assert_eq!(at("unknown event"), Some(8));
+        assert_eq!(at("background is required"), Some(3));
+        assert!(!text(&r).contains("home.sections is required"), "the typo was named already\n{}", text(&r));
+    }
+
+    #[test]
+    fn the_script_is_told_what_hex_never_asks() {
+        let m = r#"{ "id": "dev.t.x", "name": "X", "version": "1.0.0", "apiVersion": 2, "author": "a", "entry": "main.js", "permissions": ["home.sections", "store.provider"],
+            "contributes": { "homeSections": [{ "id": "a", "title": "A" }], "stores": [{ "id": "s", "name": "S", "capabilities": ["library", "install"] }] } }"#;
+        let code = "// hex.on('nothing')\nhex.on('home.sections', f);\nhex.on(\n 'game.panel', f);\nhex.events.on('game.started', f);\nhex.on('game.stopped', f);\nhex.events.on('gone', f);";
+        let r = check("names", &[("hexaddon.json", m), ("main.js", code)]);
+        let t = text(&r);
+        for (line, needle) in [
+            (2, "there is no 'home.sections' to answer"),
+            (3, "Hex never asks for 'game.panel'"),
+            (5, "'game.started' is not declared"),
+            (6, "'game.stopped' is an event"),
+            (7, "there is no event 'gone'"),
+        ] {
+            assert!(r.problems.iter().any(|p| p.line == Some(line) && p.message.contains(needle)), "{line} {needle} in\n{t}");
+        }
+        assert!(t.contains("Did you mean \\\"home.section\\\"?"), "{t}");
+        assert!(t.contains("never answers 'store.library', 'store.install'"), "one line for one store\n{t}");
+    }
+
+    /// The list of the check is never the one that decides: what Hex takes has no error, what it refuses has one.
+    #[test]
+    fn the_check_and_hex_agree() {
+        let cases: Value = serde_json::from_str(include_str!("../tests/manifests.json")).unwrap();
+        for (list, good) in [("good", true), ("bad", false), ("hexOnly", false)] {
+            for case in cases[list].as_array().unwrap() {
+                let mut m = cases["base"].clone();
+                crate::sync::merge(&mut m, &case[1]);
+                let mut r = Report::default();
+                let t = m.to_string();
+                check_manifest(&t, &Places::of(&t), &mut r);
+                assert_eq!(r.problems.is_empty(), good, "{list}: {}\n{}", case[0], text(&r));
+            }
+        }
+    }
+
+    #[test]
     fn a_silent_contribution_and_a_missing_permission_are_warnings() {
         let m = r#"{ "id": "dev.t.x", "name": "X", "version": "1.0.0", "apiVersion": 2, "author": "a", "entry": "main.js", "permissions": ["home.sections", "events.games"],
             "contributes": { "homeSections": [{ "id": "a", "title": "A" }], "events": ["game.started"] } }"#;
@@ -494,7 +608,7 @@ mod tests {
     fn samples_and_template_pass_without_a_word() {
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut dirs: Vec<_> = std::fs::read_dir(base.join("examples/addons")).unwrap().flatten().map(|e| e.path()).collect();
-        dirs.push(base.join("sdk/template"));
+        dirs.extend(std::fs::read_dir(base.join("sdk/templates")).unwrap().flatten().map(|e| e.path()));
         for d in dirs {
             let r = check_folder(&d);
             assert!(r.ok && r.problems.is_empty(), "{d:?}\n{}", text(&r));

@@ -167,7 +167,7 @@ function onMessage(e) {
     case 'frame':
       api.addonsEntry(b.id).then((code) => {
         const a = addonById(b.id);
-        post(b, { t: 'boot', code, api: a ? a.apiVersion : 1, events: (a && a.contributes.events) || [], dev: state.addonDev });
+        post(b, { t: 'boot', code, api: a ? a.apiVersion : 1, events: (a && a.contributes.events) || [], dev: state.addonDev, file: a && a.entry });
       }).catch((err) => crash(b, 'entry: ' + errOf(err).message));
       break;
     case 'ready': clearTimeout(b.timer); b.isReady = true; b.up(); break;
@@ -504,7 +504,7 @@ export async function activateAddonGame(g) {
     if (x.refused) { toast(t('addon.linkRefused'), 5000); return true; }
     if (x.kind === 'deal') return true;   // an offer without a page
     const pressedAt = performance.now();
-    const r = await invoke(x.id, 'tile.activate', { section: x.source, item: x.itemId });
+    const r = await invoke(x.id, 'tile.activate', { section: x.source, item: x.itemId, lang: lang() });
     await applyResult(x.id, r, pressedAt);
   } catch (e) { console.warn('addon activate', e && e.message); toast(whyNot(e)); }
   return true;
@@ -538,7 +538,7 @@ export function gameActionRows() {
 export async function runGameAction(act, g) {
   const a = addonById(act.addon);
   const game = a && granted(a, 'games.read') ? { id: g.id, title: g.title, source: g.source, installed: !!g.installed } : { id: g.id }, pressedAt = performance.now();
-  try { await applyResult(act.addon, await invoke(act.addon, 'game.action', { action: act.id, game }), pressedAt); }
+  try { await applyResult(act.addon, await invoke(act.addon, 'game.action', { action: act.id, game, lang: lang() }), pressedAt); }
   catch (e) { console.warn('addon action', e && e.message); toast(whyNot(e)); }
 }
 

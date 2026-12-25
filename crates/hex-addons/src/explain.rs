@@ -366,6 +366,26 @@ pub(crate) fn metadata(v: &Value, a: &Around) -> Vec<String> {
     out
 }
 
+/// `{ cover, square, hero, logo, icon }` of a provider.
+pub(crate) fn art(v: &Value, a: &Around) -> Vec<String> {
+    const FIELDS: [&str; 5] = ["cover", "square", "hero", "logo", "icon"];
+    let mut out = Vec::new();
+    match v {
+        Value::Null => {}
+        Value::Object(o) => {
+            for (k, p) in o {
+                if FIELDS.contains(&k.as_str()) {
+                    picture(p, k, a, &mut out);
+                } else {
+                    out.push(format!("Hex does not know \"{k}\" here: the pictures are {}", FIELDS.join(", ")));
+                }
+            }
+        }
+        _ => out.push(format!("the answer is {}: Hex takes {{ {} }}", said(v), FIELDS.join(", "))),
+    }
+    out
+}
+
 /// The tree of a panel: every piece that is not drawn, by its place in it.
 pub(crate) fn panel(v: &Value, a: &Around) -> Vec<String> {
     const TYPES: [&str; 9] = ["stack", "heading", "text", "row", "badge", "progress", "image", "button", "divider"];

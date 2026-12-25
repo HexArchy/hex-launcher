@@ -34,6 +34,7 @@ pub mod ratelimit;
 pub mod registry;
 pub mod schema;
 pub mod semver;
+mod shape;
 pub mod sign;
 pub mod stops;
 pub mod storage;

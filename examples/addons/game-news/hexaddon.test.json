@@ -1,0 +1,16 @@
+{
+  "games": [
+    { "id": "steam:620", "title": "Portal 2", "installed": true, "lastPlayed": 1790000000 },
+    { "id": "steam:413150", "title": "Stardew Valley", "installed": true, "lastPlayed": 1780000000 },
+    { "id": "epic:abc", "title": "Not from Steam", "installed": true, "lastPlayed": 1795000000 }
+  ],
+  "web": {
+    "appid=620": {
+      "inTurn": [
+        { "appnews": { "newsitems": [{ "gid": "1", "title": "Portal 2 - Update", "tags": ["patchnotes"] }] } },
+        { "appnews": { "newsitems": [{ "gid": "2", "title": "A new chamber", "tags": [] }, { "gid": "1", "title": "Portal 2 - Update", "tags": ["patchnotes"] }] } }
+      ]
+    },
+    "appid=413150": { "appnews": { "newsitems": [{ "gid": "7", "title": "Version 1.7" }] } }
+  }
+}
