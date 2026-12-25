@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { searchTitles } from '../../crates/hex-app/ui/js/searchindex.js';
+import { within } from '../../crates/hex-app/ui/js/fuzzy.js';
 
 const TITLES = ['Grand Theft Auto V', 'Grand Theft Auto: San Andreas', 'Grand Theft Auto: Vice City', 'The Witcher 3: Wild Hunt', 'The Witcher 2: Assassins of Kings', 'Counter-Strike 2', 'DOOM Eternal', 'Room 13',
   'S.T.A.L.K.E.R.: Shadow of Chernobyl', 'Left 4 Dead 2', "Sid Meier's Civilization VI", "Baldur's Gate 3", 'Red Dead Redemption 2', 'Half-Life 2', 'DARK SOULS™ III', 'Final Fantasy VII Remake', 'Final Fantasy X',
@@ -30,6 +31,20 @@ test('a renamed game is found by both names', () => {
   for (const q of ['нитка', 'nitka', 'silksong', 'hollow knigt', 'hks']) assert.equal(find(q)[0], 'Нитка', q);
 });
 
+test('the distance between two words is the one of the plain table, however early it stops', () => {
+  const plain = (a, b) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i ? j ? 0 : i : j)));
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[a.length][b.length];
+  };
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n, word = () => Array.from({ length: rnd(9) }, () => 'abcdв'[rnd(5)]).join('');
+  for (let i = 0; i < 20000; i++) { const a = word(), b = word(), max = rnd(3); assert.equal(within(a, b, max), plain(a, b) <= max, `${a} ${b} ${max}`); }
+});
+
 test('the first result', () => {
   const bad = Object.entries(FIRST).filter(([q, want]) => search(q)[0] !== want).map(([q, want]) => `${q}: want ${want}, got ${search(q).slice(0, 3).join(' | ') || 'nothing'}`);
   assert.deepEqual(bad, []);
@@ -39,6 +54,13 @@ test('also finds', () => {
   assert.deepEqual(search('ведьмак').slice(1, 3), ['The Witcher 2: Assassins of Kings', 'The Witcher 3: Wild Hunt']);
   assert.ok(search('цшескук').includes('The Witcher 3: Wild Hunt'), 'wrong layout and a typo');
   assert.equal(search('grand theft').length, 3);
+});
+
+test('a short word in Cyrillic counts beside the rest of the title, never alone', () => {
+  const list = ['Rocket League', 'Red Dead Redemption 2', 'Alan Wake 2', 'Black Myth: Wukong', 'Dead Space', 'Dead Island 2', 'Dead Cells', 'League of Legends', 'Wildermyth', 'Redout', 'Alba: A Wildlife Adventure'].map((title) => ({ title }));
+  const find = (q) => searchTitles(q, list, (a, b) => a.title.localeCompare(b.title)).map((g) => g.title);
+  for (const [q, want] of Object.entries({ 'рокет лига': 'Rocket League', 'ред дед': 'Red Dead Redemption 2', 'ред дед 2': 'Red Dead Redemption 2', 'алан вейк': 'Alan Wake 2', 'блэк мит': 'Black Myth: Wukong', 'дед спейс': 'Dead Space' })) assert.deepEqual(find(q), [want], q);
+  for (const q of ['мит', 'вейк', 'дед', 'лига рокет', 'дед мит', 'алан дед', 'ред дед 3']) assert.deepEqual(find(q), [], q);
 });
 
 test('sure hits alone: no title that only sounds like it', () => {

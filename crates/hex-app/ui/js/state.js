@@ -2,7 +2,7 @@
 import { api } from './ipc.js';
 import { debounce } from './util.js';
 import { lang as uiLang, locale } from './i18n.js';
-import { matcher, rulesOf, needsData } from './rules.js';
+import { copyIn, matcher, rulesOf, needsData } from './rules.js';
 import { tileOfCopy, followTiles } from './copies.js';
 import { sortTitle } from './titlekey.js';
 
@@ -93,6 +93,7 @@ export const state = {
   env: null,           // get_environment
   family: null,        // family_state: PINs, the child profile, what waits for a PIN (js/family.js)
   scanFailed: false,
+  held: false,         // the last command came from a button that is held down, not from a new press
   input: 'mouse',      // last input device: mouse | kbd | pad (hint bar glyphs, on-screen keyboard)
   padSwap: false,      // "yes" is the right button on the pad in use
   padMouse: false,     // the pad works as a mouse in a store's window (js/pads.js)
@@ -395,15 +396,16 @@ export const filterNeedsData = (f = state.libFilter) => needsData(f) || needsDat
 /** Library list for the current segment / launcher / filters / sort. */
 export function libraryGames(f = state.libFilter, launcher = state.launcher) {
   const { segment, sort } = state;
-  const own = matcher(rulesOf(segment === 'installed' ? { ...f, installed: null } : f), ruleCtx());   // "not installed" stays set for the other tabs
+  const fits = matcher(rulesOf(segment === 'installed' ? { ...f, installed: null } : f), ruleCtx());   // "not installed" stays set for the other tabs
   const saved = f.smart ? matcher((smartById(f.smart) || {}).rules, ruleCtx()) : null;
   return state.games
     .filter((g) => {
-      if (!launcherOn(g.source) || (launcher && g.source !== launcher)) return false;
+      const own = launcher ? copyIn(g, launcher) : g;
+      if (!launcherOn(g.source) || !own) return false;
       if (!!g.hidden !== (segment === 'hidden')) return false;
-      if ((segment === 'installed' && !g.installed) || (segment === 'favorites' && !g.favorite)) return false;
+      if ((segment === 'installed' && !own.installed) || (segment === 'favorites' && !g.favorite)) return false;
       if (saved && (g.hidden || !saved(g))) return false;
-      return own(g);
+      return fits(g);
     })
     .sort(SORTS[sort] || cmpRecent);
 }

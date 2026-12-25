@@ -190,7 +190,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `profile_switch` | `{id, pin?}` | `null`; restarts the launcher |
 | `family_*` (16 commands) | see "Family" | the state of the PINs and child profiles |
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |
-| `get_data_notices` | none | `{kind, file}[]`: `restored`, `reset`, `undone`, `undoLost` |
+| `get_data_notices` | none | `{kind, file}[]`: `restored`, `mended`, `reset`, `undone`, `undoLost`. The page tells the worst one; `open_data` leaves a note of kind `data` for each (`title` = the kind, `key` = the file), which opens Backups |
 | `export_diagnostics` | `{text?}` | path of the redacted report in `backups/`, below what the user wrote when it could not be sent; also shown in the file manager |
 | `bug_report_preview` | none | `{version, os, diagnostics}`: everything a report would hold besides the user's text (`bugreport.rs`; free text goes through `scrub.rs`). Kept until the next one |
 | `send_bug_report` | `{text, withDiagnostics}` | report number; posts the previewed text to `hexlauncher.hexarch.me/report`, only on the user's press; an error when nothing was previewed |
@@ -811,7 +811,7 @@ interface AccountInfo {
 
 `Game` gets one more wire field `owned: boolean` (always present): true when the game is installed OR an account says it is bought. `installed` keeps its meaning
 (files on this PC). An owned-only game has `installed:false, owned:true`; a local scan and an account entry for the same game are ONE entry through the existing
-merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only; `installedCount` stays installed only.
+merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only, one with copies from several stores for each of them; `installedCount` stays installed only.
 UI filter "Только установленные / Все купленные" = `Settings.segment` `installed|all`; owned-only games appear in `all`.
 A game the account played through its Steam family (`family_shared`) has `family:true` and stays while Steam names it: not installed `owned:false`, installed `owned:true`, and never
 "in the library" for the store (`Game::is_bought`). Neither the flag nor a name known only from the family is synced or backed up.
@@ -938,7 +938,7 @@ Commands: `steam_accounts(light?) -> {available, running, active, accounts[{stea
 * **Steps** (`hex-accounts/src/steamentry.rs`): try the edit -> close Steam (the switch's own steps) -> read again, because Steam writes the file when it closes -> pictures into `config/grid` -> copy to `shortcuts.vdf.hex-bak`, new file by rename -> start Steam if it ran. A Steam that was closed stays closed.
 * **Whose is it**: Hex's entry has the launch option `--big-screen`; Hex's pictures (`crates/hex-app/steam`, drawn by `node tools/steam-art.mjs`) carry a text near their start. Undo takes off only those. An entry the user made by hand for the same program is not doubled or changed, it only gets the pictures it does not have. When Hex has moved, its entry gets the new path and keeps its number.
 
-### Shelves from Steam
+### Collections and favourites from Steam
 `steam_shelves_preview -> {favorites, hidden, collections[{name, games, partly}], leftOut} | null` (`null`: nothing Hex does not have already), `steam_shelves_take -> {favorites, hidden, collections, games}`, `steam_shelves_undo -> number of games`. UI: one row on the page of Steam (`ui/js/parts/shelvesrow.js`), only while there is something to add; refused in a child's profile. Mock: `&shelves`.
 * **Format** (`hex-platform/src/steam/collections.rs`): `userdata/<account>/config/cloudstorage/cloud-storage-namespace-<n>.json`, an array of `[key, {value, is_deleted}]` with JSON in `value`. The file is Valve's own and undocumented: an entry the code cannot follow is skipped. A collection Steam fills by a rule (`filterSpec`) holds only the games added by hand (`partly`).
 * **What is added** (`hex-store/src/shelves.rs`): only marks that are off, for every copy of the game; nothing is removed. A collection of the same name gets the games, a smart collection keeps its name and the list becomes "name (Steam)". The undo holds exactly what was off, in memory. The files are read when the page opens and at the press, never in the background, and never written.

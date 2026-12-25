@@ -91,6 +91,15 @@ struct Cache {
     at: i64,
 }
 
+/// The turn, when nobody has it now. One that ended in a panic is over too: it must not stop every later one.
+pub(crate) fn free(turn: &Mutex<()>) -> Option<std::sync::MutexGuard<'_, ()>> {
+    match turn.try_lock() {
+        Ok(g) => Some(g),
+        Err(std::sync::TryLockError::Poisoned(g)) => Some(g.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
 /// May the status of this platform's friends still be shown? A failure does not renew it, and a time in the future (the clock was set back) is old.
 fn is_fresh(c: &Cache, p: &str) -> bool {
     let Some(s) = c.status.get(p) else { return false };
@@ -245,6 +254,11 @@ impl Friends {
         let _ = persist::write_json_atomic(&self.dir.join("friends-cache.json"), c);
     }
 
+    /// The copy beside a file still holds what was just taken out of it.
+    fn drop_copy(&self, file: &str) {
+        let _ = std::fs::remove_file(persist::backup_path(&self.dir.join(file)));
+    }
+
     pub fn enabled(&self) -> bool {
         self.cfg().enabled
     }
@@ -393,6 +407,7 @@ impl Friends {
         c.status.remove(p);
         self.memory.clear();
         self.save_cache(&c);
+        self.drop_copy("friends-cache.json");
     }
 
     pub fn forget_all(&self) {
@@ -405,6 +420,8 @@ impl Friends {
         self.art.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.art_miss.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let _ = std::fs::remove_file(self.dir.join("friends-art.json"));
+        self.drop_copy("friends-cache.json");
+        self.drop_copy("friends-art.json");
     }
 
     pub fn has_friends_of(&self, p: &str) -> bool {
@@ -525,7 +542,7 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
                 return Ok(None);
             }
             let gate = acc.sync_lock(Source::Epic);
-            let Ok(_g) = gate.try_lock() else { return Ok(None) };
+            let Some(_g) = free(&gate) else { return Ok(None) };
             let http = UreqHttp::new(Source::Epic).map_err(|e| status_code(&e))?;
             let cred = acc.fresh_epic(&http).map_err(|e| status_code(&e))?;
             fr::fetch_epic(&http, &cred).map(|l| Some((l, Some("noPresence")))).map_err(|e| status_code(&e))
@@ -534,7 +551,7 @@ fn fetch_platform(app: &AppHandle, p: &str, interactive: bool, epoch: u64) -> Re
             // Beta: any failure is a quiet state; nothing is shown to the user about it.
             let Some(cred) = acc.credential(Source::Ea) else { return Ok(None) };
             let gate = acc.sync_lock(Source::Ea);
-            let Ok(_g) = gate.try_lock() else { return Ok(None) };
+            let Some(_g) = free(&gate) else { return Ok(None) };
             let http = UreqHttp::new(Source::Ea).map_err(|e| status_code(&e))?;
             fr::fetch_ea(&http, &cred).map(|l| Some((l, None))).map_err(|e| status_code(&e))
         }
@@ -653,7 +670,7 @@ fn ask(app: &AppHandle, interactive: bool, reread: bool) {
     if !f.enabled() {
         return;
     }
-    let Ok(_run) = f.run.try_lock() else { return };
+    let Some(_run) = free(&f.run) else { return };
     for p in PLATFORMS {
         if !f.platform_on(p) || !f.gate(p) {
             continue;
@@ -814,6 +831,13 @@ fn xbox_profile(app: &AppHandle) -> PathBuf {
     app.state::<AppState>().friends.dir.join("webview").join("friends-xbox")
 }
 
+/// The Microsoft session of the sign-in window goes. `false`: still there, and the next sign-in tries again before it opens.
+fn drop_xbox_session(app: &AppHandle) -> bool {
+    let profile = xbox_profile(app);
+    crate::webprofile::forget(app, &profile, &|host| hex_accounts::hosts::Provider::Xbox.owns(host))
+        && hex_accounts::accounts::remove_session_dir(&profile).is_ok()
+}
+
 fn xbox_sign_in_blocking(app: &AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     if st.friends.xbox_busy.swap(true, Ordering::SeqCst) {
@@ -902,6 +926,10 @@ fn xbox_code(app: &AppHandle, visible: bool) -> Result<Option<String>, String> {
 fn xbox_window(app: &AppHandle) -> Result<(), String> {
     use hex_accounts::xbox as xb;
     let st = app.state::<AppState>();
+    // A session left behind by an earlier sign-out would sign the old account straight back in.
+    if st.accounts.named_credential(xb::VAULT_KEY).is_none() && !drop_xbox_session(app) {
+        return Err("profile-locked".into());
+    }
     let Some(code) = xbox_code(app, true)? else { return Ok(()) };
     let http = UreqHttp::for_hosts(xb::API_HOSTS).map_err(|e| e.to_string())?;
     let cred = xb::exchange_code(&http, &code).map_err(|e| status_code(&e).to_string())?;
@@ -1095,14 +1123,16 @@ pub async fn friends_xbox_sign_out(app: AppHandle) -> CmdResult<ConfigView> {
         let _ = st.accounts.remove_named(hex_accounts::xbox::VAULT_KEY);
         *lock(&st.friends.xsts) = None;
         st.friends.forget("xbox");
-        // the Microsoft session of the sign-in window goes too
-        let profile = xbox_profile(&a2);
-        crate::webprofile::forget(&a2, &profile, &|host| hex_accounts::hosts::Provider::Xbox.owns(host));
-        let _ = std::fs::remove_dir_all(profile);
+        let gone = drop_xbox_session(&a2);
         let _ = a2.emit(EVENT, st.friends.count());
+        if gone {
+            Ok(())
+        } else {
+            Err("profile-locked".to_string())
+        }
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())??;
     Ok(config_view(&app))
 }
 
@@ -1293,6 +1323,17 @@ mod tests {
     }
 
     #[test]
+    fn a_look_that_panicked_does_not_stop_the_next_ones() {
+        let turn = Mutex::new(());
+        let fell = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _g = free(&turn).unwrap();
+            assert!(free(&turn).is_none(), "somebody has it");
+            panic!("meant to");
+        }));
+        assert!(fell.is_err() && free(&turn).is_some());
+    }
+
+    #[test]
     fn sign_out_and_off_remove_the_friends_from_disk() {
         let d = tmp("disk");
         let f = on(&d);
@@ -1303,8 +1344,15 @@ mod tests {
         f.forget("xbox");
         let text = std::fs::read_to_string(d.join("friends-cache.json")).unwrap();
         assert!(text.contains("Anna") && !text.contains("KnightX"));
+        let left = |name: &str| {
+            let files = std::fs::read_dir(&d).unwrap().flatten().filter_map(|e| std::fs::read_to_string(e.path()).ok());
+            files.filter(|t| t.contains(name)).count()
+        };
+        assert_eq!(left("KnightX"), 0, "nor in a copy of the file");
+        f.apply("steam", Ok(vec![fx("steam", "1", "Anna", Presence::Online, None)]), None);
         f.forget_all();
         assert!(!d.join("friends-cache.json").exists());
+        assert_eq!(left("Anna"), 0);
         assert!(f.view().people.is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -17,9 +17,12 @@ const never = (g) => !g.lastPlayed && (g.playtimeSecs || 0) < 60;
 /** What `goodFor` may ask for (src/goodfor.rs). */
 export const GOOD_FOR = ['pad', 'sofa', 'online', 'offline', 'lang'];
 
+/** The game, or its copy, from this store: a game owned twice is a game of both stores, whichever copy Play starts. */
+export const copyIn = (g, source) => (g.source === source ? g : (g.copies || []).find((c) => c.source === source));
+
 // rule -> [value is readable, (value, ctx) -> (game) -> bool]
 const RULES = {
-  source: [str, (v) => (g) => g.source === v],
+  source: [str, (v) => (g) => !!copyIn(g, v)],
   /** Console of an emulated game, by its name (`PlayStation 2`). */
   system: [str, (v) => (g) => g.system === v],
   genre: [num, (v, c) => (g) => (c.genres[g.id] || []).some((x) => x.id === v)],

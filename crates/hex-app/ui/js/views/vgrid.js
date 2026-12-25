@@ -1,6 +1,6 @@
 // Virtualised tile grid for the Library: only the rows in (and just around) the viewport exist in the DOM, however long the list is.
 // Tiles are keyed by game id and reused while they stay in range, so scrolling and focus moves create at most a row of nodes.
-import { cellFor, COLS, trimEditionCut, placed } from './grid.js';
+import { cellFor, COLS, trimEditionCut, placed, quickTo, markCell } from './grid.js';
 import { unitPx, textScale } from '../scale.js';
 
 /** Pitch of one tile row in design units: the cell (425 + 75 for its two title lines, which follow the text size) - 2 * 12 (negative margins), see css/library.css. */
@@ -40,19 +40,19 @@ export function createVGrid({ scroll, grid, showSource = true, focusId = () => n
     grid.style.paddingBottom = last < total - 1 ? (total - 1 - last) * rp + 'px' : '';
     const old = nodes;
     const keep = new Map();
-    const fresh = [];
-    const fid = focusId();
+    const fid = focusId(), quick = quickTo(fid);
     for (let i = a; i < b; i++) {
       const g = list[i];
       let n = nodes.get(g.id);
-      const s = sig(g) + (marked && marked.has(g.id) ? '|m' : '');
-      if (!n || n.sig !== s) {
+      const s = n && !force ? n.sig : sig(g) + (marked && marked.has(g.id) ? '|m' : '');   // while the list is the same, so are its tiles
+      const made = !n || n.sig !== s;
+      if (made) {
         n = { el: cellFor(g, { showSource, sourceFor: marked }), sig: s };
-        fresh.push(n);
+        if (quick) n.el.classList.add('quick');
       }
-      n.el.classList.toggle('focus', g.id === fid);
+      markCell(n.el, g.id === fid);
       placed(n.el, i, list.length);
-      if (decorate) decorate(n.el, g);
+      if (decorate && (made || force)) decorate(n.el, g);
       keep.set(g.id, n);
     }
     nodes = keep;
@@ -95,7 +95,8 @@ export function createVGrid({ scroll, grid, showSource = true, focusId = () => n
     },
     /** Move the focus ring to `id` (a tile that is not drawn simply gets it when it scrolls in). */
     paintFocus(id) {
-      for (const [gid, n] of nodes) n.el.classList.toggle('focus', gid === id);
+      quickTo(id);
+      for (const [gid, n] of nodes) markCell(n.el, gid === id);
     },
     /** Runs `decorate` on the tiles that are drawn (the rest get it when they scroll in). */
     redecorate() { for (let i = lo; i < hi; i++) { const n = list[i] && nodes.get(list[i].id); if (n && decorate) decorate(n.el, list[i]); } },

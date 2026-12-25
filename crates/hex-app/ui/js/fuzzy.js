@@ -20,23 +20,32 @@ function skeletons(w) {
   return s;
 }
 
+let pp = [], p = [], c = [];   // the last three rows, kept: this runs for every word of every title
 /** Damerau-Levenshtein (optimal string alignment) with an early exit above `max`. */
 export function within(a, b, max) {
-  if (Math.abs(a.length - b.length) > max) return false;
+  const n = a.length, m = b.length;
+  if (Math.abs(n - m) > max) return false;
   if (max === 0) return a === b;
-  let pp = null, p = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const c = [i];
-    let best = i;
-    for (let j = 1; j <= b.length; j++) {
-      let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, pp[j - 2] + 1);
-      c[j] = v; best = Math.min(best, v);
+  // every letter that `b` lacks costs an edit: most words end here
+  let lacks = 0;
+  for (let i = 0; i < n; i++) if (!b.includes(a[i]) && ++lacks > max) return false;
+  for (let j = 0; j <= m; j++) p[j] = j;
+  for (let i = 1; i <= n; i++) {
+    const x = a.charCodeAt(i - 1), x1 = i > 1 ? a.charCodeAt(i - 2) : -1;
+    let best = c[0] = i;
+    for (let j = 1; j <= m; j++) {
+      const y = b.charCodeAt(j - 1);
+      let v = p[j - 1] + (x === y ? 0 : 1);
+      if (p[j] + 1 < v) v = p[j] + 1;
+      if (c[j - 1] + 1 < v) v = c[j - 1] + 1;
+      if (j > 1 && x1 === y && x === b.charCodeAt(j - 2) && pp[j - 2] + 1 < v) v = pp[j - 2] + 1;
+      c[j] = v;
+      if (v < best) best = v;
     }
     if (best > max) return false;
-    pp = p; p = c;
+    const free = pp; pp = p; p = c; c = free;
   }
-  return p[b.length] <= max;
+  return p[m] <= max;
 }
 
 const budget = (w) => (w.length >= 8 ? 2 : w.length >= 5 ? 1 : 0);
@@ -44,16 +53,29 @@ const budget = (w) => (w.length >= 8 ? 2 : w.length >= 5 ? 1 : 0);
 const swapped = (a, b) => a.length === b.length && a.length >= 4 && [...a].filter((c, i) => c !== b[i]).length === 2 && [...a].sort().join('') === [...b].sort().join('') && within(a, b, 1);
 
 /** One query against many titles. Titles share most of their words, so the answer for a word is worked out once.
- *  Every word of the query (3+ letters) must match the start of some word of the title, allowing a small slip. Words are lower-case Latin (translit). */
+ *  Every word of the query (3+ letters) must match the start of some word of the title, allowing a small slip, or the words together sound like
+ *  words of the title that stand side by side. Words are lower-case Latin (translit). */
 export function matcherFor(query) {
   const qs = query.filter((w) => w.length >= 3).map((q) => ({ q, sq: skeleton(q), max: budget(q), seen: new Map() }));
   if (!qs.length) return () => false;
-  return (ts) => qs.every(({ q, sq, max, seen }) => ts.some((t) => {
+  const fits = ({ q, sq, max, seen }, t) => {
     let r = seen.get(t);
     if (r === undefined) seen.set(t, r = close(q, sq, max, t));
     return r;
-  }));
+  };
+  const phrase = qs.length > 1 && qs.reduce((n, x) => n + x.sq.length, 0) >= 3;
+  return (ts) => qs.every((x) => ts.some((t) => fits(x, t))) || (phrase && sideBySide(qs, ts, fits));
 }
+
+/** "рокет лига", "ред дед", "блэк мит": a word too short to be trusted alone ("лига" is only "lg") counts when it sounds exactly like the
+ *  title word at that place, and all the others fit in the same order. */
+function sideBySide(qs, ts, fits) {
+  const long = ts.filter((t) => t.length >= 3);
+  for (let i = 0; i + qs.length <= long.length; i++) if (qs.every((x, k) => sounds(x.sq, long[i + k]) || fits(x, long[i + k]))) return true;
+  return false;
+}
+// "вейк", "вар": an English w is a "в" as often as it is silent
+const sounds = (sq, t) => skeletons(t).includes(sq) || (t.includes('w') && skeleton(t.replace(/w/g, 'v')) === sq);
 
 function close(q, sq, max, t) {
   if (t.startsWith(q)) return true;

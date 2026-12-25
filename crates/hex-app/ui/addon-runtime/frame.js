@@ -169,7 +169,14 @@ function workerMain(boot) {
       worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     } catch (e) { toHost({ t: 'fatal', error: 'could not start: ' + String((e && e.message) || e) }); return; }
     worker.onmessage = (ev) => relay(ev.data);
-    worker.onerror = (ev) => { ev.preventDefault && ev.preventDefault(); toHost({ t: 'fatal', error: String(ev.message || 'script error') + (ev.lineno > boot.offset ? ' (' + boot.file + ':' + (ev.lineno - boot.offset) + ')' : '') }); };
+    const last = m.code.split('\n').length;
+    worker.onerror = (ev) => {
+      ev.preventDefault && ev.preventDefault();
+      const line = (ev.lineno || 0) - boot.offset;
+      // a brace that is open to the end is noticed only behind the script, in a line the file does not have
+      const at = line > last ? ' (' + boot.file + ' ends inside something: a bracket, a brace or a quote is not closed)' : line > 0 ? ' (' + boot.file + ':' + line + ')' : '';
+      toHost({ t: 'fatal', error: String(ev.message || 'script error') + at });
+    };
   }
 
   window.addEventListener('message', (e) => {

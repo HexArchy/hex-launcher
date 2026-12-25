@@ -5,6 +5,7 @@ use super::*;
 use crate::testdir::Dir;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::mpsc::{channel, Sender};
 
 #[derive(Default)]
 struct World {
@@ -18,6 +19,10 @@ struct World {
     /// The current download may finish.
     finish: bool,
     fail: Option<i64>,
+    /// So many calls of this method fail.
+    deaf: Option<(&'static str, u32)>,
+    /// The next answer to `Downloads.List` is late: says when it was made, and goes out when told to.
+    late: Option<(Sender<()>, Receiver<()>)>,
     ended: u32,
     two_uploads: bool,
     removed: u32,
@@ -64,6 +69,10 @@ impl Fake {
     fn answer(&self, m: &str, p: &Value) -> Result<Value, (i64, &'static str)> {
         let mut w = lock(&self.w);
         w.log.push(m.to_string());
+        if let Some((_, n)) = w.deaf.as_mut().filter(|(what, n)| *what == m && *n > 0) {
+            *n -= 1;
+            return Err((-32603, "not now"));
+        }
         Ok(match m {
             "Meta.Authenticate" if p["secret"] != "s3cret" => return Err((-32000, "bad secret")),
             "Profile.LoginWithOAuthCode" => {
@@ -178,6 +187,11 @@ impl Fake {
                         continue;
                     }
                     let a = self.answer(method, &m["params"]);
+                    let late = (method == "Downloads.List").then(|| lock(&self.w).late.take()).flatten();
+                    if let Some((made, go)) = late {
+                        made.send(()).unwrap();
+                        go.recv().unwrap();
+                    }
                     if method == "Launch.External" {
                         let dir = self.root.join("lib").join(m["params"]["caveId"].as_str().unwrap().replace("cave-", "g"));
                         let text = std::fs::read_to_string(dir.join(".itch/sla.txt")).unwrap();
@@ -335,6 +349,65 @@ fn installs_shows_progress_and_finishes() {
     let lib = HexLibrary::read(&d.0.join("itch/library.json"));
     assert_eq!(lib.caves[0].exe, Some(d.0.join("lib/g1/x.exe")));
     assert!(lib.launch(&lib.caves[0]).is_some());
+}
+
+/// Butler tells once that a download is over, and works on until it is stopped.
+#[test]
+fn a_finished_game_arrives_although_butler_did_not_answer_right_then() {
+    for what in ["Downloads.List", "Fetch.Caves"] {
+        let d = Dir::new("itch-deaf");
+        let f = Fake::new(&d);
+        let i = itch(&d, &f);
+        i.act(&req(1, A::Install)).unwrap();
+        until(&i, "downloads", |v| is(v, 1, S::Downloading));
+        {
+            let mut w = lock(&f.w);
+            (w.deaf, w.finish) = (Some((what, 1)), true);
+        }
+        until(&i, what, <[_]>::is_empty);
+        assert!(i.has("1"), "{what}");
+    }
+}
+
+#[test]
+fn a_pause_or_cancel_while_butler_answers_counts() {
+    let d = Dir::new("itch-late");
+    let f = Fake::new(&d);
+    let i = itch(&d, &f);
+    i.act(&req(1, A::Install)).unwrap();
+    i.act(&req(2, A::Install)).unwrap();
+    let ((made, was_made), (go, wait)) = (channel(), channel());
+    lock(&f.w).late = Some((made, wait));
+    std::thread::scope(|s| {
+        let look = s.spawn(|| i.reload_in_turn(&i.running().unwrap()));
+        was_made.recv().unwrap();
+        // what a pause and a cancel do here; butler's own answer to the cancel can overtake the list
+        i.hold("d1", true);
+        i.edit(|s| s.queue.rows.retain(|r| r.id != "d2"));
+        go.send(()).unwrap();
+        look.join().unwrap().unwrap();
+    });
+    let rows = lock(&i.state).queue.rows.clone();
+    assert_eq!(rows.iter().map(|r| (r.id.as_str(), r.held)).collect::<Vec<_>>(), [("d1", true)]);
+}
+
+/// The disk was full, or the file held, when the game came.
+#[test]
+fn a_library_that_could_not_be_written_is_written_later() {
+    let d = Dir::new("itch-full");
+    let f = Fake::new(&d);
+    let i = itch(&d, &f);
+    i.act(&req(1, A::Install)).unwrap();
+    until(&i, "downloads", |v| is(v, 1, S::Downloading));
+    let file = d.0.join("itch/library.json");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    lock(&f.w).finish = true;
+    until(&i, "done", <[_]>::is_empty);
+    assert!(i.has("1"));
+    std::fs::remove_dir(&file).unwrap();
+    i.keep(false);
+    assert_eq!(HexLibrary::read(&file).caves.len(), 1);
 }
 
 #[test]

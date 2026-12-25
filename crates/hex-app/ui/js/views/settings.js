@@ -136,6 +136,8 @@ export function mountSettings(root) {
     if (topKey[top]) rl.focusKey(topKey[top]);
   }
   const keepTop = () => { const r = rl.current(); if (r) topKey[top] = r.key; };
+  /** What page `p` was opened over from outside of Settings. */
+  const outside = (p) => (cameFrom && cameFrom.page === p && !cameFrom.below ? { overlay: cameFrom.overlay, at: cameFrom.at } : null);
   const outAgain = () => returnTo(cameFrom);
   const goBack = () => {
     if (cameFrom && page === cameFrom.page && cameFrom.below) {
@@ -156,20 +158,21 @@ export function mountSettings(root) {
   const jump = (p, key) => {
     const r = rl.current(), below = { page, key: r && r.key };
     cameFrom = { page: p, below, before: cameFrom };
-    open(p);
-    if (rl.el(key)) rl.focusKey(key); else wantKey = key;
+    open(p, key);
   };
-  const open = (p) => {
+  /** `key`: the row the focus goes to, when it is not the first one. */
+  const open = (p, key = null) => {
     if (p === 'addon') { addonsFi = rl.fi; page = p; rl.fi = 0; render(true); return; }
     const up = parentOf(p), r = rl.current();
     if (!page && up === top) keepTop();
     else if (page === up && r) cameBy[p] = r.key;
     page = p; rl.fi = 0; lost.delete(p); read(p); render(true);
+    if (key) { if (rl.el(key)) rl.focusKey(key); else wantKey = key; }
     if (p === 'sync') sync.load(); if (p === 'signins') signins.load();
   };
 
   /** What the pages in files of their own work with: parts/storepages.js says what it is. */
-  const shared = { rl, nav, show: (p) => open(p), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
+  const shared = { rl, nav, show: (p, key) => open(p, key), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
   const frames = framesRow(rl, shared.rerender);
   const modules = [createStorePages(shared), createSystemPages(shared)];
   for (const m of modules) { Object.assign(load, m.load); Object.assign(blank, m.blank); }
@@ -273,7 +276,7 @@ export function mountSettings(root) {
       if (!n.items.length) return [...tell, ...(lost.has('notifications') ? pageLost('notifications', t('set.n.fail')) : [{ key: 'none', kind: 'info', label: t('set.n.none') }]), { key: 'about', kind: 'info', quiet: true, label: t('set.n.about') }];
       seen(n.items);
       return [
-        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x, jump) })),
+        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x, jump, outside('notifications')) })),
         ...(tell.length ? [{ key: 'h-tell', kind: 'head', label: t('set.title') }, ...tell] : []),
         ...awayRows([{ key: 'clear', label: t('set.n.clearIt'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) }]),
       ];
@@ -455,7 +458,7 @@ export function mountSettings(root) {
 
   return {
     /** For the search over this page (false: a page of one add-on, or a page behind it, has no address). */
-    here: () => page !== 'addon' && !DEV_UP[page] && { page: page || top, key: (rl.current() || {}).key },
+    here: () => { const out = outside(page || top); return page !== 'addon' && !DEV_UP[page] && { page: page || top, key: (rl.current() || {}).key, ...(out ? { out } : {}) }; },
     command(cmd) {
       wantKey = null;
       if (rl.command(cmd)) return true;

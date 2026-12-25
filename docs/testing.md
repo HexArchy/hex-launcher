@@ -8,6 +8,14 @@ cargo test --workspace
 
 Pure Rust tests of every crate (including the helpers of the UI test harness). No window is opened.
 
+## The mocks and the real commands
+
+The interface is tested on `ui/mock*.js`. `node tools/contract.mjs` (part of `npm test`, about ten seconds) reads the `#[tauri::command]` functions,
+their serde types and the events out of the Rust sources and compares them with the calls in `api.js` and with what every command of the mock
+answers and sends: names, casing, required arguments, missing fields, `null`, enum spellings, whole numbers, error texts. `--cmd=get_stats` shows
+the answers of one command, `--sweep` tries every design switch of the mocks (some minutes). A new command or event may need sample arguments
+or its form in `tools/contract/known.mjs`; the exceptions stand there too, each with its reason.
+
 ## UI end-to-end tests (`hex-e2e`)
 
 `crates/hex-e2e` starts the real app (the "selftest" build), drives it over the DevTools protocol of WebView2 and

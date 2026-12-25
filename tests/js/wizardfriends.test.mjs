@@ -37,3 +37,17 @@ test('friends that a sign-in on the page switched on are agreed to with it; whoe
   assert.deepEqual(cfg(), [true, false]);
   await xboxSignOut();
 });
+
+test('an Xbox session that could not be removed is told, on signing out and on signing in', async () => {
+  const { api } = await import('../../crates/hex-app/ui/js/ipc.js');
+  const { xboxSignIn } = await import('../../crates/hex-app/ui/js/friends.js');
+  const { t } = await import('../../crates/hex-app/ui/js/i18n.js');
+  const box = document.createElement('div'); box.setAttribute('id', 'toast'); document.body.append(box);
+  const said = () => box.textContent, was = [api.friendsXboxSignIn, api.friendsXboxSignOut];
+  api.friendsXboxSignIn = api.friendsXboxSignOut = () => Promise.reject('profile-locked');
+  for (const act of [xboxSignOut, xboxSignIn]) {
+    await act();
+    assert.ok(said().includes(t('acc.err.locked')), act.name + ': ' + said());
+  }
+  [api.friendsXboxSignIn, api.friendsXboxSignOut] = was;
+});

@@ -273,9 +273,8 @@ fn pcsx2_and_duckstation() {
         .put("ps2/readme.txt", "")
         .put("ps2/._ghost.iso", "");
     make::disc(&pc.at("ps2/ffx.iso"), "SYSTEM.CNF", b"BOOT2 = cdrom0:\\SLUS_203.12;1\r\n", false);
-    // a portable DuckStation keeps its settings beside itself
+    // a portable DuckStation keeps its settings beside itself, and needs no other sign
     pc.put("drive/Emulators/duckstation/duckstation-qt-x64-ReleaseLTCG.exe", "")
-        .put("drive/Emulators/duckstation/portable.txt", "")
         .put("drive/Emulators/duckstation/settings.ini", format!("[GameList]\nPaths = {}\nExcludedPaths = {}", pc.s("ps1"), pc.s("ps1/no")))
         .put("home/Documents/DuckStation/settings.ini", format!("[GameList]\nPaths = {}", pc.s("other")))
         .put("other/Wrong.chd", "")
@@ -396,6 +395,63 @@ fn rpcs3_discs_and_installed_games() {
     assert_eq!((g[0].0.native_id.as_str(), g[0].0.playtime_secs, g[0].0.hero.is_some()), ("ps3.blus30443", 120, true));
     assert!(g[0].0.last_played.is_some_and(|t| (1_714_953_600..1_715_040_000).contains(&t)));
     assert_eq!(exe(&g[0].1).1, ["--no-gui", "--fullscreen", &pc.s("ps3/Demon/PS3_GAME/USRDIR/EBOOT.BIN")]);
+}
+
+#[cfg(windows)] // its files hold Windows paths
+#[test]
+fn portable_pcsx2_with_its_data_in_another_folder() {
+    let pc = Pc::new(Os::Windows);
+    pc.put("drive/PCSX2/pcsx2-qt.exe", "")
+        .put("drive/PCSX2/portable.txt", "../ps2data\r\n")
+        .put("drive/ps2data/inis/PCSX2.ini", format!("[GameList]\nRecursivePaths = {}\n", pc.s("ps2")))
+        .put("ps2/Okami.iso", "");
+    assert_eq!(titles(&pc.games()), [("PlayStation 2", "Okami")]);
+}
+
+/// Cemu 2: the time is on the console's drive, not in `settings.xml`.
+#[test]
+fn cemu_counts_on_the_drive_of_the_console() {
+    // 90 minutes, started twice, first on day 8000, last on day 9000 (2024-08-22)
+    let stat =
+        |id: u64| [id.to_be_bytes().as_slice(), &90u32.to_be_bytes(), &2u16.to_be_bytes(), &8000u16.to_be_bytes(), &9000u16.to_be_bytes(), &[0; 2]].concat();
+    let (zelda, splatoon) = (0x0005_0000_1010_1d00, 0x0005_0000_1017_6a00);
+    let stats = |n: u32| [n.to_be_bytes().to_vec(), stat(zelda), stat(splatoon), vec![0; 254 * 20]].concat();
+    for (os, program, config, data, mlc) in [
+        (Os::Linux, "usr/bin/cemu", "home/.config/Cemu", "home/.local/share/Cemu", None),
+        (Os::Linux, "flatpak/app/info.cemu.Cemu/x", "home/.var/app/info.cemu.Cemu/config/Cemu", "home/.var/app/info.cemu.Cemu/data/Cemu", None),
+        (Os::Macos, "Applications/Cemu.app/Contents/MacOS/Cemu", "home/Library/Application Support/Cemu", "home/Library/Application Support/Cemu", None),
+        (Os::Windows, "drive/Cemu/Cemu.exe", "drive/Cemu/portable", "drive/Cemu/portable", None),
+        (Os::Windows, "drive/Cemu/Cemu.exe", "home/AppData/Roaming/Cemu", "home/AppData/Roaming/Cemu", Some("wiiu/drive")),
+    ] {
+        if os == Os::Windows && !cfg!(windows) {
+            continue; // its files hold Windows paths
+        }
+        let pc = Pc::new(os);
+        let set = mlc.map(|m| pc.s(m)).unwrap_or_default();
+        pc.put(program, "")
+            .put(
+                &format!("{config}/settings.xml"),
+                format!("<content><mlc_path>{set}</mlc_path><GamePaths><Entry>{}</Entry></GamePaths><GameCache></GameCache></content>", pc.s("games")),
+            )
+            .put(
+                &format!("{data}/title_list_cache.xml"),
+                format!(
+                    "<title_list><title titleId=\"0005000e10176a00\" version=\"1\"><name>Update</name><path>{0}</path></title>\
+                     <title titleId=\"0005000010176a00\" version=\"0\"><name>Splatoon</name><path>{0}</path></title></title_list>",
+                    pc.s("games/Splatoon.wua")
+                ),
+            )
+            .put(&format!("{}/usr/save/system/pdm/80000001/PlayStats.dat", mlc.map_or(format!("{data}/mlc01"), String::from)), stats(2))
+            .put("games/Splatoon.wua", "")
+            .put("games/zelda/code/U-King.rpx", "")
+            .put(
+                "games/zelda/meta/meta.xml",
+                "<menu><title_id type=\"hexBinary\">0005000010101D00</title_id><longname_en type=\"string\">Zelda</longname_en></menu>",
+            );
+        let g = pc.games();
+        let got: Vec<_> = g.iter().map(|(g, _)| (g.title.as_str(), g.playtime_secs, g.last_played)).collect();
+        assert_eq!(got, [("Splatoon", 5400, Some(1_724_328_000)), ("Zelda", 5400, Some(1_724_328_000))], "{os:?} {config}");
+    }
 }
 
 #[test]

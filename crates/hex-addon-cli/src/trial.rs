@@ -140,6 +140,8 @@ struct Trial<'a> {
     /// The second run: no web at all, and only the errors count.
     offline: bool,
     node: Option<Node>,
+    /// The question under way got `{}`, the page nobody wrote.
+    blank: bool,
     seq: u64,
     /// The last line of the add-on's log that was shown.
     seen: u64,
@@ -234,6 +236,7 @@ impl<'a> Trial<'a> {
             up,
             offline,
             node: None,
+            blank: false,
             seq: 0,
             seen,
             started: Instant::now(),
@@ -379,6 +382,7 @@ impl<'a> Trial<'a> {
             }
             Outcome::Fetch(req) => {
                 self.fetched += 1;
+                self.blank |= !self.offline && self.up.blank();
                 let what = format!("{} {}", req.method, req.url);
                 let page = if self.offline { Page::NoAnswer } else { self.up.answer(&req) };
                 let (reply, line) = match page {
@@ -416,6 +420,7 @@ impl<'a> Trial<'a> {
             }
         }
         self.seq += 1;
+        self.blank = false;
         params["lang"] = json!(self.lang);
         let id = self.seq;
         if let Some(n) = &mut self.node {
@@ -433,6 +438,9 @@ impl<'a> Trial<'a> {
             }
             Err(e) => {
                 self.error(format!("{method}: {e}"));
+                if self.blank {
+                    self.say("", "  the web it asked is made up and answered {}. Write what the page really says into hexaddon.test.json, or use --online");
+                }
                 None
             }
         }
@@ -470,7 +478,7 @@ impl<'a> Trial<'a> {
             return self.error(e);
         }
         self.log(false);
-        self.say("started", "");
+        self.say("started", "and waits for questions");
         let c = self.manifest.contributes.clone();
         for s in &c.home_sections {
             self.section(&s.id);
@@ -747,7 +755,9 @@ impl<'a> Trial<'a> {
     fn store_do(&mut self, st: &StoreDef, what: &str, game: &str, target: bool) -> bool {
         let mut q = json!({ "store": st.id, "game": game });
         if target {
-            q["target"] = json!({ "drive": "D:", "freeBytes": 1_000_000_000_000_u64 });
+            // as Hex says it on this computer
+            let drive = if std::path::MAIN_SEPARATOR == '\\' { "D:" } else { "~" };
+            q["target"] = json!({ "drive": drive, "freeBytes": 1_000_000_000_000_u64 });
         }
         let Some(raw) = self.press(&format!("store.{what}"), q) else { return false };
         let kept = self.host.store_answer(&self.id, &st.id, what, &raw);
@@ -847,7 +857,8 @@ impl<'a> Trial<'a> {
             if self.node.is_none() && self.boot().is_err() {
                 return;
             }
-            self.say("told", &format!("{name} {data}"));
+            let nobody = data.get("game").is_some_and(Value::is_null) || data.get("id").is_some_and(Value::is_null);
+            self.say("told", &format!("{name} {data}{}", if nobody { ". Which game is said only with the permission games.read" } else { "" }));
             if let Some(n) = &mut self.node {
                 n.say(&json!({ "t": "event", "name": name, "data": data }));
             }

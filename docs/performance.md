@@ -30,7 +30,7 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 | tool | what |
 |---|---|
 | `hex-perf` | the real app (selftest build, off-screen): frames, input, memory, idle CPU. The only one that sees WebView2 and a real GPU |
-| `node tools/perf-ui.mjs` and `start`, `screens`, `load`, `art`, `leaks`, `hours`, `info` or `gallery` | the page alone in headless Edge; `--uis=old@<folder>,now@<folder>` compares. `--ipc=<ms>` is the way to the backend and back, `--delay=<ms>` the wait for a backdrop |
+| `node tools/perf-ui.mjs` and `start`, `screens`, `load`, `art`, `leaks`, `walks`, `info`, `gallery`, `ways`, `trace` or `hour` | the page alone in headless Edge; `ways` is every way through the interface in CPU time and frames, `trace` the functions and forced layouts behind it, `hour` a session of an hour in fast motion; `--uis=old@<folder>,now@<folder>` compares. `--ipc=<ms>` is the way to the backend and back, `--delay=<ms>` the wait for a backdrop |
 | `node tools/perf-play.mjs` | from Play to the launch screen; `--only=again` is a second start right after the game |
 | `node tools/start-files.mjs` | what `main.js` loads, and through which module |
 | `cargo run --release -p hex-sources --example scan_cost` | the scan, reader by reader |
@@ -63,7 +63,7 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 * One element moves, not all: the tiles of Home sit in one `.track`, a move animates it and the two tiles that change their role (`views/row.js`).
 * No motion runs on `setTimeout` or `setInterval`; the pad's stick scrolls by the time between frames. In normal use no WebView2 switch is set.
 * An inherited CSS variable restyles everything below it: `--tint` sits on the info cards, not on `#app` (except in high contrast).
-* `getAnimations()` and reads of positions flush styles and layout: read first, then write.
+* `getAnimations()` and reads of positions flush styles and layout: read first, then write. What changes only with the window (the tabs at the top) is measured once per size.
 
 ### Pictures
 
@@ -79,6 +79,9 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 * The Library and the search draw with one virtual grid (`views/vgrid.js`). A hidden Library or Store is marked stale, not redrawn.
 * Trophies, statistics and drives keep their last answer (`parts/kept.js`; the statistics keep one more month, and the history as deep as it opens) and draw it in the first frame of the next visit.
   They ask again as before and draw anew only what differs.
+* Under a held button the tiles of the Library do not fade (`quickTo` in `views/grid.js`, class `quick`): a ring that takes 160 ms is never seen on a tile that has the focus for 33, and each fade is a layer
+  of its own. Held is what `input.js` says (`state.held`), not the time alone: on a slow PC a step takes longer than any limit. `.lib-scroll` is a layer of its own, or each step draws the whole window.
+* The search keeps each title as joined strings and the list of games that can be found (`searchindex.js`, `libsearch.js`): no closures and no arrays per title and letter.
 * The Store's catalogue appends tiles, it does not draw anew. An arrow press looks for what it can scroll without the insides of tiles (`CARDS` in `js/nav.js`); a new kind of tile is added there.
 * Titles are compared with one `Intl.Collator`; `localeCompare` with options sets one up per call (5000 titles: 330 instead of 8 ms).
 * The browser's focus for screen readers follows a held arrow ten times a second, not every frame.
@@ -147,8 +150,8 @@ With a backend that answers at once, `head.js` brings nothing.
 | Library, 5000 games, a held letter jump | p95 17 ms |
 | arrow held in the Library, 5000 games: 1920x1080 / 2560x1080 / 3440x1440 | 52 / 49 / 21 frames a second |
 | arrow held on Home, the same windows | 33 / 26 / 9 frames a second (the crossfade of window-sized pictures decides) |
-| 2000 games, eight walks through every screen with other games each time (`hours`): nodes / listeners / JS heap / private memory of the renderer after the 2nd and the 8th | 6127, 6053 / 1320, 1325 / 16.8, 19.2 MB / 139, 157 MB |
-| the pages of 100, 200, 300 games one after the other (`hours --pages=300`), JS heap | 13.5, 13.7, 14.0 MB (before the trophies of only the last 60 games were kept: 14.0, 15.4, 16.7) |
+| 2000 games, eight walks through every screen with other games each time (`walks`): nodes / listeners / JS heap / private memory of the renderer after the 2nd and the 8th | 6127, 6053 / 1320, 1325 / 16.8, 19.2 MB / 139, 157 MB |
+| the pages of 100, 200, 300 games one after the other (`walks --pages=300 --walks=0`), JS heap | 13.5, 13.7, 14.0 MB (before the trophies of only the last 60 games were kept: 14.0, 15.4, 16.7) |
 | main thread with no input: Home / beside a game, window seen / minimised | 1.4-2.1 / 0.4-0.9 / 0.1-0.8 ms a second (once 7.4 minimised) |
 | 5000 games, sort / a letter in the search | 17 / 18-20 ms to the next frame; at 4x 29-147 / 99-106 ms |
 
@@ -250,6 +253,8 @@ All Russian and English texts are in `i18n.js`, one block per area (`// ==== <ar
 * Measuring the tiles of all pictures that arrive in one frame together: 18 % less layout under a held arrow, but the Library's first tiles came at 112 instead of 76 ms.
 * One shade over the backdrop instead of three: 13 % at 3440x1440.
 * Filters, shadows, badges and names of the tiles, switched off one by one: no share that could be told from the noise.
+* Home under a held arrow without the logo, the buttons and the facts of the game: 241 and 228 instead of 266 and 245 ms of CPU to the right at 4x, 271 and 260 instead of 263 and 266 to the left: noise; the crossfade of the backdrop decides there.
+* A layer of its own for the Store's scroller: no gain. The words of the search built while idle: 18 ms once against 0.9 MB for good.
 
 ## Left
 
@@ -261,7 +266,9 @@ All Russian and English texts are in `i18n.js`, one block per area (`// ==== <ar
 * **The 46-50 ms before "window shown"**: put a `diag::step` after each of these and look at 20 starts: `winstate::restore_and_track` (size, place, maximise), `fullscreen::enter`, `sysmod::sync_tray` (makes the icon and
   its menu) and `win.show()`. The rest in between starts threads or reads one small file. If the tray icon costs most, it can come after `win.show()` unless the start is hidden: `setup` holds the main thread, so no
   close comes in between. That shows the window sooner, not the page.
-* 5000 games at 4x: a key press in the search takes about 100 ms, above the budget of 50.
+* 5000 games at 4x: a key press in the search still takes more than the budget of 50 ms (typing "dark star" 262 -> 203 ms of CPU, late frames 33 -> 14). The Library under a held arrow: right 457 -> 316 ms,
+  late frames 15 -> 7; down 551 -> 511 ms, 92 -> 65; by the wheel 47 -> 11 (medians of 7, software drawing). Measured again on a busy PC:
+  search 227 -> 195 ms (9 rounds), right 435 -> 241, down 579 -> 455, late frames 74 -> 51, wheel 46 -> 11 (7 rounds); late frames under a held Down differ a lot from round to round. On Home the crossfade of the backdrop decides.
 * One frame of 75-92 ms at the first video of a session: the GPU process sets up its video path. Not removable from the page; it falls on the still poster. The first trailer also leaves about 195 MB in
   Chromium's media stack, the second adds 10.
 * Only a person at the PC can confirm: display pacing on 144 / 165 Hz or VRR monitors, GPU memory with a real library, rumble, the tray of the installed build.

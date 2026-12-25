@@ -42,8 +42,8 @@ html.hc .s-bottom { height: 46%; background: linear-gradient(0deg, rgb(var(--tin
 html.hc .card, html.hc .more, html.hc .quit, html.hc .hr-open, html.hc .hr-up { background: rgb(var(--tint) / .92); }
 html.hc .titleline .badge { background: #fff; color: #0a0a0a; }
 html.hc .hr-scrim { background: rgba(6, 8, 12, .86); }
-html.hc .search, html.hc .fsheet.shown, html.hc .ask.shown { background: rgba(4, 6, 10, .93); }
-html.hc .store, html.hc .storepage, html.hc .library { background: rgba(6, 9, 14, .93); }
+html.hc :is(.search, .g-search), html.hc .fsheet.shown, html.hc .ask.shown { background: rgba(4, 6, 10, .93); }
+html.hc :is(.store, .storepage, .library, .g-store, .g-storepage, .g-library) { background: rgba(6, 9, 14, .93); }
 html.hc .pdet { background: linear-gradient(180deg, rgba(8, 10, 14, .7) 0, rgba(8, 10, 14, .9) calc(260 * var(--u))); }
 html.hc .pcap { background: linear-gradient(0deg, rgba(0, 0, 0, .9) 0%, rgba(0, 0, 0, .82) 60%, rgba(0, 0, 0, 0) 100%); }
 html.hc .stage-shade { background: rgba(0, 0, 0, .66); }
