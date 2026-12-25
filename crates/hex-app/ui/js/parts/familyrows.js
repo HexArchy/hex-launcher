@@ -8,7 +8,7 @@ import { awayRows } from './rows.js';
 import { askText } from './ask.js';
 import { askPin, askNewPin } from './pinpad.js';
 import { toast } from './toast.js';
-import { asParent, askParent, becomeParent, forgotLink, loadFamily, moreTime, profileName, switchProfile } from '../family.js';
+import { asParent, askParent, becomeParent, forgotLink, loadFamily, moreTime, morning, profileName, switchProfile } from '../family.js';
 import { openKidGames } from '../open.js';
 
 const DAY = [null, 30, 60, 90, 120, 180, 240], EVENING = [null, 18, 19, 20, 21, 22, 23].map((x) => x && x * 60);
@@ -19,7 +19,7 @@ const hour = (m) => clockText(new Date(2000, 0, 1, Math.floor(m / 60), m % 60));
 const FREE = [0b1100000, 0b1110000, 0b0110000, 0b1000000];
 const freeDays = (bits, weekday = 'long') => new Intl.ListFormat(locale(), { type: 'conjunction' }).format([0, 1, 2, 3, 4, 5, 6].filter((i) => bits >> i & 1).map((i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday })));
 /** The two limits: their choices, their words, and the field for free days. */
-const LIMIT = { minutes: { values: DAY, text: mins, name: 'fam.day', hint: 'fam.dayEnd', free: 'freeMinutes' }, until: { values: EVENING, text: hour, name: 'fam.until', free: 'freeUntil' } };
+const LIMIT = { minutes: { values: DAY, text: mins, name: 'fam.day', hint: () => t('fam.dayEnd'), free: 'freeMinutes' }, until: { values: EVENING, text: hour, name: 'fam.until', hint: (set) => (set ? morning() : ''), free: 'freeUntil' } };
 const day = (ts) => new Date(ts * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 const failed = (e) => { console.error(e); toast(/family:last/.test(String(e)) ? t('fam.last') : t('toast.saveFail'), 6000); };
 
@@ -114,7 +114,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     const pickFree = () => menu(t(name + 'Free'), [{ label: t('fam.freeSame'), check: own == null, run: () => setRules(p, { [free]: null }) },
       ...values.map((v) => ({ label: say(v), check: own === (v || 0), run: () => setRules(p, { [free]: v || 0 }) })),
       { label: t('fam.freeWhich', { d: freeDays(r.freeDays, 'short') }) + '…', sep: true, run: pickDays }], own == null ? 0 : 1 + values.indexOf(own || null));
-    return { key, kind: 'action', chev: true, label: t(name), desc: hint ? t(hint) : '', value: own == null ? say(now) : t('fam.freeBoth', { a: say(now), b: midSentence(say(own)) }),
+    return { key, kind: 'action', chev: true, label: t(name), desc: hint(!!(now || own)), value: own == null ? say(now) : t('fam.freeBoth', { a: say(now), b: midSentence(say(own)) }),
       run: () => menu(t(name), [...values.map((v) => ({ label: say(v), check: v === now, run: () => setRules(p, { [key]: v }) })),
         { label: (own == null ? t('fam.freeOther') : t('fam.freeIs', { v: midSentence(say(own)) })) + '…', sep: true, run: pickFree }], values.indexOf(now)) };
   }

@@ -108,6 +108,10 @@ test('the pages of profiles: the games first for a parent, a child begins at its
   p.pages.profiles().find((r) => r.key === 'pf-p2').run();
   const rows = p.pages.profile();
   assert.deepEqual(keys(rows), ['games', 'minutes', 'until', 'today', 'pin', 'switch', 'h-away', 'end', 'delete']);
+  const evening = () => p.pages.profile().find((r) => r.key === 'until').desc;
+  assert.equal(evening(), '');
+  state.family = family({ children: { p2: { ...kid, rules: { ...kid.rules, until: 1260 } } } });
+  assert.match(evening(), /6:00/);   // the end of the evening's rest is told where the evening is set
   await turn(); await turn();
   const news = { ...kid, backAt: Date.now() / 1000 - 9e4, cutAt: Date.now() / 1000 - 60 };   // two things happened: the later one is told
   state.family = family({ children: { p2: news } });
