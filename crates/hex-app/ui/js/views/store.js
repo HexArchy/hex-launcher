@@ -245,7 +245,7 @@ export function mountStore(root) {
 
   function renderGrid(old) {
     const n = filtersCount();
-    const filtersBtn = pill('cbtn', t('cat.filters'), n ? h('i', { class: 'cbtn-n' }, String(n)) : null);
+    const filtersBtn = pill('cbtn', t('cat.filters'));
     const sortBtn = pill('cbtn', t('cat.sortBy', { s: t('cat.sort.' + cat.query.sort) }), ico('chevron', 'down'));
     const toolRow = [{ el: filtersBtn, activate: openSheet }];
     const tool = h('div', { class: 'ctool' }, filtersBtn);
@@ -254,6 +254,7 @@ export function mountStore(root) {
     if (n) {
       const chip = pill('cbtn ghost cchip', h('span', { class: 'cchip-t' }, sum || t('cat.reset')), h('b', null, '\u00d7'));
       chip.setAttribute('aria-label', t('cat.reset'));
+      chip.setAttribute('aria-description', summary(undefined, undefined, n));
       tool.append(chip);
       toolRow.push({ el: chip, activate: resetFilters });
     }
@@ -463,7 +464,8 @@ export function mountStore(root) {
       if (r >= 0) { fr = r; fc = cells[r].findIndex((c) => idOf(c) === id); }
       return r >= 0;
     };
-    if (sig !== shownSig) moved = !!focusKey;
+    if (nothing && !moved) focusKey = null;   // what came first (viewed lately) has the mark, but nobody chose it
+    if (sig !== shownSig) moved = !!focusKey && find(focusKey);
     if (landing && tab === 'catalog' && cat.mode === 'front') {
       ({ fr, fc } = landing);
       found = !landing.id || find(landing.id);
@@ -474,8 +476,8 @@ export function mountStore(root) {
     if (tab === 'catalog' && cat.mode === 'front' && !moved && !nothing) { fr = fc = 0; return; }
     if (focusKey) found = find(focusKey);
     if (!found) {
-      if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place
-      else if (nothing) { fr = cells.findIndex((r) => r.nothing); fc = 0; }   // an empty page: its button
+      if (nothing && !moved) { fr = cells.findIndex((r) => r.nothing); fc = 0; }   // an empty page: its button
+      else if (sig === shownSig && cells.length) { fr = Math.min(fr, cells.length - 1); fc = Math.max(0, Math.min(fc, cells[fr].length - 1)); }   // same view rebuilt: keep the place
       else { fr = (tab === 'deals' || tab === 'wishlist') && !(cells[0] && cells[0][0] && cells[0][0].item) && cells[1] && cells[1][0] && cells[1][0].item ? 1 : 0; fc = 0; }   // open on the first game, not on the sorting
     }
   }
