@@ -16,7 +16,7 @@ import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { sessionMenu, removedMenu } from '../parts/sessionfix.js';
-import { fmtDur } from '../util.js';
+import { fmtDur, sourceName } from '../util.js';
 import { storeTitle } from '../edits.js';
 import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 import { withCloud } from '../stream.js';
@@ -210,6 +210,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     // non-Steam facts name their source (Wikipedia's licence asks for the credit)
     const src = { wikipedia: 'det.srcWiki', riot: 'det.srcRiot', epic: 'det.srcEpic', gog: 'det.srcGog' }[d.source];
     if (src) parts.push(h('p', { class: 'pdim psrc' }, t(src)));
+    if (cur && cur.family) parts.push(h('p', { class: 'pdim psrc' }, `${sourceName(cur.source)} · ${t('det.family')}`));   // played through the family of the store, not bought
     s.el.append(...parts);
   }
 

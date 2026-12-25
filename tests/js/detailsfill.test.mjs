@@ -105,6 +105,18 @@ test('asked ahead, the page asks no second time; without a network nothing is as
   assert.deepEqual(asked.filter(([c]) => c === 'get_game_details').map(([, a]) => a.id), ['steam:77']);
 });
 
+test('a game of the family says so beside its store, any other nothing', async () => {
+  const p = open(true, () => about('words'));
+  await sleep(30);
+  assert.doesNotMatch(p.det.el.querySelector('.about').textContent, /from your family/);
+  p.end();
+  const f = open(true, () => about('words'));
+  f.game.family = true;
+  await sleep(30);
+  assert.match(f.det.el.querySelector('.about').textContent, /Steam · from your family/);
+  f.end();
+});
+
 test('who plays this game comes from the friends list, and only while it is on', async () => {
   const dota = { title: 'Dota 2', appid: 570 };
   const person = (key, more) => ({ key, name: key, state: 'online', gamePlatform: 'steam', join: null, accounts: [], ...more });
