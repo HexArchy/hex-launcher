@@ -47,7 +47,7 @@ export function makeDownloadCommands({ find, emit, NOW, library }) {
     active = active.filter((x) => x !== d);
     recent = [{ ...d, state: issue ? 'failed' : 'done', issue, speedBps: null, etaSecs: null, actions: [], finishedAt: Math.floor(Date.now() / 1000) }, ...recent];
     const g = !issue && find(d.id);
-    if (g) { if (d.kind === 'install') { g.installed = true; g.installDir = `${d.folder || 'D:\\Games'}\\${g.title}`; g.sizeBytes = d.bytesTotal; } emit('library-changed', library()); }
+    if (g) { if (d.kind === 'install') { g.installed = true; g.installedAt = Math.floor(Date.now() / 1000); g.installDir = `${d.folder || 'D:\\Games'}\\${g.title}`; g.sizeBytes = d.bytesTotal; } emit('library-changed', library()); }
     push();
     if (!issue) emit('download-done', { id: d.id, title: d.title, kind: d.kind, more: 0 });
   };
