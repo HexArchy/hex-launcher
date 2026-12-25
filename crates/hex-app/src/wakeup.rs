@@ -46,11 +46,22 @@ pub fn cancel() {
     });
 }
 
+/// The user does not wait for this start any more: the client is not asked for the game again. If it still comes, it is followed as ever.
+#[tauri::command]
+pub fn launch_give_up(state: tauri::State<'_, AppState>, id: String) {
+    state.launch.give_up(&id);
+    crate::diag::note(&format!("play {id}: the user stopped waiting"));
+}
+
 /// Play was pressed while Hex still waits whether the last run of this game is really over. True: it is, and that run has been ended now.
-/// False: nothing was ended (the way it always was).
+/// False: nothing was ended (the way it always was). `waiting`: that last run never came and the user gave it up, so it ends as well when
+/// nothing of the game runs, and the store is asked once more.
 #[tauri::command(async)]
-pub fn game_end_now(app: AppHandle, id: String) -> bool {
+pub fn game_end_now(app: AppHandle, id: String, waiting: Option<bool>) -> bool {
     let launch = app.state::<AppState>().launch.clone();
+    if waiting == Some(true) {
+        launch.give_up(&id);
+    }
     let steam = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|_| !launch.is_away(&id));
     if let Some(appid) = steam.filter(|_| launch.is_active(&id)) {
         // Steam takes a moment to notice it too, and refuses a start as long as it says that the game runs

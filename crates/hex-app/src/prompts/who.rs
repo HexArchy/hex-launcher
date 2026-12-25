@@ -64,6 +64,12 @@ fn is_client(s: Source, p: &ClientProc) -> bool {
     !dirs.iter().any(|d| d == "steamapps") && dirs.iter().any(|d| folders.iter().any(|f| d == f || f.ends_with('_') && d.starts_with(f)))
 }
 
+/// The store whose client this program is. A Steam or Epic game may come through the client of its publisher, so the store of the game says
+/// nothing here.
+pub fn client_of(p: &ClientProc) -> Option<Source> {
+    Source::ALL.iter().copied().find(|&s| is_client(s, p))
+}
+
 /// Anti-cheat programs and services, their installers too: Hex never touches their windows.
 pub fn is_anticheat(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -157,6 +163,18 @@ mod tests {
         let mut unknown = ps[0].clone();
         unknown.info.image = None;
         assert!(roles(Source::Steam, &[unknown]).is_empty());
+    }
+
+    #[test]
+    fn a_client_is_known_whichever_game_it_came_for() {
+        let of = |image| client_of(&proc(1, 0, image));
+        assert_eq!(of(r"C:\Program Files\Rockstar Games\Launcher\Launcher.exe"), Some(Source::Rockstar));
+        assert_eq!(of(r"C:\Program Files\Rockstar Games\Launcher\LauncherPatcher.exe"), Some(Source::Rockstar));
+        assert_eq!(of(r"C:\Program Files\HoYoPlay\launcher.exe"), Some(Source::Hoyoplay));
+        assert_eq!(of(r"C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EADesktop.exe"), Some(Source::Ea));
+        assert_eq!(of(r"C:\ProgramData\Wargaming.net\GameCenter\wgc.exe"), Some(Source::Wargaming));
+        assert_eq!(of(r"D:\Steam\steamapps\common\Grand Theft Auto V\PlayGTAV.exe"), None, "the game itself");
+        assert_eq!(of(r"D:\Games\Some Game\launcher.exe"), None);
     }
 
     #[test]
