@@ -4,8 +4,13 @@ const STATES = [['new', 'Not started'], ['playing', 'Playing'], ['done', 'Done']
 hex.on('game.panel', async ({ game, action }) => {
   if (!game.installed) return null; // nothing to say about this game: no block
 
-  if (action) await hex.storage.set(game.id, action);
-  const state = await hex.storage.get(game.id, 'new');
+  // all games in one value: an id is not always a valid key, and there are 128 keys at most
+  const states = await hex.storage.get('states', {});
+  if (action) {
+    states[game.id] = action;
+    await hex.storage.set('states', states);
+  }
+  const state = states[game.id] ?? 'new';
 
   /** @type {HexNode[]} */
   const buttons = STATES.filter(([id]) => id !== state).map(([id, name]) => ({ type: 'button', id, label: 'Mark as: ' + name }));

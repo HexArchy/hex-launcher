@@ -2,6 +2,7 @@
 // Same command names and JSON shapes as the IPC contract in docs/ARCHITECTURE.md.
 // Some games get inline SVG art, others null, so the UI has to handle both.
 
+import { copyIn } from './js/rules.js';
 import { makeShopCommands, mockStoreTitle } from './mockshop.js';
 import { makeSysCommands } from './mocksys.js';
 import { makeExtraCommands } from './mockextras.js';
@@ -263,7 +264,7 @@ function everything() {
   const all = games.filter((g) => !off.includes(g.source));
   if (realLaunchers) return { games: edits.shown(structuredClone(games)), launchers: structuredClone(realLaunchers), collections: [...collections], smart: libMock.smart() };
   const launchers = ORDER.map((s) => {
-    const mine = all.filter((g) => g.source === s && !g.hidden);
+    const mine = all.filter((g) => !g.hidden).map((g) => copyIn(g, s)).filter(Boolean);
     return {
       source: s, name: SOURCE_NAMES[s], installed: LAUNCHER_INSTALLED[s],
       gameCount: mine.length, installedCount: mine.filter((g) => g.installed).length,
@@ -494,7 +495,7 @@ const commands = {
     if (r.autostart && location.hash.includes('autoblocked')) { settings.autostart = false; return { ...settings, autostartBlocked: true }; }
     return { ...settings }; },
   get_components: () => [{ ...comp }],
-  get_data_notices: () => [],
+  get_data_notices: () => (/&damaged/.test(location.hash) ? [{ kind: 'restored', file: 'library.json' }, { kind: 'reset', file: 'settings.json' }] : []),   // design-time: #...&damaged
   get_environment: () => ({ version: '0.1.0', systemLanguage: (/sys=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || ((navigator.language || 'en').startsWith('ru') ? 'ru' : 'en'),
     clock: (/clock=([\w-]+)/.exec(location.hash) || [])[1] || '', vulkan: !location.hash.includes('novulkan'), dataDir: 'C:\\Users\\you\\.hex-launcher', portable: false, installedGameCount: games.filter((g) => g.installed).length, onBattery: location.hash.includes('battery'), panelMm: +((/panel=(\d+)/.exec(location.hash) || [])[1]) || undefined, textScale: +((/systext=(\d+)/.exec(location.hash) || [])[1]) || 100, sandboxOff: location.hash.includes('nosandbox') }),
   detect_launchers: async () => {

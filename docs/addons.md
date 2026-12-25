@@ -77,10 +77,12 @@ hex-addon new my-store --template store
 | template | |
 |---|---|
 | **row** | a row on Home; also what "New add-on…" in Hex writes |
+| **web** | a row on Home with data from a web address: kept for an evening without a network, asked again every hour |
 | **panel** | a block with buttons in "Manage game", which remembers what you pressed |
 | **action** | an item in "Manage game" that opens a page, and a button in Settings that starts a game |
 | **store** | a store on a web service: library, install, progress, cancel, uninstall, a setting for the access key |
 | **task** | looks something up every hour and tells what is new |
+| **event** | does something when a game ends: adds up the time and says it |
 | **theme** | seven colours, no script |
 
 Each of them passes `check`, `test` and `pack` as it is. Connect the folder with "Run from a folder…" on the page For developers.
@@ -121,7 +123,8 @@ A mistake is an `error` and the tool ends with 1; what may be meant is a `warnin
 
 A key of `web` is a part of the address, and the longest one that fits wins; `GET ` or `POST ` in front takes only that method. The value is the answer, as JSON or
 as text. `{ "status", "body" }` is another status, `null` a site that does not answer, `{ "inTurn": [...] }` one answer after the other, the last one stays.
-Without `web` every page answers `{}`, which is what "nothing found" looks like.
+Without `web` every page answers `{}`, which is what "nothing found" looks like. The quickest way to a page of your own: open the address in the browser and
+paste what it says, shortened to two or three entries.
 
 * `--set token=abc` sets a setting for one run, `--web <file.json>` adds pages from another file, `--lang de` asks in another language.
 * `--online` asks the real web, as Hex would. The actions of a store that change something (install, update, move, uninstall) are then left out: they would really
@@ -154,6 +157,10 @@ In [`examples/addons/`](../examples/addons). To try one, copy it out of the repo
 | `... is not in "permissions" of hexaddon.json` | add it to `permissions` in `hexaddon.json` |
 | `... is not granted by the user` | the user has not allowed it. `hex.permissions.has(name)` tells without failing. |
 | `needs "apiVersion": 2` | the manifest says 1 and asks for a permission that came with API 2 |
+| The row shows old data | Hex keeps the answer. Ask for a new one with `hex.refresh()`, for example from a task, see [Fresh data](#fresh-data) |
+| `keys are 1 to 64 characters` or `storage is full` | a key made of the `id` of a game. Keep all games in one value, see the end of [Events](#events) |
+| `Cannot read properties of null` in an event of a game | `game` is `null` without `games.read`, and the user may refuse it |
+| `main.js ends inside something` | a bracket, a brace or a quote is open to the end of the file, so no line can be named. The part changed last is the first place to look |
 | The row is not on Home | an installed add-on's row is off until the user turns it on in Settings > Look > Home |
 | A tile, a game, a picture or a part of a panel is missing | the Log says which one and why, once for each new mistake. Usually an `id` with spaces or used twice, no `title`, a picture from the web, or more than 30 tiles. A library game is also dropped when Hex does not open its `launch`; a tile stays and only loses it. |
 | "Hex did not open this link" (Hex не открыл эту ссылку) | the `launch` is a store link that does more than show a page, see [Links and programs](#links-and-programs) |
@@ -210,6 +217,16 @@ off();   // stop listening
 Games the user hid never appear in events, as in `hex.games.list()`; a game hidden just now is named once more, in `removed`. Panels,
 metadata and launch hooks are not asked about a hidden game either, and a tile that names one is drawn as your own tile. Only an action
 the user presses on such a game (`gameActions`) gets its id.
+
+`game.stopped` is the way to react to the end of a game (the hook `launch.after` runs right after the **start**). The template `event` does it. Two things
+to know: `game` is `null` when the user did not allow `games.read`, and what belongs to a game is kept in **one value for all games**, because an `id` is not
+always a valid key of `hex.storage` and there are 128 keys at most:
+
+```js
+const played = await hex.storage.get('played', {});
+played[game.id] = (played[game.id] ?? 0) + seconds;
+await hex.storage.set('played', played);
+```
 
 Events arrive while Hex runs; what happened while it was closed is not replayed. Hex starts your script when an event is due, so do not rely
 on variables from an hour ago: use `hex.storage`.
@@ -472,11 +489,13 @@ Which one do you need?
 | you want to | take | |
 |---|---|---|
 | show a row of games or tiles on Home | `homeSections` | the script picks them, Hex draws them |
+| show data from a web address | `homeSections` with `net:<host>` | the template `web`. An add-on has **no tab or page of its own**: a row on Home, or a panel in "Manage game" |
+| do something when a game starts or ends | `events` | `game.started`, `game.stopped`, see [Events](#events) |
 | tell something about one game | `gamePanels` | any facts, as short rows of text; shown in "Manage game" |
 | fill in developer, publisher, release, genres, description | `metadata` | exactly these fields. Anything else (series, engine, scores) is a panel |
 | do something with one game | `gameActions` | an item in "Manage game" |
 | bring games that Hex does not find | `librarySources` | a list, each with its start link or program |
-| install, pause and update games | `stores` | see [A store of your own](#a-store-of-your-own) |
+| install, pause, update and start games of your own | `stores` | see [A store of your own](#a-store-of-your-own) |
 | change colours | `themes` | no script |
 
 The `id` of a game is its source, a colon and the source's own id. For Steam that is the app id: `steam:730`. For all others take it as it is and
@@ -493,12 +512,17 @@ array), up to 30 tiles.
 Hex asks when it starts, after a change of the add-on, its settings or its permissions, when Settings > Add-ons is opened, and after
 `hex.refresh()`. It keeps the answer in between: opening Home does not ask again.
 
+<a id="fresh-data"></a>
+**Fresh data.** A row with something from the web is as old as the last question. A task (`contributes.tasks`, permission `background`) that calls
+`hex.refresh()` brings it up to date, a button (`contributes.commands`) does it when the user presses. The template `web` shows the task.
+
 ```js
 { id: 'a', title: 'Text', subtitle: 'optional', art: 'img/a.png', launch: { url: 'https://example.com' }, game: 'steam:730' }
 ```
 
 * `id`: letters, digits, `.`, `_`, `:`, `-`, up to 64, unique in the list. `title` is cut at 80 characters, `subtitle` at 120.
-* `art`: a png / jpg / webp inside the package, or a `data:image/png|jpeg|webp|gif;base64,...` url with up to 150 KB of base64. Other urls are dropped.
+* `art`: a png / jpg / webp inside the package, or a `data:image/png|jpeg|webp|gif;base64,...` url with up to 150 KB of base64. **A picture from the web cannot be shown**: such
+  an address is dropped (the tile stays), and `hex.net.fetch` gives text, so an add-on cannot fetch the picture itself either.
 * `launch`: what opens when the user presses the tile: `{ url }`, or with `launch.exe` `{ exe, args }`. See [Links and programs](#links-and-programs).
 * `game`: the id of a real library game (needs `games.read`). Hex then shows that game with its own art and behaviour.
   The rule for `id` applies here too, so a game whose Hex id has other characters (a game in a CrossOver bottle has `/`) cannot be named.
@@ -603,7 +627,7 @@ Add-on code runs in a Worker; the global `hex` is all it has. A call returns a P
 | `hex.i18n.t(key, vars?)` | | text from the add-on's own language files in the UI language, see [Localisation](#localisation); `hex.i18n.lang` is the language of Hex (`en`, `ru`, `de`, `fr`, `es`, `pt-BR`, `pl`, `tr`, `uk`, `zh-CN`, `ja`, `ko`). Both use `en` until Hex has asked a handler something: requests carry the language, events do not |
 | `hex.settings.get()` | | current values of the declared settings (defaults filled in) |
 | `hex.storage.get(key, fallback?)` | `storage` | value, else `fallback` (API 2), else `null` |
-| `hex.storage.set(key, value)` | `storage` | any JSON; keys `[A-Za-z0-9._:-]`, up to 64 characters. `true` |
+| `hex.storage.set(key, value)` | `storage` | any JSON; keys `[A-Za-z0-9._:-]`, up to 64 characters (the `id` of a game may hold others). `true` |
 | `hex.storage.remove(key)` / `hex.storage.keys()` | `storage` | `true` when the key was there / list of keys |
 | `hex.toast(text)` | `notifications` | `true` |
 | `hex.notify(title, body?)` | `notifications` | `true` |
@@ -1036,7 +1060,7 @@ The same rules as in Hex: it is the same code. `hex-addon --help` lists all of i
 The key is looked for in `--key <file>`, then in the variable `HEX_ADDON_KEY` (the text of the file), then in `.hex-addon/author.key` in your
 home folder. `pack` and `check` refuse a folder that holds a private key. It ends with 0 when all is well, 1 when it found something, 2 when it could not work.
 
-`check` reads the script as text only: a mistake in the JavaScript itself is found by `test`, with its line. So `pack` runs `test` first when the add-on has
+`check` also names a permission the script does not use, and a title of a game that never comes without `games.read`. It reads the script as text only: a mistake in the JavaScript itself is found by `test`, with its line. So `pack` runs `test` first when the add-on has
 a script, and packs nothing when it fails; `--no-test` leaves it out. Without Node.js it says so and packs. With the key in `HEX_ADDON_KEY` it runs
 nothing of the add-on, because that code could read the key: give `test` a step of its own, as in the workflow above.
 

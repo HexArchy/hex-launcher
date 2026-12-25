@@ -25,7 +25,7 @@ html.osk-open .s-qrow { display: none; }
 /* 40 units from the heading to the pictures of every section: a marked cover grows and its ring needs 24 of them */
 .s-scroll .s-head { margin-top: calc(36 * var(--u)); margin-bottom: calc(28 * var(--u)); }
 .s-scroll .s-sgrid { margin-top: calc(-8 * var(--u)); }
-.s-scroll .lib-grid + .s-head { margin-top: calc(70 * var(--u)); }
+.s-scroll .lib-grid + .s-head, .s-scroll .s-note + .s-head { margin-top: calc(70 * var(--u)); }
 /* the settings that match: at most three rows of the settings list */
 .s-sets { display: flex; flex-direction: column; width: calc(1560 * var(--u)); margin: 0 calc(190 * var(--u)); }
 .s-scroll .s-sets + .s-head { margin-top: calc(56 * var(--u)); }

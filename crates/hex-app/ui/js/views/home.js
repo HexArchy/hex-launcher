@@ -4,10 +4,10 @@
 // library tile or the "rows" button open it; View / F2 is "What to play". Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter, emptyState } from '../dom.js';
-import { state, set, subscribe, homeGames, homeLeft, libraryCount, callHome, cameAt, homeRows, SPECIAL_LIB, feature, isChild, shown } from '../state.js';
+import { state, set, subscribe, homeGames, homeLeft, libraryCount, callHome, cameAt, homeRows, SPECIAL_LIB, feature, shown } from '../state.js';
 import { isPinned, stepPin, endPinMove } from '../homeprefs.js';
 import { play } from '../actions.js';
-import { childEmpty } from '../family.js';
+import { noGames } from '../parts/nogames.js';
 import { t, plural } from '../i18n.js';
 import { createRow } from './row.js';
 import { createHomeRows } from './homerows.js';
@@ -44,10 +44,15 @@ export function mountHome(root) {
   const more = h('button', { class: 'hr-open ringable', type: 'button', hidden: true, onclick: () => openRows() }, ico('chevron'), h('span', null, t('hint.rows')));
   const empty = h('div', { class: 'empty-page home-empty', hidden: true });
   // no games yet: what to do about it. The buttons have the focus (Left, Right), Up goes to the top bar
-  const say = emptyState(isChild() ? childEmpty() : { title: t('home.empty'), hint: t('home.emptyHint'), acts: [{ label: t('nl.install'), run: () => noLauncher('installLauncher') }, { label: t('cg.add'), run: () => noLauncher('addGame') }] }), emptyBtns = say.btns;
-  empty.append(say.el);
-  let emptyAt = 0;
-  const noLauncher = (act) => import('../parts/nolauncher.js').then((m) => m[act]()).catch((e) => console.error(e));
+  let emptyBtns = [], emptyAt = 0, emptySig = '';
+  function drawEmpty() {
+    const s = noGames(), sig = [s.title, s.hint, ...s.acts.map((a) => a.label)].join('|');
+    if (sig === emptySig) return;
+    emptySig = sig; emptyAt = 0;
+    const say = emptyState(s);
+    emptyBtns = say.btns;
+    empty.replaceChildren(say.el);
+  }
   const isEmpty = () => !empty.hidden;
   function paintEmpty() { root.classList.toggle('no-games', isEmpty()); emptyBtns.forEach((b, i) => b.classList.toggle('is-focus', i === emptyAt)); }
 
@@ -151,6 +156,7 @@ export function mountHome(root) {
     paintName();
     if (animate) enter([titleline], 0);
     empty.hidden = !(state.games.length === 0 && !state.loading);
+    if (isEmpty()) drawEmpty();
     wp.hidden = !state.games.length;
     paintEmpty();
   }
@@ -209,7 +215,7 @@ export function mountHome(root) {
     if (state.homeMove && ((keys.has('screen') && state.screen !== 'home') || (keys.has('overlay') && state.overlay))) endPinMove();
     if (keys.has('homeRows')) paintMode();
     if (keys.has('libVer') || keys.has('settings') || keys.has('addonSections') || keys.has('homeRows')) staleRows = true;
-    if (keys.has('settings') || keys.has('running') || keys.has('downloads') || keys.has('launcherSetup')) staleInfo = true;
+    if (keys.has('settings') || keys.has('running') || keys.has('downloads') || keys.has('launcherSetup') || (keys.has('accounts') && isEmpty())) staleInfo = true;
     // the rows are open or closed by whoever stands on Home: their state is never left behind
     if (state.screen === 'home' || keys.has('homeRows')) catchUp();
     if (state.homeRows || order) return;

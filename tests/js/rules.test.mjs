@@ -36,3 +36,9 @@ test('good for: only what is known to fit; an unknown game is left out, and an u
   assert.deepEqual(rulesOf({ goodFor: 'constructor' }), {});
   assert.equal(needsData({ goodFor: 'lang' }), true);
 });
+
+test('store: a game owned in two stores is a game of both, whichever copy starts', () => {
+  const list = [{ id: 'a', source: 'steam', copies: [{ source: 'steam' }, { source: 'gog' }] }, { id: 'b', source: 'gog' }, { id: 'c', source: 'steam' }];
+  const hits = (source) => list.filter(matcher({ source }, { genres: {}, hours: {}, now: 0 })).map((g) => g.id).join('');
+  assert.deepEqual([hits('gog'), hits('steam'), hits('epic')], ['ab', 'ac', '']);
+});

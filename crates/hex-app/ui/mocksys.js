@@ -32,6 +32,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     { id: 1, kind: 'update', key: '0.3.0', title: '0.3.0', body: '', at: NOW - 3 * D, read: true },
   ];
   if (flag('signinnote')) notes.unshift({ id: 6, kind: 'signin', key: 'gog', title: 'GOG', body: '', at: NOW - 6 * 60, read: false });
+  if (flag('damaged')) notes.unshift({ id: 9, kind: 'data', key: 'settings.json', title: 'reset', body: '', at: NOW, read: false }, { id: 8, kind: 'data', key: 'library.json', title: 'restored', body: '', at: NOW, read: false });
   if (flag('child')) notes = notes.length ? [{ id: 5, kind: 'time', key: 'day', title: '15', body: 'day', at: NOW - 300, read: false }, ...notes.filter((n) => n.kind === 'update')] : [];   // the backend keeps the rest from a child
   const unread = () => notes.filter((n) => !n.read).length;
   let cache = { storeBytes: 38 * MB + 400 * 1024, artBytes: 912 * MB };

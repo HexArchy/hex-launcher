@@ -68,7 +68,8 @@ export const supported = (p) => {
 export const isBusy = (p) => (p === 'xbox' ? !!(state.friendsCfg && state.friendsCfg.xboxBusy) : (state.accounts.find((a) => a.source === p) || {}).state === 'signingIn');
 
 const busy = isBusy;
-const gone = (acc) => !!acc.web && acc.web.state === 'expired';
+/** The session of this account ended. */
+export const gone = (acc) => !!acc.web && acc.web.state === 'expired';
 /** The session of the store ended. */
 export const needsSignIn = (p) => platformAccounts(p).some(gone);
 
