@@ -86,8 +86,13 @@ fn distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-/// `Did you mean "x"?` for a close enough name.
+/// `Did you mean "x"?` for a close enough name, or for the first half of one (`store` for `store.data`).
 pub fn near<'a>(word: &str, known: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let known: Vec<&str> = known.into_iter().collect();
+    let halves: Vec<String> = known.iter().filter(|k| k.strip_prefix(word).is_some_and(|r| r.starts_with('.'))).map(|k| format!("\"{k}\"")).collect();
+    if !word.is_empty() && !halves.is_empty() {
+        return Some(format!("Did you mean {}?", halves.join(" or ")));
+    }
     let best = known.into_iter().filter(|k| !k.is_empty()).map(|k| (distance(word, k), k)).min()?;
     (best.0 <= 3 && best.0 < best.1.len()).then(|| format!("Did you mean \"{}\"?", best.1))
 }
@@ -552,6 +557,13 @@ mod tests {
         assert_eq!(at("unknown event"), Some(8));
         assert_eq!(at("background is required"), Some(3));
         assert!(!text(&r).contains("home.sections is required"), "the typo was named already\n{}", text(&r));
+    }
+
+    #[test]
+    fn half_a_name_gets_the_whole_ones() {
+        assert_eq!(near("store", PERMISSIONS).unwrap(), "Did you mean \"store.data\" or \"store.provider\"?");
+        assert_eq!(near("storag", PERMISSIONS).unwrap(), "Did you mean \"storage\"?");
+        assert_eq!((near("", PERMISSIONS), near("something else", PERMISSIONS)), (None, None));
     }
 
     #[test]
