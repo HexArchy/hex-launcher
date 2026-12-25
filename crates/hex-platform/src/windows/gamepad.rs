@@ -367,17 +367,4 @@ mod tests {
         assert_eq!(a, device_of(&format!(r"\\?\hid#vid_054c&pid_0ce6&mi_03&col02#8&aa&0&0001#{GUID}")));
         assert_ne!(a, device_of(&format!(r"\\?\hid#vid_054c&pid_0ce6&mi_03&col01#8&bb&0&0000#{GUID}")), "a second pad of the kind");
     }
-
-    /// Only the time and the number: what is plugged in here is nobody's business.
-    #[test]
-    fn the_look_is_cheap() {
-        let w = WinGamepad::new();
-        for _ in 0..5 {
-            let t = Instant::now();
-            let plugged = w.plugged().map(u32::count_ones);
-            let slots = t.elapsed();
-            let n = w.present().map(|l| l.len());
-            println!("plugged {plugged:?} {slots:?}, present {n:?} {:?}", t.elapsed() - slots);
-        }
-    }
 }

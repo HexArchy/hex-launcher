@@ -845,7 +845,7 @@ const en = {
   'ctl.none': 'Connect a controller and press any button',
   'ctl.driftL': 'The left stick does not return to the middle. Raise "Ignore small stick movements"', 'ctl.driftR': 'The right stick does not return to the middle. Raise "Ignore small stick movements"',
   'ctl.level.full': 'charged', 'ctl.level.medium': 'charge is fine', 'ctl.level.low': 'charge is low', 'ctl.level.empty': 'almost empty',
-  'pad.low': '{name} is almost out of charge', 'pad.gone': 'Controller disconnected',
+  'pad.low': 'Controller almost out of charge: {name}', 'pad.gone': 'Controller disconnected',
   'pr.padMouse': 'The right stick moves the pointer, the trigger clicks, {b} closes, {x} opens the keyboard.',
 };
 return { ru, en };

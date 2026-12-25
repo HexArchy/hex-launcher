@@ -513,8 +513,9 @@ function mountGamepad(dispatch, root, stick) {
     start();
     lookIn(120000);
     if (low) low.padBack();
-    // Rust looks for it now, so the first press is felt; not when it has nothing to do with pads
-    if ((state.settings.vibration || 'soft') !== 'off' || (state.settings.lightBar || 'keep') !== 'keep') api.hapticStatus().catch(() => {});
+    // Rust looks for it now, so the first press is felt; not when it has nothing to do with pads, and not beside a game: the pad is the game's
+    const playing = Object.values(state.running || {}).some((r) => r !== 'closing');
+    if (!playing && ((state.settings.vibration || 'soft') !== 'off' || (state.settings.lightBar || 'keep') !== 'keep')) api.hapticStatus().catch(() => {});
   });
   window.addEventListener('gamepaddisconnected', () => {
     if (connected()) return;
