@@ -33,7 +33,7 @@ export function mountSearch(root) {
   const qrow = h('div', { class: 's-qrow', hidden: true });
   const libHead = h('h2', { class: 's-head', hidden: true }, t('search.inLibrary'));
   const grid = h('div', { class: 'lib-grid', role: 'listbox', 'aria-label': t('search.inLibrary') });
-  const setHead = h('h2', { class: 's-head', hidden: true }, t('search.inSettings'));
+  const setHead = h('h2', { class: 's-head rows', hidden: true }, t('search.inSettings'));
   const sets = h('div', { class: 's-sets', hidden: true });
   const storeHead = h('h2', { class: 's-head', hidden: true }, t('search.inStore'));
   const sgrid = h('div', { class: 'sgrid s-sgrid' });

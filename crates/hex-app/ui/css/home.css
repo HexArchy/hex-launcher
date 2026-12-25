@@ -172,7 +172,6 @@ html.osk-open #home .peek { bottom: calc(22 * var(--u)); }
 /* a top zone (tabs) holds the focus: the content pills stay neutral, one focus at a time */
 html.kbd.in-zone .cbtn.focus:not(:hover) { background: rgba(255, 255, 255, .14); color: inherit; transform: none; }
 html.kbd.in-zone .cbtn.ghost.focus:not(:hover) { background: rgba(255, 255, 255, .08); }
-html.kbd.in-zone .cbtn.focus:not(:hover) .cbtn-n { background: #fff; color: #0a0a0a; }
 html.kbd.in-zone .cgenre.focus { background: rgba(255, 255, 255, .1); color: inherit; transform: none; }
 html.kbd.in-zone .scard.call.focus .call-in { background: rgba(255, 255, 255, .1); color: inherit; transform: none; }
 
