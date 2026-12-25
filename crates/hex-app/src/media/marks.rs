@@ -61,6 +61,7 @@ mod tests {
     #[test]
     fn marks_and_new_pictures() {
         let d = std::env::temp_dir().join(format!("hex-media-marks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let f = d.join("media-marks.json");
         let mut m = Marks::open(&f);

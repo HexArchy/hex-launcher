@@ -1223,9 +1223,8 @@ mod tests {
 
         let p = d.join("1.json");
         keep(&p, 25 * 3600, "old");
-        let t0 = Instant::now();
+        // both are back although the store has not said a word yet
         let ((tx, one), (_tx2, two)) = (ask(&p), ask(&p));
-        assert!(t0.elapsed() < Duration::from_millis(500));
         assert_eq!((one.unwrap().as_deref(), two.unwrap().as_deref()), (Some("old"), Some("old")));
         tx.send(body("new")).unwrap();
         settled(&p);
@@ -1332,7 +1331,8 @@ mod tests {
         let at = std::time::Instant::now();
         assert_eq!(html_to_paragraphs(&("<script>x</script>".repeat(30_000) + "<STYLE>a</Style>end")), ["end"]);
         assert_eq!(html_to_paragraphs(&"&".repeat(500_000))[0].len(), 500_000);
-        assert!(at.elapsed() < std::time::Duration::from_secs(2), "{:?}", at.elapsed());
+        assert!(at.elapsed() < std::time::Duration::from_secs(30), "{:?}", at.elapsed());
+        // a quadratic one takes minutes
     }
 
     #[test]

@@ -185,6 +185,7 @@ mod tests {
     #[test]
     fn a_folder_shows_folders_and_only_the_wanted_files() {
         let d = std::env::temp_dir().join(format!("hex-pathlist-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("Games")).unwrap();
         std::fs::create_dir_all(d.join(".cache")).unwrap();
         for f in ["b.PNG", "notes.txt", "Hades.url", "clock.HexAddon", "clock.zip"] {

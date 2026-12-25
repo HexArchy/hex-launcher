@@ -269,8 +269,11 @@ mod tests {
         let from = Instant::now();
         rest(Duration::from_millis(60), Duration::ZERO);
         assert!(from.elapsed() >= Duration::from_millis(60));
-        let bell = std::thread::spawn(|| {
-            for _ in 0..40 {
+        // it rings for as long as somebody listens, however late a busy PC lets them
+        let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done = over.clone();
+        let bell = std::thread::spawn(move || {
+            while !done.load(std::sync::atomic::Ordering::SeqCst) {
                 std::thread::sleep(Duration::from_millis(25));
                 ring();
             }
@@ -281,6 +284,7 @@ mod tests {
         let from = Instant::now();
         rest(Duration::from_millis(200), Duration::from_secs(3600));
         assert!(from.elapsed() >= Duration::from_millis(200), "not due yet");
+        over.store(true, std::sync::atomic::Ordering::SeqCst);
         bell.join().unwrap();
     }
 }

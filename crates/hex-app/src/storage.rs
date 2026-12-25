@@ -849,6 +849,7 @@ mod tests {
     #[test]
     fn a_missing_folder_is_gone_only_when_its_drive_is_here() {
         let tmp = std::env::temp_dir().join(format!("hex-test-storage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let mut drives = crate::platform::get().system().drives().unwrap();
         let n = drives.len();

@@ -420,6 +420,7 @@ mod tests {
     #[test]
     fn it_is_off_until_turned_on_and_starts_with_the_folder_of_the_library() {
         let root = std::env::temp_dir().join(format!("hex-signins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         assert_eq!((load(&root), folder(&root, &load(&root))), (Config::default(), None));
         std::fs::write(root.join("sync.json"), r#"{"enabled":false,"folder":"/cloud"}"#).unwrap();
