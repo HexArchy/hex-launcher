@@ -165,9 +165,8 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     c = Math.max(0, Math.min(s.btns.length - 1, c));
     pos = { key, c };
     auto = false;
-    clearFocus();
     const b = s.btns[c];
-    b.classList.add('is-focus');
+    if (!b.classList.contains('is-focus')) { clearFocus(); b.classList.add('is-focus'); }   // there already: an arrow at the end of a row moved nothing (js/nav.js)
     if (scroll) { hold = 0; scrollRow(s, b, false, side); }
     return true;
   }
@@ -470,7 +469,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (!people.length) return;
     const row = prow();
     for (const p of people) {
-      const line = p.join ? t('soc.can', { g: p.game.title }) : platformName(p.gamePlatform);
+      const line = p.join ? t('soc.can') + ' · ' + p.game.title : platformName(p.gamePlatform);
       row.append(register(s, card('pfact friend same', h('b', { class: 'pfv' }, p.name), h('span', { class: 'pfl' }, line)),
         () => set({ overlayAt: { friend: p.key, top: true }, friendsFrom: null, overlay: 'friends' })));
     }
@@ -515,7 +514,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     // the demo comes as one item, the others as lists
     const lists = rel ? { dlc: rel.dlc || [], demo: rel.demo ? [rel.demo] : [], similar: rel.similar || [], dev: (rel.developer && rel.byDeveloper) || [] } : { dlc: [], demo: [], similar: [], dev: [] };
     for (const k of EXTRA_KEYS) fillExtra(k, lists[k], base, (rel && rel.developer) || '');
-    extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !EXTRA_KEYS.some((k) => lists[k].length) ? t(rel.offline ? 'ap.offline' : 'rel.none') : '';
+    extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !EXTRA_KEYS.some((k) => lists[k].length) ? t(!rel.offline ? 'rel.none' : state.offline ? 'ap.offline' : 'ed.e.offline') : '';
     extraNote.hidden = !extraNote.textContent;
     refocus();
   }

@@ -162,7 +162,6 @@ pub async fn shop_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreIte
     blocking(move || shop(&app).search(&term, &owned_snapshot(&app))).await
 }
 
-/// A page that says `cached` at all asks for the other regions by itself (`shop_page_regions`); one that does not gets them in the answer.
 fn page_ask(cached: Option<bool>) -> PageAsk {
     match cached {
         None => PageAsk::Whole,
@@ -176,12 +175,6 @@ pub async fn shop_page(app: AppHandle, key: String, title: Option<String>, lang:
     let ask = page_ask(cached);
     let lang = lang.unwrap_or_else(|| "ru".into());
     blocking(move || shop(&app).game_page_as(ask, &key, title.as_deref(), &lang, &owned_snapshot(&app))).await?
-}
-
-/// What the game costs in other regions, for the folded row of its store page.
-#[tauri::command]
-pub async fn shop_page_regions(app: AppHandle, key: String) -> CmdResult<Vec<hex_shop::RegionPrice>> {
-    blocking(move || shop(&app).regions(&key)).await?
 }
 
 /// One page of the catalogue (filters, sort, paging by `start`). The filters are validated: bad values are an `Err`.
@@ -387,6 +380,15 @@ pub async fn shop_mark_seen(app: AppHandle) -> CmdResult<()> {
     Ok(())
 }
 
+/// A pass that did not get through is made up for in growing steps, then the next one comes at its usual time: a line that fails for ten
+/// minutes would otherwise leave the store old for six hours. What was answered is not asked for again.
+const TRY_AGAIN: [i64; 4] = [5 * 60, 15 * 60, 45 * 60, 2 * 3600];
+
+/// Seconds until the pass is tried again, `age` seconds after the last one, of which `failed` in a row did not get through.
+fn again_in(failed: usize, age: i64) -> Option<i64> {
+    TRY_AGAIN.get(failed.checked_sub(1)?).map(|s| (s - age).max(0))
+}
+
 /// Seconds until the next pass: the whole one is due six hours after the last (`age`), one for the free games when a giveaway begins or
 /// ends (`free_in`). `spread` keeps all the Hexes from asking Epic in the same second.
 fn next_pass(age: i64, free_in: Option<i64>, spread: i64) -> i64 {
@@ -422,6 +424,8 @@ pub fn start_background(app: &AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(20));
         let mut missed = false;
+        let mut failed = 0;
+        let mut back = crate::online::times_back();
         loop {
             let st = app.state::<AppState>();
             let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(std::sync::atomic::Ordering::SeqCst);
@@ -433,18 +437,35 @@ pub fn start_background(app: &AppHandle) {
             } else if playing {
                 Duration::from_secs(300)
             } else {
-                if whole_due(age(), missed, crate::online::offline()) {
+                let again = failed > 0 && crate::online::times_back() != back;
+                back = crate::online::times_back();
+                let due = whole_due(age(), missed || again, crate::online::offline());
+                if due || again_in(failed, age()) == Some(0) {
                     run_refresh(&app);
+                    failed = if !shop(&app).pass_failed() {
+                        crate::state::art_when_back(&app);
+                        0
+                    } else if due {
+                        1
+                    } else {
+                        failed + 1
+                    };
                 } else if shop(&app).free_next().is_some_and(|t| t <= hex_store::now_unix()) {
                     run_refresh_free(&app);
                 }
                 missed = crate::online::offline();
                 let free_in = shop(&app).free_next().map(|t| t - hex_store::now_unix());
-                Duration::from_secs(next_pass(age(), free_in, spread()).unsigned_abs())
+                let next = next_pass(age(), free_in, spread());
+                Duration::from_secs(again_in(failed, age()).map_or(next, |s| next.min(s + spread())).unsigned_abs())
             };
             crate::wake::rest(every, every);
         }
     });
+}
+
+/// "Covers from the internet" goes by title: without that no title leaves the PC for the sake of a picture, not even one of the Store.
+fn may_search_art(app: &AppHandle) -> bool {
+    app.state::<AppState>().store.lock().is_ok_and(|s| s.may_search_art())
 }
 
 /// Art for a title from the Xbox / PlayStation stores as a `data:` address (the last fallback of a store tile); `None` = nothing found.
@@ -453,7 +474,7 @@ pub async fn shop_title_art(app: AppHandle, title: String) -> CmdResult<Option<S
     if title.len() > 200 {
         return Err("title too long".into());
     }
-    if switched_off() {
+    if switched_off() || !may_search_art(&app) {
         return Ok(None);
     }
     blocking(move || shop(&app).title_art(&title)).await
@@ -465,6 +486,9 @@ pub async fn shop_title_art(app: AppHandle, title: String) -> CmdResult<Option<S
 pub async fn shop_art_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreItem>> {
     if term.len() > 200 {
         return Err("search text too long".into());
+    }
+    if !may_search_art(&app) {
+        return Ok(vec![]);
     }
     blocking(move || hex_shop::net::as_background(|| shop(&app).search(&term, &owned_snapshot(&app)))).await
 }
@@ -494,7 +518,7 @@ mod tests {
 
     #[test]
     fn a_pass_comes_when_a_giveaway_changes_and_no_later_than_every_six_hours() {
-        use super::{next_pass, spread, whole_due};
+        use super::{again_in, next_pass, spread, whole_due};
         const H: i64 = 3600;
         assert_eq!(next_pass(0, None, 9), 6 * H);
         assert_eq!(next_pass(H, None, 9), 5 * H);
@@ -502,6 +526,8 @@ mod tests {
         assert_eq!(next_pass(H, Some(8 * H), 9), 5 * H);
         assert_eq!(next_pass(0, Some(-3), 9), 9, "a giveaway began while this pass was running");
         assert_eq!(next_pass(20 * H, None, 9), 60, "the pass did not come about: soon again, not at once");
+        assert_eq!([0, 1, 2, 4, 5].map(|n| again_in(n, 60)), [None, Some(240), Some(840), Some(2 * H - 60), None], "growing steps, then no more");
+        assert_eq!(again_in(1, 5 * 60), Some(0));
         assert!(whole_due(6 * H, false, false) && !whole_due(6 * H - 1, false, false));
         assert!(whole_due(5, true, false), "the network is back: a pass that found none does not count");
         assert!(!whole_due(5, true, true), "still none: not again every minute");

@@ -87,7 +87,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     });
     const WHY = { 367520: 'low', 1888160: 'taste', 1282100: 'rating' };
     const rank = (d) => (d.source === 'wishlist' ? 0 : d.reason ? 1 : 2);
-    return flag('offline') ? [] : [...steam, ...extra, ...wl].filter((d) => d.discountPercent > 0 && !d.item.ownership.owned)
+    return flag('offline') && !flag('nonet') ? [] : [...steam, ...extra, ...wl].filter((d) => d.discountPercent > 0 && !d.item.ownership.owned)
       .map((d) => ({ ...d, realDiscount: d.discountPercent, score: scoreOf(d.item.steamAppId) || 88, reason: d.source === 'wishlist' ? (targets.has(d.item.key) ? 'target' : 'wishlist') : WHY[d.item.steamAppId] || null }))
       .sort((a, b) => rank(a) - rank(b));
   }
@@ -97,24 +97,14 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     return [[at(y + 1, 11, 31), 'year'], [NOW + 12 * DAY, 'day'], [null, null], [at(y + 1, 5, 30), 'quarter'], [NOW + 1 * DAY, 'day'], [at(y + 1, 4, 31), 'month']].map(([releaseAt, releaseBy], n) => (
       { ...plain(comingItem(COMING[n], n)), releaseAt, releaseBy, inflated: false, inWishlist: true, addedAt: NOW - n * DAY, priceNow: null, low: null, verdict: 'unknown', dropped: false, droppedFrom: null, target: null, targetHit: false }));
   }
-  /** The entry without what only the wishlist knows, as the hero has it. */
+  /** The entry without what only the wishlist knows. */
   const plain = ({ key, title, image, hero, steamAppId, price, free, ownership, inWishlist, comingSoon, releaseAt }) => ({ key, title, image, hero, steamAppId, price, free, ownership, inWishlist, comingSoon, releaseAt });
   function home() {
     const off = flag('offline') && !flag('nonet');
     const wl = off ? [] : [...wish.keys()].map(byKey).filter(Boolean).map(wishItem);
     if (flag('wishsoon')) wl.push(...comingWishes());   // #store/wishlist&wishsoon: wished games that are still to come, with every kind of date
     const fr = off ? [] : free();
-    let hero = null;
-    const drop = wl.find((w) => w.dropped && !w.ownership.owned);
-    const low = wl.find((w) => w.verdict === 'atLow' && !w.ownership.owned);
-    const now = fr.find((g) => g.state === 'now');
-    const gift = wl.find((w) => w.freeNow), hit = wl.find((w) => w.targetHit && !w.ownership.owned);
-    if (gift) hero = { kind: 'wishFree', item: plain(gift), free: null, text: 'store.heroFree' };
-    else if (hit) hero = { kind: 'targetHit', item: plain(hit), free: null, text: 'store.heroTarget' };
-    else if (drop) hero = { kind: 'wishlistDrop', item: plain(drop), free: null, text: 'store.heroDrop' };
-    else if (low) hero = { kind: 'yearLow', item: plain(low), free: null, text: 'store.heroLow' };
-    else if (now) hero = { kind: 'freeGame', item: null, free: now, text: 'store.heroFree' };
-    return { region: settings.region, ratesDate: '12.12.2026', hero, badge, wishlist: wl, free: fr, deals: deals(), steamSignedIn: steamIn, updatedAt: NOW - age, offline: off || flag('nonet'), failed: off || flag('nonet') ? ['steam', 'epic'] : flag('steamfail') ? ['steam'] : [] };
+    return { region: settings.region, ratesDate: '12.12.2026', badge, wishlist: wl, free: fr, deals: deals(), steamSignedIn: steamIn, updatedAt: NOW - age, offline: off || flag('nonet'), failed: off || flag('nonet') ? ['steam', 'epic'] : flag('steamfail') ? ['steam'] : [] };
   }
 
   // a price history that went 100% -> 80% -> 100% -> now (minor units), over ~5 months
@@ -124,14 +114,12 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   }
 
   // ---- store page
-  const REG = [['TR', 'TRY', 0.52, 'TR'], ['AR', 'ARS', 38, 'AR'], ['US', 'USD', 0.0155, 'US'], ['KZ', 'KZT', 8.1, 'KZ']];
   function page(key, titleHint, lang = 'ru') {
     if (byKey(key)) { const i = recent.indexOf(key); if (i >= 0) recent.splice(i, 1); recent.unshift(key); recent.length = Math.min(recent.length, 12); }
     const soon = COMING.find((c) => 'steam:' + c[0] === key);
     const p = byKey(key) || (soon ? { key, title: soon[1], appid: soon[0], now: 2999, was: null, i: 5, generic: true } : { key, title: titleHint || key, appid: null, now: 2999, was: null, i: 9, generic: true });
     const own = ownership(key, p.title);
     const on = active();
-    const stale = flag('shopstale');
     const mk = (r, extra = {}) => ({ ...price(r, null), ...extra });
     const steam = p.generic || !on.steam ? null : { provider: 'steam', type: 'official', title: p.title, url: `https://store.steampowered.com/app/${p.appid}`, price: sale(p.now, p.was), buyable: true, regions: [] };
     const base = p.now;
@@ -156,14 +144,13 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       ...(on.epic ? [{ store: 'epic', offer: epic, note: epic ? null : 'noData' }] : []),
       { store: 'gog', offer: hasGog ? { provider: 'gog', type: 'official', title: p.title, url: 'https://www.gog.com/game/' + norm(p.title).replace(/ /g, '_'), price: price(Math.round(p.now * 1.05), null), buyable: true, regions: [] } : null, note: hasGog ? null : 'noData' },
     ].filter((x) => x.store !== 'gog' || on.gog).concat([{ store: 'ea', offer: null, note: 'noData' }, { store: 'ubisoft', offer: null, note: 'noData' }, { store: 'xbox', offer: null, note: 'noData' }]);
-    const regions = steam ? REG.map(([region, cur, k]) => ({ region, price: { money: { minor: Math.round(p.now * k * 100 * (cur === 'USD' ? 1 : 1)), currency: cur }, rub: Math.round(p.now * 0.74 * 100), approx: true, fetchedAt: NOW - age, stale, initial: null, discountPercent: 0 } })) : [];
     return {
       key, title: p.title, image: art(920, 430, p.i + 2, p.title), hero: art(1920, 1080, p.i + 2, p.title),
       description: 'Описание игры из магазина: краткий текст в две-три строки, чтобы проверить перенос и обрезку на странице игры в магазине.',
       ownership: own, inWishlist: wish.has(key), ignored: ignored.has(key),
       best: own.owned ? null : best || null, steam, low: lowR && !flag('onepoint') ? rubM(lowR) : null, lowAt: NOW - 60 * DAY, inflated: flag('usual'), verdict,
       plati: { offers: offers.filter((o) => o.buyable || !settings.hideRiskySellers), hiddenCount: on.plati ? 3 : 0, note: !on.plati ? 'off' : flag('plati-none') ? 'noData' : 'ok' },
-      official, regions, ratesDate: '12.12.2026', settings: shown(), info: flag('noinfo') ? null : info(p, lang),
+      official, ratesDate: '12.12.2026', settings: shown(), info: flag('noinfo') ? null : info(p, lang),
       history: steam ? (flag('onepoint') ? history(p).slice(-1) : history(p)) : [], historyCurrency: steam ? 'RUB' : null, historySeenAt: NOW - age, target: targets.has(key) ? { minor: targets.get(key), currency: 'RUB' } : null,
     };
   }
@@ -274,13 +261,12 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       const on = Object.entries(active()).filter(([, v]) => v).map(([k]) => k);
       await sleep(cached ? 15 : 350);
       const p = page(key, title, cLang(lang)), slow = flag('slowshops') && on.includes('plati') && !onDisk.has(key + '+');
-      if (cached && !onDisk.has(key)) return { ...p, title: title || p.title, steam: null, best: null, info: null, low: null, history: [], official: [], plati: { offers: [], hiddenCount: 0, note: 'noData' }, regions: [], pending: on };
+      if (cached && !onDisk.has(key)) return { ...p, title: title || p.title, steam: null, best: null, info: null, low: null, history: [], official: [], plati: { offers: [], hiddenCount: 0, note: 'noData' }, pending: on };
       if (!cached) onDisk.add(key);
-      if (!slow) return { ...p, regions: cached == null ? p.regions : [], pending: [] };
+      if (!slow) return { ...p, pending: [] };
       if (!cached) setTimeout(() => { onDisk.add(key + '+'); emit('shop-changed', { what: 'page', key }); }, 1500);
-      return { ...p, best: p.steam, plati: { offers: [], hiddenCount: 0, note: 'noData' }, regions: [], pending: ['plati'] };
+      return { ...p, best: p.steam, plati: { offers: [], hiddenCount: 0, note: 'noData' }, pending: ['plati'] };
     },
-    shop_page_regions: async ({ key }) => { await sleep(350); return page(key, undefined, cLang()).regions; },
     shop_catalog: async ({ query }) => {
       await sleep(flag('catslow') ? 1800 : 300);
       if (flag('catoffline')) return { items: [], nextStart: 0, hasMore: false, total: 0, offline: true, stale: false };
@@ -345,9 +331,9 @@ export function makeShopCommands({ games, art, emit, NOW }) {
         : [mk('alan-wake-2', 'Alan Wake 2', 2499, 3999, 1), mk('control', 'Control', 399, 1999, 2), mk('lies-of-p', 'Lies of P', 1799, 2999, 3)];
     },
     shop_sales: async () => [
-      { id: 'steamWinter', store: 'steam', startsAt: NOW - 2 * DAY, endsAt: NOW + 17 * DAY, approx: true, active: true },
-      { id: 'epicHoliday', store: 'epic', startsAt: NOW + 1 * DAY, endsAt: NOW + 24 * DAY, approx: true, active: false },
-      { id: 'steamNextFest', store: 'steam', startsAt: NOW + 72 * DAY, endsAt: NOW + 79 * DAY, approx: true, active: false },
+      { id: 'steamWinter', store: 'steam', startsAt: NOW - 2 * DAY, endsAt: NOW + 17 * DAY, active: true },
+      { id: 'epicHoliday', store: 'epic', startsAt: NOW + 1 * DAY, endsAt: NOW + 24 * DAY, active: false },
+      { id: 'steamSpring', store: 'steam', startsAt: NOW + 83 * DAY, endsAt: NOW + 90 * DAY, active: false },
     ],
     shop_refresh: async () => { changed('home'); },
     shop_wont_run: async () => { await sleep(80); return flag('wont') ? ['steam:2050650'].filter((k) => wish.has(k)) : []; },   // &wont

@@ -33,6 +33,7 @@ export const cat = {
   frontLoading: false,
   frontFailed: false,
   meta: null,             // genres, tags, price steps
+  metaFailed: false,      // asked for and not answered: the names of the filters are missing
 };
 
 let token = 0;
@@ -56,14 +57,14 @@ export async function loadFront(force = false) {
 
 /** The network is back: what is on the screen without an answer asks again, what is there stays. */
 export function refillCatalog() {
-  if (cat.meta && cat.meta.offline) loadMeta();
+  if (cat.metaFailed || cat.meta && cat.meta.offline) loadMeta();
   if (cat.mode === 'front') { if (cat.front || cat.frontFailed) loadFront(); }
   else if (!cat.loading && (cat.offline || cat.stale) && !cat.query.start) loadPage(true);
 }
 
 export async function loadMeta() {
   if (cat.meta && !cat.meta.offline) return cat.meta;
-  try { cat.meta = await api.shopCatalogMeta(lang()); } catch (e) { console.error(e); }
+  try { cat.meta = await api.shopCatalogMeta(lang()); cat.metaFailed = false; } catch (e) { console.error(e); cat.metaFailed = true; }
   bump();
   return cat.meta;
 }

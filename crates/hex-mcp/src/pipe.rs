@@ -131,10 +131,13 @@ async fn session(
 
 // ---- the companion: stdio <-> pipe
 
+/// Where the switch is, in the words of the interface (a test compares them).
+pub const PAGE: &str = "Settings > Add-ons > AI assistants (MCP)";
+
 /// What the companion does. Returns the process exit code.
 pub async fn bridge(root: &std::path::Path) -> i32 {
     let Some(token) = auth::TokenStore::new(root).read() else {
-        eprintln!("Hex Launcher: the MCP server has not been set up. Open Hex > Settings > AI assistants (MCP) and switch it on.");
+        eprintln!("Hex Launcher: the MCP server has not been set up. Open Hex > {PAGE} and switch it on.");
         return 2;
     };
     let name = crate::pipe_name(root);
@@ -147,7 +150,7 @@ pub async fn bridge(root: &std::path::Path) -> i32 {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
             Err(_) => {
-                eprintln!("Hex Launcher is not running, or MCP is switched off in Settings > AI assistants (MCP). Start Hex and switch it on.");
+                eprintln!("Hex Launcher is not running, or MCP is switched off in {PAGE}. Start Hex and switch it on.");
                 return 3;
             }
         }
@@ -200,4 +203,15 @@ where
         }
     };
     tokio::time::timeout(HANDSHAKE_TIMEOUT, go).await.map_err(|_| "handshake timed out".to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_way_to_the_switch_is_the_one_of_the_interface() {
+        let all = include_str!("../../hex-app/ui/js/i18n.js");
+        // the Russian block of an area stands before the English one
+        let en = |key: &str| all.rsplit_once(&format!("'{key}': '")).and_then(|(_, t)| t.split_once('\'')).unwrap().0;
+        assert_eq!(super::PAGE, ["set.title", "set.cat.addons", "set.cat.mcp"].map(en).join(" > "));
+    }
 }

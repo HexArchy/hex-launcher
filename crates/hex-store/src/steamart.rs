@@ -50,8 +50,11 @@ pub trait Fetcher: Send + Sync {
 }
 
 /// Only the Steam store API, the one public service that says where pictures are, and the official Steam image CDNs are ever contacted.
+/// Steam's documented address for the reviews of a game: `input_json` follows. No key needed.
+pub const REVIEWS_URL: &str = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?";
+
 pub fn url_allowed(url: &str) -> bool {
-    if url.starts_with(crate::steamassets::ITEMS_URL) {
+    if url.starts_with(crate::steamassets::ITEMS_URL) || url.starts_with(REVIEWS_URL) {
         return true;
     }
     let Some(rest) = url.strip_prefix("https://") else { return false };
@@ -87,7 +90,7 @@ pub(crate) fn http_agent(timeout_secs: u64) -> Result<ureq::Agent, String> {
         .timeout_connect(Duration::from_secs(10))
         .timeout(Duration::from_secs(timeout_secs))
         .redirects(0)
-        .user_agent("HexLauncher/0.1 (local art cache)")
+        .user_agent(hex_core::USER_AGENT)
         .build())
 }
 
@@ -314,6 +317,8 @@ pub struct Report {
     pub low_or_missing: u32,
     pub new_misses: u32,
     pub aborted_offline: bool,
+    /// The last questions got no answer, be it only a few: something may be missing that is there.
+    pub cut_short: bool,
 }
 
 struct Kind {
@@ -697,7 +702,16 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
         match r {
             Ok(bytes) => {
                 cx.offline.store(0, Ordering::Relaxed);
-                let Some((w, ext)) = sniff(&bytes) else { continue };
+                let Some((w, ext)) = sniff(&bytes) else {
+                    if bytes.trim_ascii_start().starts_with(b"<") {
+                        // a web page where the picture should be comes from somebody else (a proxy, a hotel): not known, not missing
+                        net = true;
+                        misses.clear();
+                        cx.offline.fetch_add(1, Ordering::Relaxed);
+                        break;
+                    }
+                    continue;
+                };
                 if w <= ex_w.max(best_w) && (existing.is_some() || best_local.is_some()) {
                     continue; // not better than what we have
                 }
@@ -1203,6 +1217,7 @@ pub fn run_pass_progress(
     news.all();
     let mut r = total.into_inner().unwrap_or_default();
     r.aborted_offline = stop.load(Ordering::Relaxed);
+    r.cut_short = r.aborted_offline || offline.load(Ordering::Relaxed) > 0;
     r
 }
 
@@ -1267,7 +1282,7 @@ pub fn spawn_pass_progress(
     on_step: impl Fn(u32, u32, Option<String>, bool) + Send + Sync + 'static,
 ) -> std::thread::JoinHandle<Report> {
     std::thread::spawn(move || {
-        let Ok(f) = HttpFetcher::new() else { return Report { aborted_offline: true, ..Report::default() } };
+        let Ok(f) = HttpFetcher::new() else { return Report { aborted_offline: true, cut_short: true, ..Report::default() } };
         link_titles(&store, &f, &manners, Duration::from_millis(250));
         let opts = Options { manners, ..Options::default() };
         run_pass_progress(&store, steam_root, Arc::new(f), &opts, &on_change, &on_step)
@@ -1524,12 +1539,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// The sign-in page of a hotel, or of a proxy, in the place of every picture.
+    #[test]
+    fn a_web_page_is_no_missing_picture() {
+        let (d, store) = library("hotel", &[20]);
+        let mut steam = Steam::default();
+        for f in KINDS.iter().flat_map(|k| k.remote) {
+            steam.files.insert((20, f.to_string()), b"\r\n<!DOCTYPE html><title>Hotel Wi-Fi</title>".to_vec());
+        }
+        let rep = run_pass(&store, None, Arc::new(steam), &one_by_one(), &|| {});
+        for k in ["20:cover", "20:logo", "20:hero"] {
+            assert!(store.lock().unwrap().art_failed_at(k).is_none(), "{k}: asked again next time");
+        }
+        assert!(rep.cut_short && !rep.aborted_offline, "one game is too little to give up, and still something is missing");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn without_the_service_everything_is_as_before() {
         let (d, store) = library("items-down", &[20]);
         let steam = Arc::new(Steam { items_down: true, ..Steam::default().file(20, "library_600x900_2x.jpg", 600, 900) });
         let rep = run_pass(&store, None, steam.clone(), &one_by_one(), &|| {});
-        assert!(!rep.aborted_offline && store.lock().unwrap().game("steam:20").unwrap().cover.is_some());
+        assert!(!rep.aborted_offline && !rep.cut_short && store.lock().unwrap().game("steam:20").unwrap().cover.is_some());
         assert!(store.lock().unwrap().art_failed_at("20:assets").is_none(), "asked again next time");
         // now it answers, and the miss of the plain hero is no obstacle
         let steam = Arc::new(Steam::default().file(20, &format!("{H}/library_hero_2x.jpg"), 3840, 1240).items(&item(20)));
@@ -1833,6 +1864,7 @@ mod tests {
         assert!(url_allowed("https://store.steampowered.com/api/appdetails?appids=1"));
         assert!(url_allowed("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/x.jpg?t=1"));
         assert!(url_allowed("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=1"));
+        assert!(url_allowed("https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?input_json=1"));
         assert!(!url_allowed("https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1"));
         assert!(!url_allowed("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/../x"));
         assert!(!url_allowed("http://shared.akamai.steamstatic.com/x.jpg"));

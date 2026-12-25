@@ -135,3 +135,11 @@ test('a short list has nothing to find', async () => {
   }
   api.friendsGet = friendsGet;
 });
+
+test('the list is read again when the stores answer again, though the PC never lost its network', async () => {
+  await open();
+  const { answersAgain } = await import(ui + 'offline.js'), ask = api.friendsGet, asked = [];
+  api.friendsGet = (refresh) => { asked.push(refresh); return ask(refresh); };
+  try { answersAgain(); await wait(700); } finally { api.friendsGet = ask; }
+  assert.deepEqual(asked, [true]);
+});

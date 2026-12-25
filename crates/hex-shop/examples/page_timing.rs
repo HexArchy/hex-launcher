@@ -102,7 +102,7 @@ fn main() {
     s.rates();
     h.restart();
     let _ = s.game_page_lang(KEY, None, "ru", &owned).unwrap();
-    h.tell("page with its regions, cold");
+    h.tell("page with every shop, cold");
     let (s, h, _) = shop(&root, "short", 150);
     s.rates();
     h.restart();
@@ -111,9 +111,6 @@ fn main() {
     h.restart();
     let _ = s.game_page_as(PageAsk::Disk, KEY, None, "ru", &owned).unwrap();
     h.tell("the same from the disk");
-    h.restart();
-    let _ = s.regions(KEY).unwrap();
-    h.tell("the row of other regions, cold");
     h.restart();
     let _ = s.related(KEY, "ru", &owned).unwrap();
     h.tell("second screen, cold");

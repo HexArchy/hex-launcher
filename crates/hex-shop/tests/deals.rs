@@ -47,7 +47,7 @@ fn a_page_remembers_prices_of_any_game() {
 }
 
 #[test]
-fn a_wished_game_that_is_free_leads_and_is_told_once() {
+fn a_wished_game_that_is_free_is_told_once() {
     let http = Arc::new(FakeHttp::new().with_contains("freeGamesPromotions", fx("epic_free.json")));
     let (s, d, _) = start("wishfree", http);
     s.wishlist_add("steam:7", "Free Now Game", &Owned::default()).unwrap();
@@ -55,7 +55,6 @@ fn a_wished_game_that_is_free_leads_and_is_told_once() {
     assert_eq!(r.wish_free.len(), 1);
     assert_eq!(r.wish_free[0].to.minor, 0);
     let h = s.store_home(&Owned::default(), false);
-    assert_eq!(h.hero.unwrap().kind, HeroKind::WishFree);
     assert!(h.wishlist[0].free_now.as_ref().unwrap().url.starts_with("https://store.epicgames.com/"));
     assert!(h.free[0].in_wishlist);
     assert_eq!((h.failed, h.offline), (vec!["steam".to_string()], false), "Epic answered, Steam did not");

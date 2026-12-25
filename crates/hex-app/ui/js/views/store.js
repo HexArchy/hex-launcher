@@ -101,7 +101,7 @@ export function mountStore(root) {
   }
 
   /** The last line of "Actions": where the prices come from. */
-  const withRegion = (list) => (isChild() ? list : [...list, { label: t('store.region'), sep: list.length > 0, run: () => settingsFrom('region', 'region') }]);
+  const withRegion = (list) => (isChild() ? list : [...list, { label: t('set.cat.region'), sep: list.length > 0, run: () => settingsFrom('region', 'region') }]);
   function itemMenu(item, ignorable = false, onWishlist = false) {
     const rows = onWishlist ? [] : [{ label: t('store.menu.open'), run: () => openStorePage(item.key, item.title, item) }];
     const owned = item.ownership && item.ownership.owned;
@@ -356,7 +356,7 @@ export function mountStore(root) {
       h('b', null, t('sale.' + s.id)),
       h('span', null, s.active ? t('sale.until', { date: dateText(s.endsAt - 86400) }) : t('sale.from', { date: dateText(s.startsAt) })),
       h('i', null, t('sale.' + s.store))));
-    list.append(h('section', { class: 'ssales' }, h('h3', null, t('sale.title')), ...lines, h('p', null, t('sale.approx'))));
+    list.append(h('section', { class: 'ssales' }, h('h3', null, t('sale.title')), ...lines));
   }
 
   function retry() {

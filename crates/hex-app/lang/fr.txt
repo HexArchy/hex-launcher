@@ -36,6 +36,7 @@ note_done_one = Un jeu est prêt
 note_done_many = Plusieurs jeux sont prêts
 later_sleep = Tous les téléchargements sont terminés. L’ordinateur se met en veille dans une minute
 later_shutdown = Tous les téléchargements sont terminés. L’ordinateur s’éteint dans une minute
+later_game = Tous les téléchargements sont terminés, mais un jeu est en cours
 timer_sleep = C’est l’heure. L’ordinateur se met en veille dans une minute
 timer_game = C’est l’heure de la veille, mais un jeu est en cours
 timer_ask = L’ordinateur attend votre réponse dans Hex Launcher

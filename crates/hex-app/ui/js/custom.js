@@ -1,14 +1,11 @@
 // Custom ("сторонние") games: the "Добавить игру" flow (file picker, add, picture lookup, pick screen when ambiguous),
 // file drops onto the window, edit and remove.
 import { api, onCustomDrop } from './ipc.js';
-import { state, gameById } from './state.js';
+import { state, artByTitle, gameById } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openArtPick } from './open.js';
 import { openMenu } from './parts/menu.js';
-
-/** May the names of games go to the search of Steam, Microsoft and PlayStation (two switches in Settings, Pictures)? */
-export const artByTitle = () => !state.settings || (state.settings.downloadArt !== false && state.settings.artByTitle !== false);
 
 /** Picture lookup for a game that was just added: an exact title match is linked silently; otherwise the pick screen opens. */
 async function findArt(id) {

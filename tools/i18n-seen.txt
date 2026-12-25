@@ -501,7 +501,7 @@ ui:store.wishlist edc279
 ui:store.free f411a1
 ui:store.deals 145603
 ui:store.emptyWish 7f656e
-ui:store.emptyWishHint ac5ead
+ui:store.emptyWishHint 030f75
 ui:store.importSteam 545450
 ui:store.addSearch 2a3aa6
 ui:store.addGames ea89f7
@@ -563,7 +563,7 @@ ui:set.shop.region 56b156
 ui:set.shop.currency 35cdd0
 ui:set.shop.currencyHint 3bb59d
 ui:set.shop.curAuto ceae46
-ui:set.shop.curOffline dd280d
+ui:set.shop.curOffline d4ea51
 ui:set.shop.find 49c266
 ui:set.shop.findHint 5f1ae3
 ui:set.shop.findNone 32ac33
@@ -585,7 +585,7 @@ ui:cat.sort.discount 9cb76f
 ui:cat.sort.rating 5b2cfa
 ui:cat.back 4b9d42
 ui:cat.empty 9f5cac
-ui:cat.emptyHint 291eb8
+ui:cat.emptyHint e90959
 ui:cat.offline cdf2dd
 ui:cat.offlineHint 7392d7
 ui:cat.retry d8b839
@@ -700,7 +700,7 @@ ui:store.dealsNone 560f8b
 ui:store.freeWeek 85d328
 ui:store.freeWeekNone 8d72f1
 ui:store.freeForever 56f9c1
-ui:store.offlineHint 5ffff6
+ui:store.offlineHint 82992e
 ui:store.retrying 69d2da
 ui:cat.recent 8e445e
 ui:cat.src.gog 6f8268
@@ -708,7 +708,6 @@ ui:cat.src.epic f683d5
 ui:sale.title 7a173c
 ui:sale.from e36ea6
 ui:sale.until 8c1071
-ui:sale.approx b7b890
 ui:sale.steam f71a85
 ui:sale.epic a93d38
 ui:sale.gog 34722d
@@ -717,10 +716,8 @@ ui:sale.epicHoliday 3d0c13
 ui:sale.gogWinter 0e2d83
 ui:sale.steamNextFest 092c43
 ui:sale.steamSpring d8c88f
-ui:sale.epicMega b92a76
 ui:sale.steamSummer 3399df
 ui:sale.steamAutumn 6f5698
-ui:sale.steamWinter27 4fd49a
 ui:exit.title 607608
 ui:exit.minimize 20f082
 ui:exit.close 7d9eb7
@@ -785,7 +782,7 @@ ui:note.free 2da8d9
 ui:note.found 195192
 ui:note.foundMore f36a9d
 ui:note.signin 761ed4
-ui:note.update 61bb58
+ui:note.update 5d67bb
 ui:note.updateHint 3d3126
 ui:set.p.theme efb52e
 ui:set.p.accent a3cb77
@@ -1060,7 +1057,7 @@ ui:cg.err.kind fbc6f0
 ui:cg.err.lnk 1bc038
 ui:cg.err.other c340dc
 ui:cg.dropRejected d495ef
-ui:cg.artOffline 1698b3
+ui:cg.artOffline 3d1de6
 ui:cg.artNone 8bccb7
 ui:cg.saved b5c120
 ui:cg.removed 18fe07
@@ -1191,11 +1188,10 @@ ui:tro.byGame e7f48a
 ui:tro.scan ee864b
 ui:tro.rescan 0e9161
 ui:tro.none 5e16ce
-ui:tro.noneHint da6596
+ui:tro.noneHint 1a4cc4
 ui:tro.noAccount f68b8b
 ui:tro.noAccountHint 0b095c
 ui:tro.openAccounts d76552
-ui:gtro.title 841d6f
 ui:gtro.all a52ace
 ui:gtro.earned 63e397
 ui:gtro.locked 83a83e
@@ -1927,7 +1923,7 @@ ui:wz.b.todo 985b4a
 ui:upd.place 340e1c
 ui:rk.place ee2944
 ui:rk.placeHint fd1fcc
-ui:pl.shots 067348
+ui:pl.shots 3f6b58
 ui:wz.w.short f5ed29
 ui:wz.r.later 3ed4b6
 ui:wz.finish 11a676
@@ -2012,7 +2008,7 @@ ui:soc.appChat f3769e
 ui:soc.noWrite f49bc5
 ui:soc.profileIn edeb5a
 ui:soc.join fd30fe
-ui:soc.can b8b551
+ui:soc.can df058f
 ui:soc.mute f5946b
 ui:soc.ask 14210e
 ui:soc.askText 36f8df
@@ -2077,6 +2073,8 @@ ui:soc.j.later 73b6e4
 ui:soc.j.focus 42129e
 ui:soc.e.gone f97a73
 ui:soc.e.busy 97a0bd
+ui:soc.closeAsk 77831e
+ui:soc.closeDo 0d9fdf
 ui:soc.e.install 1afe00
 ui:soc.e.steam 3e2235
 ui:soc.e.expired f2b7be
@@ -2136,6 +2134,7 @@ ui:upd.again d8b839
 ui:upd.close 7d9eb7
 ui:upd.done c95485
 ui:upd.more ed0274
+ui:upd.moved 091da9
 ui:upd.elsewhere 584e37
 ui:upd.page 911fa0
 ui:upd.undone dcdc41
@@ -2371,7 +2370,7 @@ ui:ed.e.too-small a19a95
 ui:ed.e.network 7fcfba
 ui:ed.e.full ac4554
 ui:ed.e.none 64c673
-ui:ed.e.offline 8c39ee
+ui:ed.e.offline d08537
 ui:a11y.app 3e5936
 ui:a11y.of 2eb6f9
 ui:a11y.notInstalled e9363f
@@ -2401,7 +2400,7 @@ ui:pin.old ef1b75
 ui:pin.mismatch a83270
 ui:pin.wrong 9534d9
 ui:pin.wait 841dda
-ui:pin.switchHint b26ab4
+ui:pin.switchHint a6453a
 ui:pin.erase 511a2d
 ui:pin.ok 11a676
 ui:pin.dots d0c9b0
@@ -2492,7 +2491,7 @@ ui:fam.no.evening f0732f
 ui:fam.no.game 3b75a5
 ui:fam.no.child 31a62e
 ui:fam.empty 1716c3
-ui:fam.emptyHint 381de9
+ui:fam.emptyHint d94407
 ui:fam.emptyGo 8ad36a
 ui:kg.title f12ea3
 ui:kg.none adb85c
@@ -2545,7 +2544,6 @@ ui:set.w.size.large 6a1726
 ui:set.w.size.largest 005b70
 ui:set.w.where.none ca7981
 ui:set.p.aiGet d36012
-ui:store.region 5874d2
 ui:ctl.deadShort 8f1654
 ui:set.cat.stores a10678
 ui:set.cat.storesHint ea1f75
@@ -2599,7 +2597,7 @@ ui:upd.check f26f32
 ui:upd.checking ec963f
 ui:upd.to 6d6ae7
 ui:upd.is.newest 877c0b
-ui:upd.is.offline bd108b
+ui:upd.is.offline e9cb7c
 ui:upd.is.failed 1d5f99
 ui:upd.afterGame 15cecc
 ui:upd.none 35adb7
@@ -3186,6 +3184,7 @@ ui:couch.timer.off 51ec18
 ui:night.timer 336c84
 ui:night.no a0e63d
 ui:night.game ac5da5
+ui:night.gameOff 6038f6
 ui:note.stayed.sleep 5638aa
 ui:note.stayed.shutdown 13f5f9
 ui:note.why.game 27188d
@@ -3545,6 +3544,7 @@ app:note_done_one 181783
 app:note_done_many 4c3053
 app:later_sleep 4c0955
 app:later_shutdown 895434
+app:later_game 7bd4ae
 app:timer_sleep 3504fb
 app:timer_game 827a54
 app:timer_ask 16a9fc

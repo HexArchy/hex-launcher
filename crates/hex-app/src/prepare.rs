@@ -104,6 +104,7 @@ fn run(app: &AppHandle) {
         );
         if let Ok(rep) = pass.join() {
             offline = rep.aborted_offline;
+            crate::state::ART_CUT.over(rep.cut_short, false);
         }
         crate::state::start_square_pass(app, !offline);
         state.art.kick();

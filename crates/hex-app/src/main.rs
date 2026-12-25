@@ -706,7 +706,6 @@ fn main() {
             shop::shop_title_art,
             shop::shop_art_search,
             shop::shop_page,
-            shop::shop_page_regions,
             shop::shop_wishlist_add,
             shop::shop_wishlist_remove,
             shop::shop_wishlist_import_steam,

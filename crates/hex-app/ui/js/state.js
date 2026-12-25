@@ -99,6 +99,7 @@ export const state = {
   padMouse: false,     // the pad works as a mouse in a store's window (js/pads.js)
   padKind: 'xbox',     // controller family of the active pad: ps | xbox | switch | generic (button glyphs)
   accounts: [],
+  noVoice: false,      // the screen should be read aloud and the system has no voice for the language (parts/a11y.js)
   accLost: null,       // true: the account list could not be read and there is none to show; null: not asked yet
   notes: { items: [], unread: 0 },   // notification centre (notes_list)
   settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
@@ -218,6 +219,9 @@ let indexed = null, byId = new Map();
 /** Its drive is not connected: neither to be started nor installed nor removed now. An emulated game is reported as not installed then. */
 export const isAway = (g) => !!g.away || (!!g.system && !g.installed);
 export const isReady = (g) => !!g.installed && !g.away;
+
+/** May a title go to the search of Steam, Microsoft and PlayStation for a picture ("Covers from the internet")? */
+export const artByTitle = () => !state.settings || (state.settings.downloadArt !== false && state.settings.artByTitle !== false);
 
 export const gameById = (id) => {
   if (indexed !== state.games) { indexed = state.games; byId = new Map(); for (const g of indexed) if (!byId.has(g.id)) byId.set(g.id, g); }

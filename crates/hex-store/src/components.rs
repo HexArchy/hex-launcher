@@ -85,7 +85,7 @@ impl Downloader for HttpDownloader {
             .timeout_connect(Duration::from_secs(15))
             .timeout_read(Duration::from_secs(30))
             .redirects(5)
-            .user_agent("HexLauncher/0.1 (component manager)")
+            .user_agent(hex_core::USER_AGENT)
             .build();
         let resp = as_it_is(&agent, url).call().map_err(|e| e.to_string())?;
         save(resp, dest, max, progress)
@@ -105,6 +105,7 @@ impl Downloader for PinnedDownloader {
             .timeout_read(Duration::from_secs(30))
             .redirects(0)
             .https_only(true)
+            .user_agent(hex_core::USER_AGENT)
             .build();
         let mut at = pinned(url, self.0)?;
         for _ in 0..8 {

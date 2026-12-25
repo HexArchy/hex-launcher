@@ -205,32 +205,11 @@ impl Deal {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum HeroKind {
-    WishFree,
-    TargetHit,
-    WishlistDrop,
-    YearLow,
-    FreeGame,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Hero {
-    pub kind: HeroKind,
-    pub item: Option<StoreItem>,
-    pub free: Option<FreeGame>,
-    /// i18n key (`store.heroDrop` / `store.heroLow` / `store.heroFree`); the UI fills `{title}`.
-    pub text: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreHome {
     pub region: String,
     pub rates_date: Option<String>,
-    pub hero: Option<Hero>,
     pub badge: bool,
     pub wishlist: Vec<WishItem>,
     pub free: Vec<FreeGame>,
@@ -271,20 +250,12 @@ pub struct OfficialRow {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RegionPrice {
-    pub region: String,
-    pub price: Price,
-}
-
 /// How much of a store page is asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageAsk {
-    /// Everything in one answer, the other regions too: for a page that does not ask for them by itself.
+    /// Everything in one answer, however long a shop takes.
     Whole,
-    /// Without the other regions: five calls to Steam fewer, see `ShopService::regions`. A shop that takes too long is named in
-    /// `StorePage::pending` and announced when it has answered.
+    /// A shop that takes too long is named in `StorePage::pending` and announced when it has answered.
     Short,
     /// What is on the disk, at once: no request, and nothing is written down.
     Disk,
@@ -309,7 +280,6 @@ pub struct StorePage {
     pub verdict: Verdict,
     pub plati: PlatiBlock,
     pub official: Vec<OfficialRow>,
-    pub regions: Vec<RegionPrice>,
     pub rates_date: Option<String>,
     pub settings: ShopSettings,
     /// Genres, tags, score, date, languages, Deck (None when Steam gave nothing).
@@ -348,8 +318,6 @@ pub struct SaleEvent {
     pub store: String,
     pub starts_at: i64,
     pub ends_at: i64,
-    /// Dates announced in advance; the store may shift them.
-    pub approx: bool,
     pub active: bool,
 }
 

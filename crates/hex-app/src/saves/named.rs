@@ -281,7 +281,7 @@ fn gog_fetch(url: &str) -> Result<Vec<u8>, NetError> {
             .tls_connector(std::sync::Arc::new(tls))
             .timeout(Duration::from_secs(5))
             .redirects(0)
-            .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION"), " (+https://github.com/HexArchy/hex-launcher)"))
+            .user_agent(hex_core::USER_AGENT)
             .build();
         let r = match agent.get(url).call() {
             Ok(r) if r.status() == 200 => r,

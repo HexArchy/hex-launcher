@@ -51,7 +51,7 @@ impl UreqHttp {
             .redirects(0)
             .timeout_connect(Duration::from_secs(10))
             .timeout(Duration::from_secs(40))
-            .user_agent("HexLauncher/0.1")
+            .user_agent(hex_core::USER_AGENT)
             .build();
         Ok(UreqHttp { allow, agent })
     }
@@ -94,6 +94,11 @@ impl UreqHttp {
             r => _ = r.map_err(|e| AccError::Network(e.kind().to_string()))?,
         }
         let body = String::from_utf8(buf).map_err(|_| AccError::Network(std::io::ErrorKind::InvalidData.to_string()))?;
+        // The stores refuse a key in JSON (Steam alone says it with a page). A web page comes from something in between, a proxy, a hotel or
+        // the guard of the site, and says nothing about the account: nobody has to sign in again for it.
+        if matches!(status, 401 | 403) && !url.contains("://api.steampowered.com/") && body.trim_start().starts_with('<') {
+            return Err(AccError::Network(format!("{} (a web page, http {status})", redact_url(url))));
+        }
         Ok(Resp { status, body, location })
     }
 }
@@ -181,13 +186,17 @@ mod tests {
 
     /// What `finish` makes of an answer of a server of this test.
     fn answer(head: &'static str, body: &'static [u8]) -> Result<Resp> {
+        answer_as("200 OK", head, body)
+    }
+
+    fn answer_as(status: &'static str, head: &'static str, body: &'static [u8]) -> Result<Resp> {
         use std::io::{BufRead, BufReader, Write};
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/x", server.local_addr().unwrap());
         let serve = std::thread::spawn(move || {
             let (mut s, _) = server.accept().unwrap();
             assert!(BufReader::new(s.try_clone().unwrap()).lines().map_while(std::io::Result::ok).any(|l| l.is_empty()));
-            s.write_all(format!("HTTP/1.1 200 OK\r\nConnection: close\r\n{head}\r\n").as_bytes()).unwrap();
+            s.write_all(format!("HTTP/1.1 {status}\r\nConnection: close\r\n{head}\r\n").as_bytes()).unwrap();
             s.write_all(body).unwrap();
         });
         let r = UreqHttp::finish(&url, ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build().get(&url).call());
@@ -203,5 +212,17 @@ mod tests {
         assert_eq!(answer("Content-Encoding: gzip\r\nContent-Length: 0\r\n", b"").unwrap().body, "");
         assert!(answer("Content-Length: 9\r\n", b"").is_err());
         assert!(answer("Content-Length: 2\r\n", b"\xc3\x28").is_err(), "not text");
+    }
+
+    #[test]
+    fn a_refusal_as_a_web_page_is_no_word_about_the_account() {
+        for page in [b"<!DOCTYPE html><title>Hotel Wi-Fi</title>".as_slice(), b"\r\n<html>Just a moment...</html>"] {
+            for status in ["401 Unauthorized", "403 Forbidden"] {
+                assert!(matches!(answer_as(status, "", page), Err(AccError::Network(_))), "{status}");
+            }
+        }
+        let refused = br#"{"errorCode":"errors.com.epicgames.common.oauth.invalid_token"}"#;
+        assert_eq!(answer_as("401 Unauthorized", "", refused).unwrap().status, 401);
+        assert_eq!(answer_as("401 Unauthorized", "", b"").unwrap().status, 401);
     }
 }

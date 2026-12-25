@@ -2,14 +2,13 @@
 // The list itself lives in the backend (folderscan.rs); here are only the ticks. Leaving the screen keeps the search and the list.
 import { h, ico } from '../dom.js';
 import { api, onFolderScan, onFolderDrop } from '../ipc.js';
-import { state, set, subscribe } from '../state.js';
+import { state, set, subscribe, artByTitle } from '../state.js';
 import { t, cap, numbered, midSentence } from '../i18n.js';
 import { createRows } from '../parts/rows.js';
 import { emptyPage } from '../parts/empty.js';
 import { askText } from '../parts/ask.js';
 import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
-import { artByTitle } from '../custom.js';
 import { resetLibraryFilters } from '../libfilter.js';
 import { fmtLastPlayed } from '../util.js';
 

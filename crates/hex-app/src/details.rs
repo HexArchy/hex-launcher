@@ -4,7 +4,7 @@
 //! (24 h, reviews 6 h). HTML from Steam never reaches the UI: descriptions are reduced to plain-text paragraphs.
 
 use crate::state::AppState;
-use hex_store::steamart::{appid_for, steam_titles, FetchError, Fetcher, HttpFetcher};
+use hex_store::steamart::{appid_for, steam_titles, FetchError, Fetcher, HttpFetcher, REVIEWS_URL};
 use hex_store::suggest::With;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -343,10 +343,13 @@ pub fn parse_details(appid: u32, body: &Value) -> GameDetails {
     }
 }
 
+/// Both shapes of [`ask_reviews`]: the documented one has everything inside "response" and no "success". The files kept on disk are either.
 pub fn parse_reviews(body: &Value) -> Reviews {
-    if body.get("success").and_then(Value::as_i64) != Some(1) {
-        return Reviews::default();
-    }
+    let body = match body.get("response") {
+        Some(r) => r,
+        None if body.get("success").and_then(Value::as_i64) == Some(1) => body,
+        None => return Reviews::default(),
+    };
     let s = body.get("query_summary");
     let n = |k: &str| s.and_then(|s| s.get(k)).and_then(Value::as_u64).unwrap_or(0);
     let (pos, neg) = (n("total_positive"), n("total_negative"));
@@ -441,6 +444,12 @@ pub(crate) fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, S
     cached_with(path, ttl, || get_url(url).map_err(|e| format!("{e:?}")))
 }
 
+/// The object of an answer. Every one asked for here is one: a web page (a proxy, a hotel) or the bare `null` Steam sends when it has had
+/// enough is no answer, and never takes the place of one on the disk.
+fn object(b: &[u8]) -> Result<Value, String> {
+    serde_json::from_slice::<Value>(b).ok().filter(Value::is_object).ok_or_else(|| "no answer in it".into())
+}
+
 fn cached_with(path: PathBuf, ttl: i64, get: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<Value, String> {
     if let Some(v) = read_cache(&path, ttl, false) {
         return Ok(v);
@@ -451,7 +460,7 @@ fn cached_with(path: PathBuf, ttl: i64, get: impl FnOnce() -> Result<Vec<u8>, St
     if let Some(v) = read_cache(&path, ttl, false) {
         return Ok(v);
     }
-    match get().and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string())) {
+    match get().and_then(|b| object(&b)) {
         Ok(v) => {
             write_cache(&path, &v);
             Ok(v)
@@ -485,7 +494,7 @@ fn shown_json<T: PartialEq + Send + 'static>(
             // somebody who needs the real answer may have fetched it meanwhile
             let new = match read_cache(&path, ttl, false) {
                 Some(v) => v,
-                None => match get().and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string())) {
+                None => match get().and_then(|b| object(&b)) {
                     Ok(v) if read(&v).is_some() => {
                         write_cache(&path, &v);
                         v
@@ -639,7 +648,7 @@ fn tell_updated(app: &AppHandle, id: &str, kind: &'static str) -> impl FnOnce() 
     }
 }
 
-fn game_title(app: &AppHandle, id: &str) -> Option<String> {
+pub(crate) fn game_title(app: &AppHandle, id: &str) -> Option<String> {
     let state = app.try_state::<AppState>()?;
     let st = state.store.lock().ok()?;
     st.game(id).map(|g| g.title)
@@ -679,24 +688,20 @@ fn details_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<GameDetails
     Ok(crate::gamelookup::store_catalog(&dir, http, id, &title, hex_core::Lang::from_tag(lang).unwrap_or_default()).filter(|d| d.has_data).unwrap_or_default())
 }
 
-/// Steam's documented address first. It leads to the front page of the store instead of the reviews (seen in December 2026); the store's
-/// own pages ask another one, with the same words and the same answer. Once that was needed, it is asked first until Hex is closed.
+/// Steam's documented address first. It needs no key, but whoever asks without one shares a low limit (429); then, and when it says nothing
+/// about the game, the address the store's own pages use is asked. Neither answer looks like the other: [`parse_reviews`] reads both.
 pub(crate) fn ask_reviews(get: impl Fn(&str) -> Result<Vec<u8>, String>, appid: u32, lang: &str) -> Result<Vec<u8>, String> {
-    static MOVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    use std::sync::atomic::Ordering::Relaxed;
-    let ask = |at: &str| {
-        let body = get(&format!("https://store.steampowered.com/{at}/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary"))?;
-        let answer = serde_json::from_slice::<Value>(&body).is_ok_and(|v| v.get("success").is_some());
-        Ok::<_, String>(answer.then_some(body))
+    // purchase_type 1: also from those who did not buy it on Steam. The order is the default one, the most helpful first.
+    let input = serde_json::json!({ "appid": appid, "languages": [lang], "purchase_type": 1, "num_per_page": 10, "display_language": lang });
+    let official = format!("{REVIEWS_URL}input_json={}", hex_shop::net::enc(&input.to_string()));
+    let own = format!("https://store.steampowered.com/ajaxappreviews/{appid}?json=1&language={lang}&num_per_page=10&purchase_type=all&filter=summary");
+    // "response" is empty for a game Steam does not know
+    let ask = |url: &str, sign: &str| {
+        let body = get(url)?;
+        let answers = serde_json::from_slice::<Value>(&body).is_ok_and(|v| v.pointer(sign).is_some());
+        answers.then_some(body).ok_or_else(|| "no reviews in the answer".to_string())
     };
-    let moved = MOVED.load(Relaxed);
-    let [first, second] = if moved { ["ajaxappreviews", "appreviews"] } else { ["appreviews", "ajaxappreviews"] };
-    if let Some(b) = ask(first)? {
-        return Ok(b);
-    }
-    let b = ask(second)?.ok_or("no reviews in the answer")?;
-    MOVED.store(!moved, Relaxed);
-    Ok(b)
+    ask(&official, "/response/query_summary").or_else(|_| ask(&own, "/success"))
 }
 
 fn reviews_blocking(app: &AppHandle, id: &str, lang: &str) -> Result<Reviews, String> {
@@ -898,9 +903,8 @@ pub(crate) fn proton_tier(dir: &Path, appid: u32, network: bool) -> Option<Strin
         return None;
     }
     let url = format!("https://www.protondb.com/api/v1/reports/summaries/{appid}.json");
-    match get_url(&url) {
-        Ok(b) => {
-            let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+    match get_url(&url).and_then(|b| object(&b).map_err(FetchError::Net)) {
+        Ok(v) => {
             write_cache(&path, &v);
             parse_tier(&v)
         }
@@ -995,11 +999,14 @@ fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
 }
 
 /// The facts of the filters for every game without a page, before the pages: a few questions for the whole library. After an error not
-/// again until the next start.
+/// again until the network has come back or an hour is over.
 fn warm_facts(app: &AppHandle, dir: &Path, lib: &[LibApp], library: &std::collections::HashSet<u32>, lang: &str, hidden_now: impl Fn(&str) -> bool) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static FAILED: AtomicBool = AtomicBool::new(false);
-    let Some(http) = crate::extras::http().filter(|_| !FAILED.load(Ordering::SeqCst)) else { return };
+    /// When it failed, and how often the network had come back by then.
+    static FAILED: std::sync::Mutex<Option<(std::time::Instant, u32)>> = std::sync::Mutex::new(None);
+    let failed = || FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let back = crate::online::times_back();
+    let rests = failed().is_some_and(|(at, b)| b == back && at.elapsed() < std::time::Duration::from_secs(3600));
+    let Some(http) = crate::extras::http().filter(|_| !rests) else { return };
     let want: Vec<u32> = lib.iter().filter(|t| !dir.join(format!("{}-{lang}.json", t.appid)).exists() && !hidden_now(&t.id)).map(|t| t.appid).collect();
     let country = hex_shop::offers::country(&crate::shop::shop(app).settings().region);
     let wait = || {
@@ -1009,7 +1016,7 @@ fn warm_facts(app: &AppHandle, dir: &Path, lib: &[LibApp], library: &std::collec
     };
     let before = crate::libfacts::kept(dir);
     if hex_shop::net::as_background(|| crate::libfacts::fill(http, dir, &want, library, &country, now(), wait)).is_err() {
-        FAILED.store(true, Ordering::SeqCst);
+        *failed() = Some((std::time::Instant::now(), back));
     }
     if crate::libfacts::kept(dir) != before {
         let _ = app.emit("genres-updated", 0);
@@ -1173,6 +1180,21 @@ mod tests {
         // what trophies and accounts ask goes on knowing nothing
         assert_eq!(appid_for("battlenet:fen_enus", "Diablo IV", &steam_titles(&st)), None);
         assert_eq!((battlenet_appid("epic:fen"), battlenet_appid("battlenet:wow")), (None, None));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_web_page_or_a_bare_null_never_replaces_a_kept_answer() {
+        let d = std::env::temp_dir().join(format!("hex-noanswer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (kept, new) = (d.join("kept.json"), d.join("new.json"));
+        let good = json!({ "9": { "success": true } });
+        write_cache(&kept, &good);
+        for body in ["<!DOCTYPE html><title>Hotel Wi-Fi</title>", "null", ""] {
+            assert_eq!(cached_with(kept.clone(), 0, || Ok(body.into())).as_ref(), Ok(&good), "{body}");
+            assert!(cached_with(new.clone(), 0, || Ok(body.into())).is_err() && !new.exists(), "{body}");
+        }
+        assert_eq!(read_cache(&kept, 0, true), Some(good));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1418,25 +1440,34 @@ mod tests {
     }
 
     #[test]
-    fn reviews_are_found_where_the_store_keeps_them_now() {
-        let asked = std::cell::RefCell::new(Vec::new());
-        let get = |url: &str| {
-            let at = url.trim_start_matches("https://store.steampowered.com/").split('/').next().unwrap().to_string();
-            asked.borrow_mut().push(at.clone());
-            assert!(url.contains("/42?json=1&language=russian&"));
-            // what Steam does: the documented address ends at the front page of the store
-            Ok(if at == "appreviews" { b"<!DOCTYPE html><html>".to_vec() } else { br#"{"success":1,"reviews":[]}"#.to_vec() })
+    fn reviews_are_asked_at_the_documented_address_first() {
+        let ask = |official: Result<&str, &str>, own: Result<&str, &str>| {
+            let asked = std::cell::RefCell::new(Vec::new());
+            let get = |url: &str| {
+                assert!(hex_store::steamart::url_allowed(url), "{url}");
+                let first = url.starts_with(REVIEWS_URL);
+                assert!(url.contains("russian") && url.contains("42"));
+                asked.borrow_mut().push(if first { "official" } else { "own" });
+                assert!(first || url.starts_with("https://store.steampowered.com/ajaxappreviews/42?"), "{url}");
+                if first { official } else { own }.map(|s| s.as_bytes().to_vec()).map_err(str::to_string)
+            };
+            let r = ask_reviews(get, 42, "russian").map(|b| parse_reviews(&serde_json::from_slice(&b).unwrap()));
+            (r, asked.into_inner())
         };
-        assert!(ask_reviews(get, 42, "russian").unwrap().starts_with(b"{"));
-        assert!(ask_reviews(get, 42, "russian").is_ok());
-        assert_eq!(*asked.borrow(), ["appreviews", "ajaxappreviews", "ajaxappreviews"], "the front page is loaded once");
-        assert!(ask_reviews(|_| Ok(b"<html>".to_vec()), 42, "russian").is_err());
-        let calls = std::cell::Cell::new(0);
-        let offline = |_: &str| {
-            calls.set(calls.get() + 1);
-            Err("offline".to_string())
-        };
-        assert!(ask_reviews(offline, 42, "russian").is_err() && calls.get() == 1);
+        let new = r#"{"response":{"query_summary":{"total_positive":9,"total_negative":1,"total_reviews":10},"cursor":"*"}}"#;
+        let none = r#"{"response":{"query_summary":{"num_reviews":0,"review_score":0,"total_positive":0,"total_negative":0,"total_reviews":0},"cursor":"*"}}"#;
+        let old = r#"{"success":1,"query_summary":{"total_positive":4,"total_negative":1,"total_reviews":5},"reviews":[]}"#;
+        let html = "<!DOCTYPE html><html>";
+        let (r, asked) = ask(Ok(new), Err("not needed"));
+        assert_eq!((r.unwrap().total, asked), (10, vec!["official"]));
+        let (r, asked) = ask(Ok(none), Err("not needed"));
+        assert_eq!((r.unwrap(), asked), (Reviews::default(), vec!["official"]), "a game without reviews is an answer");
+        for broken in [Ok(html), Ok(r#"{"response":{}}"#), Err("429")] {
+            let (r, asked) = ask(broken, Ok(old));
+            assert_eq!((r.unwrap().total, asked), (5, vec!["official", "own"]), "{broken:?}");
+        }
+        assert!(ask(Ok(html), Ok(html)).0.is_err() && ask(Err("offline"), Err("offline")).0.is_err());
+        assert!(!ask(Ok(r#"{"response":{}}"#), Ok(r#"{"success":42}"#)).0.unwrap().has_data);
     }
 
     #[test]
@@ -1446,6 +1477,7 @@ mod tests {
             "reviews": [{"review": "[h1]Great[/h1] game [b]really[/b]", "voted_up": true, "author": {"playtime_forever": 125}},
                         {"review": "   ", "voted_up": false, "author": {}}]});
         let r = parse_reviews(&body);
+        assert_eq!(r, parse_reviews(&json!({"response": body})), "the documented address says the same in another wrapping");
         assert!(r.has_data);
         assert_eq!(r.positive_pct, Some(90));
         assert_eq!(r.score, 8);

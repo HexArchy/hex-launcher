@@ -111,8 +111,8 @@ export function mountMedia(root) {
 
   function paintHead() {
     const g = only && gameById(only), n = mine().length;
-    title.textContent = pick ? t('md.pick') : album ? album.title : g ? g.title : t('md.title');
-    sub.textContent = pick ? (g ? g.title : '') : [n ? t('md.count', { n: n.toLocaleString(locale()) }) : '', data && data.truncated ? t('md.truncated') : '', data && data.scanning && n ? t('md.scanning') : ''].filter(Boolean).join('  ·  ');
+    title.textContent = pick ? t('md.pick') : album ? album.title : t('md.title');
+    sub.textContent = pick ? (g ? g.title : '') : [g ? g.title : '', n ? t('md.count', { n: n.toLocaleString(locale()) }) : '', data && data.truncated ? t('md.truncated') : '', data && data.scanning && n ? t('md.scanning') : ''].filter(Boolean).join('  ·  ');
     bGroup.hidden = !!only || !!album || !!pick || !n;
     if (bGroup.hidden) onTop = false;
     bGroup.replaceChildren(t(NAMES[group]), ico('chevron', 'down'));

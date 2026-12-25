@@ -147,15 +147,13 @@ fn public_addresses() {
     say("library facts", r.is_ok_and(|f| !f.is_empty()), String::new());
     let r = crate::mods::ask_names(&http, &["2169435993"]);
     say("workshop names", r.as_ref().is_ok_and(|m| m.values().any(Option::is_some)), format!("{r:?}"));
-    let r = crate::details::ask_reviews(|u| Plain::read(http.0.get(u).call()).map_err(|e| e.to_string()), ELDEN, "russian");
-    say(
-        "steam reviews",
-        r.is_ok_and(|b| {
-            let r = crate::details::parse_reviews(&serde_json::from_slice(&b).unwrap());
-            r.has_data && !r.items.is_empty()
-        }),
-        String::new(),
-    );
+    // each alone: together the second would hide that the first is gone
+    for (what, host) in [("steam reviews", "https://api.steampowered.com/"), ("steam reviews, second address", "https://store.steampowered.com/")] {
+        let get = |u: &str| if u.starts_with(host) { Plain::read(http.0.get(u).call()).map_err(|e| e.to_string()) } else { Err("not asked".into()) };
+        let r = crate::details::ask_reviews(get, ELDEN, "russian");
+        let r = r.map(|b| crate::details::parse_reviews(&serde_json::from_slice(&b).unwrap()));
+        say(what, r.as_ref().is_ok_and(|r| r.has_data && !r.items.is_empty()), format!("{:?}", r.map(|r| r.total)));
+    }
     let r =
         Http::get(&http, &format!("https://store.steampowered.com/api/appdetails?appids={ELDEN}&l=english")).ok().and_then(|b| serde_json::from_slice(&b).ok());
     let d = r.map(|b| crate::details::parse_details(ELDEN, &b)).unwrap_or_default();
@@ -324,7 +322,7 @@ fn public_addresses_of_accounts_and_setups() {
 /// ureq has no TLS of its own in this build: an agent made without a connector fails every https request before it leaves the PC, and one
 /// with a bare connector gets 403 from Cloudflare (`hex_sources::tls`). No test with a server of its own notices.
 #[test]
-fn every_web_client_is_given_its_tls() {
+fn every_web_client_is_given_its_tls_and_the_one_name_of_hex() {
     fn look(dir: &std::path::Path, seen: &mut usize) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             let p = e.path();
@@ -337,6 +335,9 @@ fn every_web_client_is_given_its_tls() {
                     *seen += 1;
                     let until = made.split(".build()").next().unwrap();
                     assert!(until.contains(".tls_connector("), "{}: a web client without TLS", p.display());
+                    // the requests of and about add-ons promise to say nothing about this Hex; the client of Riot is asked on this computer
+                    let own = p.ends_with("hex-addons/src/net.rs") || p.ends_with("hex-sources/src/riot.rs");
+                    assert!(own || until.contains(".user_agent(hex_core::USER_AGENT)"), "{}: a web client with a name of its own", p.display());
                 }
                 assert!(!code.contains("TlsConnector::new()"), "{}: TLS without the name of the protocol", p.display());
                 assert!(

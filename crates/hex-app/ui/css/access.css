@@ -19,6 +19,7 @@
 .big-text .wz-rows.fr { width: 100%; margin-top: calc(22 * var(--u)); row-gap: calc(12 * var(--u)); }
 .big-text .wz-rows.fr + .wz-note { margin-top: calc(4 * var(--u)); }
 .big-text .wz-foot { margin-top: calc(26 * var(--u)); }
+.big-text .wz-langs ~ .wz-foot { margin-top: calc(56 * var(--u)); }
 
 /* "Выше контраст" (settings.contrast, js/theme.js puts .hc on <html>). White and grey only, no blur.
    Secondary text rises through --dim (css/base.css); here: denser backdrops behind text that lies on pictures, thicker focus rings. */
@@ -47,6 +48,7 @@ html.hc :is(.store, .storepage, .library, .g-store, .g-storepage, .g-library) { 
 html.hc .pdet { background: linear-gradient(180deg, rgba(8, 10, 14, .7) 0, rgba(8, 10, 14, .9) calc(260 * var(--u))); }
 html.hc .pcap { background: linear-gradient(0deg, rgba(0, 0, 0, .9) 0%, rgba(0, 0, 0, .82) 60%, rgba(0, 0, 0, 0) 100%); }
 html.hc .stage-shade { background: rgba(0, 0, 0, .66); }
+.big-text .cm-row:has(.cm-n) { height: calc(122 * var(--u)); }   /* two lines */
 html.hc .couch { background: rgba(4, 6, 10, .8); }
 html.hc .dsk-drive.on { background: rgba(255, 255, 255, .3); }
 html.hc .wp-scrim { background: linear-gradient(180deg, rgba(6, 8, 13, .84) 0%, rgba(6, 8, 13, .66) 26%, rgba(6, 8, 13, .7) 52%, rgba(6, 8, 13, .94) 76%); }

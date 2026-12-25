@@ -83,12 +83,20 @@ pub fn run(dir: &Path, lang: &str, up: &MadeUp) -> Result<Ran, String> {
     Ok(if errors > 0 { Ran::Badly } else { Ran::Well { warnings } })
 }
 
+/// The oldest Node.js whose JavaScript is close to that of WebView2, where add-ons run (`Object.groupBy`, `Promise.withResolvers`, the methods of
+/// `Set` and of iterators): under an older one a good add-on would be called broken.
+pub const NODE: u32 = 22;
+
 fn node_version() -> Result<(), String> {
     let o = Command::new("node").arg("--version").env_remove(crate::KEY_VARIABLE).output().map_err(|e| e.to_string())?;
-    let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
-    match v.trim_start_matches('v').split('.').next().and_then(|n| n.parse::<u32>().ok()) {
-        Some(n) if n >= 18 => Ok(()),
-        _ => Err(format!("version {v} is too old")),
+    new_enough(String::from_utf8_lossy(&o.stdout).trim())
+}
+
+/// `said`: the answer of `node --version`, like `v22.11.0`.
+fn new_enough(said: &str) -> Result<(), String> {
+    match said.trim_start_matches('v').split('.').next().and_then(|n| n.parse::<u32>().ok()) {
+        Some(n) if n >= NODE => Ok(()),
+        _ => Err(format!("version {said} is too old")),
     }
 }
 
@@ -897,4 +905,17 @@ pub fn game_of(o: &Object) -> Value {
         "playtimeSeconds": or("playtimeSeconds", json!(0)),
         "favorite": or("favorite", json!(false)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_node_that_is_taken_is_the_one_the_help_asks_for() {
+        for (said, good) in [("v22.0.0", true), ("v24.24.0", true), ("v21.7.3", false), ("v18.20.4", false), ("", false)] {
+            assert_eq!(super::new_enough(said).is_ok(), good, "{said}");
+        }
+        let main = include_str!("main.rs");
+        let named: Vec<&str> = main.split("Node.js ").skip(1).map(|x| x.split(' ').next().unwrap()).filter(|x| x.parse::<u32>().is_ok()).collect();
+        assert!(named.len() == 2 && named.iter().all(|n| *n == super::NODE.to_string()), "{named:?}");
+    }
 }

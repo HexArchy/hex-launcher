@@ -88,9 +88,12 @@ fn strip_unc(p: PathBuf) -> PathBuf {
 
 /// Routes of the design-time hash syntax, read from `ui/js/hashstate.js` (its header comment lists them).
 pub fn routes(hashstate_js: &str) -> serde_json::Value {
-    let mut lines = hashstate_js.lines().filter(|l| l.starts_with("//"));
-    let syntax = lines.next().unwrap_or("").trim_start_matches("//").trim().to_string();
-    let flags = lines.next().unwrap_or("").trim_start_matches("//").trim().to_string();
+    let mut header: Vec<&str> = hashstate_js.lines().map_while(|l| l.strip_prefix("//")).map(str::trim).collect();
+    let flags = header.iter().position(|l| l.starts_with("Flags after &")).map_or("", |i| header.remove(i)).to_string();
+    let mut header = header.into_iter();
+    let syntax = header.next().unwrap_or("").to_string();
+    // a line each for screens that need more words
+    let more: Vec<&str> = header.collect();
     let mut views = BTreeSet::new();
     for l in hashstate_js.lines() {
         let mut rest = l;
@@ -109,7 +112,7 @@ pub fn routes(hashstate_js: &str) -> serde_json::Value {
         .map(|s| s.trim().trim_start_matches('#').trim_start_matches("Design-time only (mock backend): #").trim_end_matches('.').to_string())
         .filter(|s| !s.is_empty())
         .collect();
-    serde_json::json!({ "views": views, "examples": examples, "syntax": syntax, "flags": flags, "note": "navigate(route) takes the text after '#', e.g. settings/mcp or home/0&lang=en" })
+    serde_json::json!({ "views": views, "examples": examples, "syntax": syntax, "more": more, "flags": flags, "note": "navigate(route) takes the text after '#', e.g. settings/mcp or home/0&lang=en" })
 }
 
 /// Keys of the `ru` and `en` dictionaries in `ui/js/i18n.js`: (ru, en).
@@ -196,10 +199,15 @@ mod tests {
 
     #[test]
     fn routes_come_from_the_header_and_the_view_checks() {
-        let js = "// Design-time only (mock backend): #home/<n>, #stats, #settings[/<page>].\n// Flags after &: pad / kbd, lang=en.\nif (view === 'home' || view === 'page') {}\nelse if (view === 'settings') {}";
+        let js = "// Design-time only (mock backend): #home/<n>, #stats, #settings[/<page>].\n// #settings/phone&phon: the phone\n// Flags after &: pad / kbd, lang=en.\nif (view === 'home' || view === 'page') {}\nelse if (view === 'settings') {}";
         let r = routes(js);
         assert_eq!(r["views"], serde_json::json!(["home", "page", "settings"]));
         assert!(r["flags"].as_str().unwrap().contains("lang=en"));
+        assert_eq!(r["more"], serde_json::json!(["#settings/phone&phon: the phone"]));
+        let r = routes(include_str!("../../hex-app/ui/js/hashstate.js"));
+        let flags = r["flags"].as_str().unwrap();
+        assert!(["pad / kbd", "lang=en", "scale=125"].iter().all(|f| flags.contains(f)), "{flags}");
+        assert!(r["more"].as_array().unwrap().iter().any(|l| l.as_str().unwrap().contains("#settings/phone&phon")));
     }
 
     #[test]

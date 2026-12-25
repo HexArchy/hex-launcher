@@ -296,6 +296,7 @@ mod tests {
             (set.download_art, set.art_by_title) = (art, title);
             s.set_settings(set).unwrap();
             assert_eq!(s.needs_art_link().len(), n, "{art} {title}");
+            assert_eq!(s.may_search_art(), n == 1, "{art} {title}");
         }
         // a game added by hand is asked about once, not again every month
         s.mark_link_tried(&a);

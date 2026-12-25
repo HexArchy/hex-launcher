@@ -944,7 +944,11 @@ impl Store {
     }
     /// May the game's name be sent to a store's search for pictures?
     pub fn may_send_title(&self, ids: &[String]) -> bool {
-        self.settings.art_by_title && self.may_fetch_art(ids)
+        self.may_search_art() && self.may_fetch_art(ids)
+    }
+    /// The same for a title that is not of the library: a tile of the Store, a game a friend plays.
+    pub fn may_search_art(&self) -> bool {
+        self.settings.download_art && self.settings.art_by_title
     }
     /// Title of a known copy.
     pub fn title_of(&self, id: &str) -> Option<String> {

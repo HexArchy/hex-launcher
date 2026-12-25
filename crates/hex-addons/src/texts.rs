@@ -11,7 +11,7 @@ pub const LANGS: [&str; 12] = ["en", "ru", "de", "fr", "es", "pt-BR", "pl", "tr"
 pub(crate) const MAX_KEYS: usize = 300;
 pub(crate) const MAX_TEXT: usize = 400;
 /// Fields of the manifest that a person reads.
-const SHOWN: [&str; 6] = ["name", "title", "label", "description", "whatsNew", "suffix"];
+const SHOWN: [&str; 5] = ["name", "title", "label", "description", "whatsNew"];
 
 /// The entry for `lang`: exactly it, or the same language without or with another region (`pt` for `pt-BR`).
 pub(crate) fn in_lang<'a, V>(all: impl IntoIterator<Item = (&'a String, V)> + Clone, lang: &str) -> Option<V> {

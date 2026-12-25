@@ -36,6 +36,7 @@ note_done_one = Hay un juego listo para jugar
 note_done_many = Hay varios juegos listos para jugar
 later_sleep = Las descargas han terminado. El PC se suspenderá en un minuto
 later_shutdown = Las descargas han terminado. El PC se apagará en un minuto
+later_game = Las descargas han terminado, pero hay un juego abierto
 timer_sleep = Se acabó el tiempo. El PC se suspenderá en un minuto
 timer_game = Es hora de suspender, pero hay un juego abierto
 timer_ask = El PC espera tu respuesta en Hex Launcher

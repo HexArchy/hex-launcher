@@ -41,6 +41,12 @@ Some games refuse to start without them. Steam has no field for it; the words st
 says so only when the page names them **and** Windows answers that they are off (`UEFISecureBootEnabled`, `Tbsi_GetDeviceInfo`; no rights
 needed). What cannot be read is not mentioned. It is a hint, not an obstacle: both can be switched on in the firmware of most computers.
 
+## Riot's games
+
+They are not on Steam. What Riot publishes for Windows is copied by hand into `crates/hex-shop/src/fit/riot.rs` with the day it was read; look at
+the two pages named there before a release. VALORANT wants Secure Boot and TPM 2.0 on Windows 11, League of Legends TPM 2.0. On Windows 10 VALORANT
+wants both only from the rank Ascendant up and not in Korea, with more ranks to follow in 2027: Hex does not know the rank and says nothing.
+
 ## Before a release: the lists of others
 
 `node tools/data.mjs` says how old they are, `node tools/data.mjs --renew` fetches them (it also changes the day in `THIRD-PARTY-NOTICES.txt` and
