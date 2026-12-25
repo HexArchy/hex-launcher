@@ -295,8 +295,17 @@ pub fn entry_to_game(e: &Entry, dir_exists: impl Fn(&PathBuf) -> bool) -> Option
     Some(g)
 }
 
+/// The program GOG lists first, for a registry entry that names none.
+fn primary_start(dir: &Path, id: &str) -> Option<LaunchCmd> {
+    let i = info(dir, id)?;
+    let t = i.play_tasks.iter().find(|t| t.primary && (t.kind.is_empty() || t.kind == "FileTask"))?;
+    let exe = inside(dir, &t.path).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && p.is_file())?;
+    let cwd = inside(dir, &t.working_dir).filter(|d| d.is_dir()).unwrap_or_else(|| dir.to_path_buf());
+    Some(LaunchCmd::Exe { exe: exe.to_string_lossy().into_owned(), args: split_args(&t.arguments), cwd: Some(cwd.to_string_lossy().into_owned()) })
+}
+
 pub fn launch_from_entry(e: &Entry) -> Option<LaunchCmd> {
-    let exe = e.launch_command.clone().or_else(|| e.exe.clone())?;
+    let Some(exe) = e.launch_command.clone().or_else(|| e.exe.clone()) else { return primary_start(e.path.as_deref()?, &e.id) };
     let args = e.launch_param.as_deref().map(split_args).unwrap_or_default();
     let cwd = e.working_dir.clone().or_else(|| e.path.as_ref().map(|p| p.to_string_lossy().into_owned()));
     Some(LaunchCmd::Exe { exe, args, cwd })
@@ -511,6 +520,30 @@ mod tests {
         let mut dlc = entry();
         dlc.depends_on = Some("1207658924".into());
         assert!(entry_to_game(&dlc, |_| true).is_none());
+    }
+
+    #[test]
+    fn an_entry_without_a_program_starts_what_gog_lists_first() {
+        let dir = std::env::temp_dir().join(format!("hex-gog-primary-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::write(dir.join("bin").join("game.exe"), b"x").unwrap();
+        let put = |path: &str, kind: &str| {
+            let v = serde_json::json!({ "gameId": "1207658924", "playTasks": [{ "type": "FileTask", "path": "other.exe" },
+                { "type": kind, "isPrimary": true, "path": path, "arguments": "-a \"b c\"", "workingDir": "bin" }] });
+            std::fs::write(dir.join("goggame-1207658924.info"), v.to_string()).unwrap();
+        };
+        let e = Entry { path: Some(dir.clone()), exe: None, launch_command: None, ..entry() };
+        assert_eq!(launch_from_entry(&e), None, "no file: the error of before");
+        put(r"bin\game.exe", "FileTask");
+        let Some(LaunchCmd::Exe { exe, args, cwd }) = launch_from_entry(&e) else { panic!() };
+        assert!(exe.ends_with("game.exe") && args == ["-a", "b c"] && cwd.unwrap().ends_with("bin"));
+        for (path, kind) in [(r"..\game.exe", "FileTask"), (r"bin\none.exe", "FileTask"), ("goggame-1207658924.info", "FileTask"), (r"bin\game.exe", "URLTask")]
+        {
+            put(path, kind);
+            assert_eq!(launch_from_entry(&e), None, "{path} {kind}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

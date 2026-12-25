@@ -52,6 +52,45 @@ test('a menu that shows a choice starts on it: a second press changes nothing', 
   closeMenu();
 });
 
+test('a GOG game with several starts: chosen by name, the user\'s own arguments stay', async () => {
+  const id = state.games.find((g) => g.source === 'gog' && g.installed && !g.away && g.installDir).id;
+  const values = () => [manage.text('exe', '.st-v'), manage.text('args', '.st-v')], none = t('lo.none');
+  const choose = async (label) => {
+    manage.row('exe').click();
+    const items = menu.querySelectorAll('.menu-item'), named = items.map((r) => { const desc = r.querySelector('small'), all = r.querySelector('.menu-lbl').textContent; return desc ? all.slice(0, -desc.textContent.length) : all; });
+    items[named.indexOf(label)].click();
+    await wait(30);
+    return named;
+  };
+  await manage.open(id, 100);
+  manage.row('opts').click();
+  const o = await api.getLaunchOptions(id);
+  assert.deepEqual(values(), [t('lo.auto'), none]);
+  await api.setLaunchOptions(id, '-mine', null, false);
+  await manage.open(id, 100);
+  if (manage.row('opts')) manage.row('opts').click();
+  const list = await choose('DirectX 12');
+  assert.deepEqual(list.slice(0, 3), [t('lo.auto'), 'DirectX 12', 'Settings']);
+  assert.ok(!list.includes(o.exes[0]) && list.includes(o.exes[1]) && new Set(list).size === list.length, String(list));
+  assert.deepEqual(values(), ['DirectX 12', '-dx12 -mine']);
+  await choose('DirectX 12');
+  assert.deepEqual(values(), ['DirectX 12', '-dx12 -mine'], 'not twice');
+  await choose('Settings');
+  assert.deepEqual(values(), ['Settings', '-mine']);
+  await choose('DirectX 12');
+  manage.row('exe').click();
+  assert.equal(item().getAttribute('aria-checked'), 'true');
+  assert.ok(item().textContent.includes('DirectX 12') && item().textContent.includes('-dx12'));
+  closeMenu();
+  await choose(o.exes[1]);
+  assert.deepEqual(values(), [o.exes[1], '-mine']);
+  await choose('DirectX 12');
+  await choose(t('lo.auto'));
+  assert.deepEqual(values(), [t('lo.auto'), '-mine']);
+  assert.deepEqual([(await api.getLaunchOptions(id)).exe, (await api.getLaunchOptions(id)).args], [null, '-mine']);
+  await api.setLaunchOptions(id, '', null, false);
+});
+
 test('the warning about mods does not open on the row that removes it for good', async () => {
   const mods = await page('mods', 'mountMods');
   await mods.open(steam.id, 700);
