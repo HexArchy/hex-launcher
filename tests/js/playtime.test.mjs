@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 globalThis.location ??= { hash: '', search: '' };
-const { playtimeInfo, fmtLast } = await import('../../crates/hex-app/ui/js/util.js');
+const { playtimeInfo, fmtLast, sourceApp, sourceName } = await import('../../crates/hex-app/ui/js/util.js');
 
 const g = (source, more = {}) => ({ source, playtimeSecs: 0, lastPlayed: null, ...more });
 
@@ -22,4 +22,9 @@ test('a launcher that always counts says so', () => {
 
 test('time that was counted is shown', () => {
   assert.notEqual(playtimeInfo(g('ea', { playtimeSecs: 600, playtimeFrom: 'store' })).text, '');
+});
+
+test('on Linux the games of Epic, GOG and Amazon are opened by Heroic, and the button says so', () => {
+  for (const s of ['epic', 'gog', 'amazon', 'heroic']) assert.equal(sourceApp(s, true), 'Heroic Games Launcher', s);
+  assert.deepEqual([sourceApp('epic', false), sourceApp('gog', false), sourceApp('steam', true), sourceName('epic')], ['Epic Games Launcher', 'GOG Galaxy', 'Steam', 'Epic Games']);
 });
