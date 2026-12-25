@@ -347,16 +347,9 @@ fn miss_key(appid: u32, kind: &str, file: &str) -> String {
     }
 }
 
+/// In the order they are fetched: a tile needs the cover, its square the logo.
 const KINDS: [Kind; 3] = [
-    Kind {
-        name: "hero",
-        stem: "art-hero",
-        local: &["library_hero_2x.jpg", "library_hero.jpg", "library_hero.png"],
-        remote: &["library_hero_2x.jpg", "library_hero.jpg"],
-        want_w: 3000,
-        plain_w: 1920,
-        max: (3840, 2160),
-    },
+    COVER,
     Kind {
         name: "logo",
         stem: "art-logo",
@@ -367,15 +360,25 @@ const KINDS: [Kind; 3] = [
         max: (4096, 4096),
     },
     Kind {
-        name: "cover",
-        stem: "art-cover",
-        local: &["library_600x900_2x.jpg", "library_capsule_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"],
-        remote: &["library_600x900_2x.jpg", "library_600x900.jpg"],
-        want_w: 1000,
-        plain_w: 300,
-        max: (1200, 1800),
+        name: "hero",
+        stem: "art-hero",
+        local: &["library_hero_2x.jpg", "library_hero.jpg", "library_hero.png"],
+        remote: &["library_hero_2x.jpg", "library_hero.jpg"],
+        want_w: 3000,
+        plain_w: 1920,
+        max: (3840, 2160),
     },
 ];
+
+const COVER: Kind = Kind {
+    name: "cover",
+    stem: "art-cover",
+    local: &["library_600x900_2x.jpg", "library_capsule_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"],
+    remote: &["library_600x900_2x.jpg", "library_600x900.jpg"],
+    want_w: 1000,
+    plain_w: 300,
+    max: (1200, 1800),
+};
 
 /// Prefix of the explicit game -> app link keys in the [`steam_titles`] map; normalised titles never contain control characters.
 const LINK_PREFIX: char = '\u{1}';
@@ -639,6 +642,35 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
     Got { path: fb, misses, net }
 }
 
+/// A Steam app with the copies that show its pictures.
+struct App {
+    id: u32,
+    ids: Vec<String>,
+    installed: bool,
+    /// Last played, or when it came into the library.
+    recent: i64,
+}
+
+/// The apps whose pictures are wanted: what is installed first, then what was played or arrived last.
+fn planned(st: &crate::Store) -> Vec<App> {
+    let mut plan: BTreeMap<u32, App> = BTreeMap::new();
+    let titles = steam_titles(st);
+    for id in st.copy_ids() {
+        let title = st.title_of(&id).unwrap_or_default();
+        let Some(a) = appid_for(&id, &title, &titles) else { continue };
+        let app = plan.entry(a).or_insert_with(|| App { id: a, ids: Vec::new(), installed: false, recent: 0 });
+        if let Some(g) = st.any_game(&id) {
+            app.installed |= st.is_installed(&id);
+            app.recent = app.recent.max(g.last_played.unwrap_or(0)).max(g.added_at.unwrap_or(0));
+        }
+        app.ids.push(id);
+    }
+    let mut apps: Vec<App> = plan.into_values().filter(|a| !st.all_hidden(&a.ids)).collect();
+    // a higher number is a newer game
+    apps.sort_by_key(|a| std::cmp::Reverse((a.installed, a.recent, a.id)));
+    apps
+}
+
 /// Where the pictures of the planned apps are: from Steam's app list, else from the store service for the apps that still need one.
 /// The second value names the apps the service was asked about. Any trouble there: the plain names have to do, as they always did.
 fn addresses(
@@ -646,7 +678,7 @@ fn addresses(
     fetcher: &dyn Fetcher,
     steam_root: Option<&Path>,
     covers: &Path,
-    apps: &[(u32, Vec<String>)],
+    apps: &[App],
     opts: &Options,
     news: &News,
 ) -> (BTreeMap<u32, LibraryArt>, HashSet<u32>) {
@@ -656,28 +688,28 @@ fn addresses(
     }
     opts.manners.wait(|| news.all());
     // a game with a composed cover keeps the plain names
-    let titled: Vec<(&(u32, Vec<String>), String)> = match store.lock() {
-        Ok(st) => apps.iter().map(|a| (a, a.1.first().and_then(|i| st.title_of(i)).unwrap_or_default())).collect(),
+    let titled: Vec<(&App, String)> = match store.lock() {
+        Ok(st) => apps.iter().map(|a| (a, a.ids.first().and_then(|i| st.title_of(i)).unwrap_or_default())).collect(),
         Err(_) => return (BTreeMap::new(), asked),
     };
-    let apps: Vec<&(u32, Vec<String>)> = titled.into_iter().filter(|(a, title)| !crate::overrides::base_cover(a.0, title)).map(|(a, _)| a).collect();
+    let apps: Vec<&App> = titled.into_iter().filter(|(a, title)| !crate::overrides::base_cover(a.id, title)).map(|(a, _)| a).collect();
     let (mut art, mut open) = opts.manners.calm(|| {
-        let art = crate::steamassets::from_app_list(steam_root, apps.iter().map(|a| a.0).collect());
+        let art = crate::steamassets::from_app_list(steam_root, apps.iter().map(|a| a.id).collect());
         let lacks = |id: u32, k: &Kind| {
             art.get(&id).is_none_or(|a| k.known(a).is_empty())
                 && find_dest(&art_dir(covers, id), k.stem).and_then(|p| width_of(&p)).unwrap_or(0) < k.want_w
                 && best_local_file(steam_root, id, k).is_none_or(|(w, _)| w < k.want_w)
         };
-        let open: Vec<&(u32, Vec<String>)> = apps.into_iter().filter(|a| KINDS.iter().any(|k| k.name != "logo" && lacks(a.0, k))).collect();
+        let open: Vec<&App> = apps.into_iter().filter(|a| KINDS.iter().any(|k| k.name != "logo" && lacks(a.id, k))).collect();
         (art, open)
     });
     let now = crate::store::now_unix();
     if let Ok(st) = store.lock() {
-        open.retain(|a| st.art_failed_at(&format!("{}:assets", a.0)).is_none_or(|t| hex_core::age_secs(now, t) >= ITEMS_AFTER_SECS));
+        open.retain(|a| st.art_failed_at(&format!("{}:assets", a.id)).is_none_or(|t| hex_core::age_secs(now, t) >= ITEMS_AFTER_SECS));
     }
     for batch in open.chunks(crate::steamassets::BATCH) {
         opts.manners.wait(|| news.all());
-        let ids: Vec<u32> = store.lock().map(|st| batch.iter().filter(|a| st.may_fetch_art(&a.1)).map(|a| a.0).collect()).unwrap_or_default();
+        let ids: Vec<u32> = store.lock().map(|st| batch.iter().filter(|a| st.may_fetch_art(&a.ids)).map(|a| a.id).collect()).unwrap_or_default();
         if ids.is_empty() {
             continue;
         }
@@ -695,13 +727,23 @@ fn addresses(
 /// Screenshots fetched per weak game; few on purpose, key art is preferred anyway.
 const MAX_SHOTS: usize = 2;
 
+/// There is key art, but only a weak one, and nothing was added to it yet.
+fn wants_extras<'a>(have: impl Iterator<Item = &'a hex_core::HeroArt>) -> bool {
+    use crate::heroes::{is_good, KIND_BG, KIND_SHOT};
+    let mut any = false;
+    for h in have {
+        if h.kind == KIND_BG || h.kind == KIND_SHOT || is_good(h.width, h.height) {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
 /// When a game's key art is still weak, caches the store background and the first screenshots from Steam's public `appdetails`
-/// JSON as extra hero candidates. Returns `true` for a definite miss (to be remembered).
-fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, was_failed: bool, rep: &mut Report) -> bool {
-    let have = crate::heroes::inventory(dir, None);
-    let strong = have.iter().any(|h| h.kind != crate::heroes::KIND_SHOT && crate::heroes::is_good(h.width, h.height));
-    let tried = ["art-bg", "art-shot-1"].iter().any(|s| find_dest(dir, s).is_some());
-    if strong || tried || was_failed || have.is_empty() {
+/// JSON as extra hero candidates. Returns `true` for a definite miss (to be remembered). Whether it saved any: `rep.downloaded`.
+fn fetch_extras(cx: &Ctx, appid: u32, dir: &Path, rep: &mut Report) -> bool {
+    if !wants_extras(crate::heroes::inventory(dir, None).iter()) {
         return false;
     }
     let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}");
@@ -844,7 +886,9 @@ pub fn run_pass(store: &SharedStore, steam_root: Option<PathBuf>, fetcher: Arc<d
 }
 
 /// Runs one pass over every Steam game (and same-title copies on other launchers). Blocks; the app uses [`spawn_pass`].
-/// `on_change` is called once the store has new art: at once for the first, then every few seconds and at the end (see [`News`]). `on_step` is called after every app.
+/// The first round fetches what every game needs, installed and recent games first; only then the second one looks for more backgrounds
+/// for the games whose own is weak. `on_change` is called once the store has new art: at once for the first, then every few seconds and
+/// at the end (see [`News`]). `on_step` is called after every app of the first round.
 pub fn run_pass_progress(
     store: &SharedStore,
     steam_root: Option<PathBuf>,
@@ -853,27 +897,27 @@ pub fn run_pass_progress(
     on_change: &(dyn Fn() + Sync),
     on_step: StepFn,
 ) -> Report {
-    let (covers, plan): (PathBuf, BTreeMap<u32, Vec<String>>) = {
+    let (covers, apps): (PathBuf, Vec<App>) = {
         let Ok(st) = store.lock() else { return Report::default() };
-        let mut plan: BTreeMap<u32, Vec<String>> = BTreeMap::new();
-        let titles = steam_titles(&st);
-        for id in st.copy_ids() {
-            let title = st.title_of(&id).unwrap_or_default();
-            if let Some(a) = appid_for(&id, &title, &titles) {
-                plan.entry(a).or_default().push(id);
-            }
-        }
-        plan.retain(|_, ids| !st.all_hidden(ids));
-        (st.paths().covers(), plan)
+        (st.paths().covers(), planned(&st))
     };
-
-    let apps: Vec<(u32, Vec<String>)> = plan.into_iter().collect();
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
     let offline = AtomicU32::new(0);
     let stop = AtomicBool::new(false);
     let news = News::new(store, on_change);
     let total = Mutex::new(Report { apps: apps.len() as u32, ..Default::default() });
+    let add = |rep: &Report| {
+        let mut t = total.lock().unwrap_or_else(PoisonError::into_inner);
+        t.cached += rep.cached;
+        t.from_local += rep.from_local;
+        t.downloaded += rep.downloaded;
+        t.low_or_missing += rep.low_or_missing;
+        t.new_misses += rep.new_misses;
+    };
+    // places in `apps` of the games whose background is weak
+    let weak = Mutex::new(BTreeSet::new());
+    let recently = |st: &crate::Store, key: &str| st.art_failed_at(key).is_some_and(|t| hex_core::age_secs(crate::store::now_unix(), t) < RETRY_AFTER_SECS);
     let steam_root_ref = steam_root.as_deref();
     let (addresses, asked) = addresses(store, fetcher.as_ref(), steam_root_ref, &covers, &apps, opts, &news);
 
@@ -884,7 +928,7 @@ pub fn run_pass_progress(
                     break;
                 }
                 let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some((appid, ids)) = apps.get(i) else { break };
+                let Some(App { id: appid, ids, .. }) = apps.get(i) else { break };
                 opts.manners.wait(|| news.all());
                 // hidden, or the downloads switched off, while the pass runs
                 if !store.lock().is_ok_and(|st| st.may_fetch_art(ids)) {
@@ -894,14 +938,12 @@ pub fn run_pass_progress(
                 let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline };
                 let dir = art_dir(&covers, *appid);
                 let known = addresses.get(appid);
-                let details = format!("{appid}:details");
                 let bgbase = format!("{appid}:bgbase");
                 let mut failed: BTreeSet<String> = KINDS.iter().flat_map(|k| k.files(known).into_iter().map(|f| miss_key(*appid, k.name, f))).collect();
-                failed.extend([details.clone(), bgbase.clone()]);
+                failed.insert(bgbase.clone());
                 let mut title_of_first = None;
                 if let Ok(st) = store.lock() {
-                    let now = crate::store::now_unix();
-                    failed.retain(|key| st.art_failed_at(key).is_some_and(|t| hex_core::age_secs(now, t) < RETRY_AFTER_SECS));
+                    failed.retain(|key| recently(&st, key));
                     title_of_first = ids.first().and_then(|i| st.title_of(i));
                 }
                 let mut rep = Report::default();
@@ -941,9 +983,6 @@ pub fn run_pass_progress(
                             art.cover = Some(c);
                         }
                     }
-                    if fetch_extras(&cx, *appid, &dir, failed.contains(&details), &mut rep) {
-                        misses.insert(details);
-                    }
                 });
                 rep.new_misses = misses.len() as u32;
                 // the files are looked at without the lock: the library must stay readable meanwhile
@@ -956,6 +995,9 @@ pub fn run_pass_progress(
                         a
                     })
                     .collect();
+                if arts.first().is_some_and(|a| wants_extras(a.heroes.iter().filter(|h| h.path.starts_with(&dir)))) {
+                    weak.lock().unwrap_or_else(PoisonError::into_inner).insert(i);
+                }
                 if let Ok(mut st) = store.lock() {
                     for (id, mut a) in ids.iter().zip(arts) {
                         a.square = st.art(id).and_then(|x| x.square.clone());
@@ -971,16 +1013,47 @@ pub fn run_pass_progress(
                         st.mark_art_failed(m);
                     }
                 }
-                if let Ok(mut t) = total.lock() {
-                    t.cached += rep.cached;
-                    t.from_local += rep.from_local;
-                    t.downloaded += rep.downloaded;
-                    t.low_or_missing += rep.low_or_missing;
-                    t.new_misses += rep.new_misses;
-                }
+                add(&rep);
                 let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
                 on_step(finished as u32, apps.len() as u32, title_of_first.clone(), offline.load(Ordering::Relaxed) >= 3);
                 news.tell();
+            });
+        }
+    });
+
+    // the order of `apps` again
+    let weak: Vec<usize> = weak.into_inner().unwrap_or_default().into_iter().collect();
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..opts.workers.clamp(1, 4).min(weak.len()) {
+            sc.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    let Some(App { id: appid, ids, .. }) = weak.get(next.fetch_add(1, Ordering::Relaxed)).map(|i| &apps[*i]) else { break };
+                    opts.manners.wait(|| news.all());
+                    let key = format!("{appid}:details");
+                    if !store.lock().is_ok_and(|st| st.may_fetch_art(ids) && !recently(&st, &key)) {
+                        continue;
+                    }
+                    let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline };
+                    let dir = art_dir(&covers, *appid);
+                    let mut rep = Report::default();
+                    let miss = opts.manners.calm(|| fetch_extras(&cx, *appid, &dir, &mut rep));
+                    if offline.load(Ordering::Relaxed) >= 6 {
+                        stop.store(true, Ordering::Relaxed);
+                    }
+                    if miss {
+                        rep.new_misses = 1;
+                        if let Ok(mut st) = store.lock() {
+                            st.mark_art_failed(&key);
+                        }
+                        news.note();
+                    }
+                    if rep.downloaded > 0 {
+                        show_backgrounds(store, ids, &dir, &news);
+                    }
+                    add(&rep);
+                    news.tell();
+                }
             });
         }
     });
@@ -989,6 +1062,31 @@ pub fn run_pass_progress(
     let mut r = total.into_inner().unwrap_or_default();
     r.aborted_offline = stop.load(Ordering::Relaxed);
     r
+}
+
+/// Puts the backgrounds in `dir` into the art of these copies.
+fn show_backgrounds(store: &SharedStore, ids: &[String], dir: &Path, news: &News) {
+    let Ok(copies) = store.lock().map(|st| ids.iter().map(|id| (st.art(id).cloned().unwrap_or_default(), st.base_hero(id))).collect::<Vec<_>>()) else {
+        return;
+    };
+    // the files are looked at without the lock
+    let lists: Vec<ArtSet> = copies
+        .into_iter()
+        .map(|(mut a, extra)| {
+            crate::heroes::apply(&mut a, dir, extra.as_deref());
+            a
+        })
+        .collect();
+    let Ok(mut st) = store.lock() else { return };
+    for (id, new) in ids.iter().zip(lists) {
+        // the rest may have changed meanwhile, a square for one
+        let mut a = st.art(id).cloned().unwrap_or_default();
+        (a.hero, a.heroes) = (new.hero, new.heroes);
+        if st.art(id) != Some(&a) {
+            st.set_art(id, a);
+            news.art();
+        }
+    }
 }
 
 /// The title lookup before a pass. It ends when a game starts and goes on after it: the titles still to ask for are listed anew then, without
@@ -1278,6 +1376,38 @@ mod tests {
     }
 
     #[test]
+    fn installed_and_recent_games_come_first_and_extra_backgrounds_last() {
+        let d = tmp("order");
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        let game = |n: u32, installed: bool, played: Option<i64>| {
+            let mut g = ScannedGame::new(Source::Steam, n.to_string(), format!("G{n}"), installed);
+            g.last_played = played;
+            g
+        };
+        st.set_imported(vec![game(100, false, None), game(300, false, Some(1_700_000_000)), game(900, true, None), game(200, false, Some(1_600_000_000))]);
+        let store: SharedStore = Arc::new(Mutex::new(st));
+        let mut steam = Steam::default();
+        for n in [100, 200, 300, 900] {
+            steam = steam.file(n, "library_600x900_2x.jpg", 1000, 1500).file(n, "library_hero.jpg", 1920, 620);
+        }
+        let steam = Arc::new(steam);
+        let steps = Mutex::new(Vec::new());
+        run_pass_progress(&store, None, steam.clone(), &one_by_one(), &|| {}, &|done, total, _, _| steps.lock().unwrap().push((done, total)));
+        let calls: Vec<String> = steam.asked().into_iter().filter(|c| !c.starts_with(crate::steamassets::ITEMS_URL)).collect();
+        assert_eq!(calls[0], "900/library_600x900_2x.jpg", "the first file is a cover");
+        let mut order: Vec<&str> = calls.iter().filter_map(|c| c.strip_suffix("/library_600x900_2x.jpg")).collect();
+        assert_eq!(order, ["900", "300", "200", "100"]);
+        order = calls.iter().filter_map(|c| c.split_once("appids=").map(|x| x.1)).collect();
+        assert_eq!(order, ["900", "300", "200", "100"]);
+        let first_extra = calls.iter().position(|c| c.contains("appdetails")).unwrap();
+        assert!(calls[first_extra..].iter().all(|c| c.contains("appdetails")), "after the last picture: {calls:?}");
+        assert_eq!(*steps.lock().unwrap(), [(1, 4), (2, 4), (3, 4), (4, 4)]);
+        run_pass(&store, None, steam.clone(), &one_by_one(), &|| {});
+        assert!(steam.asked().iter().all(|c| c.starts_with(crate::steamassets::ITEMS_URL)), "the misses are remembered");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn a_picture_chosen_by_hand_is_found_the_same_way() {
         let steam = Steam::default().file(20, &format!("{H}/library_capsule_2x.jpg"), 600, 900).file(30, "logo.png", 640, 360).items(&item(20));
         assert!(picture_of(&steam, crate::EditField::Icon, 20, None).is_ok());
@@ -1432,7 +1562,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(fetcher.1.load(Ordering::SeqCst), asked, "no request while the game runs");
         let on_disk = Store::open(Paths::new(d.join("data"))).unwrap();
-        assert!(on_disk.art_failed_at("1:hero").is_some(), "what was found is saved before the wait");
+        assert!(on_disk.art_failed_at("40:hero").is_some(), "what was found is saved before the wait");
         playing.store(false, Ordering::SeqCst);
         assert_eq!(pass.join().unwrap().apps, 40);
         assert_eq!(finished.load(Ordering::SeqCst), 40, "goes on after the game");
