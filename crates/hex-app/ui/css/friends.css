@@ -5,7 +5,8 @@
 html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent)); }
 
 .friends { overflow: hidden; }
-.fr-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 7, 10, .18) 0%, rgba(5, 7, 10, .42) 55%, rgba(5, 7, 10, .62) 100%); }
+.fr-scrim { position: absolute; inset: 0; }
+.fr-scrim, .g-friends { background: linear-gradient(90deg, rgba(5, 7, 10, .18) 0%, rgba(5, 7, 10, .42) 55%, rgba(5, 7, 10, .62) 100%); }
 .fr-panel { position: absolute; right: 0; top: 0; bottom: 0; width: var(--w-panel); display: flex; flex-direction: column; padding-top: calc(var(--head-mid) - 40 * var(--u));
   background: rgba(13, 16, 22, .97); border-left: calc(2 * var(--u)) solid rgba(255, 255, 255, .08); box-shadow: calc(-30 * var(--u)) 0 calc(80 * var(--u)) rgba(0, 0, 0, .45);
   transform: translate3d(calc(70 * var(--u)), 0, 0); transition: transform var(--dur-sheet) var(--ease); }

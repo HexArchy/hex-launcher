@@ -4,7 +4,7 @@ import { h, ico, enter } from '../dom.js';
 import { unitPx } from '../scale.js';
 import { state, set, settingsFrom, isChild, subscribe, backToOverlay } from '../state.js';
 import { t, steamLang } from '../i18n.js';
-import { createStoreCard, storeArt, ownedText, spokenPrice } from '../parts/storecard.js';
+import { createStoreCard, storeArt, keepFaces, ownedText, spokenPrice } from '../parts/storecard.js';
 import { priceLine, plainPrice, untilText, dateText, ageText, moneyText } from '../parts/priceline.js';
 import { soonText, releaseRank } from '../parts/release.js';
 import { openMenu } from '../parts/menu.js';
@@ -399,9 +399,10 @@ export function mountStore(root) {
     if (changed && state.storeTab === tab && state.screen === 'store') render();
   }
 
+  const rowName = (el) => el.previousElementSibling && el.previousElementSibling.textContent;
   function renderBody() {
     const home = state.store;
-    const tab = state.storeTab, old = grid;
+    const tab = state.storeTab, old = grid, faces = [...list.querySelectorAll('.sface')], aside = new Map([...list.querySelectorAll('.crow-items')].map((el) => [rowName(el), el.scrollLeft]));
     cells = []; grid = null;
     list.className = 'sbody ' + tab + (tab === 'catalog' ? ' ' + cat.mode : '');
     list.replaceChildren();
@@ -447,6 +448,9 @@ export function mountStore(root) {
     } else {
       renderDeals(home);
     }
+    keepFaces(faces, list);
+    // a row that stands scrolled sideways stays so when another one joins below
+    for (const el of list.querySelectorAll('.crow-items')) if (aside.get(rowName(el))) el.scrollLeft = aside.get(rowName(el));
     // rows scroll by mouse drag; letting go focuses what is in view
     list.querySelectorAll('.crow-items').forEach((rowEl) => dragScroll(rowEl, { onEnd: () => focusInView(rowEl) }));
     wire();
@@ -517,17 +521,30 @@ export function mountStore(root) {
   /** The view as it stands: with another one the focus starts anew. */
   const viewSig = () => state.storeTab + (state.storeTab === 'catalog' ? cat.mode : '') + (cells.some((r) => r.nothing) ? ':none' : '');
 
+  /** Where the focused tile stands in the list. */
+  const placeOf = () => { const c = cur(); return c && c.el.isConnected ? { id: idOf(c), y: c.el.getBoundingClientRect().top - list.getBoundingClientRect().top } : null; };
+  /** Cards out of view have a guessed height until they are seen: drawn again they take the one they had, or everything below them moves. */
+  function keepHeights(tall) {
+    const again = cells.flat().filter((c) => c.item && tall.get(idOf(c)));
+    if (!again.length) return;
+    const cs = getComputedStyle(again[0].el), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) || 0;
+    for (const c of again) c.el.style.containIntrinsicHeight = `auto ${tall.get(idOf(c)) - pad}px`;
+  }
+
   function render(animate = false) {
     if (!animate && growGrid()) { paint(false); return; }
-    const at = viewSig() === shownSig ? scroll.scrollTop : 0;
+    const at = viewSig() === shownSig ? scroll.scrollTop : 0, stood = placeOf(), tall = new Map(cells.flat().filter((c) => c.item).map((c) => [idOf(c), c.el.offsetHeight]));
     renderBody();
+    keepHeights(tall);
     const sig = viewSig();
     // the same view with more in it stays where it is, the front comes back where one left it, another view starts at its top
     const top = landing ? landing.top : sig === shownSig ? at : 0;
     const landed = !!landing && moved;   // its row may stand scrolled sideways
     if (landed) landing = null;
     if (scroll.scrollTop !== top) scroll.scrollTop = top;
-    paint((top > 0 || landed) && state.input !== 'mouse');
+    // the tile where it was needs no scrolling; on the way in the screen still slides, and it would be measured too low
+    const now = placeOf(), still = sig === shownSig && top === at && now && stood && now.id === stood.id && Math.abs(now.y - stood.y) < 2;
+    paint((top > 0 || landed) && !still && state.input !== 'mouse');
     if (animate || sig !== shownSig) enter([...list.children].slice(0, 12), 0);
     shownSig = sig;
   }
