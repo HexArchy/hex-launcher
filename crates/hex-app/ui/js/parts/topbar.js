@@ -36,7 +36,7 @@ export function mountTopbar(root) {
     dl,
     fr,
     bell,
-    h('button', { class: 'round-btn', type: 'button', 'aria-label': t('top.search'), onclick: () => set({ overlay: 'search' }) }, ico('search')),
+    h('button', { class: 'round-btn', type: 'button', dataset: { find: '1' }, 'aria-label': t('top.search'), onclick: () => set({ overlay: 'search' }) }, ico('search')),
     feature('windowed') ? fsBtn : null,
     gear,
     offSign,
