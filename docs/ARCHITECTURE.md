@@ -265,7 +265,7 @@ Hex on the phone (`src/phone.rs`, `docs/phone.md`): `phone_status`, `phone_set_e
 type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"vkplay"|"wargaming"|"lesta"|"hoyoplay"|"humble"|"indiegala"|"gamejolt"|"legacy"|"prism"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"emulators"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot"|"storehero"|"user" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
-interface Game { id:string; source:Source; system?:string /*console of an emulated game*/; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
+interface Game { id:string; source:Source; system?:string /*console of an emulated game*/; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; family?:true /*played through the Steam family, no copy bought*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; playtimeFrom:'store'|'playnite'|'hex'; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
   square:string|null /*square tile art*/; favorite:boolean; hidden:boolean; exeHint:string|null; status:string|null; collections:string[]; rating:number|null; addedAt:number|null; installedAt?:number /*installed on this PC while Hex looked*/;
   originalTitle?:string /*only when the user renamed the game*/; edited?:("title"|"cover"|"hero"|"logo"|"icon")[] /*what the user changed*/;
@@ -717,8 +717,9 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   `xboxinstall.rs`: every 10 s the supervisor compares the names of the installed packages; when others have stayed for three looks the Xbox games are read, and
   the libraries only if those are others. Not while a game runs; hidden only while an install asked for in Hex is open (12 hours at most), which then ends with "ready to play" (`dldone.rs`).
   The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
-* Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
-  public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
+* Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes and Spacewar are
+  dropped; playtests and public test versions show while they are installed. A game Steam cannot name now (its list of apps is unreadable) comes without a title, and
+  `apply_scan` gives it the one the library knew or leaves it out. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
 * Smaller launchers (`more/`, one file each; its head names where every fact comes from). All read files and registry only, cap a file at 32 MiB,
   and drop ids, folders and programs that point outside the game's folder:
 
@@ -812,6 +813,8 @@ interface AccountInfo {
 (files on this PC). An owned-only game has `installed:false, owned:true`; a local scan and an account entry for the same game are ONE entry through the existing
 merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only; `installedCount` stays installed only.
 UI filter "Только установленные / Все купленные" = `Settings.segment` `installed|all`; owned-only games appear in `all`.
+A game the account played through its Steam family (`family_shared`) has `family:true` and stays while Steam names it: not installed `owned:false`, installed `owned:true`, and never
+"in the library" for the store (`Game::is_bought`). Neither the flag nor a name known only from the family is synced or backed up.
 Owned-only games have no `installDir`; the UI shows "Установить" -> `install` instead of "Играть".
 
 Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<appid>`, `com.epicgames.launcher://apps/<appName>?action=install`,
@@ -845,7 +848,7 @@ boundary (`toBackend` / `fromBackend`): exactly one key goes out, and the reply 
 
 * **Store layer**: `Store::set_owned(source, games) / clear_owned(source) / owned_count(source)`. The owned layer sits between the live scan and the Playnite import
   (`effective_base`: scan > owned > import, each fills the art the stronger one lacks), survives `apply_scan`, is persisted in `library.json` (`owned`), entries are forced to
-  `installed:false`. `Game.owned = installed || id in the owned layer`; a tile is owned when any copy is.
+  `installed:false`. `Game.owned = installed || id in the owned layer and not family`; a tile is owned when any copy is.
 * **Sign-in window** (`label signin`, 520x760, own WebView2 profile `<data>\webview\accounts\<store>`): `on_navigation` asks `nav::decide_n(store, url, nonce)`: `Allow` (https on the store's
   hosts or its providers' sign-in hosts, `hosts::login_host_allowed`), `Capture` (the page-helper bridge below; Epic `https://localhost/launcher/authorized?code=` only without a nonce, i.e. never in the app; GOG `https://embed.gog.com/on_login_success?...code=`: navigation cancelled, code kept),
   `External` (any other https host: cancelled, a hint in the window), `Block` (http, file, javascript, data, custom schemes, localhost). A pop-up the page opens ("Continue with Google":
@@ -858,7 +861,7 @@ boundary (`toBackend` / `fromBackend`): exactly one key goes out, and the reply 
   Provider pages never run it and cannot read the nonce, so they cannot make a capture.
 * **Page -> Rust channel without IPC** (remote pages get no Tauri IPC, the window is not in any capability): a page helper script navigates to `https://hex.invalid/capture?kind=...`,
   `on_navigation` cancels it and keeps the value (Epic: authorization code from the JSON redirect page; EA: the Bearer sniffed on `drop-api.ea.com` requests).
-* **Per store**: Steam = cookie `steamLoginSecure` read with `cookies_for_url` (`<steamid>||<JWT>`), `IPlayerService/GetOwnedGames` with the JWT (5 tries on 429), fallback
+* **Per store**: Steam = cookie `steamLoginSecure` read with `cookies_for_url` (`<steamid>||<JWT>`), `IPlayerService/GetOwnedGames` with the JWT (names, hours, date of the last session; 5 tries on 429), fallback
   `dynamicstore/userdata` + local titles + at most 25 `appdetails` lookups per sync; the profile folder is the real credential, a dead token is re-read in a hidden window of the same
   profile (`refresh_session`). Epic = launcher client, code -> `eg1` tokens, refresh when under 10 min left, library pages + catalog titles (cached, DLC/add-ons dropped).
   GOG = Galaxy client, code -> tokens (refresh token rotates and is re-stored), `galaxy-library` releases (fallback `embed.gog.com/user/data/games`), `api.gog.com/products/<id>` titles (cached, DLC dropped).
@@ -934,6 +937,11 @@ Commands: `steam_accounts(light?) -> {available, running, active, accounts[{stea
 * **Format** (`hex-accounts/src/steamshortcuts.rs`): `userdata/<account>/config/shortcuts.vdf` is Valve's binary KeyValues (Source SDK 2013). The code finds where each entry lies and cuts or inserts bytes there, so entries of others and unknown fields stay byte for byte; a file with anything it cannot measure is refused. The writer takes any name, program and options: single games could be added with it.
 * **Steps** (`hex-accounts/src/steamentry.rs`): try the edit -> close Steam (the switch's own steps) -> read again, because Steam writes the file when it closes -> pictures into `config/grid` -> copy to `shortcuts.vdf.hex-bak`, new file by rename -> start Steam if it ran. A Steam that was closed stays closed.
 * **Whose is it**: Hex's entry has the launch option `--big-screen`; Hex's pictures (`crates/hex-app/steam`, drawn by `node tools/steam-art.mjs`) carry a text near their start. Undo takes off only those. An entry the user made by hand for the same program is not doubled or changed, it only gets the pictures it does not have. When Hex has moved, its entry gets the new path and keeps its number.
+
+### Shelves from Steam
+`steam_shelves_preview -> {favorites, hidden, collections[{name, games, partly}], leftOut} | null` (`null`: nothing Hex does not have already), `steam_shelves_take -> {favorites, hidden, collections, games}`, `steam_shelves_undo -> number of games`. UI: one row on the page of Steam (`ui/js/parts/shelvesrow.js`), only while there is something to add; refused in a child's profile. Mock: `&shelves`.
+* **Format** (`hex-platform/src/steam/collections.rs`): `userdata/<account>/config/cloudstorage/cloud-storage-namespace-<n>.json`, an array of `[key, {value, is_deleted}]` with JSON in `value`. The file is Valve's own and undocumented: an entry the code cannot follow is skipped. A collection Steam fills by a rule (`filterSpec`) holds only the games added by hand (`partly`).
+* **What is added** (`hex-store/src/shelves.rs`): only marks that are off, for every copy of the game; nothing is removed. A collection of the same name gets the games, a smart collection keeps its name and the list becomes "name (Steam)". The undo holds exactly what was off, in memory. The files are read when the page opens and at the press, never in the background, and never written.
 
 ### Proton version of one game (Linux)
 One row among the launch options of a game (`ui/js/parts/protonrow.js`), for installed games of Steam that Steam plays in their Windows version: it was told to, has a `compatdata` folder for them, or there is no Linux version. The choice is Steam's own setting, so nothing is stored in Hex.

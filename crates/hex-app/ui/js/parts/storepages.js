@@ -15,6 +15,7 @@ import { openMenu } from './menu.js';
 import { askText } from './ask.js';
 import { lostRows } from './lost.js';
 import { retroRow } from './retrorow.js';
+import { shelvesRow } from './shelvesrow.js';
 import { toast } from './toast.js';
 
 const isOff = (p) => (state.settings.disabledSources || []).includes(p);
@@ -53,7 +54,7 @@ function storeDesc(p) {
  */
 export function createStorePages(s) {
   const { rl, rerender } = s;
-  const retro = retroRow(rl, rerender);
+  const retro = retroRow(rl, rerender), shelves = shelvesRow(rerender);
   let scanning = false, emu = null, extras = null, who = null, groupsRead = false;   // who: { p, id }, the account whose page is open
 
   const loadEmulators = async () => { emu = await api.emulatorsInfo().catch(() => null); };
@@ -148,6 +149,7 @@ export function createStorePages(s) {
   const steamRows = () => (!extras ? s.partRow('store-steam', 'store-extras', t('set.x.ach')) : [
     { key: 'ach', kind: 'toggle', label: t('set.x.ach'), desc: t('set.x.achHint'), on: !!extras.enabled, run: () => saveExtras({ enabled: !extras.enabled }) },
     { key: 'steam-key', kind: 'action', chev: true, label: t('st.closed'), desc: t('st.closedHint'), value: t(state.steamKeySet || extras.profile ? 'st.closedOn' : 'st.closedNone'), run: closedMenu },
+    ...shelves.rows(),
   ]);
 
   function launcherRow(p) {
@@ -202,7 +204,7 @@ export function createStorePages(s) {
     },
     load: {
       stores: read(async () => { loadSteamAccounts(true); loadFriendsCfg(); await Promise.all([loadEmulators().then(rerender), loadGroups(), loadAccounts()]); }),
-      store: read(async (p) => { if (p === 'steam') await loadExtras(); else if (p === 'emulators') await retro.load(); }),
+      store: read(async (p) => { if (p === 'steam') await Promise.all([loadExtras(), shelves.load()]); else if (p === 'emulators') await retro.load(); }),
     },
     title: (id, one) => (id === 'store' ? (group(one) || { name: sourceName(one) }).name : id === 'account' ? (account(one) || { name: sourceName(one) }).name : ''),
     gone: (id, one) => (id === 'account' ? !account(one) : id === 'store' && groupsRead && !group(one) && one !== 'emulators' && !ACC_PLATFORMS.includes(one) && !launcherInfo(one)),

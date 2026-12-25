@@ -62,6 +62,8 @@ pub struct Candidate {
     /// How often it was turned down, and on how many days it was shown, since it was last played.
     pub skips: u32,
     pub seen: u32,
+    /// Lent by the Steam family and not installed: a bought game that fits as well comes first.
+    pub lent: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -385,7 +387,7 @@ pub fn suggest(all: &[Candidate], allowed: impl Fn(&Candidate) -> bool, ask: &As
             (_, _, reason) => reason,
         };
         let pick = Pick { id: c.id.clone(), installed: c.installed, reason };
-        let score = s + shuffle(&c.id, ask.now) + taste.learned(c);
+        let score = s + if c.lent { -1.0 } else { shuffle(&c.id, ask.now) } + taste.learned(c);
         let kind = if was { &mut old } else { &mut new };
         kind[!c.installed as usize].push(Scored { score, c, pick });
     }
@@ -628,6 +630,18 @@ mod tests {
         let over = Candidate { playtime_secs: 13 * 3600, story_hours: Some(10.0), last_played: Some(NOW - 40 * DAY), ..c("over") };
         let old = Candidate { playtime_secs: 5 * 3600, last_played: Some(NOW - 800 * DAY), ..c("old") };
         assert_eq!(run(&[over, old], None, Mode::Continue)[0].id, "old");
+    }
+
+    #[test]
+    fn of_two_games_that_fit_alike_the_bought_one_comes_before_the_lent_one() {
+        for day in 0..20 {
+            let away = |id: &str, lent| Candidate { installed: false, lent, ..c(id) };
+            let all = [away("a", true), away("b", false), away("d", true), away("e", false)];
+            let p = suggest(&all, |_| true, &Ask { minutes: None, mode: Mode::New, now: NOW + day * DAY }, 8);
+            let mut first = [p[0].id.as_str(), p[1].id.as_str()];
+            first.sort_unstable();
+            assert_eq!((first, p.len()), (["b", "e"], 4));
+        }
     }
 
     #[test]
