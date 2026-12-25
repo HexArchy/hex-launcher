@@ -77,14 +77,17 @@ function show(title, box, first) {
 
 const button = (label, cls, run) => h('button', { class: 'cbtn ' + cls, type: 'button', tabindex: '-1', onclick: run }, label);
 
-/** A longer text to read before saying yes. `buttons`: [label, answer], the main one first; resolves with the answer, or null for the last button, Esc and B. */
-export function askReview({ title, hint = '', text, buttons, backLabel = t('ask.cancel') }) {
+/** A longer text to read before saying yes. `buttons`: [label, answer], the main one first; resolves with the answer, or null for the last button, Esc and B.
+ *  `ready`: a text that fits needs no reading first, the mark starts on the main button. Only for what can be taken back. */
+export function askReview({ title, hint = '', text, buttons, backLabel = t('ask.cancel'), ready = false }) {
   prepare();
   reading = true;
   input = h('div', { class: 'ask-text', tabindex: '0', role: 'document', 'aria-label': title }, text);
   const btns = [...buttons.map(([label, answer], i) => button(label, i ? '' : 'ask-ok', () => finish(answer))), button(backLabel, 'ghost', () => finish(null))];
   items = [input, ...btns];
-  return show(title, h('div', { class: 'ask-box wide' }, h('h2', null, title), hint ? h('p', null, hint) : null, input, h('div', { class: 'ask-btns' }, btns)), () => input.focus({ preventScroll: true }));
+  return show(title, h('div', { class: 'ask-box wide' }, h('h2', null, title), hint ? h('p', null, hint) : null, input, h('div', { class: 'ask-btns' }, btns)), () => {
+    if (ready && input.scrollHeight <= input.clientHeight + 1) { f = 1; paint(); } else input.focus({ preventScroll: true });
+  });
 }
 
 /** One sentence and what can be done about it. `buttons`: [label, answer], the best way first; the last one, Esc and B answer null. `byItself`, `pressedAt`: as in openMenu(). */

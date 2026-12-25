@@ -294,7 +294,7 @@ html.kbd .pcard.pstore:is(:focus-visible, .is-focus) .sfwrap { transform: scale(
 html.kbd .pcard.pstore:is(:focus-visible, .is-focus) .sring { opacity: 1; }
 html.kbd .pcard.pstore:is(:focus-visible, .is-focus) .pstitle { font-weight: 600; }
 /* dialog buttons: the primary one is the white pill, the other grey */
-.ask-btns:not(:has(.focus, :hover)) .cbtn.ask-ok { background: #f2f2f2; color: #0a0a0a; }   /* what Enter does while a line is typed; never two white buttons */
+.ask-btns:not(:has(.focus, :hover), .wide > *) .cbtn.ask-ok { background: #f2f2f2; color: #0a0a0a; }   /* what Enter does while a line is typed, not while a text is read (.wide); never two white buttons */
 .ask-btns .cbtn.focus, .ask-btns .cbtn:hover { background: #fff; color: #0a0a0a; box-shadow: 0 0 0 calc(4 * var(--u)) #1e2025, 0 0 0 calc(8 * var(--u)) rgba(255, 255, 255, .94); }
 
 
