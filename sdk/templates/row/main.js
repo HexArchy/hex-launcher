@@ -1,4 +1,4 @@
-// Hex asks this when it starts, after a change of the add-on, its settings or its permissions, when Settings > Connections and add-ons > Add-ons opens, and
+// Hex asks this when it starts, after a change of the add-on, its settings or its permissions, when Settings > Add-ons opens, and
 // after hex.refresh(). It keeps the answer in between. Change a title and save: that restarts the add-on, and Hex asks again.
 hex.on('home.section', async ({ section, lang }) => {
   hex.log.info('asked for', section, 'in', lang);

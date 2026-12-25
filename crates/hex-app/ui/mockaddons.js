@@ -188,7 +188,7 @@ export function makeAddonCommands() {
     addons_dev_reload: ({ id }) => { need(id); return { id, ok: true, error: null, needsGrant: [] }; },
     addons_dev_poll: () => [],
     addons_dev_check: ({ target }) => ({ ok: true, id: target, version: '1.0.0', problems: [
-      { level: 'warning', file: 'hexaddon.json', field: 'permissions', message: 'The permission "storage" is declared but the code never uses it', hint: 'Remove it: people allow short lists more readily' }] }),
+      { level: 'warning', file: 'main.js', line: 12, field: null, message: "there is no 'home.sections' to answer", hint: 'Did you mean "home.section"?' }] }),
     addons_dev_pack: ({ id }) => ({ folder: need(id).devPath + '-release', signed: !!key }),
     addons_dev_key: () => (key ? keyInfo() : null),
     addons_dev_key_create: () => { if (key) throw 'exists already'; key = true; return keyInfo(); },
