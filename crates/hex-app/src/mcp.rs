@@ -197,15 +197,22 @@ impl AppBackend {
     fn owned(&self) -> hex_shop::Owned {
         let state = self.state();
         let Ok(st) = state.store.lock() else { return hex_shop::Owned::default() };
-        let list = st
-            .copy_ids()
-            .into_iter()
-            .filter_map(|id| st.game(&id))
-            .filter(|g| g.owned)
-            .map(|g| hex_shop::OwnedRef { id: g.id, title: g.title, installed: g.installed })
-            .collect();
-        hex_shop::Owned::new(list)
+        owned_of(&st)
     }
+}
+
+/// What the store answers call "owned": never a hidden game, an assistant does not hear of those.
+fn owned_of(st: &hex_store::Store) -> hex_shop::Owned {
+    let hidden = st.hidden_ids();
+    let list = st
+        .copy_ids()
+        .into_iter()
+        .filter(|id| !hidden.contains(id))
+        .filter_map(|id| st.game(&id))
+        .filter(|g| g.owned)
+        .map(|g| hex_shop::OwnedRef { id: g.id, title: g.title, installed: g.installed })
+        .collect();
+    hex_shop::Owned::new(list)
 }
 
 impl Backend for AppBackend {
@@ -573,4 +580,31 @@ pub fn run_companion() -> i32 {
     let code = tauri::async_runtime::block_on(pipe::bridge(&root));
     // stdin is a blocking read, so exit without waiting for it.
     std::process::exit(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hex_core::{LauncherInfo, ScannedGame, Source};
+
+    /// docs/mcp.md: an assistant never hears of a hidden game, and the store must not tell it "you own this" either.
+    #[test]
+    fn the_store_answers_do_not_give_a_hidden_game_away() {
+        let d = std::env::temp_dir().join(format!("hex-mcp-owned-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut st = hex_store::Store::open(hex_store::Paths::new(&d)).unwrap();
+        let info = || LauncherInfo { installed: true, exe: None };
+        let game = |s, id: &str, title: &str| ScannedGame::new(s, id, title, true);
+        let steam = vec![game(Source::Steam, "1", "Doom"), game(Source::Steam, "2", "Quake")];
+        for (source, games) in [(Source::Steam, steam), (Source::Epic, vec![game(Source::Epic, "a", "Doom")])] {
+            st.apply_scan(vec![hex_sources::ScanReport { source, info: info(), result: Ok(games) }]).unwrap();
+        }
+        let says = |st: &hex_store::Store| ["steam:1", "epic:a", "steam:2"].map(|k| owned_of(st).check(k, "").owned);
+        assert_eq!(says(&st), [true, true, true]);
+        st.set_hidden("steam:1", true).unwrap();
+        assert_eq!(says(&st), [false, false, true], "every copy of the hidden tile");
+        assert!(!owned_of(&st).check("steam:999", "Doom").owned, "nor by its title");
+        drop(st);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
