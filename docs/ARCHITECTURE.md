@@ -810,7 +810,7 @@ interface AccountInfo {
 
 `Game` gets one more wire field `owned: boolean` (always present): true when the game is installed OR an account says it is bought. `installed` keeps its meaning
 (files on this PC). An owned-only game has `installed:false, owned:true`; a local scan and an account entry for the same game are ONE entry through the existing
-merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only; `installedCount` stays installed only.
+merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only, one with copies from several stores for each of them; `installedCount` stays installed only.
 UI filter "Только установленные / Все купленные" = `Settings.segment` `installed|all`; owned-only games appear in `all`.
 Owned-only games have no `installDir`; the UI shows "Установить" -> `install` instead of "Играть".
 
