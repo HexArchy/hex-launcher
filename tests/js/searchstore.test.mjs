@@ -13,6 +13,7 @@ location.hash = '#home/0';
 const { api } = await import(ui + 'ipc.js');
 const { state, set, setLibrary } = await import(ui + 'state.js');
 const { mountSearch } = await import(ui + 'views/search.js');
+const { t } = await import(ui + 'i18n.js');
 Object.assign(state, { settings: await api.getSettings(), platform: await api.platformCapabilities(), input: 'kbd' });
 setLibrary(await api.getLibrary());
 const root = document.createElement('div');
@@ -37,4 +38,18 @@ test('the first press down lands on a card of the store there, on a game of the 
     assert.equal(!state.games.some((g) => g.id === first), inShop, `${screen}: ${first}`);
     assert.ok(lib < sets && (inShop ? shop < lib : shop > sets), `${screen}: what is seen stands in the same order`);
   }
+});
+
+test('a store that did not answer is named instead of the spelling', async () => {
+  const ask = api.shopSearch, says = () => root.querySelector('.s-scroll').textContent;
+  set({ overlay: null, screen: 'home' }); await wait(5);
+  try {
+    for (const [answer, hint] of [[() => Promise.reject('network'), 'cat.offline'], [async () => [], 'search.noneChild']]) {
+      api.shopSearch = answer;
+      set({ overlay: 'search' });
+      view.open('zzqqxx'); await wait(500);
+      assert.ok(says().includes(t(hint)), hint + ': ' + says());
+      set({ overlay: null }); await wait(5);
+    }
+  } finally { api.shopSearch = ask; }
 });
