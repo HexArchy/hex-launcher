@@ -70,6 +70,7 @@ test('OK turns no page, and what was chosen for the picture survives turning bac
   let saved = 0;
   const review = { period: '2026', since: '2025-10-23', secs: 7200, games: 2, activeDays: 3, top: [{ id: 'a', title: 'A' }], pages: [{ kind: 'hours', secs: 7200, count: 3 }, { kind: 'games', count: 2 }] };
   Object.assign(api, { yearReview: async () => review, yearTrophies: async () => null, yearCanCopy: async () => true, yearPictureSave: async () => { saved++; return 'a/b/c.png'; } });
+  const { menuCommand } = await import('../../crates/hex-app/ui/js/parts/menu.js');
   const { openYear } = await import('../../crates/hex-app/ui/js/views/yearreview.js');
   const root = make('div'), year = openYear(root, '2026', () => {});
   const wait = () => new Promise((r) => setTimeout(r, 20)), send = (...cmds) => cmds.forEach((c) => year.command(c));
@@ -82,7 +83,13 @@ test('OK turns no page, and what was chosen for the picture survives turning bac
   await wait();
   assert.equal(page(), 2);
   const row = (i) => root.querySelector('.yr-rows').children[i], tall = row(0).textContent;
-  send('down', 'right');   // the shape
+  const menu = Object.assign(make('div'), { after() {} }), byId = document.getElementById;
+  document.getElementById = (id) => (id === 'menu' ? menu : byId(id));
+  send('down', 'left', 'right');   // the shape: its menu changes it, and Left is free for the arrow back
+  assert.equal(row(0).textContent, tall);
+  send('accept');
+  menuCommand('down'); menuCommand('accept');
+  document.getElementById = byId;
   assert.notEqual(row(0).textContent, tall);
   send('down', 'left', 'right', 'accept');   // the names of games: only OK changes the switch
   assert.deepEqual([page(), row(1).getAttribute('aria-checked')], [2, 'false']);

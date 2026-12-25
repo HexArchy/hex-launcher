@@ -193,7 +193,6 @@ export function openYear(root, period, onClose) {
     const save = btn(t('yr.save'), () => doSave()), copy = btn(t('yr.copy'), () => doCopy());
     const sw = (k) => h('i', { class: 'sw', 'aria-hidden': 'true' }, h('i'));
     const shape = h('b'), names = row(t('yr.names'), sw(), () => flip('names')), time = row(t('yr.time'), sw(), () => flip('time'));
-    const reshape = () => { opt.shape = opt.shape === 'tall' ? 'wide' : 'tall'; sync(); };
     const form = row(t('yr.shape'), h('span', { class: 'yr-val' }, shape, ico('chevron')), () => openMenu(form, ['tall', 'wide'].map((k) => ({ label: t('yr.' + k), check: opt.shape === k, run: () => { opt.shape = k; sync(); } })), { align: 'right' }));
     form.setAttribute('aria-haspopup', 'menu');
     names.setAttribute('role', 'switch'); time.setAttribute('role', 'switch');
@@ -268,7 +267,7 @@ export function openYear(root, period, onClose) {
       command(cmd) {
         const list = items(), acts = copy.hidden ? 1 : 2;
         if (cmd === 'accept') { list[fi].click(); return true; }
-        if ((cmd === 'left' || cmd === 'right') && fi >= acts) { if (list[fi] === form) reshape(); return true; }   // only the buttons lead on to the page beside
+        if ((cmd === 'left' || cmd === 'right') && fi >= acts) return true;   // only the buttons lead on to the page beside
         if (cmd === 'right' && fi === 0 && acts === 2) fi = 1;
         else if (cmd === 'left' && fi === 1 && acts === 2) fi = 0;
         else if (cmd === 'down') fi = fi < acts ? acts : Math.min(fi + 1, list.length - 1);

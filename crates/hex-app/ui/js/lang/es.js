@@ -3198,7 +3198,7 @@ export const texts = {
   'upn.first': 'Primero, actualizar',
   'upn.now': 'Actualizando',
   'upn.part': 'Actualizando: {p} %',
-  'upn.left': 'quedan {t}',
+  'upn.left': 'Quedan {t}',
   'upn.label': 'Actualización',
   'upn.before': 'Antes de jugar',
   'left.today': 'Hoy quedan {t}',
