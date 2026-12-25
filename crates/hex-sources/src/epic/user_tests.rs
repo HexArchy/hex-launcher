@@ -54,6 +54,30 @@ fn only_games_of_the_log_are_games() {
     assert_eq!(got, [("GameA", Some(win_path(&pc.dir("GameA")))), ("GameF", Some(win_path(&pc.dir("GameF-new"))))]);
 }
 
+/// `LauncherInstalled.dat` lists every install of the PC, and has no word for an add-on.
+#[test]
+fn an_add_on_of_the_log_is_no_game_by_the_classic_list() {
+    let pc = Pc::new("dat");
+    for d in ["GameA", "FabC"] {
+        pc.put(&format!("games/{d}/g.exe"), "x");
+    }
+    let root = pc.0.join("games").to_string_lossy().replace('\\', "/");
+    pc.put("user/installations.jsonl", &LOG.replace("@ROOT@", &root));
+    let row = |app: &str, dir: &str| serde_json::json!({"AppName": app, "InstallLocation": pc.dir(dir)});
+    let list = [row("0123456789abcdef0123456789abcdef", "GameA"), row("FabC", "FabC"), row("GameA", "GameA")];
+    pc.put("classic/LauncherInstalled.dat", &serde_json::json!({ "InstallationList": list }).to_string());
+    let got: Vec<String> = pc.scan().into_iter().filter(|g| g.installed).map(|g| g.native_id).collect();
+    assert_eq!(got, ["GameA"]);
+}
+
+#[test]
+fn a_log_that_cannot_be_read_is_an_error() {
+    let pc = Pc::new("locked");
+    // a folder in its place: there, and no text
+    std::fs::create_dir_all(pc.0.join("user/installations.jsonl")).unwrap();
+    assert!(EpicSource::with_roots(pc.0.join("classic"), pc.0.join("user")).scan().is_err(), "an empty answer would empty the library");
+}
+
 #[test]
 fn games_carry_names_and_never_ids() {
     let pc = Pc::new("names");

@@ -487,14 +487,15 @@ struct ItemCopy {
 
 /// The installs of the per-user launcher as games. Titles come from its catalogue, else like the sizes from its copy of the classic
 /// manifests; both also say what is an add-on. A game without a title has an empty one: `scan` looks further.
-fn scan_user_data(root: &Path) -> Result<Vec<ScannedGame>, SourceError> {
+/// With them the ids that are no games: the classic launcher's list may name them too.
+fn scan_user_data(root: &Path) -> Result<(Vec<ScannedGame>, Vec<String>), SourceError> {
     let file = root.join("installations.jsonl");
     if !report::path("per-user launcher installs", &file) {
-        return Ok(Vec::new());
+        return Ok(Default::default());
     }
     let text = match read_text(&file) {
         Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
         Err(e) => {
             report::unreadable("installations.jsonl", &e);
             return Err(e.into());
@@ -523,9 +524,11 @@ fn scan_user_data(root: &Path) -> Result<Vec<ScannedGame>, SourceError> {
         }
     }
     let log = read_log(&text);
+    let mut rejected = Vec::new();
     for i in &log.installs {
         if let Some(why) = i.not_a_game() {
             report::dropped(&i.app, why);
+            rejected.push(i.app.clone());
         }
     }
     let catalog = user_catalog(root);
@@ -533,11 +536,13 @@ fn scan_user_data(root: &Path) -> Result<Vec<ScannedGame>, SourceError> {
     for i in log.installed() {
         if skip.contains(&i.app) || i.app.starts_with("UE_") {
             report::dropped(&i.app, "DLC or engine (per-user launcher)");
+            rejected.push(i.app.clone());
             continue;
         }
         let named: Vec<&CatItem> = catalog.iter().rev().filter_map(|c| c.get(&i.item)).collect();
         if named.first().is_some_and(|c| c.addon) {
             report::dropped(&i.app, "DLC / add-on (the launcher's catalogue)");
+            rejected.push(i.app.clone());
             continue;
         }
         let dir = win_path(&i.dir);
@@ -554,7 +559,7 @@ fn scan_user_data(root: &Path) -> Result<Vec<ScannedGame>, SourceError> {
         g.exe_hint = i.exe.as_ref().map(|s| if cfg!(windows) { s.replace('/', "\\") } else { s.clone() }).or(m.exe);
         out.push(g);
     }
-    Ok(out)
+    Ok((out, rejected))
 }
 
 /// The launcher's full app path (`namespace:item:app`) of a game, for the launch link; `None` when unknown.
@@ -740,6 +745,19 @@ impl LibrarySource for EpicSource {
                 }
             }
         }
+        let user = self.user_data();
+        if user.is_none() && cfg!(windows) && self.data_root.is_none() {
+            report::note("per-user launcher data folder (com.epicgames.eglv2): not found");
+        }
+        // read before `LauncherInstalled.dat`, which names add-ons as if they were games
+        let of_user = match &user {
+            Some(u) => {
+                let (games, rej) = scan_user_data(u)?;
+                rejected.extend(rej);
+                Some(games)
+            }
+            None => None,
+        };
         if let Some(dat) = self.installed_dat() {
             if report::path("LauncherInstalled.dat", &dat) {
                 match read_text(&dat) {
@@ -754,13 +772,9 @@ impl LibrarySource for EpicSource {
                 }
             }
         }
-        // the per-user launcher: its installs win over what the classic launcher still lists (a game moved over, or reinstalled)
-        let user = self.user_data();
-        if user.is_none() && cfg!(windows) && self.data_root.is_none() {
-            report::note("per-user launcher data folder (com.epicgames.eglv2): not found");
-        }
-        if let Some(u) = user {
-            for g in scan_user_data(&u)? {
+        // its installs win over what the classic launcher still lists (a game moved over, or reinstalled)
+        if let Some(games) = of_user {
+            for g in games {
                 match out.iter_mut().find(|o| o.native_id == g.native_id) {
                     Some(o) if (g.installed || !o.installed) && (in_reach(&g) || !in_reach(o)) => {
                         let title = if g.title.is_empty() { o.title.clone() } else { g.title.clone() };
