@@ -36,6 +36,7 @@ test('an update and a move are called so', () => {
   assert.equal(plain(describe(row({ kind: 'update', state: 'paused', bytesDone: 2.1 * GB, bytesTotal: 6 * GB }))), 'Обновление на паузе · 2,1 из 6,0 ГБ');
   assert.equal(describe(row({ kind: 'update', state: 'queued', wait: 'storeQueue', source: 'riot' })), 'Обновление начнёт Riot Client');
   assert.equal(describe(row({ kind: 'move', state: 'queued', wait: 'gameRunning' })), 'Перенос начнётся, когда вы закроете игру');
+  assert.equal(describe(row({ state: 'queued', wait: 'gameRunning', waitFor: 'Живые обои' })), 'Начнётся, когда вы закроете «Живые обои»');
   for (const kind of ['install', 'update', 'move']) for (const wait of [null, 'gameRunning', 'otherDownload', 'closeClient', 'storeQueue', 'closingClient', 'yourAnswer', 'noConnection']) assert.doesNotMatch(describe(row({ kind, state: 'queued', wait })), /dl\.|[{}]/);
 });
 

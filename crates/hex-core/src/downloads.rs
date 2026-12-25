@@ -199,6 +199,9 @@ pub struct DownloadItem {
     /// When the store will start it by itself (Unix seconds). Only for one in the store's own queue, and only when the store says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due_at: Option<i64>,
+    /// With `DownloadWait::GameRunning`: the name of what has to be closed, when it is not a game Hex shows as running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_for: Option<String>,
 }
 
 /// A place a store can install to.

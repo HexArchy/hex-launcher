@@ -147,6 +147,7 @@ function dueText(d) {
 }
 function stateText(d) {
   const app = appOf(d);
+  if (d.wait === 'gameRunning' && d.waitFor) return t('dl.wait.named', { t: d.waitFor });
   if (d.wait === 'noConnection') return t('dl.wait.noConnection', { app });
   if (d.wait === 'yourAnswer') return t('dl.wait.yourAnswer', { app });
   if (d.wait === 'closingClient') return t('dl.wait.closingClient', { app });

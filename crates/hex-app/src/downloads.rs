@@ -35,9 +35,41 @@ struct RealHost {
     procs: Mutex<Option<(Instant, Vec<String>)>>,
     /// The drive list of `hex-platform`, the one the disk space screen shows.
     drives: Mutex<Option<(Instant, Arc<Vec<DriveInfo>>)>>,
+    /// The last app of Steam that stood in the way, and its name from Steam's own list: that list is large.
+    app_name: Mutex<Option<(u32, Option<String>)>>,
 }
 
 impl RealHost {
+    /// What Steam says it runs, 0: nothing.
+    fn steam_app(&self) -> u32 {
+        self.steam().filter(|s| s.running()).map_or(0, |s| s.running_app_id())
+    }
+    fn steam_name(&self, app: u32) -> Option<String> {
+        let mut c = self.app_name.lock().unwrap_or_else(PoisonError::into_inner);
+        if c.as_ref().is_none_or(|(a, _)| *a != app) {
+            let info = self.steam().and_then(|s| hex_platform::steam::app_info(&s.root(), app));
+            *c = Some((app, info.and_then(|i| Some(i.path(&["common", "name"])?.as_str()?.to_string()))));
+        }
+        c.as_ref()?.1.clone()
+    }
+    /// A game that was started past Hex, found by its folder; `true` as well when the processes cannot be read.
+    fn game_in_processes(&self) -> bool {
+        // Steam's own games are in its registry; the others are known by their folder. The user's own entries may point anywhere.
+        let dirs: Vec<PathBuf> = match self.app.state::<AppState>().store.lock() {
+            Ok(st) => {
+                // every one of them, also those the profile does not show now
+                let games = st.every_copy().into_iter().filter(|g| g.installed);
+                games
+                    .filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty | Source::Emulators))
+                    .filter_map(|g| g.install_dir)
+                    .collect()
+            }
+            Err(_) => return true,
+        };
+        // no process list: better to wait than to close a client under a game
+        let Ok(all) = crate::platform::get().launcher().processes() else { return true };
+        runs_in(crate::platform::get().os(), &all.into_iter().filter_map(|p| p.image).collect::<Vec<_>>(), &dirs)
+    }
     fn steam(&self) -> Option<&RealEnv> {
         if self.steam.get().is_none() {
             let root = hex_store::steamart::steam_root_from(&self.app.state::<AppState>().sources)?;
@@ -121,8 +153,17 @@ fn hands_off() -> io::Result<()> {
     Ok(())
 }
 
-fn steam_plays(steam: Option<&RealEnv>) -> bool {
-    steam.is_some_and(|s| s.running() && s.running_app_id() != 0)
+/// A game, not one of Steam's helpers (a wallpaper, SteamVR) that can run all day.
+fn is_game(steam_app: u32) -> bool {
+    steam_app != 0 && !hex_accounts::steam::is_tool_appid(steam_app)
+}
+
+/// The name for "Starts when you close ...". A game the user hid is not named, and nothing is in a child's or a locked profile.
+fn may_name(id: &str, hidden: impl FnOnce() -> bool, closed_profile: bool, name: impl FnOnce(&str) -> Option<String>) -> Option<String> {
+    if closed_profile || hidden() {
+        return None;
+    }
+    name(id).map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
 }
 
 impl Host for RealHost {
@@ -138,27 +179,25 @@ impl Host for RealHost {
         c.as_ref().is_some_and(|(_, names)| names.iter().any(|n| client_names(s).contains(&n.as_str())))
     }
     fn game_running(&self) -> bool {
-        self.app.state::<AppState>().launch.any_active() || steam_plays(self.steam())
+        self.app.state::<AppState>().launch.any_active() || is_game(self.steam_app())
     }
     fn game_running_now(&self) -> bool {
-        if self.game_running() {
-            return true;
+        // a helper counts here: a client is about to be closed, and it would go with it
+        self.app.state::<AppState>().launch.any_active() || self.client_holds(Source::Steam) || self.game_in_processes()
+    }
+    fn client_holds(&self, s: Source) -> bool {
+        s == Source::Steam && self.steam_app() != 0
+    }
+    fn in_the_way(&self) -> Option<String> {
+        let st = self.app.state::<AppState>();
+        let app = self.steam_app();
+        if app == 0 || st.launch.any_active() {
+            return None;
         }
-        // Steam's own games are in its registry; the others are known by their folder. The user's own entries may point anywhere.
-        let dirs: Vec<PathBuf> = match self.app.state::<AppState>().store.lock() {
-            Ok(st) => {
-                // every one of them, also those the profile does not show now
-                let games = st.every_copy().into_iter().filter(|g| g.installed);
-                games
-                    .filter(|g| !matches!(g.source, Source::Steam | Source::Custom | Source::Thirdparty | Source::Emulators))
-                    .filter_map(|g| g.install_dir)
-                    .collect()
-            }
-            Err(_) => return true,
-        };
-        // no process list: better to wait than to close a client under a game
-        let Ok(all) = crate::platform::get().launcher().processes() else { return true };
-        runs_in(crate::platform::get().os(), &all.into_iter().filter_map(|p| p.image).collect::<Vec<_>>(), &dirs)
+        let id = format!("steam:{app}");
+        // a library that cannot be asked may hide it
+        let hidden = || st.store.lock().map_or(true, |s| s.hidden_ids().contains(&id));
+        may_name(&id, hidden, crate::family::is_child() || crate::family::is_locked(), |id| self.title(id).or_else(|| self.steam_name(app)))
     }
     fn exit_client(&self, s: Source) -> io::Result<()> {
         hands_off()?;
@@ -296,7 +335,7 @@ pub fn working() -> bool {
 }
 
 fn real_host(app: &AppHandle) -> RealHost {
-    RealHost { app: app.clone(), steam: OnceLock::new(), procs: Mutex::default(), drives: Mutex::default() }
+    RealHost { app: app.clone(), steam: OnceLock::new(), procs: Mutex::default(), drives: Mutex::default(), app_name: Mutex::default() }
 }
 
 /// A game Hex has started, or one Steam says it runs.
@@ -306,7 +345,8 @@ pub(crate) fn game_running(app: &AppHandle) -> bool {
 
 /// The same with a look at every process.
 pub(crate) fn game_running_now(app: &AppHandle) -> bool {
-    real_host(app).game_running_now()
+    let h = real_host(app);
+    h.game_running() || h.game_in_processes()
 }
 
 fn service(app: &AppHandle) -> Arc<DownloadService> {
@@ -478,6 +518,17 @@ mod tests {
     fn issues_are_codes_and_tests_touch_no_client() {
         assert_eq!(code(DownloadIssue::ClientDidNotClose), "clientDidNotClose");
         assert!(hands_off().is_err());
+    }
+
+    #[test]
+    fn a_helper_is_no_game_and_a_hidden_game_is_not_named() {
+        assert!(is_game(570) && !is_game(0));
+        assert!(!is_game(431_960) && !is_game(250_820), "a wallpaper, SteamVR");
+        let name = |_: &str| Some(" Some Game ".to_string());
+        assert_eq!(may_name("steam:1", || false, false, name).as_deref(), Some("Some Game"));
+        assert_eq!(may_name("steam:1", || true, false, name), None);
+        assert_eq!(may_name("steam:1", || false, true, name), None, "a child's profile");
+        assert_eq!(may_name("steam:1", || false, false, |_| Some(" ".into())), None);
     }
 
     #[test]

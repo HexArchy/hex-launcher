@@ -102,7 +102,7 @@ pub fn local_persona(steam_root: &std::path::Path) -> Option<String> {
 }
 
 /// Steamworks test app, redistributables and Wallpaper Engine (431960): never games.
-fn is_tool_appid(id: u32) -> bool {
+pub fn is_tool_appid(id: u32) -> bool {
     matches!(id, 480 | 228980 | 250820 | 1493710 | 431960)
 }
 
