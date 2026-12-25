@@ -76,6 +76,8 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `launch_give_up` | `{id}` | `null` ("Stop waiting": the client is not asked for the game again; a game that still comes is followed as ever) |
 | `play` | `{id}` | `null` (returns once the command is issued; progress via `game-state`) |
 | `play_direct` | `{id}` | `null` ("Start without Galaxy": the GOG game's own program, once, after the `stage` event `late` and while its launch still waits) |
+| `xbox_trouble` | `{id}` | `"gone"` (Windows does not have this Xbox game any more), `"services"` (a GDK game without Gaming Services) or `null` (nothing known, also after 3 s); asked only when the help menu of a failed start opens (`xboxhelp.rs`) |
+| `open_gaming_services` | none | `null` (their page in the Microsoft Store) |
 | `stage_begin` | `{id, away?}` | `null` (`away`: the game runs on another PC, the window to wait for is the streaming program's; launch screen: window full screen and topmost; a watcher waits for the game's window and emits `stage`) |
 | `stage_handoff` | none | `null` (the page has faded to black: the window steps down right below the game's window) |
 | `stage_show` | none | `null` (the window that waits for the user above the launch screen: to the front again; a permission prompt: Hex is minimised so the taskbar can be reached) |

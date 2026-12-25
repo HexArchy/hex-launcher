@@ -417,6 +417,9 @@ const commands = {
     runs.set(id, location.hash.includes('longplay') ? 0 : setTimeout(stop, 6000));
     runs.stop = { ...(runs.stop || {}), [id]: stop };
   },
+  // design-time: &xservices, &xgone = why an Xbox game did not start
+  xbox_trouble: async () => (location.hash.includes('xservices') ? 'services' : location.hash.includes('xgone') ? 'gone' : null),
+  open_gaming_services: async () => {},
   play_direct: async ({ id }) => { await sleep(1500); emit('game-state', { id, state: 'running' }); },
   // design-time: &stuck = the game dies only on force
   quit_game: async ({ id, force }) => {
