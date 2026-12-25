@@ -235,7 +235,7 @@ let settings = {
   language: (/[&#]lang=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || 'auto', downloadArt: true, artByTitle: true, autostart: false, readAloud: false, disabledSources: [], uiScale: +((/scale=(\d+)/.exec(location.hash) || [])[1]) || 100, textSize: (/[&#]text=(\w+)/.exec(location.hash) || [])[1] || 'auto', contrast: (/[&#]hc=(\w+)/.exec(location.hash) || [])[1] || 'auto',
   tray: false, startMinimized: false, bigScreen: false, bigScreenOnPad: false, fullScreenOn: /[&#]screenaway/.test(location.hash) ? { id: 'beamer', name: 'EPSON PJ' } : null, screenEdges: +((/[&#]edges=(\d+)/.exec(location.hash) || [])[1]) || 0, vibration: 'soft', uiSounds: false, padConfirm: (/padyes=(\w+)/.exec(location.hash) || [])[1] || 'auto', padDeadZone: 15, padMouse: true, padMouseSpeed: 'standard', padMouseHint: false, lightBar: 'keep', theme: (/theme=(\w+)/.exec(location.hash) || [])[1] || 'dark', accent: (/accent=(\w+)/.exec(location.hash) || [])[1] || 'white', wallpaper: null, homeRows: [], homePins: [], idleScreen: 0, idleShots: /[&#]idleshots/.test(location.hash), idleFavs: /[&#]idlefavs/.test(location.hash), noticeOutside: true, notifyUpdates: false, gogGalaxy: /[&#]goglate/.test(location.hash),
 };
-// design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins (three pinned games)
+// design-time: #...&few=1 (that many games), &newuser (nothing played yet), &onegame (one game played, the rest long ago), &pins[=<n>] (three pinned games, or n)
 {
   const few = /few=(\d+)/.exec(location.hash);
   if (few) games.splice(+few[1]);
@@ -243,7 +243,8 @@ let settings = {
   if (location.hash.includes('onegame')) games.forEach((g, i) => { if (i) { g.lastPlayed = g.lastPlayed && g.lastPlayed - 200 * D; g.playtimeSecs = Math.min(g.playtimeSecs, 3 * H); } });
   const ago = /[&#]ago=(\d+)/.exec(location.hash);   // &ago=120: Hex was last used that many days ago
   if (ago) games.forEach((g) => { if (g.lastPlayed) g.lastPlayed -= ago[1] * D; if (g.addedAt) g.addedAt -= ago[1] * D; });
-  if (/[&#]pins/.test(location.hash)) settings.homePins = [games[5], games[2], games[9]].filter(Boolean).map((g) => g.id);
+  const pins = /[&#]pins(?:=(\d+))?/.exec(location.hash);
+  if (pins) settings.homePins = (pins[1] ? games.filter((g) => g.installed).slice(-pins[1]) : [games[5], games[2], games[9]].filter(Boolean)).map((g) => g.id);
 }
 let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0, error: null, sizeBytes: 47000000 };
 

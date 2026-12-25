@@ -331,6 +331,9 @@ pub struct Game {
     /// When the launcher first saw this game (unix s); None = unknown or it was already there.
     #[serde(default)]
     pub added_at: Option<i64>,
+    /// When it was installed on this PC (unix s); left out when that is unknown or was before Hex looked, and while it is not installed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed_at: Option<i64>,
     pub exe_hint: Option<String>,
     /// Console of an emulated game, as shown (`PlayStation 2`); left out for every other game.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -391,6 +394,7 @@ impl Game {
             rating: user.rating,
             play_next: user.play_next,
             added_at: None,
+            installed_at: None,
             exe_hint: scanned.exe_hint,
             system: scanned.system,
             copies: Vec::new(),
