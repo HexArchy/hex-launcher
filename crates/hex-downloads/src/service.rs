@@ -147,7 +147,7 @@ impl DownloadService {
     /// `dir`: the profile folder (state, journal, backups).
     pub fn new(host: Arc<dyn Host>, backends: Vec<Box<dyn DownloadBackend>>, dir: PathBuf) -> DownloadService {
         // not a plain read: a file that is only locked for a moment would be taken for an empty list and written over
-        let saved = hex_store::persist::read_json_lenient::<Saved>(&dir.join("downloads.json")).ok().and_then(|r| r.0).unwrap_or_default();
+        let saved = hex_store::persist::read_json_mended::<Saved>(&dir.join("downloads.json")).ok().and_then(|r| r.0).unwrap_or_default();
         let view = DownloadsView { recent: saved.recent.clone(), ..Default::default() };
         let state = Mutex::new(State { saved, view, ..Default::default() });
         DownloadService {

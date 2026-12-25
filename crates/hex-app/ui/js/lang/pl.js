@@ -342,6 +342,7 @@ export const texts = {
   'toast.unfav': 'Usunięto „{t}” z ulubionych',
   'notice.undone': 'Przywracanie kopii zapasowej zostało przerwane; wróciły poprzednie dane. Zastąpione pliki są w folderze danych: {f}',
   'notice.undoLost': 'Przywracanie kopii zapasowej zostało przerwane i nie udało się odtworzyć poprzednich danych. To, co zostało, jest w folderze danych: {f}. Sprawdź bibliotekę lub przywróć kopię jeszcze raz.',
+  'notice.mended': 'W pliku danych „{f}” część wpisów była uszkodzona i została pominięta, reszta jest na miejscu. Oryginał zachowano obok.',
   'notice.restored': 'Plik danych „{f}” był uszkodzony i został przywrócony z kopii zapasowej. Uszkodzoną wersję zachowano obok.',
   'notice.reset': 'Plik danych „{f}” był uszkodzony i został założony od nowa. Uszkodzoną wersję zachowano obok (.corrupt).',
   'toast.refreshed': 'Zaktualizowano bibliotekę',

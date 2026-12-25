@@ -342,6 +342,7 @@ export const texts = {
   'toast.unfav': '“{t}” removido dos favoritos',
   'notice.undone': 'A restauração de um backup foi interrompida; os dados anteriores estão de volta. Os arquivos substituídos estão na pasta de dados: {f}',
   'notice.undoLost': 'A restauração de um backup foi interrompida, e não foi possível recuperar os dados anteriores. O que restou está na pasta de dados: {f}. Confira sua biblioteca ou restaure o backup de novo.',
+  'notice.mended': 'No arquivo de dados “{f}” havia entradas danificadas, que foram deixadas de fora; todo o resto está lá. O original foi mantido ao lado.',
   'notice.restored': 'O arquivo de dados “{f}” estava danificado e foi restaurado do backup. A cópia danificada foi mantida ao lado dele.',
   'notice.reset': 'O arquivo de dados “{f}” estava danificado e foi recriado do zero. A cópia danificada foi mantida ao lado dele (.corrupt).',
   'toast.refreshed': 'Biblioteca atualizada',

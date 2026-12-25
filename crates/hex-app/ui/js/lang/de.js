@@ -342,6 +342,7 @@ export const texts = {
   'toast.unfav': '„{t}“ aus Favoriten entfernt',
   'notice.undone': 'Die Wiederherstellung eines Backups wurde unterbrochen, die vorherigen Daten sind zurück. Die ersetzten Dateien liegen im Datenordner: {f}',
   'notice.undoLost': 'Die Wiederherstellung eines Backups wurde unterbrochen und die vorherigen Daten ließen sich nicht zurückholen. Was übrig ist, liegt im Datenordner: {f}. Prüfe deine Bibliothek oder stelle das Backup noch einmal wieder her.',
+  'notice.mended': 'In der Datendatei „{f}“ waren einzelne Einträge beschädigt und wurden weggelassen, alles andere ist da. Das Original liegt daneben.',
   'notice.restored': 'Die Datendatei „{f}“ war beschädigt und wurde aus ihrem Backup wiederhergestellt. Die beschädigte Kopie liegt daneben.',
   'notice.reset': 'Die Datendatei „{f}“ war beschädigt und wurde neu angelegt. Die beschädigte Kopie liegt daneben (.corrupt).',
   'toast.refreshed': 'Bibliothek aktualisiert',
