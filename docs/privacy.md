@@ -84,7 +84,7 @@ It is on by default because the history and the year would otherwise be silently
 With "Watch how smoothly games run" (Settings, Screen and text, off by default, Windows only) Hex also asks Windows at which moments a game of your library showed a picture, while that game runs and only for it. From that it keeps a few numbers of the last time you played it: average, slowest moments,
 stutters. They stay in your profile on this PC, go into no backup and no sync, and are deleted when you switch it off. The game is not opened or changed. Beside a protection against cheating nothing is measured.
 
-In a child's profile the counting of time is always on and the watching is not there. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex never does),
+In a child's profile the counting of time is always on and the watching is not there. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex does that only when you press "Quit game"),
 see programs that are not in the library, or count while Hex is closed. It is an agreement with a reminder, not a lock; for a lock use the family settings of the system.
 
 ## The diagnostics report
@@ -150,4 +150,5 @@ Hex reads the library files of the other launchers. It changes them only for som
 | Show Hex, or single games, on other screens (Settings, Phone and other PCs, Playing from another PC) | the `apps.json` of the streaming program; only Hex's own entries |
 
 Before a launcher's record is changed, Hex keeps a copy, writes the new file in one step and reads it back; a failure or a crash is rolled back. A file Hex does not
-recognise is left alone and the store's own window is offered. Purchases, sign-ins and licence agreements stay with you. Hex never opens or changes a game's process.
+recognise is left alone and the store's own window is offered. Purchases, sign-ins and licence agreements stay with you. Hex never reads or changes a running game. It closes one only when you
+press "Quit game", and ends it by force only after asking you.
