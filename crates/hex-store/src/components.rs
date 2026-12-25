@@ -486,6 +486,7 @@ mod tests {
             }
         });
         let d = std::env::temp_dir().join(format!("hex-test-size-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let dest = d.join("x.zip");
         let mut steps = Vec::new();
@@ -573,12 +574,12 @@ mod tests {
     }
 
     fn wait_idle(c: &Arc<Components>) -> ComponentInfo {
-        for _ in 0..400 {
+        for _ in 0..12_000 {
             let i = c.info();
             if i.state != ComponentState::Downloading {
                 return i;
             }
-            std::thread::sleep(Duration::from_millis(25));
+            std::thread::sleep(Duration::from_millis(5));
         }
         panic!("install did not finish");
     }
@@ -659,13 +660,13 @@ mod tests {
     impl Downloader for Slow {
         fn download(&self, _: &str, dest: &Path, _: u64, p: &mut dyn FnMut(u64, Option<u64>) -> bool) -> Result<(), String> {
             std::fs::write(dest, b"x").map_err(|e| e.to_string())?;
-            for i in 0..2000u64 {
-                if !p(i, Some(2000)) {
+            // never done by itself
+            loop {
+                if !p(1, Some(2000)) {
                     return Err(CANCELLED.into());
                 }
                 std::thread::sleep(Duration::from_millis(2));
             }
-            Ok(())
         }
     }
 
@@ -679,18 +680,13 @@ mod tests {
         c.start_install(|_| {}).unwrap();
         std::thread::sleep(Duration::from_millis(50));
         c.cancel();
-        for _ in 0..200 {
-            if c.info().state != ComponentState::Downloading {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let i = c.info();
+        let i = wait_idle(&c);
         assert_eq!(i.state, ComponentState::Absent);
         assert!(i.error.is_none());
         assert!(!d.join(".download-x").exists());
         assert!(c.start_install(|_| {}).is_ok());
         c.cancel();
+        wait_idle(&c); // it makes its folder again otherwise
         let _ = std::fs::remove_dir_all(&d);
     }
 

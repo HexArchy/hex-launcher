@@ -481,6 +481,7 @@ mod tests {
     #[test]
     fn a_cover_for_other_programs_is_a_png() {
         let d = std::env::temp_dir().join(format!("hex-test-pngcover-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         image::RgbImage::from_pixel(1200, 1800, image::Rgb([9, 8, 7])).save(d.join("a.jpg")).unwrap();
         png_cover(&d.join("a.jpg"), &d.join("a.png"), 600).unwrap();
@@ -717,6 +718,7 @@ mod placeholder_tests {
     #[test]
     fn header_is_found_beside_flat_and_nested_covers() {
         let d = std::env::temp_dir().join(format!("hex-ph-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         let flat = d.join("111");
         fs::create_dir_all(&flat).unwrap();
         fs::write(flat.join("library_600x900.jpg"), b"x").unwrap();

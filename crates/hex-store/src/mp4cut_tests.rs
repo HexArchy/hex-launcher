@@ -152,7 +152,8 @@ fn hostile_files_are_harmless() {
             let _ = c.save(1.0, 2.0, &mut s);
             assert!(s.0 < CLIP.len() as u64 * 2, "{}", s.0);
         }
-        if std::time::Instant::now() > end {
+        // a slow PC tries fewer, but enough of them
+        if opened > 20 && std::time::Instant::now() > end {
             break;
         }
     }

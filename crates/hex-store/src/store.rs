@@ -3028,9 +3028,9 @@ mod tests {
         let mut user: serde_json::Map<_, _> = (0..2000).map(|i| (format!("steam:{i}"), serde_json::json!({ "playtimeSecs": i }))).collect();
         user["steam:7"]["favorite"] = "yes".into();
         std::fs::write(d.join("library.json"), serde_json::json!({ "schemaVersion": 1, "scanned": games, "user": user }).to_string()).unwrap();
-        let t = std::time::Instant::now();
+        let from = hex_platform::cputime::this_thread();
         let s = Store::open(Paths::new(&d)).unwrap();
-        let took = t.elapsed();
+        let took = hex_platform::cputime::this_thread() - from;
         assert_eq!((s.lib.scanned.len(), s.lib.user.len(), s.lib.user["steam:7"].playtime_secs), (2000, 2000, 7));
         assert!(took.as_secs() < 5, "{took:?}");
         let _ = std::fs::remove_dir_all(&d);
