@@ -96,6 +96,31 @@ test('Start over a screen: from the other tab Back leads there too, and two scre
   assert.equal(state.overlay, null);
 });
 
+test('the bell, a note, the place it leads to: Back is the note, and Back again leaves to where the bell was', async () => {
+  set({ overlay: null, screen: 'home' });
+  await from(null, 'notifications');
+  await wait(100);
+  root.querySelectorAll('.st-row').find((r) => r.dataset.key === 'note-3').click();
+  await wait(60);
+  assert.equal(state.overlay, null, 'the store');
+  const { backToOverlay } = await import(ui + 'js/state.js');
+  assert.ok(backToOverlay());
+  await wait(120);
+  assert.ok(keys().includes('note-3'));
+  await back();
+  assert.equal(state.overlay, null, 'not the menu, which was never opened');
+});
+
+test('the search over the page of the bell: Back is the note again, and Back once more leaves to where the bell was', async () => {
+  await from(null, 'notifications');
+  const at = { ...view.here(), keep: true };
+  set({ overlay: 'search' }); await wait(5);
+  returnTo({ overlay: 'settings', at }); await wait(120);
+  assert.equal(root.querySelector('.st-title').textContent, t('set.cat.notifications'));
+  await back();
+  assert.equal(state.overlay, null);
+});
+
 test('the search over a page of Settings: Back is on the same row again, and then goes up as before', async () => {
   set({ overlay: null }); await wait(5);
   set({ overlay: 'settings', settingsPage: 'devices' }); await wait(120);
