@@ -14,7 +14,8 @@ const PRELUDE = `{
     if (n === 'message') port.on('message', (data) => fn({ data }));
     else if (n === 'unhandledrejection') proc.on('unhandledRejection', (reason) => fn({ reason }));
   };
-  // Buffer stays: parts of Node.js that load late want it
+  // Buffer stays: parts of Node.js that load late want it. The WebSocket of Node.js 22 wants `global`, so it loads now
+  void globalThis.WebSocket;
   for (const n of ['process', 'require', 'module', 'exports', '__filename', '__dirname', 'global', 'setImmediate', 'clearImmediate']) delete globalThis[n];
   for (const n of ['log', 'info', 'debug', 'warn', 'error']) console[n] = () => {};
   run(source, { filename: '${NAME}' });
