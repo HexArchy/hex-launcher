@@ -84,6 +84,7 @@ function named(box, layer) {
 
 let seen = null;   // watches the page for changes that no key made
 let tries = 0;
+let placed = null;   // where `follow` put the browser's focus last
 let heard = null, saidOf = '', onFocus = null;
 /** Moves the browser's focus to what is marked. Cheap when it is there already. */
 function follow() {
@@ -104,6 +105,7 @@ function follow() {
   if (m !== own) {
     if (m.tabIndex < 0 && !m.hasAttribute('tabindex')) m.tabIndex = -1;
     m.focus({ preventScroll: true });
+    placed = m;
     // a layer that is just coming in is still invisible to the browser and takes no focus: a few more tries
     if (document.activeElement === m) tries = 0; else if (tries < 8) { tries++; setTimeout(followSoon, 60); }
   }
@@ -140,6 +142,7 @@ export function strayFocus() {
 /** The same without waiting for the last arrow: for the picture (input.js) and the hint bar. */
 export function offMark() {
   const ae = document.activeElement;
+  if (ae === placed && ae !== tabbed) return null;   // nobody moved it there: the ring went on a moment ago and the focus is still on its way
   if (!ae || ae === document.body || isField(ae) || !ae.matches('button, a[href]') || !shown || !shown.contains(ae)) return null;
   const m = marked(shown);
   return m && m !== ae && !m.contains(ae) && !ae.contains(m) ? ae : null;
