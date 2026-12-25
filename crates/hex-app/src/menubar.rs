@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter};
 const EVENT: &str = "app-command";
 const SETTINGS: &str = "app-settings";
 const QUIT: &str = "app-quit";
+const FULL: &str = "app-full";
 
 /// Puts the menu up, or in another language. Other systems have none.
 pub fn sync(app: &AppHandle) {
@@ -38,6 +39,8 @@ fn chosen(app: &AppHandle, id: &str) {
             crate::sysmod::show_main(app);
             let _ = app.emit(EVENT, "settings");
         }
+        // not the system's own either: that one takes Hex to a Space where no store can show a window (`fullscreen.rs`)
+        FULL => drop(app.emit(EVENT, "fullscreen")),
         // not the system's own "quit": a child's game goes on being counted
         QUIT => {
             let app = app.clone();
@@ -89,7 +92,7 @@ fn build(app: &AppHandle, lang: Lang) -> tauri::Result<Menu<tauri::Wry>> {
         &[
             &Item::minimize(app, Some(s(T::menu_minimize)))?,
             &Item::maximize(app, Some(s(T::menu_zoom)))?,
-            &Item::fullscreen(app, Some(s(T::menu_full)))?,
+            &MenuItem::with_id(app, FULL, s(T::menu_full), true, Some("Ctrl+Cmd+F"))?,
             &Item::separator(app)?,
             &Item::close_window(app, Some(s(T::menu_close)))?,
         ],

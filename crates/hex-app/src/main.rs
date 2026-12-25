@@ -330,14 +330,14 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
     let w2 = win.clone();
     let app = app.clone();
     #[cfg(target_os = "macos")]
-    let was_full = std::sync::atomic::AtomicBool::new(win.is_fullscreen().unwrap_or(false));
+    let was_full = std::sync::atomic::AtomicBool::new(fullscreen::is_full(win));
     win.on_window_event(move |ev| {
         background::window_event(&w2, ev);
         match ev {
             // the green button and the menu switch full screen without the page
             #[cfg(target_os = "macos")]
             tauri::WindowEvent::Resized(_) => {
-                let full = w2.is_fullscreen().unwrap_or(false);
+                let full = fullscreen::is_full(&w2);
                 if was_full.swap(full, std::sync::atomic::Ordering::SeqCst) != full {
                     let _ = tauri::Emitter::emit(&w2, "window-fullscreen", full);
                 }
@@ -488,6 +488,7 @@ fn main() {
                     let _ = fullscreen::enter(&win, boot_settings.full_screen_on.as_ref());
                 }
             }
+            platform::get().client_windows().keep_ours_on_the_desktop();
             // a screen or sound change left behind by a crash is given back before anything else
             sysmod::recover_display(app.handle());
             app.state::<AppState>().shop.set_ui_lang(texts::lang(app.handle()));
@@ -992,6 +993,7 @@ fn main() {
             // whatever way the app ends, the display goes back to what the user had
             if let tauri::RunEvent::Exit = event {
                 itch::shutdown();
+                hex_platform::tool::end_all();
                 sysmod::shutdown_cleanup(app);
             }
             // a click on the Dock icon (or opening the app again) while the window is hidden

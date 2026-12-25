@@ -84,7 +84,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Store | Windows | Linux desktop | Steam Deck (SteamOS) | macOS |
 |---|---|---|---|---|
 | Steam | ✓ registry | ✓ native / Flatpak / Snap roots; Proton games are normal Steam games | ✓ `~/.local/share/Steam` | ✓ `~/Library/Application Support/Steam` |
-| Epic | ✓ | via Heroic ✓ (legendary `installed.json`) | via Heroic ✓ | ✓ Epic Games Launcher manifests, and Heroic (installs ask there, its queue and install log give the progress) |
+| Epic | ✓ | via Heroic ✓ (legendary `installed.json`) | via Heroic ✓ | ✓ Epic Games Launcher manifests, and Heroic: Mac versions through its tool legendary without a window (`legendary.rs`), Windows games in its dialog, its queue and install log give the progress |
 | GOG | ✓ | via Heroic ✓ (gogdl) | via Heroic ✓ | via Heroic ✓, installs and progress as for Epic (GOG Galaxy's own database is read only for play time) |
 | Amazon | ✓ | via Heroic ✓ (nile) | via Heroic ✓ | via Heroic ✓ |
 | Lutris (Wine / native / emulators) | — | ✓ `lutris --list-games --json`, YAML fallback | ✓ (Desktop Mode) | — |

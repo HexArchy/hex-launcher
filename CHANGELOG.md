@@ -3,6 +3,37 @@
 All notable changes to Hex Launcher. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 The release workflow takes the GitHub release notes from the section of the tagged version, so every release needs a `## [x.y.z]` heading here.
 
+## [0.5.1] - 2026-12-26
+
+### In short
+- Mac: Epic games install, update, start and go away without another window
+- Mac: launchers no longer take you out of Hex
+- Mac: a library filter for games that run on it
+- No more grey covers and cut-off logos
+
+### Коротко
+- Mac: игры Epic ставятся, обновляются, запускаются и удаляются без чужих окон
+- Mac: лаунчеры больше не уводят из Hex
+- Mac: в библиотеке есть фильтр игр, которые на нём работают
+- Больше нет серых обложек и обрезанных логотипов
+
+Mostly for the Mac: Hex does more by itself there, and the launchers stay out of sight. The pictures are fixed on all systems.
+
+Tried on a Mac with Apple Silicon: one Epic game (install, going on after Hex was closed, start, return, removal) and Steam (installs from scratch, pause, start, return). Not tried: an update of an Epic game, Windows games and GOG through Heroic, Battle.net, Riot and itch.io on a Mac.
+
+### Added
+- **Epic games on a Mac without a launcher window.** Sign in to Epic once in Heroic, and the games you own there are in the library. Those with a version for the Mac are installed, paused, updated, started and removed by Hex itself with legendary, the open tool inside of Heroic; Heroic does not have to run. A Windows game still goes through Heroic's own dialog, where its Wine is chosen, and Hex shows the progress.
+- **A filter "On Mac"** in the library: native, via CrossOver, with issues.
+
+### Changed
+- **Windows of the launchers stand over Hex.** Hex fills the screen on the desktop now, as on Windows, and no longer on a Space of its own, so a question of Steam or Heroic comes up over it instead of taking you away.
+- **A Mac game in a window** gets the screen after 3 seconds instead of 12.
+
+### Fixed
+- **Grey covers and logos,** as on Battlefield 6. Steam's servers handed out empty grey pictures for a while; Hex no longer takes them and replaces the ones it has.
+- **Logos cut off or unreadable.** A sharper logo was cut to the frame of the old one, and a black logo, as that of Cult of the Lamb, is now drawn light on the dark page.
+- **The keyboard stays in Hex** while Steam is closed and started again in the background. Installing from scratch was tried with three small games.
+
 ## [0.5.0] - 2026-12-25
 
 ### In short
@@ -25,7 +56,7 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 
 Not tried for real: installs and uninstalls through other stores, running the setup of a launcher, redeeming a key, GOG games through Galaxy, returning to a running game or from a store's window, two PCs together (sync, saves, streaming), GeForce NOW, the phone page, emulators, most of the new launchers, mods, the screen and sound of a game, screen readers, the sleep timer and sleep after downloads, the new friends and trophies pages with real accounts, joining a friend, the line about stutters with real games, the notices of Windows, the messages about the controller, short presses and the vibration at each step with a real controller, a disk that is really full, the first start after 0.4.9, and a bug report sent all the way. The speed was measured with stand-ins too. Ten of the twelve languages have not been read by a native speaker.
 
-**macOS, third build.** The macOS files of 0.5.0 were replaced twice since 25 December 2026; Windows and Linux are unchanged. In the first ones Hex looked for Steam's data beside its program and did not find it, so installs, pausing, progress and Steam's questions did not work as described below. The version is the same, so Hex does not offer this build by itself: download it once more ([what changed](#050-macos-later-builds)).
+**macOS, second build.** The macOS files of 0.5.0 were replaced on 25 December 2026, because installs, pausing and progress of Steam did not work in the first ones ([what changed](#050-macos-later-builds)); 0.5.1 has all of it and more.
 
 ### Added
 
@@ -142,13 +173,6 @@ Not tried for real: installs and uninstalls through other stores, running the se
 - **macOS and Linux.** Other users of the computer could read the library, history and logs. On Linux stores asked to sign in again when the keyring was locked at start, and Hydra games now start through Hydra. On a Mac Battle.net games are listed and start, and signing out of a store also ends its web session, so the next sign-in asks for the account again.
 
 ### 0.5.0, macOS, later builds
-Third build:
-- **Heroic.** Where it stands in for the Epic Games Launcher or GOG Galaxy, "Install" goes to Heroic, which asks once and shows its own dialog; Hex then shows the progress, also of what you start in Heroic itself. "Open launcher" opens it. Written from Heroic 2.22.4, not yet tried with a signed-in account.
-- **A filter "On Mac"** in the library: native, via CrossOver, with issues.
-- **Grey covers and logos,** as on Battlefield 6. Steam's servers handed out empty grey pictures for a while; Hex no longer takes them and replaces the ones it has.
-- **Logos cut off or unreadable.** A sharper logo was cut to the frame of the old one, and a black logo, as that of Cult of the Lamb, is now drawn light on the dark page.
-- **The keyboard stays in Hex** while Steam is closed and started again in the background. Installing from scratch was tried with three small games.
-
 Second build:
 - **Steam installs, pauses and resumes from Hex.** The game page shows the progress, and a game that is half downloaded goes on instead of being offered for install again. Tried with a real game on a Mac with Apple Silicon.
 - **Steam stays behind Hex.** Starting, installing or checking a game no longer throws you out of full screen into Steam's window. It comes forward only when it asks something. When Steam comes up by itself while it prepares a game, Hex takes the screen back, and after the game you are in Hex again, not on the desktop.

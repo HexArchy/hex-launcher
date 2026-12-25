@@ -4,10 +4,16 @@
 //! Not offered where a program has no say: in Steam's Game Mode, and under Wayland, where a window does not learn where it is and the
 //! desktop may put it on another display than the one asked for.
 
+//!
+//! On a Mac the system's own full screen is a Space apart, on which no window of another program can ever show: a question of Steam would
+//! take the user away from Hex instead of standing over it. So there Hex fills the display as an ordinary window on the desktop, without
+//! menu bar and Dock while it is in front, and the green button only zooms.
+
 use crate::commands::CmdResult;
 use hex_core::DisplayName;
 use hex_platform::ScreenPlace;
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewWindow};
 
 /// A display as the window system lists it.
@@ -99,19 +105,53 @@ fn look(win: &WebviewWindow) -> Vec<Spot> {
 
 fn go(win: &WebviewWindow, wanted: Option<&DisplayName>, moved: bool) -> tauri::Result<()> {
     let free = free();
-    let full = win.is_fullscreen().unwrap_or(false);
+    let full = is_full(win);
     // the displays are only asked when one was chosen
     let spots = if free && wanted.is_some() { look(win) } else { Vec::new() };
     match plan(free, full, moved, wanted, &spots) {
         Plan::Stay => Ok(()),
-        Plan::Here => win.set_fullscreen(true),
+        Plan::Here => fill(win, true),
         Plan::On((x, y)) => {
             if full {
-                win.set_fullscreen(false)?; // back to its own size first, so that this is what it returns to later
+                fill(win, false)?; // back to its own size first, so that this is what it returns to later
+            }
+            if on_the_desktop() {
+                // it fills the display it stands on
+                win.set_position(PhysicalPosition::new(x + 40, y + 40))?;
+                return fill(win, true);
             }
             win.set_fullscreen_on_monitor(PhysicalPosition::new(f64::from(x), f64::from(y)))
         }
     }
+}
+
+/// Hex fills its display as a window of the desktop now; the window system does not call that full screen.
+static FILLS: AtomicBool = AtomicBool::new(false);
+
+fn on_the_desktop() -> bool {
+    crate::platform::get().os() == hex_platform::Os::Macos
+}
+
+pub fn is_full(win: &WebviewWindow) -> bool {
+    FILLS.load(Ordering::SeqCst) || win.is_fullscreen().unwrap_or(false)
+}
+
+fn fill(win: &WebviewWindow, on: bool) -> tauri::Result<()> {
+    if !on_the_desktop() {
+        return win.set_fullscreen(on);
+    }
+    // first: the change of size it brings asks for it
+    FILLS.store(on, Ordering::SeqCst);
+    win.set_simple_fullscreen(on)
+}
+
+/// Where the window is, for a launch screen.
+pub fn cover(win: &WebviewWindow) {
+    let _ = fill(win, true);
+}
+
+pub fn leave(win: &WebviewWindow) -> tauri::Result<()> {
+    fill(win, false)
 }
 
 /// Full screen, on the display the user chose for it.
@@ -122,7 +162,7 @@ pub fn enter(win: &WebviewWindow, wanted: Option<&DisplayName>) -> tauri::Result
 /// Another display was chosen: a window that is full screen goes there at once.
 pub fn chosen(app: &AppHandle, wanted: Option<&DisplayName>) {
     let Some(win) = app.get_webview_window("main") else { return };
-    if win.is_fullscreen().unwrap_or(false) {
+    if is_full(&win) {
         if let Err(e) = go(&win, wanted, true) {
             crate::diag::step(&format!("full screen on the chosen display: {e}"));
         }

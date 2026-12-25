@@ -229,6 +229,58 @@ pub fn has_in_library(root: &Path, runner: &str, id: &str) -> bool {
     titles(root, files, &mut |_, _| {}).contains_key(id)
 }
 
+/// The games of the account that is signed in to Heroic, installed or not: id and title. Add-ons are left out.
+pub fn owned(root: &Path, runner: &str) -> Vec<(String, String)> {
+    let file = match runner {
+        "legendary" => "store_cache/legendary_library.json",
+        "gog" => "store_cache/gog_library.json",
+        _ => return Vec::new(),
+    };
+    let v = read_json(root, file, &mut |_, _| {}).unwrap_or_default();
+    let all = ["library", "games"].iter().find_map(|k| v.get(k).and_then(Value::as_array));
+    let dlc = |g: &Value| g.get("install").and_then(|i| i.get("is_dlc")).and_then(Value::as_bool).unwrap_or(false);
+    // Heroic lists GOG's shared libraries like a game
+    let game = |g: &&Value| !dlc(g) && s(g, "app_name").is_some_and(|id| id != "gog-redist");
+    all.into_iter().flatten().filter(game).filter_map(|g| Some((s(g, "app_name")?, s(g, "title")?))).collect()
+}
+
+/// legendary, the tool Heroic installs Epic's games with: the program inside of Heroic, and the folder with the sign-in made there. Hex
+/// starts the tool with that folder and reads no key in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Legendary {
+    pub exe: PathBuf,
+    pub config: PathBuf,
+}
+
+/// `app`: `Heroic.app`. `None`: it is not there, or nobody is signed in to Epic.
+pub fn legendary(app: &Path, root: &Path) -> Option<Legendary> {
+    let arch = if std::env::consts::ARCH == "aarch64" { "arm64" } else { "x64" };
+    let exe = app.join("Contents/Resources/app.asar.unpacked/build/bin").join(arch).join("darwin/legendary");
+    let config = root.join("legendaryConfig/legendary");
+    (exe.is_file() && config.join("user.json").is_file()).then_some(Legendary { exe, config })
+}
+
+/// The folder an Epic game with a version for the Mac gets, by the library of Heroic. `None`: there is no such version.
+pub fn mac_folder(root: &Path, id: &str) -> Option<String> {
+    let v = read_json(root, "store_cache/legendary_library.json", &mut |_, _| {})?;
+    let g = v.get("library")?.as_array()?.iter().find(|g| s(g, "app_name").as_deref() == Some(id))?;
+    let folder = s(g, "folder_name").filter(|f| !f.contains(['/', '\\']) && f != "." && f != "..")?;
+    g.get("is_mac_native")?.as_bool()?.then_some(folder)
+}
+
+/// Where Heroic puts new games.
+pub fn default_folder(root: &Path) -> Option<PathBuf> {
+    let v = read_json(root, "config.json", &mut |_, _| {})?;
+    s(v.get("defaultSettings")?, "defaultInstallPath").map(PathBuf::from).filter(|p| p.is_absolute())
+}
+
+/// `Download size: 569.37 MiB` in the log of legendary: what is still to come, bytes.
+pub fn to_come(log: &str) -> Option<u64> {
+    let rest = &log[log.rfind("Download size: ")? + 15..];
+    let line = rest.lines().next()?;
+    size(line.split(" (").next()?)
+}
+
 /// One entry of Heroic's queue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Queued {
@@ -354,6 +406,13 @@ mod tests {
     fn a_link_is_only_for_a_game_of_the_account() {
         let r = fixture();
         assert!(has_in_library(&r, "gog", "1423049311") && !has_in_library(&r, "gog", "1") && !has_in_library(&r, "legendary", "Fortnite"));
+        std::fs::write(
+            r.join("store_cache/legendary_library.json"),
+            r#"{"library":[{"app_name":"8f","title":"Pathway","install":{"is_dlc":false}},{"app_name":"d","title":"Pathway Skin","install":{"is_dlc":true}},{"title":"x"}],"__timestamp":{}}"#,
+        )
+        .unwrap();
+        assert_eq!(owned(&r, "legendary"), [("8f".to_string(), "Pathway".to_string())]);
+        assert_eq!((owned(&r, "gog").len(), owned(&r, "sideload").len()), (1, 0));
         assert_eq!(install_uri("a b", "gog"), "heroic://launch?appName=a%20b&runner=gog");
     }
 

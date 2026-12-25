@@ -464,7 +464,7 @@ pub async fn get_launch_options(app: AppHandle, id: String) -> CmdResult<LaunchI
             tasks,
             args_direct: direct,
             can_verify: g.is_ready() && manage_cmd(&g, Manage::Verify).is_some(),
-            can_uninstall: g.is_ready() && (uninstall || crate::itch::has(&app, &id)),
+            can_uninstall: g.is_ready() && (uninstall || crate::itch::has(&app, &id) || hex_sources::heroic::is_own(g.source, g.native_id())),
             manage_opens_page: !asks_itself(g.source),
             own_uninstaller: uninstall && own_uninstaller(g.source),
             galaxy: crate::gogstart::can(&g).is_some(),
@@ -530,11 +530,22 @@ pub fn game_verify(app: tauri::AppHandle, state: State<'_, AppState>, id: String
 }
 
 /// Asks the game's launcher to uninstall the game. The launcher confirms with the user. An itch.io game Hex installed is deleted
-/// here, with butler; the UI has asked before.
+/// here, with butler, and the Mac version of an Epic game with legendary; the UI has asked before.
 #[tauri::command(async)]
 pub fn game_uninstall(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
     if crate::itch::has(&app, &id) {
         return crate::itch::uninstall(&app, &id);
+    }
+    let g = game_of(&state, &id)?;
+    if hex_sources::heroic::is_own(g.source, g.native_id()) {
+        if state.launch.is_active(&id) {
+            return Err("the game is running".into());
+        }
+        crate::downloads::epic_uninstall(&app, g.native_id())?;
+        tauri::async_runtime::spawn(async move {
+            let _ = crate::commands::refresh(app).await;
+        });
+        return Ok(());
     }
     manage(&app, &state, &id, Manage::Uninstall)
 }

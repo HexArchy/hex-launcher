@@ -99,6 +99,7 @@ mod steam_macos;
 pub mod stores;
 pub mod streaming;
 pub mod surface;
+pub mod tool;
 pub mod unsupported;
 pub mod vdf;
 pub mod winepath;

@@ -195,7 +195,7 @@ pub enum Fg {
 }
 
 /// A mid-sized window of the game in front this long is the game played in a window (splash screens go sooner).
-const MAYBE_HOLD: Duration = Duration::from_secs(12);
+const MAYBE_HOLD: Duration = win::MAYBE_HOLD;
 
 /// Anti-cheat, bootstrap, crash-report, overlay and installer helpers that run from a game's folder (or next to it): their
 /// windows are never "the game window", they stay under the launch screen like the store windows.
@@ -824,10 +824,10 @@ pub fn stage_begin(app: AppHandle, id: String, away: Option<bool>) -> CmdResult<
     crate::background::page_seen(&app, true);
     if window_ops_allowed() {
         if let Some(w) = app.get_webview_window("main") {
-            let full = w.is_fullscreen().unwrap_or(false);
+            let full = crate::fullscreen::is_full(&w);
             *WAS_WINDOWED.lock().unwrap_or_else(|e| e.into_inner()) = !full;
             if !full {
-                let _ = w.set_fullscreen(true);
+                crate::fullscreen::cover(&w);
             }
             let _ = w.unminimize();
             win::topmost(&w, true);
@@ -932,7 +932,7 @@ fn restore_window(app: &AppHandle) {
     let was = std::mem::take(&mut *WAS_WINDOWED.lock().unwrap_or_else(|e| e.into_inner()));
     if was && window_ops_allowed() {
         if let Some(w) = app.get_webview_window("main") {
-            let _ = w.set_fullscreen(false);
+            let _ = crate::fullscreen::leave(&w);
         }
     }
 }
@@ -1611,6 +1611,7 @@ pub fn classify_window(in_game: bool, name: Option<&str>, geometry: Option<Geome
 mod win {
     /// Our window lies on top of a store that takes the foreground.
     pub const SWEPT_AWAY: bool = false;
+    pub const MAYBE_HOLD: std::time::Duration = std::time::Duration::from_secs(12);
 
     pub fn ours_seen() -> bool {
         true
@@ -1902,6 +1903,8 @@ mod win {
 
     /// The Space of whoever comes forward is shown, and ours with the launch screen is gone.
     pub const SWEPT_AWAY: bool = true;
+    /// Many games play in a window here, and a splash of that size is rare.
+    pub const MAYBE_HOLD: std::time::Duration = std::time::Duration::from_secs(3);
     /// Another program is in front and shows no window (yet).
     const NO_WINDOW: isize = -2;
 
@@ -2012,6 +2015,7 @@ mod win {
     use tauri::Manager;
 
     pub const SWEPT_AWAY: bool = false;
+    pub const MAYBE_HOLD: std::time::Duration = std::time::Duration::from_secs(12);
 
     pub fn ours_seen() -> bool {
         true
@@ -2304,20 +2308,22 @@ mod tests {
         assert_eq!(p.step(at(t0, 6061), Fg::Ours, true, true, true), PlayStep::Cover);
     }
 
-    /// Fortnite-like: an EAC splash (mid-sized, ~8 s) of the game's processes, then the full-screen game window.
+    /// Fortnite-like: an EAC splash (mid-sized, ~8 s; two thirds of the hold of this system) of the game's processes, then the
+    /// full-screen game window.
     #[test]
     fn eac_splash_then_game() {
         let t0 = Instant::now();
+        let hold = MAYBE_HOLD.as_millis() as u64;
         let splash = classify_window(true, Some("FortniteClient-Win64-Shipping.exe"), Some((1200, 675, 0.098)));
         let mut c = Cover::new(L, t0);
         assert_eq!(c.step(at(t0, 2000), Fg::Foreign, true), CoverStep::Wait, "the Epic launcher");
         assert_eq!(c.step(at(t0, 4000), splash, true), CoverStep::Wait);
-        assert_eq!(c.step(at(t0, 12_000), splash, true), CoverStep::Wait, "8 s of splash: still covered");
-        assert_eq!(c.step(at(t0, 12_500), Fg::Game, true), CoverStep::HandOff);
+        assert_eq!(c.step(at(t0, 4000 + hold * 2 / 3), splash, true), CoverStep::Wait, "8 s of 12 of splash: still covered");
+        assert_eq!(c.step(at(t0, 4500 + hold * 2 / 3), Fg::Game, true), CoverStep::HandOff);
         // a mid-sized window that stays in front is a windowed game
         let mut c = Cover::new(L, t0);
         assert_eq!(c.step(at(t0, 1000), Fg::MaybeGame, true), CoverStep::Wait);
-        assert_eq!(c.step(at(t0, 13_000), Fg::MaybeGame, true), CoverStep::HandOff);
+        assert_eq!(c.step(at(t0, 1000 + hold), Fg::MaybeGame, true), CoverStep::HandOff);
         // ... the splash's game exe swap leaves no process gap long enough to count as an exit (non-Steam)
         let mut p = Play::new(L, false);
         assert_eq!(p.step(at(t0, 0), Fg::Foreign, false, true, true), PlayStep::Stay);

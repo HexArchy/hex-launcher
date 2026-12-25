@@ -345,6 +345,12 @@ impl ClientWindows for MacWindows {
     fn permission_on_top(&self) -> bool {
         true
     }
+    fn keep_ours_on_the_desktop(&self) {
+        let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+        for w in &objc2_app_kit::NSApplication::sharedApplication(mtm).windows() {
+            w.setCollectionBehavior(objc2_app_kit::NSWindowCollectionBehavior::FullScreenNone);
+        }
+    }
 }
 
 #[cfg(test)]

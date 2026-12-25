@@ -20,8 +20,42 @@ pub fn games(source: Source) -> Vec<(ScannedGame, LaunchCmd)> {
     all.into_iter().filter(|g| g.origin == origin).filter_map(|g| g.to_scanned()).collect()
 }
 
-/// The Heroic launch of a game of `source`, when Heroic has it.
+/// legendary with the sign-in of Heroic, where Heroic stands in for Epic's own client.
+pub fn legendary() -> Option<hex_platform::stores::heroic::Legendary> {
+    let app = installed().filter(|_| stands_in(Source::Epic))?;
+    hex_platform::stores::heroic::legendary(&app, &root()?)
+}
+
+/// legendary as a command: it takes its folder from the environment only.
+fn legendary_cmd(args: &[&str]) -> Option<LaunchCmd> {
+    let l = legendary()?;
+    let mut all = vec![format!("LEGENDARY_CONFIG_PATH={}", l.config.display()), l.exe.display().to_string()];
+    all.extend(args.iter().map(|a| (*a).to_string()));
+    Some(LaunchCmd::exe("/usr/bin/env", all))
+}
+
+/// Mac versions of Epic games that Heroic (or Hex with its tool) has installed: Hex starts and removes them by itself.
+pub fn own_games() -> Vec<String> {
+    let Some(loc) = Platform::shared().store(StoreId::Heroic) else { return Vec::new() };
+    let all = loc.games(&mut |_, _| {}).unwrap_or_default();
+    let mut ids: Vec<String> = all.into_iter().filter(|g| g.origin == "epic" && g.platform.as_deref() == Some("mac")).map(|g| g.id).collect();
+    if !ids.is_empty() && legendary().is_none() {
+        ids.clear();
+    }
+    ids
+}
+
+/// One of `own_games`.
+pub fn is_own(source: Source, native_id: &str) -> bool {
+    source == Source::Epic && own_games().iter().any(|id| id == native_id)
+}
+
+/// The Heroic launch of a game of `source`, when Heroic has it. A Mac version of an Epic game needs nothing of Heroic but its tool, so not
+/// even its icon shows up.
 pub fn launch_cmd(source: Source, native_id: &str) -> Option<LaunchCmd> {
+    if let Some(c) = is_own(source, native_id).then(|| legendary_cmd(&["launch", native_id, "--skip-version-check"])).flatten() {
+        return Some(c);
+    }
     games(source).into_iter().find(|(g, _)| g.native_id == native_id).map(|(_, c)| c)
 }
 
@@ -35,11 +69,17 @@ pub fn installed() -> Option<std::path::PathBuf> {
     Some(i.client.or(i.root).unwrap_or_default())
 }
 
-/// Merges Heroic's games into `scanned` (an entry the launcher's own files already gave wins).
+/// Merges Heroic's games into `scanned` (an entry the launcher's own files already gave wins), and what its account owns besides.
 pub fn merge_into(source: Source, scanned: &mut Vec<ScannedGame>) {
     for (g, _) in games(source) {
         if !scanned.iter().any(|s| s.native_id == g.native_id) {
             scanned.push(g);
+        }
+    }
+    let bought = runner(source).zip(root()).map(|(r, at)| hex_platform::stores::heroic::owned(&at, r)).unwrap_or_default();
+    for (id, title) in bought {
+        if !scanned.iter().any(|s| s.native_id == id) {
+            scanned.push(ScannedGame::new(source, id, title, false));
         }
     }
     scanned.sort_by_key(|g| g.title.to_lowercase());

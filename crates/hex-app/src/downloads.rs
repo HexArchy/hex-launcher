@@ -10,6 +10,7 @@ use hex_core::{
     EVENT_DOWNLOADS_CHANGED,
 };
 use hex_downloads::heroic::HeroicBackend;
+use hex_downloads::legendary::Epic;
 use hex_downloads::official::Official;
 use hex_downloads::service::{DownloadService, Host};
 use hex_downloads::{battlenet::BattleNetBackend, epic::EpicBackend, riot::RiotBackend, steam::SteamBackend};
@@ -301,20 +302,41 @@ pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
     }
 }
 
+fn profile_dir(app: &AppHandle) -> PathBuf {
+    app.state::<AppState>().store.lock().map(|s| s.paths().root.clone()).unwrap_or_else(|_| hex_store::Paths::default_root())
+}
+
+/// Removes an Epic game with legendary; the user has confirmed it in Hex. Waits for the end.
+pub(crate) fn epic_uninstall(app: &AppHandle, native_id: &str) -> CmdResult<()> {
+    hands_off().map_err(|e| e.to_string())?;
+    let t = hex_sources::heroic::legendary().ok_or("nobody is signed in to Epic in Heroic")?;
+    let dir = profile_dir(app).join("heroic");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let args = ["-y", "uninstall", native_id].map(std::ffi::OsStr::new);
+    let log = dir.join("uninstall.log");
+    let mut j = hex_platform::tool::start(&t.exe, &args, &[("LEGENDARY_CONFIG_PATH", t.config.as_os_str())], &log).map_err(|e| e.to_string())?;
+    let from = Instant::now();
+    while from.elapsed() < Duration::from_secs(180) {
+        match j.ended() {
+            Some(true) => return Ok(()),
+            Some(false) => return Err("legendary could not remove the game".into()),
+            None => std::thread::sleep(Duration::from_millis(200)),
+        }
+    }
+    Err("legendary did not end".into())
+}
+
 /// What Heroic downloads for this store is shown as well, where Heroic can be.
-fn with_heroic(s: Source, inner: Box<dyn DownloadBackend>) -> Box<dyn DownloadBackend> {
+fn with_heroic(profile: &Path, s: Source, inner: Box<dyn DownloadBackend>) -> Box<dyn DownloadBackend> {
     let Some(runner) = hex_sources::heroic::runner(s).filter(|_| hex_sources::heroic::installed().is_some()) else { return inner };
     let runs = || {
         let all = crate::platform::get().launcher().processes().unwrap_or_default();
         all.iter().any(|p| p.name.eq_ignore_ascii_case("heroic"))
     };
-    Box::new(HeroicBackend {
-        inner,
-        runner,
-        root: Box::new(hex_sources::heroic::root),
-        running: Box::new(runs),
-        installed: Box::new(move || hex_sources::heroic::games(s).into_iter().map(|(g, _)| g.native_id).collect()),
-    })
+    let installed = move || hex_sources::heroic::games(s).into_iter().map(|(g, _)| g.native_id).collect::<Vec<_>>();
+    let direct = (s == Source::Epic && hex_sources::heroic::legendary().is_some())
+        .then(|| Epic::new(profile, Box::new(hex_sources::heroic::legendary), Box::new(hex_sources::heroic::root), Box::new(installed)));
+    Box::new(HeroicBackend { inner, runner, root: Box::new(hex_sources::heroic::root), running: Box::new(runs), installed: Box::new(installed), direct })
 }
 
 /// Exhaustive on purpose: a new source does not compile until someone decides how it downloads. `official` is the safe answer.
@@ -324,7 +346,7 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
         Source::Epic => {
             let (manifests, installed_dat, user) = hex_sources::EpicSource::new().state_files();
             let official = official(app, s);
-            with_heroic(s, Box::new(EpicBackend { installed: official.installed, manifests, installed_dat, user, official }))
+            with_heroic(&profile_dir(app), s, Box::new(EpicBackend { installed: official.installed, manifests, installed_dat, user, official }))
         }
         Source::Riot => {
             let riot = hex_sources::RiotSource::new();
@@ -336,7 +358,7 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
         }
         // with butler once somebody is signed in, until then like the others below
         Source::Itch => Box::new(crate::itch::get(app, || official(app, s))),
-        Source::Gog => with_heroic(s, Box::new(official(app, s))),
+        Source::Gog => with_heroic(&profile_dir(app), s, Box::new(official(app, s))),
         Source::Ea | Source::Ubisoft | Source::Xbox | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
         // other launchers' libraries and the user's own files: nothing to download from here
         Source::VkPlay

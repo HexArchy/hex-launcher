@@ -751,8 +751,10 @@ pub async fn storage_remove(app: AppHandle, id: String) -> CmdResult<&'static st
             return Err("the game is running".into());
         }
         let own = crate::itch::has(&app, &id);
-        let how = if own { "hex" } else { remove_kind(&state.sources, &game, true, &mut HashMap::new()) };
+        let tool = hex_sources::heroic::is_own(game.source, game.native_id());
+        let how = if own || tool { "hex" } else { remove_kind(&state.sources, &game, true, &mut HashMap::new()) };
         match how {
+            "hex" if tool => crate::downloads::epic_uninstall(&app, game.native_id())?,
             "hex" => crate::itch::uninstall(&app, &id)?,
             "direct" | "page" | "setup" => crate::launchopts::game_uninstall(app.clone(), app.state(), id)?,
             "launcher" => {

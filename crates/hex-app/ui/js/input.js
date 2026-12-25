@@ -427,7 +427,7 @@ export function mountInput(v) {   // v: the mounted views by name
   }
 
   mountGamepad(dispatch, root, stick);
-  onBackendEvent('app-command', () => press('prefs'));   // "Settings…", chosen in the menu bar of macOS
+  onBackendEvent('app-command', (what) => (what === 'fullscreen' ? feature('windowed') && toggleFullscreen() : press('prefs')));   // full screen and "Settings…", chosen in the menu bar of macOS
 }
 
 

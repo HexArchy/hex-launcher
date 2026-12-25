@@ -27,7 +27,7 @@ fn load() -> Option<Saved> {
 }
 
 fn capture(win: &WebviewWindow, prev: Option<Saved>) -> Option<Saved> {
-    if win.is_minimized().unwrap_or(false) || win.is_fullscreen().unwrap_or(false) {
+    if win.is_minimized().unwrap_or(false) || crate::fullscreen::is_full(win) {
         return None;
     }
     let maximized = win.is_maximized().unwrap_or(false);

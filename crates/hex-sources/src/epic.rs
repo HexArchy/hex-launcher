@@ -792,7 +792,9 @@ impl LibrarySource for EpicSource {
         }
         out.sort_by_key(|g| g.title.to_lowercase());
         // Linux / macOS: Heroic's Epic games (nothing on Windows)
-        crate::heroic::merge_into(Source::Epic, &mut out);
+        if self.data_root.is_none() {
+            crate::heroic::merge_into(Source::Epic, &mut out);
+        }
         // Epic's entry of a Riot game is only a link to the Riot Client: its size (seen: 72 MB for VALORANT) is not the game's
         for g in out.iter_mut().filter(|g| crate::riot::product_for_title(&g.title).is_some()) {
             g.size_bytes = None;

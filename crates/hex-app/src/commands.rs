@@ -718,7 +718,7 @@ pub fn window_is_maximized(window: WebviewWindow) -> CmdResult<bool> {
 #[tauri::command(async)]
 pub fn window_set_fullscreen(window: WebviewWindow, state: State<'_, AppState>, fullscreen: bool) -> CmdResult<()> {
     let on = state.store.lock().map_err(err)?.settings().full_screen_on;
-    if fullscreen { crate::fullscreen::enter(&window, on.as_ref()) } else { window.set_fullscreen(false) }.map_err(err)?;
+    if fullscreen { crate::fullscreen::enter(&window, on.as_ref()) } else { crate::fullscreen::leave(&window) }.map_err(err)?;
     // Remembered so the window starts the way it was left.
     let mut st = state.store.lock().map_err(err)?;
     let mut s = st.settings();

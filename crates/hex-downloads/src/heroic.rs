@@ -2,9 +2,10 @@
 //! downloads. Installing is Heroic's question and dialog; Hex only reads its queue and the log of the install that is at work
 //! (`hex_platform::stores::heroic`). Everything else goes to the backend of the store itself.
 
+use crate::legendary::Epic;
 use hex_core::{
-    ActionRoute, BackendInfo, BackendStep, ControlLevel, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest, DownloadState, DownloadTarget,
-    InstalledMark, ObservedDownload, Source, SourceError,
+    ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
+    DownloadState, DownloadTarget, InstalledMark, ObservedDownload, Source, SourceError,
 };
 use hex_platform::stores::heroic::{self, Progress, Queued};
 use std::io::{Read, Seek, SeekFrom};
@@ -27,6 +28,8 @@ pub struct HeroicBackend {
     pub running: Look<bool>,
     /// Games of this store that Heroic has installed.
     pub installed: Look<Vec<String>>,
+    /// Epic's Mac games, which Hex installs by itself.
+    pub direct: Option<Epic>,
 }
 
 /// The end of the log and how long ago it was written, when it is of this install and not of one before.
@@ -94,7 +97,13 @@ impl DownloadBackend for HeroicBackend {
         self.inner.source()
     }
     fn info(&self) -> BackendInfo {
-        let i = self.inner.info();
+        let mut i = self.inner.info();
+        if self.direct.is_some() {
+            use DownloadAction as A;
+            i.actions.retain(|a| a.action == A::OpenClient);
+            let quiet = [A::Install, A::Update, A::Pause, A::Resume, A::Cancel].map(|action| ActionSupport { action, route: ActionRoute::Quiet });
+            i.actions.splice(0..0, quiet);
+        }
         BackendInfo {
             level: if i.level == ControlLevel::WatchOnly { ControlLevel::StartAndWatch } else { i.level },
             watches: true,
@@ -105,6 +114,7 @@ impl DownloadBackend for HeroicBackend {
     }
     fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError> {
         let mut own = self.inner.watch(client_running)?;
+        own.extend(self.direct.iter().flat_map(Epic::watch));
         for r in self.rows()? {
             if !own.iter().any(|o| o.native_id == r.native_id) {
                 own.push(r);
@@ -127,10 +137,33 @@ impl DownloadBackend for HeroicBackend {
         self.inner.is_installed(native_id) || (self.installed)().iter().any(|i| i == native_id)
     }
     fn targets(&self) -> Vec<DownloadTarget> {
-        self.inner.targets()
+        self.direct.as_ref().map_or_else(|| self.inner.targets(), Epic::targets)
     }
     fn route(&self, req: &DownloadRequest) -> Result<ActionRoute, DownloadIssue> {
+        let ours = self.direct.as_ref().is_some_and(|e| {
+            let id = &req.native_id;
+            // a game of the library of the account that is signed in there, so it is owned
+            req.action != DownloadAction::OpenClient
+                && (e.has(id) || req.action == DownloadAction::Install && e.can(id) || req.action == DownloadAction::Update && e.is_old(id))
+        });
+        if ours {
+            return Ok(ActionRoute::Quiet);
+        }
         self.inner.route(req)
+    }
+    fn drives(&self) -> bool {
+        self.direct.is_some()
+    }
+    fn act(&self, req: &DownloadRequest) -> Result<(), DownloadIssue> {
+        self.direct.as_ref().ok_or(DownloadIssue::StartFailed)?.act(req)
+    }
+    fn has_work(&self) -> bool {
+        self.direct.as_ref().is_some_and(Epic::at_work)
+    }
+    fn keep(&self, game: bool) {
+        if let Some(e) = &self.direct {
+            e.keep(game);
+        }
     }
     fn step(&self, req: &DownloadRequest) -> Result<BackendStep, DownloadIssue> {
         self.inner.step(req)
@@ -158,6 +191,7 @@ mod tests {
             root: Box::new(move || Some(r.clone())),
             running: Box::new(move || o.load(std::sync::atomic::Ordering::SeqCst)),
             installed: Box::new(|| vec!["Done".into()]),
+            direct: None,
         };
         assert_eq!(b.watch(false), Ok(vec![]));
         let queue = |started: u64| {

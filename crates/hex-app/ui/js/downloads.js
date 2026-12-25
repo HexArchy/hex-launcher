@@ -106,7 +106,7 @@ export async function readDownloads() {
   catch (e) { console.error(e); if (at === news) set({ dlRead: 'lost' }); }
 }
 
-/** Which itch.io games are Hex's own installs. */
+/** Which games are Hex's own installs. */
 export async function loadHexItch() {
   if (isChild()) return;
   try { set({ hexItch: (await api.itchGames()) || [] }); } catch (e) { console.error(e); }

@@ -689,7 +689,7 @@ export const canManage = (g) => isReady(g) && MANAGED.includes(g.source);
 const ASKS_ITSELF = ['steam', 'epic', 'ubisoft', 'rockstar', 'vkplay', 'wargaming', 'lesta', 'humble'];   // the client asks at once and removes the game
 /** Xbox / Store games are removed on their page in Windows settings. */
 export const canUninstall = (g) => canManage(g) || (isReady(g) && (g.source === 'xbox' || ASKS_ITSELF.includes(g.source) || isHexItch(g)));
-/** An itch.io game Hex installed itself: Hex deletes it, no launcher asks again. */
+/** A game Hex installed itself (itch.io, and on a Mac Epic): Hex deletes it, no launcher asks again. */
 export const isHexItch = (g) => state.hexItch.includes(g.id);
 
 export async function verifyGame(id) {

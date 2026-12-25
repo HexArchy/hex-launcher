@@ -76,6 +76,8 @@ pub trait ClientWindows: Send + Sync {
     fn place_beside(&self, _id: u64, _game: u64) -> Option<Placed> {
         None
     }
+    /// Our own windows get no Space of their own from the system's full screen. Main thread.
+    fn keep_ours_on_the_desktop(&self) {}
     /// Back to where it was, if it is still there.
     fn put_back(&self, _was: &Placed) {}
 }

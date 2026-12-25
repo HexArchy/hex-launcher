@@ -16,6 +16,7 @@ pub mod butler;
 pub mod clients;
 pub mod epic;
 pub mod heroic;
+pub mod legendary;
 pub mod official;
 pub mod place;
 pub mod relocate;

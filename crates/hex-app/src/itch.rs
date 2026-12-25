@@ -237,10 +237,12 @@ pub fn installed(state: &AppState) -> Vec<String> {
     library(state).caves.iter().map(|c| Source::Itch.make_id(&c.game_id.to_string())).collect()
 }
 
-/// The UI offers "uninstall" for these.
+/// The UI offers "uninstall" for these and says that Hex does it: Hex's itch.io games, and on a Mac the Epic games of its tool there.
 #[tauri::command(async)]
 pub fn itch_games(app: AppHandle) -> Vec<String> {
-    installed(&app.state::<AppState>())
+    let mut ids = installed(&app.state::<AppState>());
+    ids.extend(hex_sources::heroic::own_games().iter().map(|id| Source::Epic.make_id(id)));
+    ids
 }
 
 /// The last look before a game starts through butler: only the checked program, and never with the user's arguments
