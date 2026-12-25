@@ -1,25 +1,37 @@
 //! The numbers out of a stream of frames of one game, without keeping the frames.
 
-use crate::{BACK, GAP, LONGER, MS, ONE, SEC, WARM};
+use crate::{BACK, EVEN, GAP, IDLE, LONGER, MS, ONE, SEC, SEEN, WARM};
 use std::collections::VecDeque;
 
 /// Fewer frames than this in the last second have no usual length.
 const USUAL: usize = 8;
-/// Longer runs of slow frames may be a new pace; shorter ones are stutters whatever comes after.
-const RUN: usize = 5;
+/// This many frames before and after a long one say whether it stands alone.
+const SIDE: usize = 5;
+/// A screen's queue holds three pictures at most: what is made good within so many frames never got to the eye.
+const QUEUE: usize = 3;
+/// The card draws up to three frames in between, in no more time than this each. Nothing a game draws itself comes that fast in turn with long ones.
+const MADE: usize = 3;
+const MADE_IN: u64 = 6 * MS;
+/// An uneven pace goes on and on; it is counted in pieces of this length.
+const LONGEST: u64 = 2 * SEC;
 /// Stutters this close together may be the way into another scene.
 const NEAR: u64 = 10 * SEC;
+/// More stutters than this within [`NEAR`], and another pace after them: a scene was loaded.
+const SOME: u32 = 5;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Numbers {
     pub counted: u64,
     pub frames: u64,
     pub stutters: u32,
+    /// What the frames of all stutters took longer than usual.
     pub lost: u64,
     /// The frame length that 99 of 100 frames keep.
     pub slowest: u64,
-    /// Frames that came in pairs, a short and a long one in turn.
-    pub paired: u64,
+    /// Frames that came in bursts, a long one and up to three very short ones in turn: the card draws those.
+    pub made: u64,
+    /// Time in frames of [`IDLE`] and more.
+    pub still: u64,
 }
 
 /// Frame lengths by how often they came: steps of 10 µs up to 100 ms, of 1 ms above.
@@ -85,7 +97,10 @@ impl Recent {
         self.sorted.insert(i, dt);
     }
     fn median(&self) -> Option<u64> {
-        (self.sorted.len() >= USUAL).then(|| self.sorted[self.sorted.len() / 2])
+        self.median_of(USUAL)
+    }
+    fn median_of(&self, least: usize) -> Option<u64> {
+        (self.sorted.len() >= least).then(|| self.sorted[self.sorted.len() / 2])
     }
     fn clear(&mut self) {
         self.order.clear();
@@ -93,12 +108,37 @@ impl Recent {
     }
 }
 
+/// Whether a frame is a jerk beside frames of the length `usual`.
+fn is_slow(dt: u64, usual: u64) -> bool {
+    dt >= SEEN && 2 * dt >= 3 * usual && dt >= usual + LONGER
+}
+
+/// A frame that waits for the ones after it.
+#[derive(Clone, Copy)]
+struct Frame {
+    at: u64,
+    dt: u64,
+    /// The median of the second before it.
+    usual: Option<u64>,
+    /// Drawn by the card, or the real one between those.
+    made: bool,
+    counts: bool,
+}
+
+/// A frame that was a jerk.
+#[derive(Clone, Copy)]
+struct Slow {
+    dt: u64,
+    over: u64,
+}
+
 /// Slow frames less than [`ONE`] apart.
 struct Run {
     /// The usual length before it.
     before: u64,
+    from: u64,
     last: u64,
-    slow: Vec<u64>,
+    slow: Vec<Slow>,
 }
 
 /// Stutters of the last [`NEAR`], not decided yet.
@@ -106,7 +146,7 @@ struct Near {
     from: u64,
     before: u64,
     stutters: u32,
-    slow: Vec<u64>,
+    slow: Vec<Slow>,
 }
 
 pub struct Meter {
@@ -116,15 +156,24 @@ pub struct Meter {
     n: Numbers,
     lengths: Lengths,
     recent: Recent,
+    /// The last frames; the one [`SIDE`] before the end is the next to be judged.
+    window: VecDeque<Frame>,
     run: Option<Run>,
     near: Option<Near>,
-    /// The two lengths before, for frames in pairs.
-    prev: (u64, u64),
 }
 
 impl Default for Meter {
     fn default() -> Self {
-        Meter { last: None, quiet_until: None, n: Numbers::default(), lengths: Lengths::new(), recent: Recent::default(), run: None, near: None, prev: (0, 0) }
+        Meter {
+            last: None,
+            quiet_until: None,
+            n: Numbers::default(),
+            lengths: Lengths::new(),
+            recent: Recent::default(),
+            window: VecDeque::with_capacity(2 * SIDE + 2),
+            run: None,
+            near: None,
+        }
     }
 }
 
@@ -138,39 +187,87 @@ impl Meter {
         };
         let Some(dt) = at.checked_sub(last).filter(|d| *d > 0) else { return };
         if dt >= GAP {
+            // a loading screen that ends in a still picture: its hitches belong to it as well
+            self.forget_near();
             self.pause();
             return self.frame(at);
         }
         self.last = Some(at);
-        if self.quiet_until.is_some_and(|q| last < q) {
-            self.recent.push(at, dt);
-            return;
+        let counts = self.quiet_until.is_none_or(|q| last >= q);
+        if counts {
+            self.n.counted += dt;
+            self.n.frames += 1;
+            self.n.still += if dt >= IDLE { dt } else { 0 };
+            self.lengths.add(dt);
         }
-        self.n.counted += dt;
-        self.n.frames += 1;
-        self.lengths.add(dt);
-        let (a, b) = self.prev;
-        if a > 0 && b > 0 && (2 * a > 5 * b && 2 * dt > 5 * b || 5 * a < 2 * b && 5 * dt < 2 * b) {
-            self.n.paired += 1;
-        }
-        self.prev = (b, dt);
-        let usual = self.recent.median();
+        self.window.push_back(Frame { at, dt, usual: self.recent.median(), made: false, counts });
         self.recent.push(at, dt);
-        match usual.filter(|m| 2 * dt >= 3 * m && dt >= m + LONGER) {
-            Some(m) => {
-                if self.run.as_ref().is_some_and(|r| last.saturating_sub(r.last) >= ONE) {
-                    self.close_run(at);
-                }
-                let r = self.run.get_or_insert_with(|| Run { before: m, last: at, slow: Vec::new() });
-                r.last = at;
-                r.slow.push(dt);
-            }
-            None if self.run.as_ref().is_some_and(|r| at - r.last >= ONE) => self.close_run(at),
-            None => {}
+        self.find_made();
+        if self.window.len() > 2 * SIDE + 1 {
+            self.window.pop_front();
+        }
+        if self.window.len() > SIDE {
+            self.judge(self.window.len() - 1 - SIDE);
         }
         if self.near.as_ref().is_some_and(|c| at - c.from >= NEAR) {
             self.close_near();
         }
+    }
+
+    /// Three long frames of about one length with the same number of very short ones between them: everything of it was drawn in turn.
+    fn find_made(&mut self) {
+        let w = &mut self.window;
+        let end = w.len() - 1;
+        let long = w[end].dt;
+        let few = (1..=MADE.min(end)).take_while(|i| w[end - i].dt <= MADE_IN).count();
+        let step = few + 1;
+        if few == 0 || end < 2 * step {
+            return;
+        }
+        let far = |a: u64, b: u64| 2 * a > 5 * b;
+        let alike = |a: u64, b: u64| 2 * a <= 3 * b && 2 * b <= 3 * a;
+        let is_one = (end - 2 * step..=end).all(|i| match (end - i) % step {
+            0 => alike(w[i].dt, long),
+            _ => w[i].dt <= MADE_IN && far(long, w[i].dt),
+        });
+        if is_one {
+            for f in w.range_mut(end - 2 * step..).filter(|f| !f.made) {
+                f.made = true;
+                self.n.made += u64::from(f.counts);
+            }
+        }
+    }
+
+    fn judge(&mut self, i: usize) {
+        let f = self.window[i];
+        if self.run.as_ref().is_some_and(|r| f.at - r.last >= ONE || f.at - r.from >= LONGEST) {
+            self.close_run(f.at);
+        }
+        let Some(before) = f.usual.filter(|u| f.counts && !f.made && is_slow(f.dt, *u)) else { return };
+        let side = |a: usize, b: usize| {
+            let mut d: Vec<u64> = self.window.range(a..b).map(|f| f.dt).collect();
+            d.sort_unstable();
+            d.get(d.len() / 2).copied().unwrap_or(0)
+        };
+        // a slower stretch is a slower stretch, not a row of jerks, as long as it still moves
+        let usual = before.max(side(i.saturating_sub(SIDE), i).max(side(i + 1, i + 1 + SIDE)).min(EVEN));
+        if !is_slow(f.dt, usual) || self.is_made_good(i, usual) {
+            return;
+        }
+        let r = self.run.get_or_insert_with(|| Run { before, from: f.at, last: f.at, slow: Vec::new() });
+        r.last = f.at;
+        r.slow.push(Slow { dt: f.dt, over: f.dt - usual });
+    }
+
+    /// Together with the frames beside it the long one kept the beat: the queue in front of the screen took it.
+    fn is_made_good(&self, i: usize, usual: u64) -> bool {
+        self.window[i].dt <= QUEUE as u64 * usual
+            && (0..=QUEUE.min(i)).any(|a| {
+                (1..=QUEUE - a).chain((a > 0).then_some(0)).any(|b| {
+                    let n = (a + b + 1) as u64;
+                    self.window.range(i - a..=i + b).map(|f| f.dt).sum::<u64>() <= n * usual + usual / 4
+                })
+            })
     }
 
     /// The game is out of sight, or no frame came for long: the time until the next frame belongs to nothing.
@@ -179,15 +276,17 @@ impl Meter {
         self.run = None;
         self.close_near();
         self.last = None;
-        self.prev = (0, 0);
+        self.window.clear();
         self.recent.clear();
     }
 
     fn close_run(&mut self, at: u64) {
-        let Some(r) = self.run.take() else { return };
-        let sum: u64 = r.slow.iter().sum();
-        // the game goes on at the length of these frames: a new pace
-        if r.slow.len() > RUN && self.recent.median().is_some_and(|m| 4 * m * r.slow.len() as u64 >= 3 * sum) {
+        let Some(mut r) = self.run.take() else { return };
+        // the game goes on at the length of these frames: a new pace, and only what is long beside that was a jerk
+        if let Some(after) = self.recent.median_of(3) {
+            r.slow.retain(|s| is_slow(s.dt, after));
+        }
+        if r.slow.is_empty() {
             return;
         }
         let c = self.near.get_or_insert_with(|| Near { from: at, before: r.before, stutters: 0, slow: Vec::new() });
@@ -196,18 +295,24 @@ impl Meter {
     }
 
     fn close_near(&mut self) {
-        let Some(c) = self.near.take() else { return };
-        let other = self.recent.median().is_some_and(|m| 4 * m > 5 * c.before || 5 * m < 4 * c.before);
-        let sum: u64 = c.slow.iter().sum();
-        if c.stutters as usize > RUN && other {
-            // another scene was loaded in between: these frames say nothing about playing
-            c.slow.iter().for_each(|dt| self.lengths.remove(*dt));
-            self.n.counted -= sum;
-            self.n.frames -= c.slow.len() as u64;
-            return;
+        let other = |c: &Near| self.recent.median().is_some_and(|m| 4 * m > 5 * c.before || 5 * m < 4 * c.before);
+        if self.near.as_ref().is_some_and(|c| c.stutters > SOME && other(c)) {
+            return self.forget_near();
         }
+        let Some(c) = self.near.take() else { return };
         self.n.stutters += c.stutters;
-        self.n.lost += sum;
+        self.n.lost += c.slow.iter().map(|s| s.over).sum::<u64>();
+    }
+
+    /// Something was loaded in between: these frames say nothing about playing.
+    fn forget_near(&mut self) {
+        let Some(c) = self.near.take() else { return };
+        for s in c.slow {
+            self.lengths.remove(s.dt);
+            self.n.counted -= s.dt;
+            self.n.still -= if s.dt >= IDLE { s.dt } else { 0 };
+            self.n.frames -= 1;
+        }
     }
 
     pub fn finish(mut self) -> Numbers {
