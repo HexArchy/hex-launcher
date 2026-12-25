@@ -1569,7 +1569,7 @@ const ru = {
   'det.hint': 'Вниз: подробности',
   // play
   'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.closing': 'Закрываю...', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась',
-  'launch.why.launcher': 'Лаунчер этой игры не установлен', 'launch.why.file': 'Файл игры не найден: диск отключён или игру удалили', 'launch.why.denied': 'Windows не разрешила запуск',
+  'launch.why.launcher': 'Лаунчер этой игры не установлен', 'launch.why.saves': 'Сейчас восстанавливаются сохранения: подождите минуту', 'launch.why.unknown': 'Hex не знает, чем её запустить: откройте игру в её лаунчере', 'launch.why.file': 'Файл игры не найден: диск отключён или игру удалили', 'launch.why.denied': 'Windows не разрешила запуск',
   'stage.label': 'Запуск «{t}»', 'stage.needsYou': '{app} ждёт вас: его окно открыто', 'stage.welcome': 'С возвращением · {time} в игре',
   'stage.preGame': 'Нажмите «Играть» в лаунчере игры', 'stage.preSteam': 'Подтвердите запуск в окне Steam',
   // info
@@ -2153,7 +2153,7 @@ const en = {
   'det.mute': 'Unmute', 'det.unmute': 'Mute', 'det.volume': 'Volume', 'det.close': 'Close', 'det.play': 'Play', 'det.pause': 'Pause', 'det.openInBrowser': 'Open in browser', 'det.noPlay': 'The built-in player could not play this trailer.',
   'det.hint': 'Down: details',
   'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.closing': 'Closing...', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start',
-  'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.file': 'The game file was not found: the drive is not connected or the game was removed', 'launch.why.denied': 'Windows did not allow the start',
+  'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.saves': 'Saves are being restored: wait a minute', 'launch.why.unknown': 'Hex does not know what starts it: open the game in its launcher', 'launch.why.file': 'The game file was not found: the drive is not connected or the game was removed', 'launch.why.denied': 'Windows did not allow the start',
   'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
   'stage.preGame': 'Press Play in the game\'s launcher', 'stage.preSteam': 'Confirm the launch in Steam\'s window',
   'info.time': 'Time played', 'info.timeHex': 'Played via Hex', 'info.timeIn': 'Time in {s}', 'info.timePlaynite': 'Playnite and Hex', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
