@@ -3261,7 +3261,6 @@ export const texts = {
 
 // what macOS and Linux say otherwise
 export const mac = {
-  'upd.refusedText': '{v} sürümü için macOS izni gerekiyor. Hâlâ Hex {c} sürümü var ve eskisi gibi çalışıyor.',
   'set.lang.auto': 'macOS ile aynı',
   'set.w.autostart': 'Sistemle birlikte başlat',
   'wz.win.auto': 'Sistemle birlikte başlat',
@@ -3285,6 +3284,7 @@ export const mac = {
   'dl.pauseNote': 'Duraklatılmışken {app} kapalı kalır',
   'pr.h.admin': 'Yalnızca sen karar verirsin, macOS penceresinde. O pencere hepsinin üstündedir.',
   'md.reveal': 'Finder\'da göster',
+  'upd.refusedText': '{v} sürümü için macOS izni gerekiyor. Hâlâ Hex {c} sürümü var ve eskisi gibi çalışıyor.',
 };
 export const linux = {
   'set.lang.auto': 'Sistemle aynı',

@@ -544,7 +544,7 @@ mod tests {
         assert!(s.total_ram_bytes().unwrap() > 1 << 30);
         assert!((-14 * 60..=14 * 60).contains(&s.utc_offset_min().unwrap()));
         assert!(s.os_line().starts_with("macOS "));
-        assert!(matches!(s.language(), "ru" | "en"));
+        assert!(hex_core::Lang::ALL.iter().any(|l| l.code() == s.language()));
         assert!(s.free_bytes(Path::new("/")).unwrap() > 0);
     }
 

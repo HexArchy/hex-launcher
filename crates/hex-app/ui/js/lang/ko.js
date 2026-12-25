@@ -3262,7 +3262,6 @@ export const texts = {
 
 // what macOS and Linux say otherwise
 export const mac = {
-  'upd.refusedText': '버전 {v}에는 macOS의 권한이 필요합니다. 지금은 Hex {c} 그대로이며 이전처럼 작동합니다.',
   'set.lang.auto': 'macOS와 동일',
   'set.w.autostart': '시스템 시작 시 실행',
   'wz.win.auto': '시스템 시작 시 실행',
@@ -3286,6 +3285,7 @@ export const mac = {
   'dl.pauseNote': '일시 정지하는 동안 {app} 앱은 종료되어 있습니다',
   'pr.h.admin': '결정은 직접 해야 합니다. macOS 창에서 응답하세요. 다른 모든 창 위에 있습니다.',
   'md.reveal': 'Finder에서 보기',
+  'upd.refusedText': '버전 {v}에는 macOS의 권한이 필요합니다. 지금은 Hex {c} 그대로이며 이전처럼 작동합니다.',
 };
 export const linux = {
   'set.lang.auto': '시스템과 동일',

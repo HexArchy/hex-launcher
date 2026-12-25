@@ -3261,7 +3261,6 @@ export const texts = {
 
 // what macOS and Linux say otherwise
 export const mac = {
-  'upd.refusedText': 'Version {v} braucht die Erlaubnis von macOS. Du hast weiterhin Hex {c}, es funktioniert wie bisher.',
   'set.lang.auto': 'Wie in macOS',
   'set.w.autostart': 'Mit dem System starten',
   'wz.win.auto': 'Mit dem System starten',
@@ -3285,6 +3284,7 @@ export const mac = {
   'dl.pauseNote': 'Während der Pause bleibt {app} geschlossen.',
   'pr.h.admin': 'Nur du entscheidest, im Fenster von macOS. Es liegt über allen anderen.',
   'md.reveal': 'Im Finder zeigen',
+  'upd.refusedText': 'Version {v} braucht die Erlaubnis von macOS. Du hast weiterhin Hex {c}, es funktioniert wie bisher.',
 };
 export const linux = {
   'set.lang.auto': 'Wie im System',

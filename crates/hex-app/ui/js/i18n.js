@@ -1475,7 +1475,7 @@ const ru = {
   'night.title': 'Больше ничего не загружается', 'night.sleep': 'Компьютер уснёт через {n} с', 'night.shutdown': 'Компьютер выключится через {n} с', 'night.any': 'Любая кнопка отменит это',
   'night.off.sleep': 'Компьютер не уснёт', 'night.off.shutdown': 'Компьютер не выключится',
   'note.done': 'Загружено, можно играть: {title}', 'note.doneMore': 'Загружено, можно играть: {title} и ещё {n}', 'note.doneOne': 'Загружено, можно играть', 'note.doneMany': 'Загружено несколько игр, можно играть',
-  'set.n.updates': 'Сообщать и об обновлениях игр',
+  'set.n.updates': 'Сообщать об обновлениях игр',
   'cut.row': 'Ярлык на рабочем столе', 'cut.hint': 'Запускает игру через Hex Launcher', 'cut.made': 'На рабочем столе появился ярлык «{name}»', 'cut.fail': 'Не удалось создать ярлык', 'cut.gone': 'Этой игры больше нет в библиотеке',
   // "install the launcher of this store" (getlauncher.js)
   'gl.need': 'Для этой игры нужен {app}. Установить?', 'gl.ask': 'Установить {app}?', 'gl.needPage': 'Нужен {app}. Открыть его сайт?',
@@ -1509,7 +1509,7 @@ const en = {
   'night.title': 'Nothing is downloading any more', 'night.sleep': 'The computer sleeps in {n} s', 'night.shutdown': 'The computer shuts down in {n} s', 'night.any': 'Any button stops it',
   'night.off.sleep': 'The computer stays awake', 'night.off.shutdown': 'The computer stays on',
   'note.done': 'Ready to play: {title}', 'note.doneMore': 'Ready to play: {title} and {n} more', 'note.doneOne': 'A download is finished, ready to play', 'note.doneMany': 'Several games are ready to play',
-  'set.n.updates': 'Tell me about game updates too',
+  'set.n.updates': 'Tell me about game updates',
   'cut.row': 'Shortcut on the desktop', 'cut.hint': 'Starts the game through Hex Launcher', 'cut.made': 'The shortcut "{name}" is on the desktop', 'cut.fail': 'Could not make the shortcut', 'cut.gone': 'This game is no longer in the library',
   // "install the launcher of this store" (getlauncher.js)
   'gl.need': '{app} is needed for this game. Install it?', 'gl.ask': 'Install {app}?', 'gl.needPage': '{app} is needed. Open its site?',
