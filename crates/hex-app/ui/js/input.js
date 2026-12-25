@@ -2,7 +2,7 @@
 import { api, onBackendEvent } from './ipc.js';
 import { unitPx } from './scale.js';
 import { onBattery } from './power.js';
-import { state, set, subscribe, settingsFrom, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
+import { state, set, subscribe, settingsFrom, placeNow, knowsPlace, leavePage, backToOverlay, inTray, feature, isChild } from './state.js';
 import { isJoinCard, isJoinFocused, focusJoinCard, joinCardCommand, stepAside } from './parts/joincard.js';
 import { isMenuOpen, menuCommand, blurMenu, openMenu, closeMenu } from './parts/menu.js';
 import { isSheetOpen, sheetCommand } from './parts/filtersheet.js';
@@ -69,6 +69,10 @@ export function mountPadCursor(root) {
 export function mountInput(v) {   // v: the mounted views by name
   const root = document.documentElement;
   mountPadCursor(root);
+  knowsPlace(() => {
+    const o = state.overlay, at = o && (o === 'settings' || !NO_MENU.includes(o)) && v[o].here(), row = document.querySelector(`#${o} .st-row.on`);
+    return at ? { overlay: o, at: { ...at, keep: true, line: row && row.dataset.key } } : null;   // false: a picture is open, something is being moved
+  });
 
   const zones = () => ZONES[state.screen] || [];
   /** Empty while the view it belongs to is still on its way (lazy.js). */
@@ -192,12 +196,12 @@ export function mountInput(v) {   // v: the mounted views by name
     if (cmd === 'filters' && canGoNext()) return goToNext();
     if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
     if (cmd === 'settings' && state.overlay && !NO_MENU.includes(state.overlay)) {   // the menu, and Back from it is here again
-      const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
-      if (at) { settingsFrom('menu', null, { ...at, keep: true, line: row && row.dataset.key }); return true; }   // false: a picture is open, something is being moved
+      const here = placeNow();
+      if (here) { settingsFrom('menu', null, here.at); return true; }
     }
     if (cmd === 'search' && SEARCHED.includes(state.overlay)) {
-      const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
-      if (at) { set({ overlay: 'search', searchFrom: { overlay: state.overlay, at: { ...at, keep: true, line: row && row.dataset.key } } }); return true; }
+      const here = placeNow();
+      if (here) { set({ overlay: 'search', searchFrom: here }); return true; }
     }
     if (cmd === 'prefs') return toSettings();
     if (state.overlay === 'wizard') return v.wizard.command(cmd);

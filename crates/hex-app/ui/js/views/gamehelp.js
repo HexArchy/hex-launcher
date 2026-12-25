@@ -2,7 +2,7 @@
 // game page. Asked for only when it opens; what exists is found by src/gamehelp.rs.
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById, returnTo } from '../state.js';
 import { t, plural, locale } from '../i18n.js';
 import { tlang } from '../trophies.js';
 import { onNetworkBack } from '../offline.js';
@@ -10,12 +10,16 @@ import { createRows } from '../parts/rows.js';
 import { emptyPage } from '../parts/empty.js';
 import { openPlace, phoneFor, SEARCH_HOST } from '../gamehelp.js';
 
-export const openGameHelp = (id) => set({ manageId: id, overlay: 'gamehelp' });
+let from = null;   // the screen the system menu was opened over: Back returns there, and to the game it was about
+export function openGameHelp(id, place = null) {
+  if (!place || place.overlay !== 'gamehelp') from = place && { place, manageId: state.manageId };
+  set({ manageId: id, overlay: 'gamehelp' });
+}
 
 const about = (p) => (p.count == null ? p.host : t(p.ru ? 'help.steamRu' : 'help.steamEn', { n: p.count.toLocaleString(locale()), w: plural('u.guide', p.count) }));
 
 export function mountGameHelp(root) {
-  const leave = () => set({ overlay: null });
+  const leave = () => { const to = from; from = null; if (to) returnTo(to.place, { manageId: to.manageId }); else set({ overlay: null }); };
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: leave }, ico('back'));
   const title = h('h1', { class: 'st-title' }, t('help.title'));
   const sub = h('p', { class: 'st-sub' });

@@ -8,9 +8,11 @@ globalThis.setInterval = (...a) => every(...a).unref();
 const ui = '../../crates/hex-app/ui/js/';
 location.hash = '#home&nonotes';
 const { api } = await import(ui + 'ipc.js');
-const { state } = await import(ui + 'state.js');
+const { h } = await import(ui + 'dom.js');
+const { state, placeNow, knowsPlace } = await import(ui + 'state.js');
 const { setLang } = await import(ui + 'i18n.js');
 const { openCouch, couchCommand, couchHints, isCouchOpen, outputNames } = await import(ui + 'parts/couch.js');
+const { mountGameHelp, openGameHelp } = await import(ui + 'views/gamehelp.js');
 const { quitGame } = await import(ui + 'actions.js');
 const { createInfoCard } = await import(ui + 'parts/infocard.js');
 Object.assign(Object.getPrototypeOf(app), { animate: () => ({ cancel() {} }), scrollIntoView() {}, contains: () => false });
@@ -98,6 +100,46 @@ test('a game that is being closed has no way back in the system menu', async () 
   couchCommand('back');
   Object.assign(api, was);
   state.gameWindows = {};
+});
+
+test('Left on the running game leaves the menu, Right opens what else can be done with it', async () => {
+  const was = { couchStatus: api.couchStatus, gameWindow: api.gameWindow }, id = state.games[0].id;
+  Object.assign(api, { couchStatus: async () => ({ audio: { volume: 5, muted: false, outputs: [] }, power: {} }), gameWindow: async () => true, couchVolume: async () => {} });
+  Object.assign(state, { running: { [id]: 'running' }, gameWindows: { [id]: true } });
+  openCouch();
+  await settle();
+  assert.match(app.querySelector('.cm-go').innerHTML + app.querySelector('.cm-go').className, /cm-more/, 'the row acts at once: no arrow');
+  couchCommand('left', true);
+  assert.ok(isCouchOpen(), 'a held Left never leaves');
+  couchCommand('right');
+  assert.equal(title(), state.games[0].title);
+  couchCommand('left');
+  assert.deepEqual([title(), isCouchOpen()], [undefined, true], 'one step back');
+  couchCommand('down');
+  for (let i = 0; i < 3; i++) couchCommand('left');
+  assert.ok(isCouchOpen(), 'the volume keeps Left, also at 0');
+  couchCommand('up');
+  couchCommand('left');
+  assert.equal(isCouchOpen(), false);
+  Object.assign(api, was);
+  Object.assign(state, { running: {}, gameWindows: {} });
+});
+
+test('guides opened over a screen lead back to it, and to the game it was about', async () => {
+  const place = { overlay: 'manage', at: { opts: true, keep: true, line: 'saves' } }, other = state.games[1].id;
+  knowsPlace(() => (state.overlay ? place : null));
+  const view = mountGameHelp(h('div'));
+  Object.assign(state, { overlay: 'manage', manageId: other });
+  openGameHelp(state.games[0].id, placeNow());
+  await settle();
+  assert.deepEqual([state.overlay, state.manageId], ['gamehelp', state.games[0].id]);
+  view.command('back');
+  assert.deepEqual([state.overlay, state.manageId, state.overlayAt], ['manage', other, place.at]);
+  openGameHelp(other);   // from the menu of the game: to where that was
+  await settle();
+  view.command('back');
+  assert.equal(state.overlay, null);
+  knowsPlace(() => null);
 });
 
 test('an output is called by its device, the driver only where two would read the same', () => {

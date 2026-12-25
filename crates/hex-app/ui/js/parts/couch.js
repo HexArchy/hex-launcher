@@ -4,7 +4,7 @@
 import { h, ico } from '../dom.js';
 import { api } from '../ipc.js';
 import { t, locale } from '../i18n.js';
-import { state, set, subscribe, gameById, isChild } from '../state.js';
+import { state, set, subscribe, gameById, isChild, placeNow } from '../state.js';
 import { clockText, fmtDur, percent } from '../util.js';
 import { closeMenu } from './menu.js';
 import { isStageOpen } from './stage.js';
@@ -114,7 +114,7 @@ const leaveTo = (run) => () => { const id = gameId; closeCouch(); run(id); };
 function gameRows() {
   return [
     ...(canReturn(gameId) ? [row('back', 'play', t('play.back'), leaveTo(returnToGame))] : []),
-    ...(isChild() ? [] : [row('help', 'search', t('help.title'), leaveTo(openGameHelp))]),   // it leads to the open web
+    ...(isChild() ? [] : [row('help', 'search', t('help.title'), () => { const from = placeNow(); leaveTo((id) => openGameHelp(id, from))(); })]),   // it leads to the open web
     ...(isOutside(gameId) ? [] : [row('quit', 'close', t('play.quit'), leaveTo((id) => import('../actions.js').then((m) => m.quitGame(id))))]),
   ];
 }
@@ -124,7 +124,8 @@ function gameRow() {
   const there = canReturn(gameId), behind = gameRows().filter((r) => r.key !== 'back').length > 0, title = gameById(gameId).title;
   if (!there && !behind) return [];
   const more = () => show('game');
-  const go = behind ? h('span', { class: 'cm-go', onclick: (e) => { e.stopPropagation(); more(); } }, ico('chevron')) : null;
+  // the arrow opens a page; a row that acts at once has its other actions behind the dots, as everywhere
+  const go = behind ? h('span', { class: 'cm-go' + (there ? ' cm-more' : ''), onclick: (e) => { e.stopPropagation(); more(); } }, ico(there ? 'dots' : 'chevron')) : null;
   // the picture of a pad stands above for the battery of the controller, so the way back says what it does
   const r = there ? row('game', 'play', t('play.back'), leaveTo(returnToGame), go) : row('game', 'pad', title, more, go);
   if (there) { r.el.setAttribute('aria-label', t('play.back') + ': ' + title); r.el.querySelector('.cm-l').append(h('span', { class: 'cm-n' }, title)); }
@@ -302,7 +303,8 @@ export const toggleCouch = () => { if (open) closeCouch(); else openCouch(); ret
 export function couchCommand(cmd, repeat) {
   if (cmd === 'system') { if (!repeat) closeCouch(); return true; }
   const r = rows[idx];
-  if (cmd === 'back' || (cmd === 'left' && !repeat && !(view in ICON) && !(r && r.side))) { if (view === 'main') closeCouch(); else show('main', view); return true; }
+  if (cmd === 'back' || (cmd === 'left' && !repeat && !(view in ICON) && !(r && r.side && !r.more))) {   // only a row with a value (volume, timer) keeps Left: the row of the game has something behind it to the right
+    if (view === 'main') closeCouch(); else show('main', view); return true; }
   if (cmd === 'up' || cmd === 'down') {   // round like every menu: the power rows are one Up away; held down it stops at the end
     const to = idx + (cmd === 'up' ? -1 : 1);
     focusRow(repeat ? to : (to + rows.length) % rows.length);

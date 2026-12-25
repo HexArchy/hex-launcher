@@ -158,6 +158,10 @@ export function returnTo({ overlay, at }, more = {}) {
   set({ ...more, overlay, overlayAt: at });
   if (at && at.keep) setTimeout(() => { if (state.overlayAt === at) state.overlayAt = null; }, 0);
 }
+let place = () => null;
+export const knowsPlace = (fn) => { place = fn; };
+/** What `returnTo` needs to come back to the open overlay; null: none is open, or it cannot be left like that (js/input.js). */
+export const placeNow = () => place();
 /** For an overlay that opens: where its focus goes, once. */
 export function takeOverlayAt() { const at = state.overlayAt; state.overlayAt = null; return at; }
 /** The overlay comes back from the menu that Start opened over it: what it was left with (`here` of its view and the row in focus), or null. */
