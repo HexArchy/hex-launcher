@@ -81,6 +81,9 @@ export const api = {
   launchGiveUp: (id) => call('launch_give_up', { id }),
   /** "Start without Galaxy" (after the `stage` event `late`). */
   playDirect: (id) => call('play_direct', { id }),
+  /** What may keep an Xbox game from starting: 'gone', 'services' (Gaming Services are missing) or null. */
+  xboxTrouble: (id) => call('xbox_trouble', { id }),
+  openGamingServices: () => call('open_gaming_services'),
   // launch screen (src/stage.rs)
   stageBegin: (id, away) => call('stage_begin', { id, away: !!away }),
   stageHandoff: () => call('stage_handoff'),
