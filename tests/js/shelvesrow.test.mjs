@@ -21,7 +21,7 @@ test('the confirmation: hidden games are a number, six names at most, a collecti
 
 test('nothing happens before the yes, then the row is gone until the change is taken back', async () => {
   await open('store-steam');
-  assert.equal(row().querySelector('.st-l').textContent, 'Полки из Steam');
+  assert.equal(row().querySelector('.st-l').textContent, 'Коллекции и избранное из Steam');
   assert.equal(row().querySelector('.st-d').textContent, 'Избранное 3, скрытые 5, коллекции 8');
   let taken = 0;
   const take = api.steamShelvesTake;
