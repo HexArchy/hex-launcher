@@ -23,7 +23,7 @@
 
 /* language tiles */
 .wz-langs { margin-top: calc(22 * var(--u)); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: max-content; gap: calc(26 * var(--u)); }
-.wz-lang { min-width: calc(440 * var(--u)); white-space: nowrap; height: calc(130 * var(--u)); border-radius: calc(32 * var(--u)); padding: 0 calc(48 * var(--u)); display: flex; align-items: center; justify-content: space-between;
+.wz-lang { min-width: calc(440 * var(--u)); white-space: nowrap; height: calc(130 * var(--u)); border-radius: calc(32 * var(--u)); padding: 0 calc(48 * var(--u)); display: flex; align-items: center; justify-content: space-between; gap: calc(20 * var(--u));
   font-size: calc(46 * var(--ut)); font-weight: 400; background: rgba(255, 255, 255, .08); transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease; }
 .wz-lang.other { background: none; color: rgba(255, 255, 255, max(.82, var(--dim))); }
 .wz-lang.sel { background: rgba(255, 255, 255, .2); }
