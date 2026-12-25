@@ -280,12 +280,10 @@ export function mountStorePage(root) {
     if (!page) return [];
     const own = page.ownership && page.ownership.owned, steam = isSteamKey(page.key);
     const list = [];
-    if (!own && steam) {
-      list.push({ label: page.inWishlist ? t('store.removeWish') : t('store.addWish'), run: () => doWish() });
-      list.push({ label: page.ignored ? t('store.menu.unignore') : t('store.menu.ignore'), run: () => toggleIgnored() });
-    }
+    if (gift && steam) list.push({ label: page.inWishlist ? t('store.removeWish') : t('store.addWish'), run: () => doWish() });   // otherwise it is the main button
     const u = storeUrl(page.key);
     if (u) list.push({ label: t('store.menu.web'), run: () => openExternal(u) });
+    if (!own && steam) list.push({ label: page.ignored ? t('store.menu.unignore') : t('store.menu.ignore'), run: () => toggleIgnored() });
     if (!own && !isChild()) list.push({ label: t('rk.place'), run: () => set({ overlay: 'search', overlayAt: { paste: true } }) });
     return list;
   }
