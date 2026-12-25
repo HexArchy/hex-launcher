@@ -19,7 +19,7 @@ import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, cachedScrollers, MARK } from './nav.js';
 import { mountTouch } from './touch.js';
-import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
+import { followSoon, offMark, strayFocus, tabInside } from './parts/a11y.js';
 import { padKindOf, confirmsRight, createPads, pacer, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
 import { goToNext, canGoNext } from './undo.js';
@@ -84,7 +84,7 @@ export function mountInput(v) {   // v: the mounted views by name
     return true;
   }
   // while a top zone holds the DOM focus, the content ring is off (one ring at a time)
-  const syncZone = () => root.classList.toggle('in-zone', zoneIndex() >= 0);
+  const syncZone = () => { const zone = zoneIndex() >= 0; root.classList.toggle('in-zone', zone); root.classList.toggle('off-mark', !zone && !!offMark()); };   // off-mark: Tab has gone on from the marked thing
   document.addEventListener('focusin', syncZone);
   document.addEventListener('focusout', () => setTimeout(syncZone, 0));
   const leaveZone = () => { const ae = document.activeElement; if (ae && ae !== document.body) ae.blur(); };

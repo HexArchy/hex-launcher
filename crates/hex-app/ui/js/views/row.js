@@ -78,8 +78,15 @@ export function createRow({ onPick, onActivate, onMenu }) {
   dragSteps(el, { pitch: () => PITCH * unitPx(), step: (d) => { const n = Math.max(0, Math.min(entries.length - 1, _focus + d)); if (n !== _focus) onPick(n, false); } });
 
   const idxOf = (tg) => { const b = tg.closest('.tile'); return b ? +b.dataset.i : -1; };
-  el.addEventListener('click', (e) => { const i = idxOf(e.target); if (i >= 0) onPick(i, true); });
-  el.addEventListener('dblclick', (e) => { const i = idxOf(e.target); if (i >= 0) onActivate(i); });
+  // The first click slides the row: under the second one lies another tile, or none. A double click means the tile it began on.
+  let begun = -1;
+  el.addEventListener('click', (e) => {
+    if (e.detail > 1) return;
+    const i = idxOf(e.target);
+    begun = i === _focus ? -1 : i;   // the big tile has started with the first click
+    if (i >= 0) onPick(i, true);
+  });
+  el.addEventListener('dblclick', () => { if (begun >= 0) onActivate(begun); begun = -1; });
   el.addEventListener('contextmenu', (e) => { const i = idxOf(e.target); if (i >= 0) { e.preventDefault(); onMenu(i, e); } });
 
   return { el, setEntries, layout, count: () => entries.length };
