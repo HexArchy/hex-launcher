@@ -404,10 +404,8 @@ impl Store {
             n += 1;
         };
         let dest = dir.join(&file);
-        if let Err(e) = std::fs::write(&dest, bytes) {
-            let _ = std::fs::remove_file(&dest);
-            return Err(e.into());
-        }
+        // the library must never name a picture that a power cut left empty
+        hex_platform::files::replace(&dest, bytes)?;
         Ok(Picture { file, width, height, sha: Some(sha_of(bytes)) })
     }
 

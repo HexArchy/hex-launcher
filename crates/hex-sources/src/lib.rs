@@ -25,6 +25,7 @@ pub mod riot;
 pub mod rockstar;
 pub mod sqlite;
 pub mod steam;
+pub mod steamtwin;
 pub mod thirdparty;
 pub mod ubisoft;
 pub mod util;

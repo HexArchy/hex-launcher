@@ -286,7 +286,7 @@ async function leaks(answers) {
 
 /** The answers of one game come at once, as from the disk: what is measured is the page, not the waiting. */
 async function info(answers) {
-  const rows = uis.map(() => []), asks = ['get_game_details', 'get_game_reviews', 'get_game_news', 'game_sessions', 'media_game', 'get_trophies', 'get_trophy_pins', 'game_note', 'get_pcgw', 'get_friends'];
+  const rows = uis.map(() => []), asks = ['get_game_details', 'get_game_reviews', 'get_game_news', 'game_sessions', 'media_game', 'get_trophies', 'get_trophy_pins', 'game_note', 'get_pcgw'];
   for (let v = 0; v < uis.length; v++) {
     await open(v, null, 1);
     answers[v] = { ...answers[v], ...await page.js(`(async () => { const { mockInvoke } = await import('/mock.js'), id = JSON.parse(__p.rec.get_library).games.find((g) => g.source === 'steam' && g.installed).id, r = {}; for (const c of ${JSON.stringify(asks)}) r[c] = JSON.stringify(await mockInvoke(c, { id, lang: 'russian' })) ?? 'null'; return r; })()`) };

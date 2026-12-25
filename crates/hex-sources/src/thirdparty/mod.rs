@@ -367,12 +367,13 @@ impl Choices {
 
     pub fn set(&self, group: &str, launcher: &str) -> Result<(), SourceError> {
         let Some(f) = &self.file else { return Ok(()) };
-        let mut m = self.read();
+        // one that is held right now is not an empty one: the other choices would go
+        let mut m: BTreeMap<String, String> = match std::fs::read(f) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            r => r.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(),
+        };
         m.insert(group.to_string(), launcher.to_string());
-        let tmp = f.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&m).map_err(|e| SourceError::Other(e.to_string()))?)?;
-        std::fs::rename(&tmp, f)?;
-        Ok(())
+        Ok(hex_platform::files::replace(f, &serde_json::to_vec_pretty(&m).map_err(|e| SourceError::Other(e.to_string()))?)?)
     }
 }
 

@@ -53,6 +53,8 @@ try {
   [void]$sb.AppendLine('Launcher logos are from Simple Icons v16.40.0 (https://simpleicons.org, CC0 1.0); they only name each store, and the')
   [void]$sb.AppendLine('trademarks belong to their owners. Game pictures it shows are fetched on your PC from the')
   [void]$sb.AppendLine('image servers of the stores you already use (or taken from your own launchers) and stay on your PC.')
+  [void]$sb.AppendLine('Facts about games are fetched on your PC and are not part of this package: Wikidata (CC0 1.0), Wikipedia (CC BY-SA 4.0),')
+  [void]$sb.AppendLine('PCGamingWiki (CC BY-NC-SA 3.0). Hex Launcher is not affiliated with Valve or any other store.')
   [void]$sb.AppendLine('')
   [void]$sb.AppendLine('The Microsoft Edge WebView2 runtime is not part of this package; it is a Windows component installed by Microsoft.')
   [void]$sb.AppendLine('Only if it does not start on a PC, Hex Launcher offers to download Microsoft''s "WebView2 Runtime (Fixed Version)" 159.0.4402.55')

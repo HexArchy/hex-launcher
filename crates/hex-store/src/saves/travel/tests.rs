@@ -123,7 +123,7 @@ impl Pc<'_> {
             }
         };
         let may_write = || !self.running.get();
-        let env = Env { free: &|_| Some(u64::MAX), may_write: &may_write, fault: &fault };
+        let env = Env { free: &|_| Some(u64::MAX), may_write: &may_write, away: &|_| false, fault: &fault };
         let uid = || {
             self.w.ids.set(self.w.ids.get() + 1);
             // no order in them
@@ -472,7 +472,7 @@ fn an_older_backup_restored_on_one_pc_is_a_step_forward() {
     a.to(&c);
     c.take();
     let locs = [Loc::folder(&a.dir)];
-    let env = Env { free: &|_| None, may_write: &|| true, fault: &no_fault };
+    let env = Env { free: &|_| None, may_write: &|| true, away: &|_| false, fault: &no_fault };
     let req = Request { game_id: GAME, title: "Game", kind: Kind::Manual, locs: &locs, keep: 5, allow_large: false };
     let Outcome::Done(m) = a.store.backup(&req, &a.guard, &env).unwrap() else { panic!() };
     a.play("two", 1);
@@ -1073,7 +1073,7 @@ fn an_answer_that_fails_again_and_again_keeps_the_older_choices() {
                     Ok(())
                 }
             };
-            let env = Env { free: &|_| Some(u64::MAX), may_write: &|| true, fault: &fault };
+            let env = Env { free: &|_| Some(u64::MAX), may_write: &|| true, away: &|_| false, fault: &fault };
             Kit { env: &env, ..*k }.choose(r, &token, true)
         });
         assert!(r.is_err());
@@ -1218,7 +1218,7 @@ fn life(seed: u64, steps: usize) {
                     p.with(|k, x| k.look(x)).unwrap();
                     note(&mut truth, &mut at);
                     let id = b[r.n(b.len() as u64) as usize].id.clone();
-                    let env = Env { free: &|_| None, may_write: &|| true, fault: &no_fault };
+                    let env = Env { free: &|_| None, may_write: &|| true, away: &|_| false, fault: &no_fault };
                     p.store.restore(GAME, &id, &p.guard, &env).unwrap();
                     if p.tree() != truth.trees[at[i]] {
                         at[i] = truth.add(p.tree(), &[at[i]]);
@@ -1259,7 +1259,7 @@ fn life(seed: u64, steps: usize) {
                 p.power.set(None);
                 if done.is_err() {
                     // the next start undoes or finishes it
-                    let env = Env { free: &|_| None, may_write: &|| true, fault: &no_fault };
+                    let env = Env { free: &|_| None, may_write: &|| true, away: &|_| false, fault: &no_fault };
                     p.store.recover(GAME, &p.guard, &env).unwrap();
                 }
                 let now = p.tree();
