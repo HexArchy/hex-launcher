@@ -41,6 +41,13 @@ test('also finds', () => {
   assert.equal(search('grand theft').length, 3);
 });
 
+test('a short word in Cyrillic counts beside the rest of the title, never alone', () => {
+  const list = ['Rocket League', 'Red Dead Redemption 2', 'Alan Wake 2', 'Black Myth: Wukong', 'Dead Space', 'Dead Island 2', 'Dead Cells', 'League of Legends', 'Wildermyth', 'Redout', 'Alba: A Wildlife Adventure'].map((title) => ({ title }));
+  const find = (q) => searchTitles(q, list, (a, b) => a.title.localeCompare(b.title)).map((g) => g.title);
+  for (const [q, want] of Object.entries({ 'рокет лига': 'Rocket League', 'ред дед': 'Red Dead Redemption 2', 'ред дед 2': 'Red Dead Redemption 2', 'алан вейк': 'Alan Wake 2', 'блэк мит': 'Black Myth: Wukong', 'дед спейс': 'Dead Space' })) assert.deepEqual(find(q), [want], q);
+  for (const q of ['мит', 'вейк', 'дед', 'лига рокет', 'дед мит', 'алан дед', 'ред дед 3']) assert.deepEqual(find(q), [], q);
+});
+
 test('sure hits alone: no title that only sounds like it', () => {
   const sure = (q) => searchTitles(q, games, () => 0, true).map((g) => g.title);
   assert.ok(search('аккаунт').includes('Counter-Strike 2'));
