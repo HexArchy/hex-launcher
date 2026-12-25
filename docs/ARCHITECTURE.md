@@ -1057,7 +1057,7 @@ more settings of `localconfig.vdf` and changes one.
 ## Hex over a running game
 
 Not offered yet: `READY` in `hex-app/src/overlay/ingame.rs` is off until the trial over real games is answered (`hex-play/examples/overlay_trial.rs`, by hand), and `FOCUS` beside it is the trial's second question. Off: the feature `ingame` is
-false, no row is there and nothing starts. With it, `docs/privacy.md` needs a sentence.
+false, no row is there and nothing starts. With it, `docs/privacy.md` needs a sentence: Steam is asked at a press of "join" or "invite" only, and an invitation goes to the clipboard of this PC.
 
 * **Way.** `frames.rs` starts the same helper for the overlay, for the numbers or for both, and never beside a protection against cheating, whatever is set. The helper gets lines of JSON besides the process numbers (`hex-play/src/wire.rs`): `setup` (settings and
   every word it shows), `page` (cards and buttons) and `answer` (what became of a join or an invitation), and says what was chosen. It knows no texts, no launcher and no account number of a friend. Each choice runs through the same function as the command of the page, and through `family::may`.
