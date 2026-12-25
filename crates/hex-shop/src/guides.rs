@@ -258,6 +258,8 @@ const LAUNCHER_GAMES: &[(&str, Id)] = &[
     ("World of Warcraft", Id::Item(131_007)),
     ("World of Warcraft Classic", Id::Item(65_056_983)),
     ("World of Warcraft Classic Era", Id::Item(65_056_983)),
+    ("World of Warcraft Classic Anniversary", Id::Item(65_056_983)),
+    ("World of Warcraft Classic Titan Reforged", Id::Item(65_056_983)),
     ("Hearthstone", Id::Item(8_262_784)),
     ("StarCraft", Id::Item(165_929)),
     ("StarCraft II", Id::Item(239_288)),
@@ -267,6 +269,7 @@ const LAUNCHER_GAMES: &[(&str, Id)] = &[
     ("Diablo III", Id::Item(244_030)),
     ("Diablo IV", Id::Steam(2_344_520)),
     ("Diablo Immortal", Id::Item(58_217_063)),
+    ("Overwatch", Id::Steam(2_357_570)),
     ("Overwatch 2", Id::Steam(2_357_570)),
     ("Warcraft III: Reforged", Id::Item(58_202_883)),
     ("Warcraft Rumble", Id::Item(111_820_912)),
@@ -524,6 +527,11 @@ fn find(http: &dyn Http, id: Id) -> Result<Option<(String, Value)>, NetError> {
         .min_by_key(|i| all.get(i.as_str()).map(|e| (!ids_of(e, "P31").iter().any(|c| c == VIDEO_GAME), claims(e, "P1733").len())))
         .cloned();
     Ok(best.and_then(|i| all.get_mut(&i).map(Value::take).map(|e| (i, e))))
+}
+
+/// The Wikidata item of a game (`Q131007`), chosen as for its guides. `Ok(None)`: no item carries the number.
+pub fn item_of(http: &dyn Http, id: Id) -> Result<Option<String>, NetError> {
+    Ok(find(http, id)?.map(|(item, _)| item))
 }
 
 fn read_facts(http: &dyn Http, id: Id) -> Result<Facts, NetError> {
@@ -890,6 +898,8 @@ mod tests {
     fn titles_of_launchers_and_the_search() {
         assert_eq!(known_id("VALORANT"), known_id("Valorant™"));
         assert_eq!(known_id("Overwatch® 2"), Some(Id::Steam(2_357_570)));
+        assert_eq!(known_id("Overwatch"), known_id("Overwatch 2"));
+        assert_eq!(known_id("World of Warcraft Classic Anniversary"), known_id("World of Warcraft Classic"));
         assert_eq!(known_id("My own thing"), None);
         assert_eq!(search_url("A & B™", None, false), "https://duckduckgo.com/?q=A%20%26%20B%20guide%20walkthrough");
         assert!(search_url("A", Some("Fin\nal \"boss\""), false).ends_with("A%20achievement%20%22Final%20boss%22%20how%20to%20get"));

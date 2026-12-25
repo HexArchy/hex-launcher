@@ -216,7 +216,7 @@ pub async fn shop_wishlist_add(app: AppHandle, key: String, title: String) -> Cm
 #[tauri::command]
 pub async fn shop_wishlist_remove(app: AppHandle, key: String) -> CmdResult<()> {
     let a = app.clone();
-    blocking(move || shop(&a).wishlist_remove(&key)).await?;
+    blocking(move || shop(&a).wishlist_remove(&key)).await??;
     emit_changed(&app, "wishlist");
     Ok(())
 }

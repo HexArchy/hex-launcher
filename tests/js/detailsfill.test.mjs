@@ -106,6 +106,44 @@ test('asked ahead, the page asks no second time; without a network nothing is as
   assert.deepEqual(asked.filter(([c]) => c === 'get_game_details').map(([, a]) => a.id), ['steam:77']);
 });
 
+test('a game of the family says so beside its store, any other nothing', async () => {
+  const p = open(true, () => about('words'));
+  await sleep(30);
+  assert.doesNotMatch(p.det.el.querySelector('.about').textContent, /from your family/);
+  p.end();
+  const f = open(true, () => about('words'));
+  f.game.family = true;
+  await sleep(30);
+  assert.match(f.det.el.querySelector('.about').textContent, /Steam · from your family/);
+  f.end();
+});
+
+test('who plays this game comes from the friends list, and only while it is on', async () => {
+  const dota = { title: 'Dota 2', appid: 570 };
+  const person = (key, more) => ({ key, name: key, state: 'online', gamePlatform: 'steam', join: null, accounts: [], ...more });
+  let view = { enabled: true, people: [] };
+  const p = open(true, () => about('words'), { friends_get: () => view }), id = p.game.id;
+  const here = { title: 'G', appid: +id.split(':')[1] };
+  const cards = () => p.det.el.querySelector('.friends').querySelectorAll('.friend');
+  await sleep(30);
+  assert.equal(cards().length, 0, 'nobody plays: no block');
+  const again = async (v) => { view = v; p.det.open(p.game); await sleep(30); };
+  await again({ enabled: true, people: [person('steam:1', { game: here }), person('xbox:2', { game: { title: p.game.title }, gamePlatform: 'xbox', join: 'xbox:2' }), person('steam:3', { game: dota }), person('steam:4', { game: null })] });
+  assert.equal(cards().length, 2, 'another game and no game are not shown');
+  assert.match(cards()[0].textContent, /Steam/);
+  assert.match(cards()[1].textContent, /You can join/);
+  cards()[1].click();
+  assert.equal(state.overlay, 'friends');
+  assert.deepEqual(state.overlayAt, { friend: 'xbox:2', top: true });
+  set({ overlay: null, overlayAt: null });
+  await again({ enabled: true, people: Array.from({ length: 12 }, (_, i) => person('steam:' + i, { game: here })) });
+  assert.equal(cards().length, 8);
+  await again({ enabled: false, people: [person('steam:1', { game: here })] });
+  assert.equal(cards().length, 0, 'switched off');
+  assert.ok(!asked.some(([c]) => c === 'get_friends'));
+  p.end();
+});
+
 test('a hundred trophies come in pieces, all of them', async () => {
   const items = Array.from({ length: 60 }, (_, i) => ({ id: 't' + i, name: 'T' + i, tier: 'common', unlocked: false, rarity: 50 }));
   const p = open(true, () => about('words'), { get_trophies: () => ({ total: 60, unlocked: 0, percent: 0, items }) });

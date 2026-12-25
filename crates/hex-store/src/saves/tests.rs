@@ -41,7 +41,7 @@ fn setup() -> Box_ {
 }
 
 fn ok_env() -> Env<'static> {
-    Env { free: &|_| Some(u64::MAX), may_write: &|| true, fault: &no_fault }
+    Env { free: &|_| Some(u64::MAX), may_write: &|| true, away: &|_| false, fault: &no_fault }
 }
 
 fn tree(dir: &Path) -> BTreeMap<String, String> {
@@ -327,6 +327,68 @@ fn an_interrupted_restore_is_undone_later() {
         assert_eq!(tree(&b.dir), played, "{n}");
         assert!(!b.leftovers());
     }
+}
+
+/// A scanner holds a file of the work folder while an undo cleans up: the journal stays, and working it off once more must not take
+/// the saves that are back in place for the ones of the backup.
+#[cfg(windows)]
+#[test]
+fn an_undo_whose_cleaning_up_fails_can_be_repeated() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let b = setup();
+    let m = b.saved();
+    let played = b.play();
+    let held = std::cell::RefCell::new(None);
+    let left = Cell::new(4);
+    let fault = |s: Step, p: &Path| {
+        if s == Step::Move && p.starts_with(&b.dir) {
+            left.set(left.get() - 1);
+            if left.get() == 0 {
+                // everything is aside and one file in place; the next prepared one is held just now, and cannot be deleted
+                *held.borrow_mut() = Some(fs::File::options().read(true).share_mode(3).open(p).unwrap());
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
+        }
+        Ok(())
+    };
+    assert!(b.restore(&m.id, &Env { fault: &fault, ..ok_env() }).is_err());
+    let after = |b: &Box_| tree(&b.dir).into_iter().filter(|f| !f.0.starts_with(WORK_PREFIX)).collect::<BTreeMap<_, _>>();
+    assert_eq!(after(&b), played);
+    assert!(b.leftovers(), "the held file could not go");
+    for _ in 0..2 {
+        b.store.recover(GAME, &b.guard, &ok_env()).unwrap();
+        assert_eq!(after(&b), played);
+        held.take();
+    }
+    assert!(!b.leftovers());
+}
+
+/// Mounted in a folder that stays: without its disk every file of the saves and of the interrupted restore looks deleted.
+#[test]
+fn an_interrupted_restore_waits_for_a_disk_that_is_away() {
+    let b = setup();
+    let m = b.saved();
+    let played = b.play();
+    let left = Cell::new(2);
+    let fault = |s: Step, p: &Path| {
+        if s == Step::Move && p.starts_with(&b.dir) {
+            left.set(left.get() - 1);
+            if left.get() < 0 {
+                return Err(io::Error::from(io::ErrorKind::NotFound));
+            }
+        }
+        Ok(())
+    };
+    assert!(matches!(b.restore(&m.id, &Env { fault: &fault, ..ok_env() }), Err(SaveError::Unfinished(_))));
+    let disk = b.top.join("unplugged");
+    fs::rename(&b.dir, &disk).unwrap();
+    let env = Env { away: &|p| p == b.dir, ..ok_env() };
+    assert!(matches!(b.store.recover(GAME, &b.guard, &env), Err(SaveError::Unfinished(_))));
+    assert!(b.store.interrupted(GAME));
+    fs::rename(&disk, &b.dir).unwrap();
+    b.store.recover(GAME, &b.guard, &ok_env()).unwrap();
+    assert_eq!(tree(&b.dir), played);
+    assert!(!b.leftovers());
 }
 
 #[test]

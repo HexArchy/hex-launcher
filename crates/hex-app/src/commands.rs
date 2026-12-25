@@ -871,7 +871,7 @@ pub fn start_preparation(app: AppHandle) -> PrepareState {
 }
 
 /// Problems found while the data files were opened (a damaged file that was restored from its backup, or reset).
-/// `kind` is `restored` or `reset`; `file` is the file name only, so the UI can show a plain sentence. After a cut-off restore of a
+/// `kind` is `restored`, `mended` (what could not be read was left out) or `reset`; `file` is the file name only, so the UI can show a plain sentence. After a cut-off restore of a
 /// backup: `undone` or `undoLost`, and `file` is the folder with the files that were taken out of use, below the data folder.
 #[derive(serde::Serialize)]
 pub struct DataNotice {
@@ -887,7 +887,7 @@ pub fn get_data_notices(state: State<'_, AppState>) -> CmdResult<Vec<DataNotice>
         .open_warnings()
         .iter()
         .map(|w| {
-            let kind = if w.starts_with("restored-from-backup") { "restored" } else { "reset" };
+            let kind = ["restored-from-backup", "mended"].iter().position(|k| w.starts_with(k)).map_or("reset", |i| ["restored", "mended"][i]);
             // "<kind>: <path> was unreadable ..."
             let file = w
                 .split_once(": ")

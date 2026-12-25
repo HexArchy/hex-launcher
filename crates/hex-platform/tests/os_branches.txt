@@ -8,7 +8,7 @@ hex-app/src/diag.rs 6 the diagnosis reports facts of its own system
 hex-app/src/dialogs.rs 2 hands the HWND of the main window to the platform layer
 hex-app/src/hardware.rs 5 name of processor and graphics card for the requirements check; should become a capability
 hex-app/src/macpads.rs 3 controllers in the web view of macOS
-hex-app/src/main.rs 14 start-up: WebView2 repair, the end of the page's process on macOS, pictures of the page in tests on macOS, showing without focus, a test copy that never comes to the front, Dock clicks and full screen of macOS
+hex-app/src/main.rs 14 start-up: WebView2 repair, an unseen test copy that stays in the back on macOS, the end of the page's process on macOS, pictures of the page in tests on macOS, showing without focus, Dock clicks and full screen of macOS
 hex-app/src/mcp.rs 6 the local pipe is a Windows feature; flashing our own task bar button
 hex-app/src/setup.rs 3 where the Vulkan loader lies on each system
 hex-app/src/stage.rs 9 z-order of our own window and the game's; should become a capability
