@@ -4,7 +4,7 @@
 // library tile or the "rows" button open it; View / F2 is "What to play". Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter, emptyState } from '../dom.js';
-import { state, set, subscribe, homeGames, homeLeft, homeRows, SPECIAL_LIB, feature, isChild } from '../state.js';
+import { state, set, subscribe, homeGames, homeLeft, libraryCount, callHome, cameAt, homeRows, SPECIAL_LIB, feature, isChild, shown } from '../state.js';
 import { isPinned, stepPin, endPinMove } from '../homeprefs.js';
 import { play } from '../actions.js';
 import { childEmpty } from '../family.js';
@@ -89,7 +89,7 @@ export function mountHome(root) {
     set({ pageId: id, pageFrom: 'home', screen: 'page' }); }
 
   function showHero(jump) {
-    if (jump === 'recent') { const g = entries.find((x) => x.game && x.id === newestId()); if (g) set({ focusId: g.id, lastGameId: g.id }); }
+    if (jump === 'recent') { const id = newestId(); if (id) set({ focusId: id, lastGameId: id }); }
     if (!state.homeRows) return;
     const back = entries.some((e) => e.id === heroId) ? { focusId: heroId, ...(heroId !== SPECIAL_LIB ? { lastGameId: heroId } : {}) } : {};
     set({ homeRows: false, ...back });
@@ -109,11 +109,12 @@ export function mountHome(root) {
     else if (e && e.id === SPECIAL_LIB && !openRows()) set({ screen: 'library' });
     return true;
   }
-  /** The game added last, which Home focuses after a scan finds new games. */
+  /** The game that came last, which Home focuses after a scan finds new games. */
   function newestId() {
+    const here = entries.filter((e) => e.game).map((e) => e.game), all = state.games.filter((g) => g.installed && shown(g));   // pinned games may fill the row alone
     let best = null;
-    for (const e of entries) if (e.game && (!best || (e.game.addedAt || 0) > (best.addedAt || 0))) best = e.game;
-    return best && best.addedAt ? best.id : null;
+    for (const g of all.length ? all : here) if (!best || cameAt(g) > cameAt(best)) best = g;
+    return best && cameAt(best) ? best.id : null;
   }
   function paintMode() {
     const on = state.homeRows;
@@ -144,7 +145,7 @@ export function mountHome(root) {
       ttext.textContent = g.title;
     } else if (e && e.id === SPECIAL_LIB) {
       ttext.textContent = t('home.libraryTitle');
-      const n = state.games.length, m = homeLeft();
+      const n = libraryCount(), m = homeLeft(entries.length - 1);
       libLine.textContent = m ? t('home.libMore', { m }) : t('home.libLine', { n, w: plural('u.game', n) });
     }
     paintName();
@@ -154,14 +155,23 @@ export function mountHome(root) {
     paintEmpty();
   }
 
+  /** Of the row as it was, the game closest to the one that is gone, the later one first. */
+  function beside(was, id) {
+    const at = was.findIndex((e) => e.id === id), has = new Map(entries.filter((e) => e.game).map((e) => [e.id, e]));
+    if (at < 0) return null;
+    for (let d = 1; d < was.length; d++) for (const e of [was[at + d], was[at - d]]) if (e && has.has(e.id)) return has.get(e.id);
+    return null;
+  }
+
   function rebuild() {
+    const was = entries;
     buildEntries();
-    // keep focus when still present, else the first game (or the library tile when empty);
+    // keep focus when still present, else on the tile beside it (it was unpinned, hidden or removed), the first game or the library tile when empty;
     // on first run the library was empty when focus was placed: move to the first game once there is one
     const stale = state.focusId === SPECIAL_LIB && !state.lastGameId && entries.some((e) => e.game);
     const mine = state.homeRows ? heroId : state.focusId;
     if (stale || !entries.some((e) => e.id === mine)) {
-      const e = entries[0] && entries[0].game ? entries[0] : entries[entries.length - 1];
+      const e = beside(was, stale ? null : mine) || (entries[0].game ? entries[0] : entries[entries.length - 1]);
       if (state.homeRows) heroId = e.id; else set({ focusId: e.id, ...(e.game ? { lastGameId: e.id } : {}) });
     }
     row.setEntries(entries, idx(), { keep: true });
@@ -185,6 +195,10 @@ export function mountHome(root) {
     if (stale) { stale = staleInfo = false; rebuild(); } else if (staleInfo) { staleInfo = false; if (!state.homeRows) fillInfo(); }
   }
   subscribe((keys) => {
+    const order = keys.has('libVer') || keys.has('startedAt') || keys.has('homeMove') || (keys.has('settings') && pinsNow() !== pinSig);
+    if (order) { pinSig = pinsNow(); stale = true; }
+    // somebody asked for a game that has no tile here ("What to play?", a shortcut, back from a game). A step along the row does not ask: sorting 3000 games takes 10 ms
+    if (keys.has('focusId') && !state.homeRows && (stale || !entries.some((e) => e.id === state.focusId))) { const p = callHome(state.focusId); if (p) { set(p); stale = true; } }
     if (keys.has('homeJump') && state.homeJump || keys.has('focusId')) catchUp();
     if (keys.has('homeJump') && state.homeJump) {
       const j = state.homeJump;
@@ -195,8 +209,6 @@ export function mountHome(root) {
     if (state.homeMove && ((keys.has('screen') && state.screen !== 'home') || (keys.has('overlay') && state.overlay))) endPinMove();
     if (keys.has('homeRows')) paintMode();
     if (keys.has('libVer') || keys.has('settings') || keys.has('addonSections') || keys.has('homeRows')) staleRows = true;
-    const order = keys.has('libVer') || keys.has('startedAt') || keys.has('homeMove') || (keys.has('settings') && pinsNow() !== pinSig);
-    if (order) { pinSig = pinsNow(); stale = true; }
     if (keys.has('settings') || keys.has('running') || keys.has('downloads') || keys.has('launcherSetup')) staleInfo = true;
     // the rows are open or closed by whoever stands on Home: their state is never left behind
     if (state.screen === 'home' || keys.has('homeRows')) catchUp();
