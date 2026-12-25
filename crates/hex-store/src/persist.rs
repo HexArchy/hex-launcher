@@ -59,6 +59,22 @@ pub(crate) fn big_json<T: Serialize>(value: &T) -> Result<Vec<u8>, StoreError> {
     Ok(serde_json::to_vec_pretty(&Versioned { schema_version: SCHEMA_VERSION, value })?)
 }
 
+/// Removes what a process that was killed in the middle of a save left in `dir`: files of [`write_bytes_atomic`] that nobody has touched for
+/// an hour. Each is as large as the file it was meant for.
+pub fn tidy_leftovers(dir: &Path) {
+    let ours = |name: &str| {
+        let mut p = name.rsplit('.');
+        let number = |s: Option<&str>| s.is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
+        p.next() == Some("tmp") && number(p.next()) && number(p.next()) && p.next() == Some("json") && p.next().is_some_and(|s| !s.is_empty())
+    };
+    for e in fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_name().to_str().is_some_and(ours)) {
+        let old = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|t| t >= Duration::from_secs(3600)));
+        if old {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+}
+
 pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
@@ -390,6 +406,30 @@ mod tests {
         DISK_FULL.set(false);
         assert!(fs::read_dir(&d).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")));
         assert_eq!(read_json::<T>(&p).unwrap(), Some(T { a: 1 }), "the last good file stays");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_old_halves_of_our_own_files_are_tidied_away() {
+        let d = tmp("tidy");
+        fs::create_dir_all(&d).unwrap();
+        let long_ago = std::time::SystemTime::now() - Duration::from_secs(7200);
+        let put = |name: &str, old: bool| {
+            let f = fs::File::create(d.join(name)).unwrap();
+            if old {
+                f.set_modified(long_ago).unwrap();
+            }
+        };
+        let keep = ["library.json", "library.json.bak", "my.tmp", "a.json.x.1.tmp", ".json.1.2.tmp", "library.json.7.tmp"];
+        keep.iter().for_each(|n| put(n, true));
+        put("library.json.4711.3.tmp", true);
+        put("library.json.4711.4.tmp", false); // somebody may be writing it
+        tidy_leftovers(&d);
+        let mut left: Vec<_> = fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        left.sort();
+        let mut want: Vec<_> = keep.iter().map(ToString::to_string).chain(["library.json.4711.4.tmp".into()]).collect();
+        want.sort();
+        assert_eq!(left, want);
         let _ = fs::remove_dir_all(&d);
     }
 

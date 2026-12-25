@@ -188,8 +188,11 @@ fn keep_scan(st: &mut hex_store::Store, reports: Vec<hex_sources::ScanReport>) -
     if !st.settings().setup_done {
         return Ok(Found::default()); // the first setup: everything is new, and it fetches the pictures itself
     }
-    let games: Vec<_> = st.library().games.into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect();
-    Ok(Found { news: crate::notify::new_games(&before, &games), fresh: st.copy_ids().iter().any(|id| !before.contains(id)) })
+    if st.copy_ids().iter().all(|id| before.contains(id)) {
+        return Ok(Found::default()); // nearly every scan; the tiles of a big library are not put together to say so
+    }
+    let games: Vec<_> = st.shown_games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect();
+    Ok(Found { news: crate::notify::new_games(&before, &games), fresh: true })
 }
 
 /// The one way on after every look at the launchers, whoever asked for it. True: the page was sent another library.
@@ -511,11 +514,12 @@ pub fn game_note(state: State<'_, AppState>, id: String) -> CmdResult<Option<Str
 
 #[tauri::command(async)]
 pub fn set_game_note(state: State<'_, AppState>, id: String, note: String) -> CmdResult<()> {
-    {
+    let save = {
         let mut st = state.store.lock().map_err(err)?;
         st.set_note(&id, &note).map_err(err)?;
-        st.flush().map_err(err)?;
-    }
+        st.flush_later()
+    };
+    save.map_or(Ok(()), |s| s.write()).map_err(err)?;
     crate::phone::poke();
     Ok(())
 }

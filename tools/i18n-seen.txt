@@ -2622,6 +2622,14 @@ ui:ran.row c61969
 ui:ran.rowHint d0f40b
 ui:ran.rowSoon 9e947a
 ui:ran.noRight 870b6e
+ui:ran.allowAsk b4dd22
+ui:ran.allowNote 5495ed
+ui:ran.allow e213c1
+ui:ran.declined ca5811
+ui:ran.cannot 166e07
+ui:ran.off 73b18d
+ui:ran.takeBack 3a600b
+ui:ran.takeBackNote 810ef6
 ui:ran.w.smooth 0005e2
 ui:ran.w.slow a1e9c1
 ui:ran.w.sometimes 6cbe56
@@ -2635,6 +2643,7 @@ ui:ran.p a2f13a
 ui:ran.y.short 3c553a
 ui:ran.y.away caf142
 ui:ran.y.noFrames da04f8
+ui:ran.y.onDemand 3b0941
 ui:ran.y.generated 102151
 ui:ran.y.lost 9acf53
 ui:ran.y.noRight a576f2
@@ -2644,8 +2653,9 @@ ui:ran.why.short 58efbf
 ui:ran.why.away 872bc2
 ui:ran.why.noFrames f36aac
 ui:ran.why.generated 1b680c
+ui:ran.why.onDemand 8914da
 ui:ran.why.lost b014ff
-ui:ran.why.noRight 6221e7
+ui:ran.why.noRight 0e9ccc
 ui:ran.why.guarded 57ed8b
 ui:ran.why.failed 3fa2a0
 ui:ran.title 3e490b

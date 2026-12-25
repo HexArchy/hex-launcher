@@ -68,11 +68,18 @@ const BEHIND_STORE: Duration = Duration::from_secs(3);
 const BEHIND_OURS: Duration = Duration::from_secs(1);
 /// So long another program has the foreground before the page behind the game stops drawing.
 const PAGE_REST: Duration = Duration::from_secs(1);
-/// A pause of the watcher beside the game, and the bell that ends it.
+/// A pause of the watcher beside the game while something may still move, and the bell that ends it.
 const PLAY_LOOK: Duration = Duration::from_millis(150);
+/// The same for the hours after that: the game's window is there, and our own tells when it comes to the front. Only the end of a game over
+/// another program's window waits for this.
+const PLAY_REST: Duration = Duration::from_millis(500);
 /// After the bell: Windows also gives us the focus for a moment between two windows of a game that starts.
 const SETTLE: Duration = Duration::from_millis(60);
-static CAME: (Mutex<bool>, std::sync::Condvar) = (Mutex::new(false), std::sync::Condvar::new());
+/// And after the window itself has told: it does so while the game plays too, where one that makes its window anew (another resolution) must not
+/// count as the user's return.
+const SETTLE_WINDOW: Duration = PLAY_LOOK;
+/// How long to settle, if it rang.
+static CAME: (Mutex<Option<Duration>>, std::sync::Condvar) = (Mutex::new(None), std::sync::Condvar::new());
 /// What the display may take of the black before the return: so long for the last process of the game, so long in all.
 const LAST_PROCESS: Duration = Duration::from_millis(700);
 const DISPLAY_BACK: Duration = Duration::from_millis(1500);
@@ -88,22 +95,41 @@ pub fn begun() -> u64 {
 
 /// Our window got the focus: the watcher beside a game looks at once.
 pub fn came_forward() {
-    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    came(SETTLE);
+}
+
+/// The same as the window tells it, perhaps in passing.
+pub fn window_came_forward() {
+    came(SETTLE_WINDOW);
+}
+
+fn came(settle: Duration) {
+    CAME.0.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(settle);
     CAME.1.notify_all();
 }
 
 /// What rang before the hand-off (the launch screen itself coming to the front) says nothing about the game.
 fn forget_bell() {
-    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-fn play_pause() {
+/// `settled`: the last look saw the game's window and another program than Hex in front, `since` the hand-off. In the first minute a
+/// store's window may have to make way (`Front`), a minimised game be restored, a splash be followed by the game.
+fn play_look(settled: bool, since: Duration, told: bool) -> Duration {
+    if settled && told && since > FRONT_PERIOD {
+        PLAY_REST
+    } else {
+        PLAY_LOOK
+    }
+}
+
+fn play_pause(d: Duration) {
     let g = CAME.0.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut g, _) = CAME.1.wait_timeout_while(g, PLAY_LOOK, |came| !*came).unwrap_or_else(|e| e.into_inner());
-    let came = std::mem::take(&mut *g);
+    let (mut g, _) = CAME.1.wait_timeout_while(g, d, |came| came.is_none()).unwrap_or_else(|e| e.into_inner());
+    let came = g.take();
     drop(g);
-    if came {
-        std::thread::sleep(SETTLE);
+    if let Some(settle) = came {
+        std::thread::sleep(settle);
     }
 }
 
@@ -1290,8 +1316,9 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
         let (mut pre_at, mut pre_runs) = (Instant::now(), unnamed && !launch.prelauncher_pids(&id).is_empty());
         let mut rest = PageRest { app: &app, away: None };
         forget_bell();
+        let mut settled = false;
         let recover = loop {
-            play_pause();
+            play_pause(play_look(settled, handed_at.elapsed(), crate::background::activation_is_told()));
             if !live() {
                 return;
             }
@@ -1327,6 +1354,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             let (fg, owner) = win::foreground(&app);
             let kind = if fg == ours || fg == 0 || owner == me { Fg::Ours } else { Fg::Foreign };
             rest.look(kind == Fg::Ours, live);
+            settled = there && alive && kind == Fg::Foreign;
             // right after the hand-off a store client's window (the Riot Client) may sit over the game's window: the game's
             // window is brought to the front, once or twice in the first minute (`Front`), and nothing else is done
             if kind == Fg::Foreign && owner != front_owner.0 {
@@ -1934,12 +1962,31 @@ mod tests {
         came_forward();
         forget_bell();
         let from = Instant::now();
-        play_pause();
+        play_pause(PLAY_LOOK);
         assert!(from.elapsed() >= PLAY_LOOK, "the focus of the launch screen itself: {:?}", from.elapsed());
         came_forward();
         let from = Instant::now();
-        play_pause();
+        play_pause(Duration::from_secs(60));
         assert!(from.elapsed() >= SETTLE, "one window of the game made way for the next: {:?}", from.elapsed());
+        assert!(from.elapsed() < Duration::from_secs(20), "however long the pause: {:?}", from.elapsed());
+        window_came_forward();
+        let from = Instant::now();
+        play_pause(Duration::from_secs(60));
+        assert!(from.elapsed() >= SETTLE_WINDOW, "a game that makes its window anew: {:?}", from.elapsed());
+    }
+
+    #[test]
+    fn beside_a_game_that_plays_there_is_little_to_look_at() {
+        let hour = Duration::from_secs(3600);
+        assert_eq!(play_look(true, hour, true), PLAY_REST);
+        for (settled, since, told, why) in [
+            (false, hour, true, "its window is gone or minimised, or Hex is in front: the end may be near"),
+            (true, FRONT_PERIOD, true, "a store's window may still sit over it"),
+            (true, hour, false, "nobody tells when Hex comes to the front"),
+        ] {
+            assert_eq!(play_look(settled, since, told), PLAY_LOOK, "{why}");
+        }
+        assert!(FRONT_PERIOD >= RECOVER_PERIOD && FRONT_PERIOD >= UNMIN_PERIOD, "all of the first minute's work is over then");
     }
 
     #[test]
