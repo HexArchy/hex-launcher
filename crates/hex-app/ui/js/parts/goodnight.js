@@ -21,17 +21,18 @@ let el = null, line = null, timer = 0, ends = 0, action = null, under = [], back
 
 const paint = () => { line.textContent = t('night.' + action, { n: Math.max(0, Math.ceil((ends - performance.now()) / 1000)) }); };
 
-/** The timer has run out over a game: nothing happens without a yes. Hex may be behind the game now; the question waits there. */
-function askNight() {
-  if (isStageOpen() || isAskOpen() || isSheetOpen() || isOskOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen() || isQuestionOpen()) { toast(t('night.game'), 8000); return; }
+/** The time has come over a game: nothing happens without a yes. Hex may be behind the game now; the question waits there. */
+function askNight(what) {
+  const title = t(what === 'sleep' ? 'night.game' : 'night.gameOff');
+  if (isStageOpen() || isAskOpen() || isSheetOpen() || isOskOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen() || isQuestionOpen()) { toast(title, 8000); return; }
   closeCouch();
   let yes = false;
   const mine = {};
   openMenu(null, [
     { label: t('night.no'), run: () => {} },
-    { label: t('couch.sleep'), run: () => { yes = true; api.couchLater(null).then(() => api.couchPower('sleep', true)).catch((e) => { console.error(e); toast(t('couch.powerFail')); }); } },
-  ], { byItself: true, title: t('night.game'), full: true, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 },
-    onclose: () => setTimeout(() => { if (asking !== mine) return; asking = null; if (!yes) off('sleep'); }) });
+    { label: t('couch.' + what), run: () => { yes = true; api.couchLater(null).then(() => api.couchPower(what, true)).catch((e) => { console.error(e); toast(t('couch.powerFail')); }); } },
+  ], { byItself: true, title, full: true, at: { x: innerWidth / 2 - 260 * unitPx(), y: innerHeight * 0.4 },
+    onclose: () => setTimeout(() => { if (asking !== mine) return; asking = null; if (!yes) off(what); }) });
   asking = mine;
 }
 
@@ -39,7 +40,7 @@ export function showNight(p) {
   if (asking) { asking = null; closeMenu(); }
   if (!p || !p.action) return hideNight();
   hideNight();
-  if (p.ask) return askNight();
+  if (p.ask) return askNight(p.action);
   action = p.action; ends = performance.now() + p.left * 1000;
   line = h('p', { class: 'gn-line', 'aria-live': 'off' });
   paint();
