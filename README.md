@@ -49,7 +49,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 <table>
   <tr>
     <td width="50%"><img src="docs/media/home.png" alt="Home"><br><b>Home.</b> The selected game fills the screen; one row of covers, Play, play time.</td>
-    <td width="50%"><img src="docs/media/game.png" alt="Game page"><br><b>Game page.</b> Logo, background, Play, play time, trophies.</td>
+    <td width="50%"><img src="docs/media/game.png" alt="Game page"><br><b>Game page.</b> Logo, background, Play, play time; trophies and guides further down.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/library.png" alt="Library"><br><b>Library.</b> Installed, everything you own, favourites. Filters fit in one line.</td>
