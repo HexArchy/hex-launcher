@@ -6,7 +6,15 @@ use crate::caps::Support;
 use crate::error::Result;
 use crate::gamepad::SONY_VID;
 use crate::padread::{sony_frame, switch_frame, xinput_frame, PadFrame, PadReader, PadSession};
+use crate::surface::Bell;
+use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+    CM_Register_Notification, CM_Unregister_Notification, CM_NOTIFY_ACTION, CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL, CM_NOTIFY_EVENT_DATA, CM_NOTIFY_FILTER,
+    CM_NOTIFY_FILTER_FLAG_ALL_INTERFACE_CLASSES, CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, CR_SUCCESS, HCMNOTIFICATION,
+};
 use windows_sys::Win32::Devices::HumanInterfaceDevice::{HidD_GetAttributes, HIDD_ATTRIBUTES};
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_IO_INCOMPLETE, ERROR_IO_PENDING, GENERIC_READ, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{CreateFileW, ReadFile, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
@@ -16,8 +24,10 @@ use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE
 
 const NINTENDO_VID: u16 = 0x057E;
 const SWITCH_PRO: u16 = 0x2009;
-/// Looking for new pads: asking an empty XInput slot takes long, and so does the list of HID devices.
+/// Looking for new pads: asking an empty XInput slot takes long, and so does the list of HID devices. With [`PadSession::wake_by`]
+/// only for a while after the system has told of a new device: XInput knows a pad a moment later.
 const RESCAN: Duration = Duration::from_secs(2);
+const LATE: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -132,11 +142,59 @@ impl Drop for Hid {
     }
 }
 
+#[derive(Default)]
+struct Plugged {
+    new: AtomicBool,
+    bell: Mutex<Option<Bell>>,
+}
+
+/// The system tells of every device that is plugged in, whatever way the pad comes.
+struct Hotplug {
+    handle: HCMNOTIFICATION,
+    told: Arc<Plugged>,
+}
+// SAFETY: the handle may be given back from any thread; `Plugged` is shared safely.
+unsafe impl Send for Hotplug {}
+
+unsafe extern "system" fn plugged(_: HCMNOTIFICATION, to: *const c_void, what: CM_NOTIFY_ACTION, _: *const CM_NOTIFY_EVENT_DATA, _: u32) -> u32 {
+    if what == CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL {
+        // SAFETY: the pointer given in `Hotplug::new`; `Drop` waits for calls under way before it lets go of it.
+        let to = unsafe { &*to.cast::<Plugged>() };
+        to.new.store(true, Ordering::SeqCst);
+        if let Some(b) = &*to.bell.lock().unwrap_or_else(PoisonError::into_inner) {
+            b.ring();
+        }
+    }
+    0
+}
+
+impl Hotplug {
+    fn new() -> Option<Hotplug> {
+        let told = Arc::new(Plugged::default());
+        let (mut handle, mut f) = (std::ptr::null_mut(), CM_NOTIFY_FILTER::default());
+        f.cbSize = std::mem::size_of::<CM_NOTIFY_FILTER>() as u32;
+        (f.Flags, f.FilterType) = (CM_NOTIFY_FILTER_FLAG_ALL_INTERFACE_CLASSES, CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE);
+        // SAFETY: a filter that lives until the call returns, and a pointer that stays good until `Drop` has ended the calls.
+        let r = unsafe { CM_Register_Notification(&f, Arc::as_ptr(&told).cast(), Some(plugged), &mut handle) };
+        (r == CR_SUCCESS && !handle.is_null()).then_some(Hotplug { handle, told })
+    }
+}
+
+impl Drop for Hotplug {
+    fn drop(&mut self) {
+        // SAFETY: registered in `new`, given back once; afterwards nothing calls any more.
+        unsafe { CM_Unregister_Notification(self.handle) };
+    }
+}
+
 struct Session {
     hid: Vec<Hid>,
     slots: [bool; 4],
     scanned: Option<Instant>,
     next: u64,
+    hotplug: Option<Hotplug>,
+    /// New pads are looked for until then.
+    until: Instant,
 }
 
 fn slot(i: u32) -> Option<PadFrame> {
@@ -154,7 +212,12 @@ fn slot(i: u32) -> Option<PadFrame> {
 
 impl PadSession for Session {
     fn read(&mut self) -> Vec<PadFrame> {
-        let look = self.scanned.is_none_or(|t| t.elapsed() >= RESCAN);
+        let new = self.hotplug.as_ref().is_some_and(|h| h.told.new.swap(false, Ordering::SeqCst));
+        if new {
+            self.until = Instant::now() + LATE;
+        }
+        let due = self.hotplug.is_none() || Instant::now() < self.until;
+        let look = new || self.scanned.is_none_or(|t| due && t.elapsed() >= RESCAN);
         if look {
             self.scanned = Some(Instant::now());
             for path in hid_paths(&["054c", "vid_057e&pid_2009", "0002057e_pid&2009"]) {
@@ -177,6 +240,23 @@ impl PadSession for Session {
         out.extend(self.hid.iter().map(|h| h.last));
         out
     }
+
+    fn sleeps(&self) -> bool {
+        let told = self.hotplug.as_ref().is_some_and(|h| !h.told.new.load(Ordering::SeqCst));
+        told && self.scanned.is_some() && self.hid.is_empty() && self.slots == [false; 4] && Instant::now() >= self.until
+    }
+
+    /// Only who wants to sleep lets the system tell; everybody else looks every two seconds.
+    fn wake_by(&mut self, bell: Bell) {
+        if self.hotplug.is_none() {
+            // told first, looked after: what comes in between is not missed. A pad that is just waking up is there a moment later
+            self.hotplug = Hotplug::new();
+            self.until = Instant::now() + LATE;
+        }
+        if let Some(h) = &self.hotplug {
+            *h.told.bell.lock().unwrap_or_else(PoisonError::into_inner) = Some(bell);
+        }
+    }
 }
 
 pub struct WinPads;
@@ -186,7 +266,7 @@ impl PadReader for WinPads {
         Support::Partial("Xbox, Sony and Switch Pro pads, and every pad that is there as an Xbox one")
     }
     fn open(&self) -> Result<Box<dyn PadSession>> {
-        Ok(Box::new(Session { hid: Vec::new(), slots: [false; 4], scanned: None, next: 0 }))
+        Ok(Box::new(Session { hid: Vec::new(), slots: [false; 4], scanned: None, next: 0, hotplug: None, until: Instant::now() }))
     }
 }
 
@@ -206,5 +286,44 @@ mod tests {
             }
         }
         assert!(t.elapsed() < Duration::from_millis(1500), "{:?}", t.elapsed());
+    }
+
+    #[test]
+    fn a_new_device_rings_and_is_looked_for() {
+        let told = Hotplug::new().expect("Windows tells of new devices").told.clone();
+        assert!(!told.new.load(Ordering::SeqCst));
+        let rung = Arc::new(AtomicBool::new(false));
+        let r = rung.clone();
+        *told.bell.lock().unwrap() = Some(Bell::new(move || r.store(true, Ordering::SeqCst)));
+        let call = |what| {
+            // SAFETY: as Windows calls it; the pointer outlives the call.
+            unsafe { plugged(std::ptr::null_mut(), Arc::as_ptr(&told).cast(), what, std::ptr::null(), 0) }
+        };
+        call(CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL + 1);
+        assert!(!rung.load(Ordering::SeqCst), "one that goes is seen when it is read");
+        call(CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL);
+        assert!(rung.load(Ordering::SeqCst) && told.new.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn without_a_pad_nobody_has_to_look() {
+        let far = Instant::now() - Duration::from_secs(1);
+        let mut s = Session { hid: Vec::new(), slots: [false; 4], scanned: Some(far), next: 0, hotplug: Hotplug::new(), until: far };
+        assert!(s.sleeps());
+        s.slots[2] = true;
+        assert!(!s.sleeps(), "a pad has to be asked");
+        s.slots[2] = false;
+        s.hotplug.as_ref().unwrap().told.new.store(true, Ordering::SeqCst);
+        assert!(!s.sleeps(), "something has come");
+        s.read();
+        assert!(!s.sleeps(), "it may take a moment to be there");
+        s.hotplug = None;
+        assert!(!s.sleeps(), "nobody would tell");
+        // as the pointer of the pad and the look after a game have it: nothing is registered, and new pads are looked for all the time
+        s.scanned = Some(Instant::now() - RESCAN);
+        s.read();
+        assert!(s.hotplug.is_none() && s.scanned.unwrap().elapsed() < RESCAN);
+        s.wake_by(Bell::new(|| {}));
+        assert!(s.hotplug.is_some() && !s.sleeps());
     }
 }

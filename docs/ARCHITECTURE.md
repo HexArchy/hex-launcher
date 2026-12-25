@@ -19,7 +19,7 @@ This document holds the contracts between the crates, the backend and the UI. Bu
 | `hex-mcp` | MCP server for AI assistants (`docs/mcp.md`); the app plugs its data in through a trait | none |
 | `hex-phone` | Hex on the phone: page, home-network server, pairing, fixed command list (`docs/phone.md`); the app plugs its data in through a trait | platform |
 | `hex-frames` | how smoothly a game ran, out of the moments of its frames; no IO, no clock | serde |
-| `hex-play` | the helper beside a running game (`hex-launcher --frames`) | frames, platform |
+| `hex-play` | the helper beside a running game (`hex-launcher --frames`): its frames, and Hex's own overlay | frames, platform |
 | `hex-overlays` | overlays of the launchers: when one may be switched off for a game, and Steam's own switch for it | store, platform |
 | `hex-setup` | the setup program people download (Windows only) | none |
 | `hex-app` | Tauri shell: thin commands, events, `heximg` and `hexaddon` protocols, `ui/` | all of the above but `hex-addon-cli` and `hex-setup` |
@@ -135,6 +135,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `frames_view` / `frames_set` | `{}` / `{on}` | `{available, on, access: "given"\|"afterSignIn"\|"missing", given}` ("Watch how smoothly games run"); `given`: the right came through Hex |
 | `frames_allow` | `{on}` | the same; gives this Windows account the right to see frames and switches on, or takes back what Hex gave and switches off. Else `declined` (Windows got no yes), `cannot` (this PC does not let it be changed) or `failed`, and nothing has changed |
 | `frames_last` | `{id}` | how the game ran the last time, any copy: `{at, secs, word?, why?, fps?, low?, stutters, lost}`, or `null`; `frames-changed` (the id) when there is a new one |
+| `ingame_view` / `ingame_set` | `{}` / `{change: {on?, call?, counter?, corner?}}` | `{offered, on, call: "both"\|"middle", counter: bool \| null /* no frames are read */, corner}` ("Hex over games"); a grown-up only |
+| `ingame_game` / `ingame_game_set` | `{id}` / `{id, choice: bool \| null}` | `{offered, guarded, choice, all}`; `null`: as for all games. The event `ingame-pictures` (the id) asks the page for the captures of that game |
 | `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
 | `get_game_reviews` | `{id, lang}` | `{hasData, scoreDesc, score, positivePct, total, items[{text, up, hours}]}` |
@@ -438,6 +440,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `tools/` (`realesrgan`, butler, `webview2`) | `components.rs`, `butler/tool.rs`, `webview_rt.rs` |
 | | `addons/` (packages, `state.json`, `.data/<id>.json`) | `hex-addons` |
 | | `mcp.json`, `mcp-token.bin`, `mcp-audit.jsonl`; `secrets/` (Windows) | `mcp.rs`; `hex-platform` |
+| | `ingame.json` | `overlay/ingame.rs` |
 | profile | `phone.json`, `phone.bin` (paired phones, sealed) | `phone.rs`, `hex-phone` |
 | | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
 | | `xbox-products.json` | `xboxinstall.rs` |
@@ -1089,7 +1092,29 @@ more settings of `localconfig.vdf` and changes one.
 * **Back.** The value from before is in `<profile>/overlays.json` before the file is touched. Back puts only that value back; what the person has changed in Steam since stays. A copy lies beside the file (`.hex-bak`).
 * **UI:** one row in the menu of the game's page (`parts/overlayrow.js`), mock `mockoverlay.js` (`&ovl`, `&ovlopen`, `&ovlfail=<code>`).
 
-The press on a pad that will call Hex over a game is in `hex-platform/src/padcall.rs`; nothing uses it yet. `hex-play/examples/overlay_trial.rs` is a trial by hand and no part of Hex.
+## Hex over a running game
+
+Not offered yet: `READY` in `hex-app/src/overlay/ingame.rs` is off until the trial over real games is answered (`hex-play/examples/overlay_trial.rs`, by hand), and `FOCUS` beside it is the trial's second question. Off: the feature `ingame` is
+false, no row is there, nothing starts, and not even `ingame.json` is read. With it, `docs/privacy.md` needs a sentence: with friends on, opening it asks the platforms who is online (as coming back to Hex does), Steam is asked at a press of "join" or "invite", and an invitation goes to the clipboard of this PC.
+
+* **Way.** `frames.rs` starts the same helper for the overlay, for the numbers or for both, and never beside a protection against cheating, whatever is set. It looks for one every 5 s, later every 15 s, and once more when the overlay is about to open. The helper gets lines of JSON besides the process numbers (`hex-play/src/wire.rs`): `setup` (settings and
+  every word it shows), `page` (cards and buttons) and `answer` (what became of a join or an invitation), and says what was chosen. It knows no texts, no launcher and no account number of a friend. Each choice runs through the same function as the command of the page, and through `family::may`.
+* **The page** (`overlay/cards.rs`, pure): friends, trophies, today; buttons Hex, Steam's chat (Steam games), captures, volume, quit. What has nothing to say is not sent. A child gets trophies, the time left and no friends, chat or numbers.
+  Nothing waits for the network: `ingame.rs` takes what is on the disk. Friends are those of `friends.rs`, by its rules (a status counts for 20 minutes, names and links of a person, the one consent to invitations); beside a game nobody asks for them, so an overlay that opens does, if the last answer is older than two minutes, and gets a second page. A profile that waits for its PIN gets no page, and locking it closes the overlay. It is made at the start, when the buttons of the pad go down (`soon`, half a second before it opens) and when it opens; a key that calls with a page older than 20 s waits up to 60 ms for a new one. At most 40 friends, long names cut: a line the helper cannot read ends it.
+* **A friend** (first 40, whoever plays the same first): *join* (Steam, the same game, invitations switched on: `social_join`), *invite* (`social_session` for the link; the words go to the clipboard and nothing is sent) and *write* (the launcher's own chat). Nothing of it happens without a press; an answer that takes longer than 12 s is "no answer".
+* **The chat beside the game** (`overlay/chatwin.rs`): the store's own window is found by its program and by what changed since the press, put on the right side of the game's screen (`ClientWindows::place_beside`), and put back when the person returns to the game or closes it; then the game gets the
+  keyboard again. The first place is known in memory only. Typing needs a keyboard: the pad is no mouse while a game runs.
+* **The helper.** `menu.rs` (what a press does), `paint.rs` (plates and words in the measures of `ui/css/base.css`, cut into sheets: shade, clock, cards, buttons, panel, hints, counter), `beside.rs` (when), `guard.rs`. Only what is seen has pixels, only a sheet that differs is drawn and handed over; the counter looks once a second.
+  Closed, there is no window and nothing that draws, and nobody wakes up until the hot key, a line from Hex or a new device does (`Keys::wait`, its bell). A pad that is plugged in is asked ten times a second, and frames are taken four times a second while they are measured. It opens over the game in front, never over exclusive full
+  screen (`covered`: the log says that it was called there), and closes when the game is left or its screen changes. When the thread that draws stands still for four seconds while it is open, the helper ends itself: Windows then takes its window and gives the keys back.
+* **The window** (`hex-platform/src/surface.rs`, `windows/surface.rs`): topmost, passes every click on, never activated (with `FOCUS`: by Hex alone), DirectComposition; drawn by Direct2D into memory and handed over by a software device. Keys are the system's hot keys: Ctrl+Shift+H, and arrows, Enter and Escape while it is open; a held Enter or Escape counts once.
+* **Press:** View and Menu held for half a second, or the middle button (`hex-platform/src/padcall.rs`).
+* **Kept:** `<data>/ingame.json`, for every profile of this PC: a grown-up sets it for a child too. Not in backups or the sync.
+* **A protected game** (`guarded`: Riot's, or files of such a protection in every copy on this PC) has no row while the overlay is off, and while it is on one that says why it stays closed.
+* **UI:** `parts/ingamerow.js` (page of Settings, which then also holds the switch "Watch how smoothly games run"; row in the menu of a game's page), mock `mockingame.js` (`&ingame`, `&ingameon`, `&guarded`, with `&frames` the counter).
+* **What it costs while it is off:** nothing is asked, read or registered. Direct2D, Direct3D, DirectComposition and DirectWrite are loaded when something is drawn for the first time (`/DELAYLOAD` in `hex-app/build.rs`; as ordinary imports they cost every start of Hex and of the helper 3 to 4 ms and 1.4 MB). New pads are announced by the system only to a session that wants to sleep (`PadSession::wake_by`).
+* **Without a window:** `cargo run --release -p hex-play --example overlay_shots -- <folder> [picture of a game]` draws every state into PNG files; `-- cost <width> <height>` opens, steps and closes in memory (`surface::rehearsal`) and says memory, times and how often it woke up. The swap chains and the compositor of a real window are not in these numbers.
+
 
 ## Names and pictures of the user
 `hex-store/src/useredits.rs`, commands in `hex-app/src/artedit.rs`, screen "Name and pictures" (`views/artedit.js`, overlay `artedit`, route `#library/<tab>/<n>&artedit`; mock `mockedit.js`, flags `edited`, `edfail=<code>`, `edcancel`).

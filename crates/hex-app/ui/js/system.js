@@ -5,6 +5,7 @@ import { closeMenu } from './parts/menu.js';
 import { sound, syncSounds } from './haptics.js';
 import { state, set, subscribe, settingsFrom, screenFromOverlay, gameById, isChild, hiddenCount } from './state.js';
 import { hiddenWaiting } from './family.js';
+import { openMedia } from './media.js';
 import { patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
@@ -105,6 +106,8 @@ export function bindBigScreen() {
   });
   // a shortcut on the desktop was used while Hex runs
   onBackendEvent('play-asked', () => api.getLaunchMode().then((m) => { if (m && m.play) playAsked(m.play); }).catch((e) => console.error(e)));
+  // "pictures" was chosen in the overlay over a game; a gallery that is open shows that game's now
+  onBackendEvent('ingame-pictures', (id) => { if (state.overlay === 'wizard' || !gameById(id)) return; closeMenu(); openMedia({ from: null, game: id }); });
   // a pad the page sees (the backend also watches XInput while the window is hidden); the backend checks the option
   window.addEventListener('gamepadconnected', () => { if (state.settings.bigScreenOnPad && !state.fullscreen) api.enterBigScreen().catch(() => {}); });
 }

@@ -5,7 +5,8 @@
 //!
 //! What an adapter may do: read the process list and window facts (size, minimised, owner process), and bring one window forward
 //! the way a click on its taskbar button does. What it may never do: read or change what a window shows, send it input, close it,
-//! move or restyle it, open a handle to a process, or touch the system's own permission prompt. Which windows count is the
+//! restyle it, open a handle to a process, or touch the system's own permission prompt. It moves a window in one case only, a store's chat
+//! that was asked for over a running game ([`ClientWindows::place_beside`]), and puts it back. Which windows count is the
 //! caller's decision, by the program's path and its parent, never by a title; that is why no title is reported here.
 
 use crate::caps::{ProcInfo, Support};
@@ -70,6 +71,20 @@ pub trait ClientWindows: Send + Sync {
     fn permission_on_top(&self) -> bool {
         false
     }
+    /// Puts a client's own window on the right side of the screen where the window `game` is, without giving it the keyboard. Only for a
+    /// chat somebody asked for over a running game. `None`: it stayed where it is; a maximised window is left alone.
+    fn place_beside(&self, _id: u64, _game: u64) -> Option<Placed> {
+        None
+    }
+    /// Back to where it was, if it is still there.
+    fn put_back(&self, _was: &Placed) {}
+}
+
+/// Where a window was before [`ClientWindows::place_beside`]: left, top, width and height in pixels of the desktop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placed {
+    pub id: u64,
+    pub was: [i32; 4],
 }
 
 impl ClientWindows for crate::unsupported::Unsupported {
@@ -108,6 +123,9 @@ pub struct FakeDesk {
     /// The system refuses to hand over the foreground.
     pub refuse: bool,
     pub raised: Vec<u64>,
+    /// Windows that stand beside a game, and those that were put back.
+    pub placed: Vec<u64>,
+    pub back: Vec<u64>,
 }
 
 impl FakeWindows {
@@ -144,6 +162,13 @@ impl ClientWindows for FakeWindows {
     }
     fn permission_asked(&self, _: &[ClientProc]) -> bool {
         self.state().permission
+    }
+    fn place_beside(&self, id: u64, _: u64) -> Option<Placed> {
+        self.state().placed.push(id);
+        Some(Placed { id, was: [0, 0, 800, 600] })
+    }
+    fn put_back(&self, was: &Placed) {
+        self.state().back.push(was.id);
     }
 }
 

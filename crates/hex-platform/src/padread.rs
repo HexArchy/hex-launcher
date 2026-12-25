@@ -6,6 +6,7 @@
 
 use crate::caps::Support;
 use crate::error::{Capability, PlatformError, Result};
+use crate::surface::Bell;
 use serde::Serialize;
 
 /// Whose buttons it has: decides the labels in a text and which button means "yes".
@@ -54,6 +55,12 @@ pub struct PadFrame {
 pub trait PadSession: Send {
     /// Every pad that is there, plugged in or out since the last call. Never waits for a pad.
     fn read(&mut self) -> Vec<PadFrame>;
+    /// Nothing is plugged in, and the bell of [`PadSession::wake_by`] will ring when that may have changed: until then nobody has to look.
+    fn sleeps(&self) -> bool {
+        false
+    }
+    /// Whom to wake when a pad may have come.
+    fn wake_by(&mut self, _: Bell) {}
 }
 
 pub trait PadReader: Send + Sync {
