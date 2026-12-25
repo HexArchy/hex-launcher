@@ -266,7 +266,7 @@ interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upsca
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
 interface Game { id:string; source:Source; system?:string /*console of an emulated game*/; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; playtimeFrom:'store'|'playnite'|'hex'; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
-  square:string|null /*square tile art*/; favorite:boolean; hidden:boolean; exeHint:string|null; status:string|null; collections:string[]; rating:number|null; addedAt:number|null;
+  square:string|null /*square tile art*/; favorite:boolean; hidden:boolean; exeHint:string|null; status:string|null; collections:string[]; rating:number|null; addedAt:number|null; installedAt?:number /*installed on this PC while Hex looked*/;
   originalTitle?:string /*only when the user renamed the game*/; edited?:("title"|"cover"|"hero"|"logo"|"icon")[] /*what the user changed*/;
   copies?:{ id:string; source:Source; installed:boolean }[] /*only on a tile with several copies, the tile's own id first*/ }
 interface LauncherSummary { source:Source; name:string; installed:boolean; gameCount:number; installedCount:number }
