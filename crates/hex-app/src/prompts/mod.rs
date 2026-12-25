@@ -413,16 +413,31 @@ pub fn prompts_view() -> Vec<Prompt> {
     with(|d| d.shown.clone())
 }
 
-/// Without a question [`prompt_show`] opens the store itself, and a child may not do that (`open_launcher` in `family/gate.rs`).
-fn may_show(asked: &[Prompt], source: Source, child: bool) -> bool {
-    !child || asked.iter().any(|p| p.source == source)
+/// How the user gets to see a question.
+#[derive(Debug, PartialEq)]
+enum Way {
+    /// The prompt belongs to the system: Hex only gets out of the way, so its button in the taskbar can be reached.
+    Aside,
+    Raise(u64),
+    /// No window (any more): the store itself opens.
+    Store,
+    Closed,
+}
+
+fn way(kind: Option<Kind>, window: Option<u64>, child: bool) -> Way {
+    match (kind, window) {
+        (Some(Kind::Admin), _) => Way::Aside,
+        (_, Some(id)) => Way::Raise(id),
+        // the rule of `open_launcher` in `family/gate.rs`
+        _ if child => Way::Closed,
+        _ => Way::Store,
+    }
 }
 
 /// The user wants to see the question. False: the system kept Hex in front (the window blinks in the taskbar).
 #[tauri::command(async)]
 pub fn prompt_show(app: AppHandle, source: Source) -> CmdResult<bool> {
-    let child = crate::family::is_child();
-    if off() || !with(|d| may_show(&d.shown, source, child)) {
+    if off() {
         return Ok(false);
     }
     let (kind, window, game) = with(|d| {
@@ -430,20 +445,20 @@ pub fn prompt_show(app: AppHandle, source: Source) -> CmdResult<bool> {
         let w = d.watches.get(source.as_str());
         (kind, w.and_then(Watch::window), w.and_then(|w| w.ask.game.clone()))
     });
-    match (kind, window) {
-        // the prompt belongs to the system: Hex only gets out of the way, so its button in the taskbar can be reached
-        (Some(Kind::Admin), _) => {
+    match way(kind, window, crate::family::is_child()) {
+        Way::Closed => Ok(false),
+        Way::Aside => {
             make_way(&app);
             Ok(true)
         }
-        (_, Some(id)) => {
+        Way::Raise(id) => {
             let front = windows().raise(id) == Raised::Front;
             if front {
                 crate::padmouse::allow(&app, source);
             }
             Ok(front)
         }
-        _ => {
+        Way::Store => {
             let st = app.state::<AppState>();
             let adapter = st.sources.iter().find(|s| s.id() == source).ok_or("no adapter for this launcher")?;
             let cmd = adapter.open_launcher_cmd().map_err(|e| e.to_string())?;
@@ -566,11 +581,14 @@ mod tests {
     }
 
     #[test]
-    fn a_child_opens_no_store_through_a_question_that_nobody_asked() {
-        let asked = [Prompt { source: Source::Steam, id: None, title: None, kind: Kind::Agreement, can_show: true }];
-        assert!(may_show(&asked, Source::Steam, true), "the question of the game the child started");
-        assert!(!may_show(&asked, Source::Epic, true) && !may_show(&[], Source::Steam, true));
-        assert!(may_show(&[], Source::Epic, false), "everybody else: the store opens");
+    fn a_child_sees_the_window_of_a_question_and_never_opens_the_store() {
+        for child in [true, false] {
+            assert_eq!(way(Some(Kind::Cloud), Some(7), child), Way::Raise(7), "the question of the game the child started");
+            assert_eq!(way(Some(Kind::Admin), None, child), Way::Aside);
+        }
+        for kind in [None, Some(Kind::Silent)] {
+            assert_eq!((way(kind, None, true), way(kind, None, false)), (Way::Closed, Way::Store), "{kind:?}");
+        }
     }
 
     fn eyes(before: Option<Vec<u64>>) -> LaunchEyes {
