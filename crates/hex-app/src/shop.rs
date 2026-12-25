@@ -402,6 +402,7 @@ pub fn start_background(app: &AppHandle) {
     if switched_off() {
         return;
     }
+    hex_shop::net::on_full(|which| crate::diag::note(&format!("[shop] asked too often for now: {which}")));
     let a = app.clone();
     shop(app).on_late_news(move |news| match news {
         LateNews::Rates => emit_changed(&a, "rates"),

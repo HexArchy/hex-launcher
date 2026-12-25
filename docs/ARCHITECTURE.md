@@ -216,7 +216,7 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_title_art` | `{title}` | a `data:` URL or `null` |
 | `shop_art_search` | `{term}` | `StoreItem[]` |
 
-**A store page in three questions.** Steam lets us ask 150 times in five minutes, 200 ms apart, so a page asks only for what it shows.
+**A store page in three questions.** Hex asks Steam's store at most 150 times in five minutes, 200 ms apart, so a page asks only for what it shows. `api.steampowered.com` (names, sale ends, news) is counted apart with the same numbers, and so is background work (60, 600 ms apart): `Gates` in `hex-shop/src/net.rs`. The first request refused in a window is a line in the log.
 
 | `cached` | what comes | what it costs |
 |---|---|---|

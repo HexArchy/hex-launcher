@@ -84,21 +84,19 @@ fn host_of(url: &str) -> &str {
     rest.split(['/', '?', '#', ':']).next().unwrap_or("")
 }
 
-fn is_steam(url: &str) -> bool {
-    matches!(host_of(url), "store.steampowered.com" | "api.steampowered.com")
-}
-
 /// Steam courtesy limit: at least `gap` between calls and `cap` calls per `window`. Over the cap the caller serves its cache only.
 pub struct RateGate {
     gap: Duration,
     cap: usize,
     window: Duration,
     log: Mutex<VecDeque<Instant>>,
+    /// When it was last said that the window is full.
+    told: Mutex<Option<Instant>>,
 }
 
 impl RateGate {
     pub fn new(gap: Duration, cap: usize, window: Duration) -> Self {
-        RateGate { gap, cap, window, log: Mutex::new(VecDeque::new()) }
+        RateGate { gap, cap, window, log: Mutex::new(VecDeque::new()), told: Mutex::new(None) }
     }
     pub fn steam() -> Self {
         RateGate::new(Duration::from_millis(200), 150, Duration::from_secs(300))
@@ -127,6 +125,55 @@ impl RateGate {
         }
         true
     }
+
+    /// Whether a full window is news: once per window.
+    fn first_full(&self) -> bool {
+        let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        let news = told.is_none_or(|t| t.elapsed() > self.window);
+        if news {
+            *told = Some(Instant::now());
+        }
+        news
+    }
+}
+
+/// The budgets of Steam's two addresses. The store pages answer with 403 for minutes when asked too much; the service for names and news
+/// is another machine with a limit of its own, so neither uses up the calls of the other.
+struct Gates {
+    store: RateGate,
+    store_bg: RateGate,
+    api: RateGate,
+    api_bg: RateGate,
+}
+
+impl Gates {
+    fn new(front: impl Fn() -> RateGate, back: impl Fn() -> RateGate) -> Gates {
+        Gates { store: front(), store_bg: back(), api: front(), api_bg: back() }
+    }
+
+    fn pass(&self, url: &str) -> Result<(), NetError> {
+        let (gate, name) = match (host_of(url), is_background()) {
+            ("store.steampowered.com", false) => (&self.store, "steam store"),
+            ("store.steampowered.com", true) => (&self.store_bg, "steam store, background"),
+            ("api.steampowered.com", false) => (&self.api, "steam api"),
+            ("api.steampowered.com", true) => (&self.api_bg, "steam api, background"),
+            _ => return Ok(()),
+        };
+        if gate.acquire() {
+            return Ok(());
+        }
+        if let Some(note) = ON_FULL.get().filter(|_| gate.first_full()) {
+            note(name);
+        }
+        Err(NetError::Capped)
+    }
+}
+
+static ON_FULL: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
+
+/// Who is told, once per window, that a budget is used up; it gets the name of the budget, never an address.
+pub fn on_full(note: fn(&str)) {
+    let _ = ON_FULL.set(note);
 }
 
 thread_local! {
@@ -148,8 +195,7 @@ pub fn is_background() -> bool {
 
 pub struct UreqHttp {
     agent: ureq::Agent,
-    steam: RateGate,
-    steam_bg: RateGate,
+    gates: Gates,
 }
 
 /// Of an answer as it is read, unpacked: a small one cannot grow beyond it.
@@ -168,13 +214,12 @@ impl UreqHttp {
             // Wikimedia answers generic agents with 429: say who we are and link the public project page.
             .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION"), " (+https://github.com/HexArchy/hex-launcher)"))
             .build();
-        Ok(UreqHttp { agent, steam: RateGate::steam(), steam_bg: RateGate::new(Duration::from_millis(600), 60, Duration::from_secs(300)) })
+        let background = || RateGate::new(Duration::from_millis(600), 60, Duration::from_secs(300));
+        Ok(UreqHttp { agent, gates: Gates::new(RateGate::steam, background) })
     }
 
     fn once(&self, url: &str) -> Result<Result<Vec<u8>, String>, NetError> {
-        if is_steam(url) && !(if is_background() { self.steam_bg.acquire() } else { self.steam.acquire() }) {
-            return Err(NetError::Capped);
-        }
+        self.gates.pass(url)?;
         match self.agent.get(url).call() {
             // With `redirects(0)` ureq 2 returns a 3xx as Ok (only >= 400 is an Err): follow it, never read it as the body.
             Ok(r) if (300..400).contains(&r.status()) => redirect_target(url, &r),
@@ -226,9 +271,7 @@ impl Http for UreqHttp {
         if !allowed(url) {
             return Err(NetError::Blocked);
         }
-        if is_steam(url) && !(if is_background() { self.steam_bg.acquire() } else { self.steam.acquire() }) {
-            return Err(NetError::Capped);
-        }
+        self.gates.pass(url)?;
         read_body(self.agent.post(url).send_form(fields).map_err(map_error)?)
     }
     fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Vec<u8>, NetError> {
@@ -460,6 +503,30 @@ mod tests {
         let g = RateGate::new(Duration::from_millis(0), 3, Duration::from_secs(60));
         assert!(g.acquire() && g.acquire() && g.acquire());
         assert!(!g.acquire());
+    }
+
+    #[test]
+    fn each_address_of_steam_has_its_own_budget() {
+        let (store, api) = ("https://store.steampowered.com/api/x", "https://api.steampowered.com/IStoreBrowseService/x");
+        let free = |cap| move || RateGate::new(Duration::ZERO, cap, Duration::from_secs(60));
+        let full = |url: &str| {
+            let g = Gates::new(free(2), free(1));
+            assert!(g.pass(url).is_ok() && g.pass(url).is_ok());
+            assert_eq!(g.pass(url), Err(NetError::Capped));
+            g
+        };
+        let g = full(api);
+        assert!(g.pass(store).is_ok(), "a full window of one leaves the other free");
+        assert!(as_background(|| g.pass(api)).is_ok(), "and that of the background");
+        assert_eq!(as_background(|| g.pass(api)), Err(NetError::Capped));
+        assert!(as_background(|| g.pass(store)).is_ok());
+        assert!(g.pass(store).is_ok());
+        assert!(full(store).pass(api).is_ok());
+        for _ in 0..5 {
+            assert!(g.pass("https://catalog.gog.com/v1").is_ok(), "nobody else is counted");
+        }
+        assert!(!allowed("https://api.steampowered.com.evil/x"));
+        assert!(g.api.first_full() && !g.api.first_full(), "said once per window");
     }
 
     #[test]
