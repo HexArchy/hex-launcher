@@ -334,7 +334,9 @@ pub(crate) fn play_impl(app: &AppHandle, id: &str) -> CmdResult<()> {
     if let (true, Some(native), false) = (out.is_ok(), riot_native, crate::devenv::is_set("HEX_DRY_RUN")) {
         riot_nudge(state.launch.clone(), game.id, native, cmd, riot_was_running);
     } else if out.is_ok() && bnet_cold && !crate::devenv::is_set("HEX_DRY_RUN") {
-        bnet_nudge(state.launch.clone(), game.id, cmd);
+        // "asking again" is only opening the page again: once for a client that dropped the first, more would disturb the user who reads there
+        let tries = if hex_sources::battlenet::page_only(game.native_id()) { 1 } else { 4 };
+        bnet_nudge(state.launch.clone(), game.id, cmd, tries);
     } else if let (true, Some(direct), Some((before, cold)), false) = (out.is_ok(), gog_direct, gog_before, crate::devenv::is_set("HEX_DRY_RUN")) {
         crate::gogstart::watch(app.clone(), state.launch.clone(), game.id, direct, before, cold);
     }
@@ -356,10 +358,10 @@ fn asked_enough(launch: &hex_store::launch::LaunchService, id: &str, mine: Optio
 
 /// A Battle.net client that is still starting (or waits for its update or the sign-in) drops the start it was given, so it is asked
 /// again a few times. Stops once a process of the game runs or the user stopped waiting. A client that was already up needs none.
-fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd) {
+fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd, tries: usize) {
     let mine = launch.waited_for(&id);
     let _ = std::thread::Builder::new().name("hex-bnet-nudge".into()).spawn(move || {
-        for (n, wait) in [15u64, 15, 20, 30].into_iter().enumerate() {
+        for (n, wait) in [15u64, 15, 20, 30].into_iter().take(tries).enumerate() {
             std::thread::sleep(std::time::Duration::from_secs(wait));
             if asked_enough(&launch, &id, mine) {
                 return;

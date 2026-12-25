@@ -1,5 +1,5 @@
 // Mock of the system commands (caches, diagnostics, backup, wallpapers, notes, profiles, display), see crates/hex-app/src/sysmod.rs.
-// Design-time: #nonotes, #oneprofile, #nobackups, #nowalls.
+// Design-time: #nonotes, #signinnote (a store wants a new sign-in), #oneprofile, #nobackups, #nowalls.
 
 import { makeBackupCommands } from './mockbackup.js';
 import { makeSyncCommands } from './mocksync.js';
@@ -31,6 +31,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     { id: 2, kind: 'found', key: 'x', title: 'Hades', body: '2', at: NOW - 1 * D, read: true },
     { id: 1, kind: 'update', key: '0.3.0', title: '0.3.0', body: '', at: NOW - 3 * D, read: true },
   ];
+  if (flag('signinnote')) notes.unshift({ id: 6, kind: 'signin', key: 'gog', title: 'GOG', body: '', at: NOW - 6 * 60, read: false });
   if (flag('child')) notes = notes.length ? [{ id: 5, kind: 'time', key: 'day', title: '15', body: 'day', at: NOW - 300, read: false }, ...notes.filter((n) => n.kind === 'update')] : [];   // the backend keeps the rest from a child
   const unread = () => notes.filter((n) => !n.read).length;
   let cache = { storeBytes: 38 * MB + 400 * 1024, artBytes: 912 * MB };

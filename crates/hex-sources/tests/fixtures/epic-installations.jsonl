@@ -1,0 +1,11 @@
+{"version":1,"writtenAt":"2030-01-01T10:00:00Z","entries":8}
+{"installationId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","complete":true,"dir":"@ROOT@/GameA","platform":"Windows","namespace":"nsa","itemId":"itema","buildVersion":"1.0","launchExecutable":"g.exe","artifactId":"GameA","writtenAt":"2030-01-01T10:00:01Z"}
+{"installationId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","complete":true,"dir":"@ROOT@/GameA","platform":"Windows","namespace":"nsb","itemId":"itemb","buildVersion":"1.0","launchExecutable":"g.exe","artifactId":"0123456789abcdef0123456789abcdef","parentInstallationId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","writtenAt":"2030-01-01T10:00:02Z"}
+{"installationId":"cccccccccccccccccccccccccccccccc","complete":true,"dir":"@ROOT@/FabC","platform":"Windows","namespace":"nsc","itemId":"itemc","buildVersion":"1.0","launchExecutable":"g.exe","artifactId":"FabC","isFab":true,"writtenAt":"2030-01-01T10:00:03Z"}
+{"installationId":"dddddddddddddddddddddddddddddddd","complete":true,"dir":"@ROOT@/GameD","platform":"Windows","namespace":"nsd","itemId":"itemd","buildVersion":"1.0","launchExecutable":"g.exe","artifactId":"GameD","writtenAt":"2030-01-01T10:00:04Z"}
+{"installationId":"dddddddddddddddddddddddddddddddd","deleted":true}
+{"installationId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","complete":true,"dir":"@ROOT@/GameE","platform":"Windows","namespace":"nse","itemId":"iteme","buildVersion":"1.0","launchExecutable":"g.exe","artifactId":"GameE","writtenAt":"2030-01-01T10:00:05Z"}
+{"installationId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","complete":true,"dir":"@ROOT@/GameE","platform":"Windows","namespace":"nse","itemId":"iteme","buildVersion":"1.0","launchExecutable":"g.exe","artifactId":"GameE","deleted":true,"writtenAt":"2030-01-01T10:00:06Z"}
+{"installationId":"ffffffffffffffffffffffffffffffff","complete":true,"dir":"@ROOT@/GameF-new","platform":"Windows","namespace":"nsf","itemId":"itemf","buildVersion":"1.0","launchExecutable":"g.exe","artifactId":"GameF","writtenAt":"2030-01-02T10:00:00Z"}
+{"installationId":"11111111111111111111111111111111","complete":true,"dir":"@ROOT@/GameF-old","platform":"Windows","namespace":"nsf","itemId":"itemf","buildVersion":"1.0","launchExecutable":"g.exe","artifactId":"GameF","writtenAt":"2030-01-01T10:00:07Z"}
+{"installationId":"99999999999999999999999999999999","complete":true,"dir":"@ROOT@/Torn","artif
