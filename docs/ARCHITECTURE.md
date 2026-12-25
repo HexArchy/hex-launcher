@@ -304,6 +304,7 @@ Events (Tauri `listen`):
 | `network-gone` | `bool`; the network went (`true`) or is back (`false`), told once per change |
 | `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
+| `note-open` | id of the note whose system notification was clicked (Windows); never in a locked profile |
 | `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
 | `couch-later` | `{action, left, timer}`: the countdown to a planned sleep or shutdown runs; `{action: "sleep", left: 0, ask: true}`: the sleep timer ran out over a game and asks; `{action: null}`: it is over |
 | `play-asked` | none: a second start named a game, `get_launch_mode` has it |
@@ -497,15 +498,18 @@ Additive store API (hex-store, implemented):
 ## Art pipeline and optional components (hex-store)
 
 Nothing here depends on this PC: the Steam folder comes from the detected launcher, a missing launcher just means fewer sources. The Steam pass contacts only
-`store.steampowered.com`, `*.steamstatic.com` and `www.protondb.com` (`steamart::url_allowed`) with a Steam app id; titles without one are searched there (`artlink.rs`). Square tiles and games
-without a hero use the public Microsoft and PlayStation store catalogues by title, itch.io games `img.itch.zone` (`squareart::url_ok`, `docs/square-art.md`). No sign-in, no key. IGDB, Epic key art
+`store.steampowered.com`, `*.steamstatic.com`, `www.protondb.com` and one address of `api.steampowered.com` (`steamart::url_allowed`) with a Steam app id; titles without one are searched there (`artlink.rs`).
+Newer games have their pictures only under `<hash>/name`: Steam's app list on this PC says where, else `GetItems` of `api.steampowered.com`, 100 apps in one request (`steamassets.rs`). Square tiles and games
+without a hero use the public Microsoft and PlayStation store catalogues by title (Xbox games by package first), itch.io games `img.itch.zone` (`squareart::url_ok`, `docs/square-art.md`). No sign-in, no key. IGDB, Epic key art
 and Playnite's metadata backend are NOT used; `Fetcher` is the extension point.
 
 Per game, `covers/<game>/` (Steam copies, and Apex under any launcher, share `steam_<appid>`):
 `art-hero.*` Steam `library_hero` (2x preferred), `art-bg.*` store `background_raw` (1438x810), `art-shot-1/2.*` the first screenshots (both only fetched while no
 key art is at least 2560 px wide or 1080 px tall, once, misses remembered 30 days under `<appid>:details`), `hero.*` the Playnite import, `art-hero-x.*` / `art-hero-p.*` Xbox / PlayStation store art,
 `art-sq-*.jpg` the square tiles,
-`art-hero-ai.jpg` / `art-hero-lz.jpg` derived files (below). Originals are never modified or removed.
+`art-hero-ai.jpg` / `art-hero-lz.jpg` derived files (below). Originals are never modified; one is removed only when Steam has another picture now:
+`art-src.json` keeps Steam's address of cover, hero and logo, a different one is fetched (at most 40 pictures in a pass), and what was derived from the old
+picture goes with it and is made again.
 
 `hex_store::heroes::inventory` lists what exists with its real pixel size; the list ends up in `Game.heroes` (`[{path,width,height,kind}]`, kinds `hero`,
 `upscaled`, `lanczos`, `background`, `playnite`, `screenshot`, `storehero`; `user` is the user's own picture) and `Game.hero` is always the first entry. Order: key art that is at least 2560 wide or 1080 tall first (widest
