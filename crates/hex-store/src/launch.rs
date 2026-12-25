@@ -631,8 +631,12 @@ impl Pres {
 /// The package of a `shell:AppsFolder\<name>_<publisher>!<app>` launch.
 fn package_of(cmd: &LaunchCmd) -> Option<(String, String)> {
     let LaunchCmd::Exe { args, .. } = cmd else { return None };
-    let (family, _) = args.first()?.strip_prefix("shell:AppsFolder\\")?.split_once('!')?;
-    let (name, publisher) = family.split_once('_')?;
+    package_of_family(args.first()?.strip_prefix("shell:AppsFolder\\")?.split_once('!')?.0)
+}
+
+/// The package of a family name, which is also the native id of an Xbox game.
+fn package_of_family(family: &str) -> Option<(String, String)> {
+    let (name, publisher) = family.split_once('_').filter(|(n, p)| !n.is_empty() && !p.is_empty())?;
     Some((format!("{}_", name.to_lowercase()), format!("_{}", publisher.to_lowercase())))
 }
 
@@ -867,7 +871,8 @@ impl Matcher {
         }
         // started by Explorer, whose own folder (Windows) must never stand for the game
         if game.source == hex_core::Source::Xbox {
-            return Matcher { package: package_of(cmd), ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
+            let package = package_of(cmd).or_else(|| package_of_family(game.native_id()));
+            return Matcher { package, ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
         }
         if let (hex_core::Source::Epic | hex_core::Source::Gog, Some(d)) = (game.source, game.install_dir.as_deref()) {
             return Matcher::store_dir(d, game.exe_hint.as_deref());
@@ -1593,8 +1598,11 @@ mod tests {
             assert_eq!((m.matches(&at(p)), m.matches_dir(&at(p))), (yes, yes), "{p}");
         }
         s.install_dir = None;
-        let m = Matcher::for_game(&Game::merge(s, &UserState::default()), &cmd);
-        assert!(m.can_track() && m.matches(&at(racer)) && !m.matches_dir(&at("C:\\Windows\\explorer.exe")));
+        // the native id names the package as well as the command does
+        for cmd in [cmd, LaunchCmd::Uri { uri: String::new() }] {
+            let m = Matcher::for_game(&Game::merge(s.clone(), &UserState::default()), &cmd);
+            assert!(m.can_track() && m.matches(&at(racer)) && !m.matches(&at(other)) && !m.matches_dir(&at("C:\\Windows\\explorer.exe")));
+        }
     }
 
     #[test]
