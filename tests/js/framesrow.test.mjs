@@ -26,7 +26,7 @@ test('off from the start; without the permission one sentence comes first, and C
   await press();
   assert.deepEqual(labels(), [t('ask.cancel'), t('ran.allow')]);
   const note = layer.querySelector('.menu-note').textContent;
-  assert.match(note, /все её программы/); assert.match(note, /выйти из Windows/);
+  assert.match(note, /другие ваши программы/); assert.match(note, /выйти из Windows/);
   for (const lang of ['ru', 'en']) { setLang(lang); assert.equal(t('ran.allowNote').match(/\./g).length, 1, 'one sentence'); }
   setLang('ru');
   await choose('ask.cancel');

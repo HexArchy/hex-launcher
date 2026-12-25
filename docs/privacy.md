@@ -84,7 +84,7 @@ It is on by default because the history and the year would otherwise be silently
 With "Watch how smoothly games run" (Settings, Screen and text, off by default, Windows only) Hex also asks Windows at which moments a game of your library showed a picture, while that game runs and only for it. From that it keeps a few numbers of the last time you played it: average, slowest moments,
 stutters. They stay in your profile on this PC, go into no backup and no sync, and are deleted when you switch it off. The game is not opened or changed. Beside a protection against cheating nothing is measured.
 Windows shows this only to accounts of its group "Performance Log Users". Hex puts yours there only after you say yes to a question about it, and to the one of Windows. From the next sign-in on every program of that account can read such data about how the
-computer works, not only Hex. The same row takes the permission back. Do that before you uninstall Hex: removing Hex does not.
+computer works, not only Hex. Switching off offers to give the permission back; Windows asks once more, and it ends with your next sign-out. Do that before you uninstall Hex: removing Hex does not.
 
 In a child's profile the counting of time is always on and the watching is not there. What the time limit can do: start no game when the time is up, count the time of games of the library wherever they were started, say that the time is up, and tell the parent. What it cannot do: close a game (Hex never does),
 see programs that are not in the library, or count while Hex is closed. It is an agreement with a reminder, not a lock; for a lock use the family settings of the system.
