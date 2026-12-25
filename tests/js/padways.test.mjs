@@ -1,4 +1,4 @@
-// The ways of a controller that js/input.js decides: a surplus Back on Home. A fake pad on the small page of the helper. Run: npm test (node only, no browser).
+// The ways of a controller that js/input.js decides: a surplus Back on Home, Up held down. A fake pad on the small page of the helper. Run: npm test (node only, no browser).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { app } from './helpers/dom.mjs';
@@ -44,4 +44,19 @@ test('one Back too many on Home: the next press sends nothing away', async () =>
   assert.deepEqual([isMenuOpen(), state.overlay], [false, 'settings'], 'Start leads to the menu from here too');
   set({ overlay: null });
   closeMenu();
+});
+
+test('Up held down stops at the first row, a press of its own leads into the bar above', async () => {
+  let bar = 0, row = 5;
+  const b = document.createElement('button');
+  b.focus = () => { bar++; };
+  document.getElementById('topbar').append(b);
+  const all = document.getElementById('topbar').querySelectorAll;
+  document.getElementById('topbar').querySelectorAll = function (s) { return all.call(this, s.split(':')[0]); };   // the helper knows no :not()
+  views.home.command = (cmd) => cmd === 'up' && row > 0 && row--;
+  await press('up', 1200);
+  assert.deepEqual([row, bar], [0, 0]);
+  await press('up');
+  assert.equal(bar, 1);
+  views.home.command = () => false;
 });

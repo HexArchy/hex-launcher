@@ -144,10 +144,10 @@ export function mountInput(v) {   // v: the mounted views by name
     if (state.opening) { state.opening(); return true; }   // the opening before the first screen: any button ends it
     if (isCouchOpen()) return couchCommand(cmd, repeat);
     if (cmd === 'system') return repeat || toggleCouch();
-    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd);
+    if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd, repeat);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
-    const handled = dispatchInner(cmd);
+    const handled = dispatchInner(cmd, repeat);
     if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
     if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
@@ -156,7 +156,7 @@ export function mountInput(v) {   // v: the mounted views by name
   // no key was pressed here, so the mode stays; only the focus must be seen
   remote = (cmd) => { if (state.input === 'mouse') setMode('kbd', true); root.classList.add('kbd'); return dispatch(cmd); };
 
-  function dispatchInner(cmd) {
+  function dispatchInner(cmd, repeat) {
     if (isStageOpen()) return stageCommand(cmd);
     if (isUpdateOpen()) return updateCommand(cmd);
     if (isOskOpen()) return oskCommand(cmd);
@@ -215,7 +215,7 @@ export function mountInput(v) {   // v: the mounted views by name
         n && n.focus();
         return true;
       }
-      if (cmd === 'up') { enterFrom(zi, -1); return true; }
+      if (cmd === 'up') { if (!repeat) enterFrom(zi, -1); return true; }
       if (cmd === 'down') { if (!enterFrom(zi, 1)) leaveZone(); return true; }
       if (cmd === 'accept') { ae.click(); return true; }
       if (cmd === 'back') { leaveZone(); return true; }
@@ -223,7 +223,7 @@ export function mountInput(v) {   // v: the mounted views by name
     }
     const view = v[state.screen];
     if (view.command(cmd)) return true;
-    if (cmd === 'up' && zones().length) { enterFrom(zones().length, -1); return true; }
+    if (cmd === 'up' && zones().length) { if (!repeat) enterFrom(zones().length, -1); return true; }   // Up held down ends at the first row, the bars above take a press of their own
     if (cmd === 'back' && state.screen === 'home') { if (!backToOverlay()) exitDialog(); return true; }
     return false;
   }
@@ -467,7 +467,7 @@ function mountGamepad(dispatch, root, stick) {
       const bit = 1 << i;
       if (!(mask & bit) || !MAP[i]) continue;
       if (!(heldMask & bit)) { heldMask |= bit; downAt[i] = t; if (act) noteActive(act); dueAt[i] = fire(MAP[i]) ? t + FIRST_REPEAT : Infinity; }
-      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i]); }
+      else if (t >= dueAt[i] && REPEAT & bit) { dueAt[i] = t + repeatGap(t - downAt[i], !!(bit & BIT.page)); fire(MAP[i], true); }
     }
     const dt = Math.min(64, last ? t - last : 16);
     last = t;
@@ -500,13 +500,13 @@ function mountGamepad(dispatch, root, stick) {
   }
   // a throwing command must not end the polling loop: the pad would stay dead until the window is hidden and shown
   // false: the press only woke the interface (parts/idle.js), so holding it on does nothing either
-  function fire(cmd) {
+  function fire(cmd, repeat) {
     lastPadAt = performance.now();
     padUsed(lastPadAt);
     if (idleInput()) return false;
     if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');
-    try { padCommand(cmd, dispatch); } catch (e) { console.error(e); }
+    try { padCommand(cmd, (c) => dispatch(c, repeat)); } catch (e) { console.error(e); }
     lookAtCharge(lastPadAt);
     return true;
   }
