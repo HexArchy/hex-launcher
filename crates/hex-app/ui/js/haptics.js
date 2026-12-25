@@ -57,18 +57,18 @@ export function buzz(name, force = false) {
 }
 
 const MOVES = new Set(['left', 'right', 'up', 'down', 'pageLeft', 'pageRight', 'first', 'last']);
-const MARKS = ['focus', 'on', 'active', 'sel', 'selected'];
+const MARKS = ['focus', 'is-focus', 'on', 'active', 'sel', 'selected'];
 const tokens = (s) => new Set((s || '').split(/\s+/).filter(Boolean));
 
 /** Runs one command of the pad (with sounds on: of the keyboard too) and gives it its haptic: a tick when the focus moved, a bump at an edge, a click on accept. */
 export function padCommand(cmd, run) {
   if (level() === 'off' && !voice) return run(cmd);
-  const t0 = performance.now(), screen = state.screen, overlay = state.overlay, ae = document.activeElement;
+  const t0 = performance.now(), screen = state.screen, overlay = state.overlay, tile = state.focusId, ae = document.activeElement;   // Home only says where the focus goes and draws it a moment later
   const mo = new MutationObserver(() => {});
   mo.observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
   let res, recs;
   try { res = run(cmd); } finally { recs = mo.takeRecords(); mo.disconnect(); }
-  const moved = document.activeElement !== ae || recs.some((r) => {
+  const moved = state.focusId !== tile || document.activeElement !== ae || recs.some((r) => {
     const a = tokens(r.oldValue), b = tokens(r.target.getAttribute('class'));
     return MARKS.some((m) => a.has(m) !== b.has(m));
   });

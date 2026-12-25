@@ -38,7 +38,7 @@ const STUBS = {
   'actions.js': 'export const play = () => {};', 'i18n.js': 'export const t = (k, p) => k + (p ? JSON.stringify(p) : "");',
   'util.js': 'export const debounce = (f) => (...a) => setTimeout(f, 0, ...a); export const sourceShort = (s) => s;',
   'a11y.js': G + 'export const say = (s) => x.said.push(s);', 'grid.js': 'export const repeated = () => new Set(); export const setFocusCell = () => {}; export const COLS = 6, STORE_COLS = 4;',
-  'vgrid.js': 'export const createVGrid = () => ({ setList() {}, has: () => true, reveal() {} });', 'storecard.js': 'export const createStoreCard = () => document.createElement("div");',
+  'vgrid.js': 'export const createVGrid = () => ({ setList() {}, has: () => true, reveal() {} });', 'storecard.js': 'export const keepFaces = () => {}; export const createStoreCard = () => document.createElement("div");',
   'shop.js': 'export const openStorePage = () => {};', 'osk.js': 'export const openOsk = () => {}, closeOsk = () => {}, isOskOpen = () => false, oskTarget = () => null;',
   'scale.js': 'export const unitPx = () => 1;', 'nav.js': 'export const reveal = () => {};', 'ime.js': 'export const unfinished = () => false;',
   'settingsindex.js': 'export const findSettings = (q) => (q === "sound" ? [{ page: "sound", key: "s", label: "Sound" }] : []); export const learn = async () => {};',

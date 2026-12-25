@@ -13,7 +13,7 @@ import { debounce } from '../util.js';
 import { say } from '../parts/a11y.js';
 import { repeated, setFocusCell, COLS, STORE_COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
-import { createStoreCard } from '../parts/storecard.js';
+import { createStoreCard, keepFaces } from '../parts/storecard.js';
 import { openStorePage } from '../shop.js';
 import { openOsk, closeOsk, isOskOpen, oskTarget } from '../parts/osk.js';
 import { unitPx } from '../scale.js';
@@ -80,6 +80,7 @@ export function mountSearch(root) {
   let ticket = 0;
   let left = null;                 // a result opened a screen of its own: closing it comes back here
   let shopTerm = '';               // what the store is asked for: the query, or the name of the game in it
+  let answered = null;             // the store's last answer: { term, items }, for the way back from one of its games
   let wanted = null;               // the store card to return to when its results arrive
 
   // focus order: recent queries (one row), library tiles, settings, store cards; opened from the Store, its cards before the rest
@@ -139,7 +140,9 @@ export function mountSearch(root) {
   }
   let told = '';
   function renderShop() {
+    const faces = [...sgrid.querySelectorAll('.sface')];
     sgrid.replaceChildren(...shopList.map((s) => createStoreCard(s)));
+    keepFaces(faces, sgrid);
     const term = input.value.trim();
     const show = term.length >= 2 && (shopState === 'loading' || shopState === 'done') && !(shopState === 'done' && !shopList.length && setList.length);   // something was found: an empty shop is no news
     storeHead.hidden = !show;
@@ -207,7 +210,11 @@ export function mountSearch(root) {
     let items;
     try { items = await api.shopSearch(term); } catch { items = null; }
     if (my !== ticket || state.overlay !== 'search') return;
-    if (!Array.isArray(items)) { shopState = 'hidden'; renderShop(); paint(false); return; }
+    if (!Array.isArray(items)) { shopState = shopList.length ? 'done' : 'hidden'; renderShop(); paint(false); return; }
+    answered = { term, items };
+    showStore(items);
+  }, 300);
+  function showStore(items) {
     // an owned game appears in the library section (matched by store id / title in the backend), never as something to buy
     const have = new Set(libList.map((g) => g.id));
     for (const s of items) {
@@ -224,7 +231,7 @@ export function mountSearch(root) {
     wanted = null;
     if (keep) fi = flat().findIndex((x) => x.kind === keep.kind && x.id === keep.id);
     paint(shopFirst());   // the cards came in above the focus
-  }, 300);
+  }
   onNetworkBack(() => { if (state.overlay === 'search' && !shopList.length && ['hidden', 'done'].includes(shopState)) askStore(shopTerm, ++ticket); });
 
   function useQ(x) { input.value = x; run(); input.focus(); input.setSelectionRange(x.length, x.length); }
@@ -302,7 +309,8 @@ export function mountSearch(root) {
       requestAnimationFrame(() => root.classList.add('shown'));
       input.value = at.q; run();
       fi = flat().findIndex((x) => (x.kind === 'lib' || x.kind === 'set') && x.id === at.id);
-      if (fi < 0) wanted = at.id; else paint(true);   // a store card: once the store has answered
+      if (fi < 0) wanted = at.id; else paint(true);
+      if (answered && answered.term === shopTerm && shopState === 'loading') showStore(answered.items);   // at once; the store is asked again behind it. Without an answer the card waits for one
     } else if (on) { warmSearch(); setTimeout(ready, 60); requestAnimationFrame(() => root.classList.add('shown')); if (!input.value) run(); input.focus(); if (state.input === 'pad') requestAnimationFrame(showKeys); }
     else {
       ticket++; closeOsk(); keying = false;

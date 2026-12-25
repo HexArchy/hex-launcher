@@ -129,6 +129,9 @@ html.hc .s-bright { display: none; }   /* its scrims are dense enough for white 
    shadow (24px) and gives it back outside. */
 .ptitle, .titleline .t, .psec .k b, .psec .ptro-next, .psec .ptro.pnl b { padding: 24px; margin: -24px; }
 
+/* the ground of the page just left, on its way out (js/parts/ground.js) */
+.ground { position: absolute; inset: 0; background: #090c12; pointer-events: none; opacity: 0; }
+
 /* ---- screens */
 .screen { position: absolute; inset: 0; opacity: 0; pointer-events: none; visibility: hidden;
   transition: opacity 120ms ease-out, transform var(--dur-page) var(--ease), visibility 0s linear 120ms; }
