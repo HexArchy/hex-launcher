@@ -82,6 +82,7 @@ export const state = {
   prompts: [],         // questions the stores ask in their own windows: [{ source, id, title, kind }] (js/prompts.js)
   updCheck: { phase: 'none', version: '' },   // the last look for a newer Hex (src/updater.rs, Check)
   card: null,          // the card of parts/prompt.js on screen
+  searchFrom: null,    // { overlay, at }: the screen of the menu the search was opened over; Back out of the search returns there
   downloadsFrom: null, // { overlay, at }: what Downloads goes back to
   dlAfter: null,       // 'sleep' | 'shutdown': what the PC does when everything is downloaded (parts/whendone.js)
   artPickId: null,     // the game of the "Картинки игры" screen
@@ -150,6 +151,11 @@ export function leavePage(to = state.pageFrom || 'home') {
 }
 /** A page of Settings opened from outside the menu (the bell, a panel, an empty screen): Back returns to where the user was, not to the menu. */
 export const settingsFrom = (page, key = null, at = null) => set({ overlayAt: { page, key, out: { overlay: state.overlay, at } }, overlay: 'settings' });
+/** Back out of an overlay to the one before it. A screen that takes nothing of `at` leaves it for nobody else. */
+export function returnTo({ overlay, at }, more = {}) {
+  set({ ...more, overlay, overlayAt: at });
+  if (at && at.keep) setTimeout(() => { if (state.overlayAt === at) state.overlayAt = null; }, 0);
+}
 /** For an overlay that opens: where its focus goes, once. */
 export function takeOverlayAt() { const at = state.overlayAt; state.overlayAt = null; return at; }
 /** The overlay comes back from the menu that Start opened over it: what it was left with (`here` of its view and the row in focus), or null. */

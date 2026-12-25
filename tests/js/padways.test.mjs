@@ -60,3 +60,15 @@ test('Up held down stops at the first row, a press of its own leads into the bar
   assert.equal(bar, 1);
   views.home.command = () => false;
 });
+
+test('Y searches from the menu and the screens behind it, and remembers where it was pressed', async () => {
+  set({ overlay: 'downloads' });
+  await press('Y');
+  assert.equal(state.overlay, 'search');
+  assert.deepEqual(state.searchFrom, { overlay: 'downloads', at: { keep: true, line: null } });
+  views.settings.here = () => false;   // a page that has no address
+  set({ overlay: 'settings', searchFrom: null });
+  await press('Y');
+  assert.deepEqual([state.overlay, state.searchFrom, heard.at(-1)], ['settings', null, 'search']);
+  set({ overlay: null });
+});

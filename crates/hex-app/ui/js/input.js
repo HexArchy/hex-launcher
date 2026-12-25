@@ -29,6 +29,8 @@ const ZONES = { home: ['#topbar'], library: ['#topbar', '#lib-head'], store: ['#
 const FOCUSABLE = 'button:not([disabled])';
 /** Steps of their own, which Start does not leave for the menu. */
 const NO_MENU = ['settings', 'wizard', 'edges', 'padtest', 'kidgames'];
+/** The menu and the screens it leads to: the search opens over them, and Back from it is there again. */
+const SEARCHED = ['settings', 'downloads', 'storage', 'trophies', 'stats', 'friends', 'media', 'whatplay'];
 /** Something lies over the screen or the overlay and has the keys. */
 const layerOpen = () => isCouchOpen() || isMenuOpen() || isSheetOpen() || isAskOpen() || isPinOpen() || isOskOpen() || isPromptOpen() || isUpdateOpen() || isStageOpen();
 
@@ -173,6 +175,10 @@ export function mountInput(v) {   // v: the mounted views by name
     if (cmd === 'settings' && state.overlay && !NO_MENU.includes(state.overlay)) {   // the menu, and Back from it is here again
       const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
       if (at) { settingsFrom('menu', null, { ...at, keep: true, line: row && row.dataset.key }); return true; }   // false: a picture is open, something is being moved
+    }
+    if (cmd === 'search' && SEARCHED.includes(state.overlay)) {
+      const at = v[state.overlay].here(), row = document.querySelector(`#${state.overlay} .st-row.on`);
+      if (at) { set({ overlay: 'search', searchFrom: { overlay: state.overlay, at: { ...at, keep: true, line: row && row.dataset.key } } }); return true; }
     }
     if (state.overlay === 'wizard') return v.wizard.command(cmd);
     if (state.overlay === 'settings') return v.settings.command(cmd);

@@ -4,7 +4,7 @@ import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
 import { onNetworkBack } from '../offline.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, pageFromOverlay, takeOverlayAt, gameById, recentlyPlayed, isChild } from '../state.js';
+import { state, set, subscribe, pageFromOverlay, takeOverlayAt, returnTo, gameById, recentlyPlayed, isChild } from '../state.js';
 import { searchGames, warmSearch } from '../libsearch.js';
 import { play } from '../actions.js';
 import { emptyState } from '../parts/empty.js';
@@ -40,7 +40,8 @@ export function mountSearch(root) {
   const storeNote = h('div', { class: 's-note', hidden: true });
   const note = h('div', { class: 's-none' });
   const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, qrow, libHead, grid, setHead, sets, storeHead, sgrid, storeNote, note);
-  root.append(h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => set({ overlay: null }) }, ico('back')), bar, scroll);
+  root.append(h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back')), bar, scroll);
+  const leave = () => { if (state.searchFrom) returnTo(state.searchFrom, { searchFrom: null }); else set({ overlay: null }); };
   // one letter matches most of a big library: only the rows in view are built
   let libFocus = null;             // id of the focused library tile
   const vg = createVGrid({ scroll, grid, showSource: false, offset: () => grid.offsetTop, focusId: () => libFocus });
@@ -259,7 +260,7 @@ export function mountSearch(root) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) enter(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); focusResult(0); }
-    else if (e.key === 'Escape') { e.preventDefault(); set({ overlay: null }); }
+    else if (e.key === 'Escape') { e.preventDefault(); leave(); }
     e.stopPropagation();
   });
   qrow.addEventListener('pointerover', (e) => { const c = e.target.closest('.s-q'); if (c) { fi = qList.indexOf(c.dataset.q); paint(false); } });
@@ -278,6 +279,7 @@ export function mountSearch(root) {
     if (back && back.gone && !state.overlay && state.screen === back.screen && state.pageId === back.pageId) { set({ overlay: 'search', overlayAt: back.at }); return; }
     root.hidden = !on;
     const at = on && takeOverlayAt();
+    if (on && (!at || at.paste) && !keys.has('searchFrom')) state.searchFrom = null;   // opened anew, over no screen of the menu
     if (at && at.keep && !at.id) { requestAnimationFrame(() => root.classList.add('shown')); input.value = at.q; run(); input.focus(); }   // back in the field
     else if (at && at.paste) { requestAnimationFrame(() => root.classList.add('shown')); pasteKey(); }   // "Redeem a game key" of a store page
     else if (at) {   // back from a found game: the same results, the focus on that game
@@ -310,7 +312,7 @@ export function mountSearch(root) {
         case 'down': vertical(1); return true;
         case 'up': vertical(-1); return true;
         case 'accept': { const x = flat()[fi]; if (x) openItem(x); return true; }
-        case 'back': set({ overlay: null }); return true;
+        case 'back': leave(); return true;
         default: return true;
       }
     },
