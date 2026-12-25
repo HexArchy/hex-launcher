@@ -64,7 +64,7 @@ export const state = {
   homeJump: null,      // a row id Home should scroll to once (e.g. 'recent' after a new game was found)
   pageInfo: false,     // the game page opens straight on its second screen (Down on Home); Up from its top goes back where it came from
   running: {},         // id -> launching | running
-  startedAt: {},       // tile id -> unix seconds: a game Hex started ran (actions.js), so Home sorts it as played before its session is saved, and also when none is (closed at once)
+  startedAt: {},       // tile id -> unix seconds: a game Hex started ran (actions.js), so Home sorts it as played before its session is saved, and also when none is (closed at once); or it was called to Home (callHome)
   pressed: null,       // tile id whose Play was pressed and is not answered yet (actions.js)
   gameWindows: {},     // id -> true: a running game with a window Hex can go back to (gamereturn.js)
   stage: null,         // launch screen (parts/stage.js): null | 'cover' (the game is starting) | 'play' (the game is in front) | 'return' (coming back)
@@ -332,7 +332,7 @@ export function homeRows() {
   return homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id) })).filter((r) => r.games.length);
 }
 
-const HOME_TILES = 40;   // the tile row ends with the Library: past this it is quicker there
+const HOME_GAMES = 14;   // the row ends with the Library, which has to be near: what does not fit is quicker found there
 const FRESH_DAYS = 14;
 /** The user's pinned games that can be shown, in their order (also ones that are not installed). `move` is the unsaved order while a tile is being moved. */
 export function pinnedGames(move = state.homeMove) {
@@ -343,25 +343,34 @@ export function pinnedGames(move = state.homeMove) {
   return [...new Set(ids.map(gameById))].filter((g) => live.has(g));
 }
 
+/** When the game came to this PC: it was found new, or installed. */
+export const cameAt = (g) => Math.max(g.addedAt || 0, g.installedAt || 0);
 /** Home top row: pinned games, then the installed ones (all games when nothing is installed). The last played comes first, right after it games that
- *  arrived in the last two weeks and were never started, then by last played. Never played ones go by the launcher's playtime, then by name. */
+ *  arrived or were installed in the last two weeks, then by last played. Never played ones go by the launcher's playtime, then by name. */
 export function homeGames() {
-  const pins = pinnedGames(), pinned = new Set(pins.map((g) => g.id));
-  const list = liveGames(), inst = list.filter((g) => g.installed);
+  const pins = pinnedGames(), pinned = new Set(pins);
+  const list = liveGames(), inst = list.filter((g) => g.installed), usual = new Set(inst.length ? inst : list);
   const since = Date.now() / 1000 - FRESH_DAYS * 86400;
-  // a game that was started moves to the front then, behind its launch screen, and not when the user is back
-  const played = (g) => Math.max(g.lastPlayed || 0, state.startedAt[g.id] || 0);
-  const at = (g) => played(g) || (g.addedAt > since ? g.addedAt : 0);
-  const rest = (inst.length ? inst : list).filter((g) => !pinned.has(g.id)).sort((a, b) => at(b) - at(a) || b.playtimeSecs - a.playtimeSecs || cmpName(a, b));
-  const last = rest.findIndex(played);
+  const called = (g) => state.startedAt[g.id] || 0;   // it moves to the front when it starts, behind its launch screen, and not when the user is back
+  const played = (g) => Math.max(g.lastPlayed || 0, called(g));
+  const at = (g) => Math.max(played(g), cameAt(g) > since ? cameAt(g) : 0);
+  const rest = liveAll().filter((g) => !pinned.has(g) && (usual.has(g) || called(g))).sort((a, b) => at(b) - at(a) || b.playtimeSecs - a.playtimeSecs || cmpName(a, b));
+  const last = rest.reduce((m, g, i) => (played(g) > (m < 0 ? 0 : played(rest[m])) ? i : m), -1);
   if (last > 0) rest.unshift(...rest.splice(last, 1));
-  return [...pins, ...rest.slice(0, Math.max(0, HOME_TILES - pins.length))];
+  // pinned games may fill the row alone; the game started last still has its place behind them
+  return [...pins, ...rest.slice(0, Math.max(HOME_GAMES - pins.length, rest.length && called(rest[0]) ? 1 : 0))];
 }
-/** How many games of that row did not fit into it. */
-export function homeLeft() {
-  const pinned = new Set(pinnedGames()), list = liveGames(), inst = list.filter((g) => g.installed);
-  return Math.max(0, (inst.length ? inst : list).filter((g) => !pinned.has(g)).length - Math.max(0, HOME_TILES - pinned.size));
+/** A game that is started, runs or was asked for from elsewhere gets a tile on Home when it has none: the first place behind the pinned ones,
+ *  until Hex is closed. Answers what to change in the state, null when there is nothing to do. */
+export function callHome(id) {
+  const g = gameById(id);
+  if (!g || !shown(g) || homeGames().includes(g)) return null;
+  return { startedAt: { ...state.startedAt, [g.id]: Math.floor(Date.now() / 1000) } };
 }
+/** All games of the library (hidden ones never). */
+export const libraryCount = () => liveAll().length;
+/** What the library has besides the `tiles` games of Home. */
+export const homeLeft = (tiles = homeGames().length) => libraryCount() - tiles;
 
 /** Games played most recently (independent of the chosen Home section); falls back to the default Home list when nothing was played. */
 export function recentlyPlayed(n = 8) {
