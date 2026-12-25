@@ -8,7 +8,7 @@ import { setLauncherEnabled, loadAccounts, loadThirdParty, openThirdParty, openL
 import { loadFriendsCfg, setFriendsCfg, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { loadSteamAccounts } from '../steam.js';
 import { askLauncher, offerLabel, offerOf, lacksLauncher, setupRow } from '../getlauncher.js';
-import { ACC_PLATFORMS, accountDetailRows, isBusy, needsSignIn, platformAccounts, storeAccounts, supported } from './accplat.js';
+import { ACC_PLATFORMS, accountDetailRows, ended, isBusy, needsSignIn, platformAccounts, storeAccounts, supported } from './accplat.js';
 import { friendPlatforms } from './friendplats.js';
 import { forgetOptional } from '../views/details.js';
 import { openMenu } from './menu.js';
@@ -35,7 +35,15 @@ export function storeValue(p) {
   if (needsSignIn(p)) return t('acc.signInAgain');
   const list = platformAccounts(p);
   if (list.length) return (list.find((a) => a.active) || list[0]).name;
-  return supported(p) && p !== 'xbox' ? t('acc.signIn') : '';   // the games of Xbox need no sign-in, only its friends
+  return offersSignIn(p) ? t('acc.signIn') : '';
+}
+const offersSignIn = (p) => supported(p) && p !== 'xbox';   // the games of Xbox need no sign-in, only its friends
+
+/** The row of its page that answers what its row in the list asks for: the sign-in, or the account whose session ended. */
+function signInRow(p) {
+  if (isBusy(p)) return null;
+  const list = platformAccounts(p), out = list.find(ended);
+  return out ? 'acc-' + out.id : !list.length && offersSignIn(p) ? 'add-' + p : null;
 }
 
 function storeDesc(p) {
@@ -95,10 +103,17 @@ export function createStorePages(s) {
     else show([...first, { label: t('nl.others'), sep: true, run: () => show(other) }], pressedAt);
   }
 
+  /** A store whose row says "sign in" opens on that: the first row of its page is the switch that hides its games. */
+  function openStore(p) {
+    const key = signInRow(p);
+    s.show('store-' + p);
+    if (key) rl.focusKey(key);
+  }
+
   function stores() {
     const list = storesHere(), e = emulatorsHere(), setup = state.launcherSetup && !list.includes(state.launcherSetup.source) ? setupRow() : null;
     const row = (id, more) => ({ key: 'nav-store-' + id, kind: 'nav', lead: id, label: sourceName(id), run: () => s.show('store-' + id), ...more });
-    const rows = list.map((p) => row(p, { desc: storeDesc(p), value: storeValue(p), more: launcherFound(launcherInfo(p)) ? quick(p) : null }));
+    const rows = list.map((p) => row(p, { desc: storeDesc(p), value: storeValue(p), run: () => openStore(p), more: launcherFound(launcherInfo(p)) ? quick(p) : null }));
     for (const g of state.thirdParty) {
       const n = g.launchers.length, own = hasPrism(g.id) && !isOff('prism') && launcherGameCount('prism');
       rows.push(row(g.id, { label: g.name, desc: (own ? gamesCountText(own) + ', ' : '') + t('tp.count', { n, w: plural('u.launcher', n) }) }));

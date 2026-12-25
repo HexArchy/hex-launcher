@@ -42,6 +42,15 @@ test('nobody signed in: "sign in" stands at the store and is one press on its pa
   assert.ok(infos().some((x) => x.includes(t('acc.privacy'))));
 });
 
+test('a store that asks for a sign-in opens on it, not on the switch that hides its games', async () => {
+  const launchers = [store('steam', 11), store('gog', 2), store('epic', 1)];
+  const focus = async (p, accounts) => { await on('stores', { launchers, accounts }); row('nav-store-' + p).el.click(); await wait(20); const r = rows().find((x) => x.classList.contains('on')); return r && r.dataset.key; };
+  assert.equal(await focus('gog', {}), 'add-gog');
+  assert.equal(await focus('epic', { epic: inn('Old', { state: 'expired' }) }), 'acc-Old');
+  assert.equal(await focus('epic', { epic: inn('KnightX') }), 'show', 'nothing to do: the first row, as before');
+  assert.equal(keys()[0], 'show', 'the order of the rows stays');
+});
+
 test('a sign-in on its way can be stopped, a failed one says why', async () => {
   await on('store-gog', { accounts: { gog: { state: 'signingIn' } } });
   assert.equal(row('add-gog').label, t('acc.cancel'));
