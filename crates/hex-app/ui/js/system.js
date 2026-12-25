@@ -7,6 +7,7 @@ import { state, set, subscribe, screenFromOverlay, gameById, isChild, hiddenCoun
 import { hiddenWaiting } from './family.js';
 import { patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
+import { offerUndo } from './undo.js';
 import { openStorePage } from './shop.js';
 import { fmtLastPlayed } from './util.js';
 import { t } from './i18n.js';
@@ -49,6 +50,15 @@ export async function tellHiddenMoved() {
   if (!state.settings.showHidden) toast(t('lib.hiddenMoved'), 10000);
 }
 
+/** A download ended while Hex is in front. One new game: the message leads to its page, unless it would push out a change that can still be taken back. */
+export function tellDone(m) {
+  const text = m.more || !m.title ? doneText(m.title, m.more) : t('dl.t.' + m.kind, { t: m.title });
+  const g = m.kind === 'install' && !m.more && m.title ? gameById(m.id) : null;   // its id may be that of a copy inside a joined tile
+  const here = g && state.screen === 'page' && state.pageId === g.id;
+  if (g && !here && !state.undo && !state.overlay) offerUndo(text, null, g.id, 'nx.openHint');
+  else toast(text, 5000);
+}
+
 export const noteAge = (n) => fmtLastPlayed(n.at);
 
 export function bindSystemEvents() {
@@ -62,7 +72,7 @@ export function bindSystemEvents() {
   });
   syncSounds();
   subscribe((keys) => { if (keys.has('settings')) syncSounds(); });
-  onBackendEvent('download-done', (m) => toast(m.more || !m.title ? doneText(m.title, m.more) : t('dl.t.' + m.kind, { t: m.title }), 5000));
+  onBackendEvent('download-done', tellDone);
   onBackendEvent('couch-later', (p) => import('./parts/goodnight.js').then((m) => m.showNight(p)));
   // macOS: the green button and the Window menu change full screen without asking the page
   onBackendEvent('window-fullscreen', (on) => { if (on !== state.fullscreen && !isStageOpen()) set({ fullscreen: on }); });
