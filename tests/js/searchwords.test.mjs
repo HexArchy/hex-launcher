@@ -136,6 +136,28 @@ playnite -> place/playnite
 cyberpunk достижения -> cyberpunk/trophies
 pder ~> pictures/sounds
 `;
+// what the settings of Hex 0.4.9 were called
+const OLD_RU = `
+диагностика -> system/bug
+сохранить диагностику -> system/bug
+мастер настройки -> root/nav-stores
+дополнительные данные -> store-steam/ach
+vibepollo -> root/nav-devices
+журнал обращений -> addons/nav-mcp
+загрузить копию ~> backups/folder
+окно и запуск -> system/nav-start
+данные и копии -> system/nav-backups
+`;
+const OLD_EN = `
+diagnostics -> system/bug
+save diagnostics -> system/bug
+setup wizard -> root/nav-stores
+extra data -> store-steam/ach
+activity log -> addons/nav-mcp
+load a backup ~> backups/folder
+window and startup ~> system/nav-start
+data and backup -> system/nav-backups
+`;
 const EN = `
 font -> screen/size
 larger text -> screen/size
@@ -211,6 +233,7 @@ function check(lang, list) {
 test('the twenty tasks lead where they are done', () => assert.deepEqual(check('ru', parse(TASKS)), []));
 test('Russian words', () => assert.deepEqual(check('ru', parse(RU)), []));
 test('English words', () => assert.deepEqual(check('en', parse(EN)), []));
+test('the names of 0.4.9 still lead somewhere', () => assert.deepEqual([...check('ru', parse(OLD_RU)), ...check('en', parse(OLD_EN))], []));
 
 test('every line has its words, and the table has no line of its own', () => {
   const labels = new Set([...Object.values(ROWS).flatMap((rows) => Object.values(rows).map((r) => r[0])), ...Object.values(PLACES).map((p) => p[0]), ...Object.values(ACTIONS).map((a) => a[0])]);

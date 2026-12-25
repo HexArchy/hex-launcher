@@ -110,7 +110,8 @@ export function mountLibrary(root) {
       ...(isChild() ? [] : [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => import('./folderscan.js').then((m) => m.openFolderScan()) }]), { label: t('lib.rescan'), run: () => refresh() }], { title: t('hint.actions') });
   }
 
-  const idx = () => list.findIndex((g) => g.id === state.libFocusId);
+  let idxAt = 0;   // asked several times per step: usually the same place as before
+  const idx = () => { const id = state.libFocusId; if (!list[idxAt] || list[idxAt].id !== id) idxAt = list.findIndex((g) => g.id === id); return idxAt; };
 
   /** What an empty list says and what to do about it. */
   function whyEmpty() {

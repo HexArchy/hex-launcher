@@ -117,7 +117,7 @@ With a [password](#the-password-of-the-folder) nothing of this can be read: fold
 * The folder is asked for its password before every look, and once more before a `state.json` goes out. A PC that does not know it yet neither reads nor writes saves; Play starts and one line says where to enter it.
 * **Setting, changing or removing it**: every whole state in the folder, also those of the other PCs, is written in the new form, a minute's worth per run, and only when all are through do the old files go. Every file is read back and compared first. The folder may hold the only copy of a PC that is gone, so nothing is decided while a state is on its way (the page says so). A state that is still not whole a day after it was written is left out; the PC it belongs to notices in its next round that the folder does not hold what it sent last, and sends it again.
 * **Started anew without the old password**: saves of other PCs in the folder are gone with everything else, until those PCs have entered the new password and sent theirs again. Files on the PCs are never touched by any of this. A child's profile takes no saves and sends none; only when the password is changed there does it write the sealed files of the folder again, unseen.
-* **Set a password when saves travel.** Without one, whoever can write to the folder can put other saves there for a game. Nothing lands outside the save places and programs are refused, but five replacements in a row push your own out of the copies "Before the other PC's saves". A few games also run code that is hidden inside their own save files, and no check of Hex can see that.
+* **Set a password when saves travel.** Without one, whoever can write to the folder can put other saves there for a game. Nothing lands outside the save places and programs are refused, but five replacements in a row push your own out of the copies "Before the saves of another PC". A few games also run code that is hidden inside their own save files, and no check of Hex can see that.
 
 ### One look
 
@@ -143,9 +143,9 @@ A look happens when Play is pressed, when a game has ended, and in the backgroun
 Taking happens only when Play is pressed. In the background Hex just asks the cloud program for the files, so that they are here in time.
 
 **Take**: the content is copied out of the shared folder into Hex's own backup folder and checked; then it is an ordinary restore: a copy of what is here, staging beside the saves, a last look that nothing changed and no game runs, a journal, renames.
-A failure or a crash is undone. The copy is in the list of backups ("Before the other PC's saves", the last five).
+A failure or a crash is undone. The copy is in the list of backups ("Before the saves of another PC", the last five).
 
-**Ask**: the chosen side gets a new id whose past is both sides, so the question is answered for every PC. The other side is kept as a backup of its own kind ("Not chosen", the last ten, not pushed out by anything else), here and on the PC it came from.
+**Ask**: the chosen side gets a new id whose past is both sides, so the question is answered for every PC. The other side is kept as a backup of its own kind ("The one you did not choose", the last ten, not pushed out by anything else), here and on the PC it came from.
 Two PCs that answer differently at the same moment make two new lines, and are asked again.
 
 **What is kept**: before anything is replaced its files are compared by content with the newest copy of that kind, not by size and time. When a kind has too many copies, those go first whose files another backup that stays holds too, then the oldest, never the one just made.

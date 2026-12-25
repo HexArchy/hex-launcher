@@ -24,7 +24,7 @@ Tools (every input schema is strict: unknown fields are refused, every string an
 | `press` | up to 20 keys / gamepad buttons (`pad_a`, `pad_b`, `pad_lb`, ...) replayed as the keyboard events the input layer already handles |
 | `screenshot` | PNG of the page itself (`Page.captureScreenshot`), returned as image content; never the screen |
 | `read_dom`, `read_text` | read-only look at elements by CSS selector / visible text |
-| `run_checks` | basic checks: `clipping`, `focus`, `i18n` (ru/en key parity from the source, broken texts on screen), `console` errors, `mock_parity` (every backend command has a mock). The e2e branch (`crates/hex-e2e`) will extend these |
+| `run_checks` | basic checks: `clipping`, `focus`, `i18n` (ru/en key parity from the source, broken texts on screen), `console` errors, `mock_parity` (every backend command has a mock). The screen flows are a tool of their own, `crates/hex-e2e` |
 | `list_routes` | routes and flags parsed from `ui/js/hashstate.js` |
 | `status`, `stop` | state of the build and the app; stop what this server started |
 
@@ -44,7 +44,7 @@ Typical run: `build_selftest` (repeat until `done`), `launch` with a route, `scr
 
 ### Using it
 
-Settings > "Дополнения" / "Add-ons" > "ИИ-ассистенты (MCP)" / "AI assistants (MCP)": switch it on, "Скопировать настройку" copies a snippet for Claude Desktop (`claude_desktop_config.json`), Claude Code (`claude mcp add ...`) or any other stdio client. The snippet holds only the path to the exe and `--mcp`; **no key is typed or pasted**. Hex has to be running with the switch on; otherwise the assistant gets a clear message and nothing starts.
+Settings > Add-ons > AI assistants (MCP): switch "Access for AI assistants" on; "Connect an assistant…" copies a snippet for Claude Desktop (`claude_desktop_config.json`), Claude Code (`claude mcp add ...`) or "Other apps" (any stdio client). The snippet holds only the path to the exe and `--mcp` (and `HEX_DATA`, when Hex runs with one); **no key is typed or pasted**. Hex has to be running with the switch on; otherwise the assistant gets a clear message and nothing starts. While Hex is locked or a child's profile is open, every tool call is refused.
 
 Tools (read-mostly; all annotated with `readOnlyHint` / `destructiveHint: false` / `idempotentHint` / `openWorldHint`):
 
@@ -61,20 +61,20 @@ Tools (read-mostly; all annotated with `readOnlyHint` / `destructiveHint: false`
 
 What no tool exposes: tokens, keys, accounts, file or folder paths, art paths, executable names, anything that runs code. Every id comes from `list_games`; there is no path, command or URL argument anywhere.
 
-Starting a game: the app shows a menu "Разрешить «Claude Desktop» запустить «...»?" with Cancel / Start / Allow this assistant for 24 hours (Back counts as no). No answer in 60 s counts as no. The question is shown even if the window was in the tray (the window is shown without taking focus; when the launcher is not in front, its taskbar button flashes). Only installed games can be started. One question at a time; after a "no" the next question waits 30 s. Limits (reads, store searches, launches: 4 per 10 minutes) are global, not per assistant name. "Always allow" lasts 24 hours, is stored per assistant name and covers every installed game while it lasts; it is cleared early by "Отозвать доступ" or "Снова спрашивать перед запуском". The name is what the assistant reports about itself; it is a convenience, not an identity: the token is the security boundary.
+Starting a game: the app shows a menu `Allow "Claude Desktop" to start "..."?` with Cancel / Start / Allow "Claude Desktop" for 24 hours (Back counts as no). No answer in 60 s counts as no. The question is shown even if the window was in the tray (the window is shown without taking focus; when the launcher is not in front, its taskbar button flashes). Only installed games can be started. One question at a time; after a "no" the next question waits 30 s. Limits (reads, store searches, launches: 4 per 10 minutes) are global, not per assistant name. The 24 hours are stored per assistant name and cover every installed game; "Revoke access for all assistants" or "Ask before every launch again" ends them early. The name is what the assistant reports about itself; it is a convenience, not an identity: the token is the security boundary.
 
 Rate limits (together for all assistants, sliding window): 60 local reads / minute, 12 network calls / minute, 4 launches / 10 minutes. Over the limit the call returns a tool error with the wait time and never reaches the app.
 
-Audit: every call (also refused, limited and invalid ones) is one line in `mcp-audit.jsonl` in the data root (last 300 kept): time, assistant, tool, outcome, a short summary of the arguments (a game id or search text, never a token or path). Shown in Settings > Add-ons > AI assistants (MCP) > Activity log, with "Clear".
+Audit: every call (also refused, limited and invalid ones) is one line in `mcp-audit.jsonl` in the data root (the last 300 are kept, the page shows the newest 60): time, assistant, tool, outcome, a short summary of the arguments (a game id or search text, never a token or path). Switching the access on or off and revoking it are lines too. Shown in Settings > Add-ons > AI assistants (MCP) > Activity log, with "Clear the log".
 
-"Отозвать доступ" (Revoke access): stops the pipe, writes a new token, forgets "always allow", reopens the pipe. Every open session ends and every copy of the old token stops working. Assistants simply read the new token the next time they start `hex-launcher.exe --mcp`.
+"Revoke access for all assistants": stops the pipe, writes a new token, forgets the 24-hour permissions, reopens the pipe. Every open session ends and every copy of the old token stops working. Assistants simply read the new token the next time they start `hex-launcher.exe --mcp`.
 
 ### Transport and why
 
 Chosen: **a local named pipe** `\\.\pipe\hex-launcher-mcp-<hash of the data root>`, reached through `hex-launcher.exe --mcp`, a stdio bridge that MCP clients start like any other stdio server. Streamable HTTP on 127.0.0.1 was considered and rejected as the less safe option for a desktop app:
 
 * A pipe has no port: no DNS rebinding, no Origin/Host games, nothing a web page, another user's session or a LAN peer can reach. HTTP on loopback needs Origin and Host checks, a port, and still faces every local process and every browser tab.
-* The OS rejects remote pipe clients (`reject_remote_clients`), the default pipe ACL does not let other users write, and the first instance flag makes a second owner of the name impossible while Hex runs.
+* The OS rejects remote pipe clients (`reject_remote_clients`), the pipe has an access list for the current Windows user only (`acl.rs`), so other local users cannot even connect, and the first instance flag makes a second owner of the name impossible while Hex runs.
 * The stdio bridge is the transport every MCP client already supports; no OAuth or bearer headers to configure, so no secret is ever pasted into a config file.
 
 The bridge is ~100 lines and does not parse MCP: it relays bytes after the handshake. The MCP server, with all checks, lives in the app.
@@ -85,7 +85,6 @@ The bridge is ~100 lines and does not parse MCP: it relays bytes after the hands
 * The handshake before any MCP traffic is a mutual HMAC-SHA256 challenge (`crates/hex-mcp/src/auth.rs`): the server sends a nonce, the client answers with its own nonce and `HMAC(token, "client|ns|nc")`, the server answers `HMAC(token, "server|ns|nc")`. The token itself never crosses the pipe, proofs are compared in constant time, and **the bridge refuses to forward a single byte to a pipe that cannot prove it knows the token** (a process that squatted the pipe name learns nothing and cannot feed the assistant fake answers).
 * Failed handshakes are throttled (5 per minute, then new connections are dropped), a handshake has a 5 s limit and a 256-byte line limit, at most 4 assistants connect at once.
 * Honest limit: DPAPI keeps the token from other Windows users and from the disk, not from malware running as the same user. That is why `launch_game` always asks in the app, and why there is no tool that could do anything worse than read library data.
-* The pipe is created with an access list for the current Windows user only, so other local users cannot even connect.
 
 ### Protocol notes
 
@@ -100,4 +99,4 @@ The bridge is ~100 lines and does not parse MCP: it relays bytes after the hands
 
 ## Files
 
-`crates/hex-mcp/src/{auth,args,audit,backend,limits,server,pipe}.rs`, `crates/hex-app/src/mcp.rs` (switch, commands, data the tools read), `crates/hex-app/ui/js/mcp.js` (the question), `ui/js/views/settings.js` (page and log), `ui/mockmcp.js`, `crates/hex-mcp-dev/`, `.mcp.json`, `AGENTS.md`.
+`crates/hex-mcp/src/{acl,auth,args,audit,backend,limits,server,pipe}.rs`, `crates/hex-app/src/mcp.rs` (switch, commands, data the tools read), `crates/hex-app/ui/js/mcp.js` (the question), `ui/js/views/settings.js` (page and log), `ui/mockmcp.js`, `crates/hex-mcp-dev/`, `.mcp.json`, `AGENTS.md`.

@@ -4,8 +4,8 @@ The owner's rules for every screen. The e2e checks (`docs/testing.md`) enforce s
 
 ## Calm
 
-- One primary row of controls per screen at most. Filters live in one sheet opened by one control (Select/View on the gamepad); the screen shows only a short summary of active filters ("Экшен · до 500 ₽ · ×") with one way to reset.
-- Secondary actions go into the existing "…" menu, not into new buttons. Keep that menu to about five short items; longer lists become a calm full screen with sections (like "Управление игрой"), never submenus.
+- One primary row of controls per screen at most. Filters live in one sheet opened by one control (Select/View on the gamepad); the screen shows only a short summary of active filters ("Action · under 500 ₽ · ×") with one way to reset.
+- Secondary actions go into the existing "…" menu, not into new buttons. Keep that menu to about five short items; longer lists become a calm full screen with sections (like "Manage game"), never submenus.
 - Data-heavy extras (PCGamingWiki, stats, price history, similar games) go on a second screen reached by "down", like the game details screen.
 - Empty, loading and error states have one clear action. A whole page that is empty, was not read or still loads looks the same everywhere: `emptyState()` or, in place of a list, `emptyPage()` (`js/parts/empty.js`): a title, at most one line that says what to do, one button with the focus, in the middle. A second button only where both really help.
 

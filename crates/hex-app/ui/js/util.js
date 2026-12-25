@@ -56,10 +56,15 @@ export function fmtLastPlayed(ts, now = Date.now() / 1000) {
   return t('fmt.yearsAgo', { n, w: plural('u.year', n) });
 }
 
+const decs = new Map();   // toLocaleString builds a formatter each time
+function dec(v, digits) {
+  const k = locale() + digits;
+  if (!decs.has(k)) decs.set(k, new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+  return decs.get(k).format(v);
+}
 export function fmtSize(bytes) {
   if (bytes == null) return null;
   const gb = bytes / 1024 ** 3;
-  const dec = (v, digits) => v.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
   if (gb >= 100) return `${Math.round(gb)} ${t('size.gb')}`;
   if (gb >= 1) return `${dec(gb, gb < 10 ? 1 : 0)} ${t('size.gb')}`;
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t('size.mb')}`;
