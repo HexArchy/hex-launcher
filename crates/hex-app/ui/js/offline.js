@@ -14,6 +14,6 @@ export function answersAgain(now = Date.now()) {
 
 export function bindOffline() {
   const say = (gone) => { if (!!gone !== state.offline) { if (!gone) backAt = Date.now(); set({ offline: !!gone }); } };
-  onBackendEvent('network-gone', say);
+  onBackendEvent('network-gone', (gone) => { if (gone || state.offline) say(gone); else answersAgain(); });   // "not gone" though it never was: the internet behind it is back
   api.networkGone().then(say).catch((e) => console.error(e));
 }

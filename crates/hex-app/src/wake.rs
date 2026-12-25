@@ -38,7 +38,7 @@ pub fn rest(d: Duration, at_least: Duration) {
     // while nobody looks, all of them wake together
     let d = if crate::background::is_background() { crate::pulse::aligned(d) } else { d };
     // what was just done without a network is due again as soon as there is one
-    let at_least = if crate::online::offline() { Duration::ZERO } else { at_least };
+    let at_least = if crate::online::cut_off() { Duration::ZERO } else { at_least };
     let (from, wall) = (Instant::now(), SystemTime::now());
     let mut g = wakes();
     let mut seen = *g;

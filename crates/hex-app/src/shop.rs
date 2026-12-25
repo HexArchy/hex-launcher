@@ -432,6 +432,7 @@ pub fn start_background(app: &AppHandle) {
         std::thread::sleep(Duration::from_secs(20));
         let mut missed = false;
         let mut failed = 0;
+        let mut back = crate::online::times_back();
         loop {
             let st = app.state::<AppState>();
             let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(std::sync::atomic::Ordering::SeqCst);
@@ -443,7 +444,9 @@ pub fn start_background(app: &AppHandle) {
             } else if playing {
                 Duration::from_secs(300)
             } else {
-                let due = whole_due(age(), missed, crate::online::offline());
+                let again = failed > 0 && crate::online::times_back() != back;
+                back = crate::online::times_back();
+                let due = whole_due(age(), missed || again, crate::online::offline());
                 if due || again_in(failed, age()) == Some(0) {
                     run_refresh(&app);
                     failed = if !shop(&app).pass_failed() {
