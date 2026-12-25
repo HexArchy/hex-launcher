@@ -33,8 +33,13 @@ pub fn quote_arg(a: &str) -> String {
 }
 
 /// The handler's command line for `uri`, from its registered `shell\open\command` template. `None` (use the shell) when the
-/// template is missing or uses anything but `%1` / `%L` / `%*`, or the URI could break out of its quotes.
+/// template is missing or uses anything but `%1` / `%L` / `%*`, or the URI could break out of its quotes. Never for a web link:
+/// the browser the user chose stands in `UserChoice`, which only the shell reads; `HKCR\https` names Edge whatever they chose.
 pub fn handler_command(template: &str, uri: &str) -> Option<String> {
+    let scheme = uri.split(':').next().unwrap_or_default();
+    if ["http", "https", "mailto"].iter().any(|s| scheme.eq_ignore_ascii_case(s)) {
+        return None;
+    }
     if uri.contains('"') || uri.chars().any(char::is_control) || template.trim().is_empty() {
         return None;
     }
@@ -120,6 +125,10 @@ mod tests {
             handler_command(steam, "steam://rungameid/1282100").as_deref(),
             Some(r#""C:\Program Files (x86)\Steam\steam.exe" -- "steam://rungameid/1282100""#)
         );
+        let edge = r#""C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" "%1""#;
+        for web in ["https://www.gog.com/redeem", "HTTP://example.org/"] {
+            assert!(handler_command(edge, web).is_none(), "{web}: the shell knows the user's own browser");
+        }
         assert!(handler_command(steam, "x:\"injected").is_none());
         assert!(handler_command(r#""%ProgramFiles%\x.exe" "%1""#, "x:y").is_none(), "env vars: the shell expands them");
         assert!(handler_command(r#""C:\x.exe""#, "x:y").is_none(), "no place for the URI");
