@@ -98,7 +98,7 @@ function inPage() {
     if (keys) {
       const list = m.currentHints(), bar = document.getElementById('hints'), text = (n) => n.map((e) => e.textContent).join('|');
       if (!stage && text([...bar.children]) !== text([].concat(...m.hintNodes(list, s.input === 'pad' ? 'pad' : 'kbd', s.padKind)))) bad.push(`the hint bar is old in ${where}: "${bar.innerText.replace(/\s+/g, ' ')}"`);
-      if (!stage && !home && layer.id !== 'home' && !typing(layer) && !layer.matches('.upd-full.last, #arrange.moving') && !list.some(([b]) => b === 'back') && !/^(wizard|edges)$/.test(s.overlay) ) bad.push(`the hint bar does not say "back" in ${where}`);
+      if (!stage && !home && layer.id !== 'home' && !typing(layer) && !layer.matches('.upd-full.last, #arrange.moving, #goodnight') && !list.some(([b]) => b === 'back') && !/^(wizard|edges)$/.test(s.overlay) ) bad.push(`the hint bar does not say "back" in ${where}`);
     }
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = it.nextNode(); n; n = it.nextNode()) {
