@@ -443,10 +443,13 @@ fn check_code(p: &package::Package, r: &mut Report) {
             r.add(Level::Warning, MANIFEST_FILE, Some("permissions"), format!("the script does not use \"{at}\""), Some(hint.into()));
         }
     }
-    if !has(&Permission::GamesRead) && !code.contains("hex.games.") {
-        let events = c.events.iter().any(|e| e.starts_with("game."));
+    let events = c.events.iter().any(|e| e.starts_with("game."));
+    let handed = !c.game_actions.is_empty() || !c.game_panels.is_empty() || !c.launch_hooks.is_empty();
+    // a script that goes through games of its own (from its web address) needs no permission for their titles
+    let own = ["game =>", "(game) =>", "(game, ", "const game ", "let game ", "var game "].iter().any(|w| code.contains(w));
+    if (events || handed) && !own && !has(&Permission::GamesRead) && !code.contains("hex.games.") {
         // an action or a panel has the id also without the permission
-        let id = events && c.game_actions.is_empty() && c.game_panels.is_empty() && c.launch_hooks.is_empty();
+        let id = events && !handed;
         let words = ["game.title", "game.source", "game.installed"].into_iter().chain(id.then_some("game.id"));
         if let Some((w, i)) = words.filter_map(|w| Some((w, bare(code, w)?))).min_by_key(|x| x.1) {
             let without = if events { "game is null in an event" } else { "only game.id is there" };
@@ -673,6 +676,16 @@ mod tests {
         let m = m.replace(r#""events": ["game.stopped"]"#, r#""gameActions": [{ "id": "a", "title": "A" }]"#).replace("events.games", "game.actions");
         let code = "hex.on('game.action', ({ game }) => { hex.storage; hex.toast(game.id); fetch_(); return { exe: 1 }; });";
         assert!(check("action", &[("hexaddon.json", &m), ("main.js", code)]).problems.is_empty());
+        let code = "hex.on('game.action', ({ game }) => { hex.storage; hex.toast(game.title); return { exe: 1 }; });\nhex.net.fetch";
+        assert!(text(&check("title", &[("hexaddon.json", &m), ("main.js", code)])).contains("game.title without the permission"));
+        // games of the add-on's own are no business of the permission, and nobody should ask for it because of this check
+        let own = format!("{}\nconst list = (l) => l.map((game) => ({{ id: game.id, title: game.title }}));", code.replace("game.title", "game.id"));
+        assert!(check("own", &[("hexaddon.json", &m), ("main.js", &own)]).problems.is_empty());
+        let row = m
+            .replace(r#""gameActions": [{ "id": "a", "title": "A" }]"#, r#""homeSections": [{ "id": "a", "title": "A" }]"#)
+            .replace("game.actions", "home.sections");
+        let code = "hex.on('home.section', async () => { hex.storage; hex.toast('x'); const { game } = await hex.net.fetch('x'); return [{ id: 'exe', title: game.title }]; });";
+        assert!(check("row", &[("hexaddon.json", &row), ("main.js", code)]).problems.is_empty());
     }
 
     #[test]
