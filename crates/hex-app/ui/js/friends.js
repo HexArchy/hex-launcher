@@ -60,6 +60,8 @@ export async function clearSteamKey() {
 }
 export const openSteamKeyHelp = () => api.shopOpenExternal('https://steamcommunity.com/dev/apikey').catch((e) => { console.error(e); toast(t('store.openFail')); });
 let xboxBusy = false;
+/** The old session of the sign-in window could not be removed: signing in would open on the old account. */
+const sessionStays = (e) => /profile-locked/.test(String((e && e.message) || e));
 export const isXboxBusy = () => xboxBusy;
 /** The sign-in window of Microsoft opens in the backend; resolves when it is closed. */
 export async function xboxSignIn() {
@@ -73,7 +75,7 @@ export async function xboxSignIn() {
     set({ friendsCfg: c });
     const now = c.platforms.find((p) => p.platform === 'xbox');
     if (now && now.connected && !(was && was.connected)) { toast(t('toast.signedIn', { name: 'Xbox' })); await setFriendsCfg({ platform: 'xbox', on: true }); await autoEnable(wasAny); }
-  } catch (e) { console.error(e); toast(t('acc.err.other')); await loadFriendsCfg(); }
+  } catch (e) { console.error(e); toast(t(sessionStays(e) ? 'acc.err.locked' : 'acc.err.other')); await loadFriendsCfg(); }
   xboxBusy = false;
   await loadFriendsCount();
 }
@@ -90,7 +92,7 @@ export async function friendSignIn(platform) {
 export async function xboxCancel() { try { await api.friendsXboxCancel(); } catch (e) { console.error(e); } }
 export async function xboxSignOut() {
   try { set({ friendsCfg: await api.friendsXboxSignOut() }); toast(t('toast.signedOut', { name: 'Xbox' })); await loadFriendsCount(); }
-  catch (e) { console.error(e); toast(t('toast.accFail')); }
+  catch (e) { console.error(e); toast(t(sessionStays(e) ? 'acc.err.locked' : 'toast.accFail')); await loadFriendsCfg(); }
 }
 
 export function bindFriendsEvents() {
