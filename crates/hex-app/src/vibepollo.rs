@@ -178,12 +178,7 @@ pub(crate) fn write_apps(file: &Path, v: &Value) -> Result<(), String> {
             std::fs::copy(file, &bak).map_err(|e| format!("cannot keep a backup: {e}"))?;
         }
     }
-    let tmp = file.with_file_name("apps.json.hex-tmp");
-    std::fs::write(&tmp, to_text(v)).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, file).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
-    })
+    hex_platform::files::replace(file, to_text(v).as_bytes()).map_err(|e| e.to_string())
 }
 
 /// True when we can create files next to apps.json and change it.
@@ -440,17 +435,24 @@ pub(crate) fn helper_location_ok(exe: &Path, env: &dyn Fn(&str) -> Option<String
         || under(env("LOCALAPPDATA"), Some("Hex Launcher"))
 }
 
+/// First step of every elevated run of this program: nothing may be loaded from the exe's own folder (a planted DLL), and the exe must
+/// sit where only the installer puts it (audit H2).
+pub(crate) fn helper_may_run() -> bool {
+    lock_dll_search();
+    if cfg!(debug_assertions) || crate::devenv::on() {
+        return true;
+    }
+    let ok = std::env::current_exe().is_ok_and(|e| helper_location_ok(&e, &|k| std::env::var(k).ok()));
+    if !ok {
+        crate::diag::step("elevated helper refused: the program is not in an install folder");
+    }
+    ok
+}
+
 /// `hex-launcher.exe --vibepollo add|remove|games <list>` (the elevated re-run). Works on the real host, no window.
 pub fn run_helper(action: &str, list: &str) -> i32 {
-    // Elevated: nothing may be loaded from the exe's own folder (a planted DLL), and the exe must sit where only the
-    // installer puts it (audit H2).
-    lock_dll_search();
-    if !cfg!(debug_assertions) && !crate::devenv::on() {
-        let ok = std::env::current_exe().is_ok_and(|e| helper_location_ok(&e, &|k| std::env::var(k).ok()));
-        if !ok {
-            crate::diag::step("vibepollo helper refused: the program is not in an install folder");
-            return EXIT_FAILED;
-        }
+    if !helper_may_run() {
+        return EXIT_FAILED;
     }
     let Some(host) = find_host_with(true) else { return EXIT_NO_HOST };
     clear_readonly(&host.config_dir().join("apps.json"));
@@ -470,10 +472,17 @@ pub fn run_helper(action: &str, list: &str) -> i32 {
     }
 }
 
-/// The UAC helper run: this exe again, elevated, with `args` (the platform's `Elevation`; declined = `Err`).
+/// The UAC helper run: this exe again, elevated, with `args` (the platform's `Elevation`).
+pub(crate) fn elevate(args: &str) -> hex_platform::Result<i32> {
+    crate::platform::get().elevation().run_elevated(&hex_platform::app_exe()?, &[args.to_string()])
+}
+
+/// `Err("declined")`: Windows got no yes, whatever the reason.
 fn run_elevated(args: &str) -> Result<i32, String> {
-    let exe = hex_platform::app_exe().map_err(|e| e.to_string())?;
-    crate::platform::get().elevation().run_elevated(&exe, &[args.to_string()]).map_err(|e| e.to_string())
+    elevate(args).map_err(|e| {
+        crate::diag::step(&format!("no elevated run: {e}"));
+        "declined".into()
+    })
 }
 
 // ---- commands -----------------------------------------------------------------------------------------------------------------

@@ -1,0 +1,15 @@
+{
+  "$schema": "./hexaddon.schema.json",
+  "id": "dev.example.my-addon",
+  "name": "My add-on",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "author": "Your name",
+  "description": "A store with downloads",
+  "entry": "main.js",
+  "permissions": ["store.provider", "storage", "net:api.example.com"],
+  "contributes": {
+    "stores": [{ "id": "main", "name": "My store", "capabilities": ["library", "launch", "install", "uninstall", "cancel", "progress"] }],
+    "settings": [{ "key": "token", "type": "text", "label": "Access key", "description": "From your account on the store's page" }]
+  }
+}

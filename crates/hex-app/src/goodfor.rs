@@ -1,5 +1,5 @@
 //! "Good for" in the library filter: controller, several people at one screen, playing together online, without a network, the player's language. Read from
-//! the same cached `appdetails` answers as the genres ([`crate::details`]), never from the network. What an answer does not say stays
+//! the same cached `appdetails` answers as the genres ([`crate::details`]) or, until a game has one, from [`crate::libfacts`]. What an answer does not say stays
 //! unknown and is never taken for a no.
 
 use hex_core::{Lang, Source};
@@ -48,15 +48,20 @@ fn offline(has: impl Fn(&[u64]) -> bool) -> Option<bool> {
 /// `data` of an `appdetails` answer in `lang` (Steam's name of it).
 pub fn read(data: &Value, lang: &str) -> GoodFor {
     let ids: Vec<u64> = data.get("categories").and_then(Value::as_array).into_iter().flatten().filter_map(|c| c.get("id")?.as_u64()).collect();
+    let full = data.get("controller_support").and_then(Value::as_str) == Some("full");
+    from_ids(&ids, full, data.get("supported_languages").and_then(Value::as_str).and_then(|html| speaks(html, lang)))
+}
+
+/// By Steam's numbers of categories; none at all is unknown.
+pub(crate) fn from_ids(ids: &[u64], full_pad: bool, lang: Option<bool>) -> GoodFor {
     let has = |of: &[u64]| ids.iter().any(|i| of.contains(i));
     let known = |yes: bool| (!ids.is_empty()).then_some(yes);
-    let full = data.get("controller_support").and_then(Value::as_str) == Some("full");
     GoodFor {
-        pad: if full { Some(true) } else { known(has(&[FULL_PAD])) },
+        pad: if full_pad { Some(true) } else { known(has(&[FULL_PAD])) },
         sofa: known(has(&SOFA)),
         online: known(has(&ONLINE) || has(&SOMEHOW) && !has(&SOFA) && !has(&LAN)),
         offline: offline(has),
-        lang: data.get("supported_languages").and_then(Value::as_str).and_then(|html| speaks(html, lang)),
+        lang,
     }
 }
 

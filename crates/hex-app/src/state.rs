@@ -178,7 +178,7 @@ pub(crate) struct Opened {
 
 /// `base` is the data root; the active profile's folder is inside it (the default profile is the data root itself).
 pub(crate) fn open_data(base: &std::path::Path, sealer: Arc<dyn hex_platform::Sealer>) -> Result<Opened, Box<dyn std::error::Error>> {
-    let root = crate::profiles::active_root(base);
+    let root = crate::profiles::active_root(base)?;
     crate::backup::recover_at_start(&root)?;
     let mut st = Store::open(Paths::new(&root))?;
     // a crash or a power cut while a game ran left its session in the journal

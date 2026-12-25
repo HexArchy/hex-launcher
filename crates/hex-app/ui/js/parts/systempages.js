@@ -9,7 +9,7 @@ import { normalize } from '../util.js';
 import { REGION_CURRENCY } from '../regions.js';
 import { saveShopSettings, loadRates, shopSources } from '../shop.js';
 import { patchSettings, saveDiag, reportBug, copyDetectionReport, setAutostart } from '../actions.js';
-import { loadFriendsCfg, setFriendsCfg } from '../friends.js';
+import { loadFriendsCfg, switchFriends } from '../friends.js';
 import { setSocial } from '../social.js';
 import { forgetOptional } from '../views/details.js';
 import { openMenu } from './menu.js';
@@ -53,8 +53,6 @@ export const noticesNow = (s, sh) => (!sh || !sh.notifyToast ? 'off' : s.notifyU
 export const platiNow = (s) => (!shopSources(s).plati ? 'off' : s.hideRiskySellers !== false ? 'safe' : 'all');
 /** Pictures from the internet. */
 export const artNow = (s) => (s.downloadArt === false ? 'off' : s.artByTitle === false ? 'number' : 'title');
-/** Invitations of friends. */
-export const socialNow = (c) => (!c.social ? 'off' : c.announce ? 'card' : 'on');
 /** One switch for the prices and the row of games of a store. An older Hex had two: while they differ, it is off and says what there is. */
 export function storeNow(s, k) {
   const prices = !!shopSources(s)[k], games = (s.sources || {})[k] !== false && (k === 'gog' ? s.gogCatalog !== false : !!s.epicCatalog);
@@ -107,7 +105,7 @@ export function createSystemPages(s) {
   const pages = {
     system: () => [
       isChild() ? { ...nav('region', langInfo(lang())?.name), label: t('set.cat.language') } : nav('region', [langInfo(lang())?.name, regionName(shop().region)].filter(Boolean).join(', ')),
-      nav('start', '', isChild() ? '' : t('sys.startHint')),
+      nav('start', '', isChild() || !feature('windowed') ? '' : t('sys.startHint')),
       nav('backups', bk.count(), t('sys.backupsHint')),
       nav('net', '', t('sys.netHint')),
       { key: 'bug', kind: 'action', chev: true, value: busy ? t('set.d.working') : '', run: bugMenu },
@@ -159,8 +157,8 @@ export function createSystemPages(s) {
     net: () => {
       const c = state.friendsCfg, art = artNow(state.settings);
       return [
-        ...(c ? [{ key: 'master', kind: 'toggle', desc: t('sys.friendsHint'), on: c.enabled, run: () => setFriendsCfg({ enabled: !c.enabled }) }] : partRow('net', 'net-friends', t('wz.f.master'))),
-        ...(c && c.enabled ? [choice('social', socialNow(c), ['off', 'on', 'card'].map((x) => [x, t('sys.social.' + x), x === 'card' ? t('soc.setCardHint') : '']), (x) => setSocial({ on: x !== 'off', ...(x === 'off' ? {} : { announce: x === 'card' }) }), { title: t('soc.set'), note: t('soc.setNote'), desc: t('sys.socialHint') })] : []),
+        ...(c ? [{ key: 'master', kind: 'toggle', desc: t('sys.friendsHint'), on: c.enabled, run: () => switchFriends(!c.enabled) }] : partRow('net', 'net-friends', t('wz.f.master'))),
+        ...(c && c.enabled ? [{ key: 'social', kind: 'toggle', desc: t('soc.setCardHint'), on: c.social && c.announce, run: () => setSocial(c.social && c.announce ? { announce: false } : { on: true, announce: true }) }] : []),
         choice('art', art, ['title', 'number', 'off'].map((x) => [x, t('sys.art.' + x), x === 'off' ? '' : t(`sys.art.${x}Hint`)]), (x) => patchSettings({ downloadArt: x !== 'off', ...(x === 'off' ? {} : { artByTitle: x === 'title' }) }),
           { title: t('sys.art'), desc: t('sys.artHint') }),
         ...(extras ? [{ key: 'hltb', kind: 'toggle', desc: t('sys.hltbHint'), on: !!extras.hltb, run: () => setExtras({ hltb: !extras.hltb }) }] : partRow('net', 'net-extras', t('set.x.hltb'))),

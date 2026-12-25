@@ -1,0 +1,27 @@
+{
+  "id": "dev.hex.game-news",
+  "name": { "en": "Game news", "ru": "Новости игр" },
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "author": "Hex Launcher",
+  "description": {
+    "en": "Tells you when a Steam game you play has news: a patch, a season, an event",
+    "ru": "Сообщает, когда у игры из Steam, в которую вы играете, есть новости: патч, сезон, событие"
+  },
+  "entry": "main.js",
+  "permissions": ["background", "notifications", "storage", "games.read", "games.activity", "game.actions", "commands", "net:api.steampowered.com"],
+  "contributes": {
+    "tasks": [{ "id": "look", "everyMinutes": 120 }],
+    "gameActions": [{ "id": "open", "title": { "en": "News of the game", "ru": "Новости игры" } }],
+    "commands": [{ "id": "look", "title": { "en": "Look now", "ru": "Проверить сейчас" } }],
+    "settings": [
+      {
+        "key": "patches",
+        "type": "toggle",
+        "label": { "en": "Patch notes only", "ru": "Только списки изменений" },
+        "default": false
+      }
+    ],
+    "locales": { "en": "locales/en.json", "ru": "locales/ru.json" }
+  }
+}

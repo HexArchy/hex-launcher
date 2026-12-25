@@ -23,6 +23,7 @@ import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
 import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
 import { goToNext, canGoNext } from './undo.js';
+import { letterOf } from './keyname.js';
 
 let again = false;   // the button of the pad that fires is held
 
@@ -218,13 +219,13 @@ export function mountInput(v) {   // v: the mounted views by name
     PageUp: 'pageLeft', PageDown: 'pageRight', Enter: 'accept', Escape: 'back', ContextMenu: 'menu', F2: 'filters',
   };
 
-  // the system menu opens from text fields too, which keep their keys to themselves: capture phase
-  // The Mac's own way to the keys a Mac keyboard lacks or keeps for itself. By `code`: the letters move in other layouts.
+  // The Mac's own way to the keys a Mac keyboard lacks or keeps for itself.
   const macKey = (e) => {
     if (!IS_MAC || !e.metaKey) return null;
     const mods = (e.shiftKey ? 'S' : '') + (e.altKey ? 'A' : '') + (e.ctrlKey ? 'C' : '');
-    return { 'S:KeyM': 'system', 'C:KeyF': 'fullscreen', 'A:KeyF': 'filters', ':Comma': 'settings', ':ArrowLeft': 'prevTab', ':ArrowRight': 'nextTab', ':Enter': 'menu', ':KeyF': 'search', ':KeyK': 'search' }[mods + ':' + e.code] || null;
+    return { 'S:m': 'system', 'C:f': 'fullscreen', 'A:f': 'filters', ':,': 'settings', ':ArrowLeft': 'prevTab', ':ArrowRight': 'nextTab', ':Enter': 'menu', ':f': 'search', ':k': 'search' }[mods + ':' + letterOf(e)] || null;
   };
+  // the system menu opens from text fields too, which keep their keys to themselves: capture phase
   window.addEventListener('keydown', (e) => {
     if (macKey(e) !== 'system' && (e.key !== 'F10' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
     e.preventDefault(); setMode('kbd', true); root.classList.add('kbd'); press('system', e.repeat);
@@ -237,12 +238,13 @@ export function mountInput(v) {   // v: the mounted views by name
     if (e.key === 'Tab' && isCouchOpen()) { e.preventDefault(); press(e.shiftKey ? 'up' : 'down'); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;   // text fields handle their own keys
     if (mk) { e.preventDefault(); root.classList.add('kbd'); if (!e.repeat) press(mk); return; }
-    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key === 'k')) { e.preventDefault(); press('search'); return; }
-    if (e.ctrlKey && e.key === ',') { e.preventDefault(); press('settings'); return; }
+    const letter = (e.ctrlKey || e.metaKey) && !e.altKey ? letterOf(e) : '';
+    if (letter === 'f' || letter === 'k') { e.preventDefault(); press('search'); return; }
+    if (e.ctrlKey && letter === ',') { e.preventDefault(); press('settings'); return; }
     if (e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); press(e.key === 'ArrowLeft' ? 'prevTab' : 'nextTab'); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && state.undo) { e.preventDefault(); press('undo'); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyJ' && isJoinCard()) { e.preventDefault(); root.classList.add('kbd'); if (!layerOpen()) focusJoinCard(); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA' && state.screen === 'library' && !state.overlay) { e.preventDefault(); press('markAll'); return; }
+    if (letter === 'z' && state.undo) { e.preventDefault(); press('undo'); return; }
+    if (letter === 'j' && isJoinCard()) { e.preventDefault(); root.classList.add('kbd'); if (!layerOpen()) focusJoinCard(); return; }
+    if (letter === 'a' && state.screen === 'library' && !state.overlay) { e.preventDefault(); press('markAll'); return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     // Space marks a library tile (multi-select); on a header button it stays the button's own key
     if (e.key === ' ' && state.screen === 'library' && !state.overlay && zoneIndex() < 0 && !e.repeat) { e.preventDefault(); root.classList.add('kbd'); press('mark'); return; }
@@ -379,6 +381,7 @@ export function mountInput(v) {   // v: the mounted views by name
   }
 
   mountGamepad(dispatch, root, stick);
+  onBackendEvent('app-command', (cmd) => { if (state.overlay !== cmd) press(cmd); });   // chosen in the menu bar of macOS
 }
 
 

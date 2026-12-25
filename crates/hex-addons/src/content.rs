@@ -8,6 +8,8 @@ use serde_json::Value;
 
 /// Hard ceiling for any list; each kind has its own lower limit in [`ItemRules::max`].
 pub const MAX_ITEMS: usize = 500;
+/// Tiles of one row on Home.
+pub const MAX_TILES: usize = 30;
 pub const MAX_TITLE: usize = 80;
 pub const MAX_SUBTITLE: usize = 120;
 pub const MAX_DATA_ART: usize = 150 * 1024;

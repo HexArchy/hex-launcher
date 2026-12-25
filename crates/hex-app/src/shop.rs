@@ -216,7 +216,7 @@ pub async fn shop_wishlist_add(app: AppHandle, key: String, title: String) -> Cm
 #[tauri::command]
 pub async fn shop_wishlist_remove(app: AppHandle, key: String) -> CmdResult<()> {
     let a = app.clone();
-    blocking(move || shop(&a).wishlist_remove(&key)).await?;
+    blocking(move || shop(&a).wishlist_remove(&key)).await??;
     emit_changed(&app, "wishlist");
     Ok(())
 }
@@ -326,7 +326,7 @@ pub fn external_allowed(url: &str) -> bool {
     EXTERNAL_HOSTS.contains(&host.as_str()) || KEY_PAGES.contains(&url)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn shop_open_external(app: AppHandle, url: String) -> CmdResult<()> {
     if !external_allowed(&url) {
         return Err("this address cannot be opened from the store".into());

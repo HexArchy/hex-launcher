@@ -63,7 +63,7 @@ fn stutters_are_counted_and_their_time_is_summed() {
     g.play(10.0, 1);
     let s = g.end();
     assert_eq!((s.stutters, s.word), (60, Some(Word::Sometimes)));
-    assert!(near(s.lost, 0.0098, 0.0002), "{s:?}");
+    assert!(near(s.lost, 0.0088, 0.0002), "60 times 90 ms more than usual: {s:?}");
     assert!(near(s.low.unwrap(), 100.0, 0.6), "one frame in a thousand is not the slowest hundredth: {s:?}");
 
     // the same evening with twice as long freezes
@@ -87,7 +87,7 @@ fn what_is_close_together_is_one_stutter() {
     g.play(10.0, 60);
     let s = g.end();
     assert_eq!(s.stutters, 1);
-    assert!(near(s.lost * s.secs as f64, 0.175, 0.002), "{s:?}");
+    assert!(near(s.lost * s.secs as f64, 0.145, 0.002), "{s:?}");
 }
 
 #[test]

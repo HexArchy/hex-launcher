@@ -15,7 +15,7 @@ import { t, numbered } from '../i18n.js';
 let from = null;
 export const openArrange = (origin = null) => { from = origin; set({ overlay: 'arrange' }); };
 
-const TOP_TILES = 9, ROW_TILES = 5, ROW_H = 214, SHOWN = 4;   // the picture: tiles per row, row pitch in design units, rows that fit
+const TOP_FIT = 9, PITCH = 96, GROWN = 74, ROW_TILES = 5, ROW_H = 214, SHOWN = 4;   // the picture: tiles of Home that fit, their pitch, what the large one takes more; tiles of a row, row pitch in design units, rows that fit
 
 export function mountArrange(root) {
   const back = h('button', { class: 'st-back ringable', type: 'button', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back'));
@@ -92,7 +92,7 @@ export function mountArrange(root) {
 
   // ---- the picture: tiles and rows keep their element, so a new order slides (transform only)
   const tiles = new Map(), strips = new Map();
-  const lib = h('span', { class: 'ar-tile sq lib' }, h('span', { class: 'face' }, ico('grid')));   // the rows open under the tile "Library", the last one
+  const lib = h('span', { class: 'ar-tile sq lib' }, h('span', { class: 'face' }, ico('grid')));
   top.append(lib);
   function tile(cls, g) {
     const face = h('span', { class: 'face' });
@@ -101,19 +101,20 @@ export function mountArrange(root) {
   }
   function prune(map, live) { for (const [k, x] of [...map]) if (!live.has(k)) { x.el.remove(); map.delete(k); } }
 
+  /** The tiles of Home as they are there: all of them, the library right behind the last one, and the row slides to the large tile. That is the first
+   *  one; the library while a row is chosen, which opens from there; a pinned game that would be out of the picture. */
   function paintPreview() {
-    const games = homeGames().slice(0, TOP_TILES), pins = new Set(pinnedGames().map((g) => g.id));
-    const cur = (rl.current() || {}).key, last = TOP_TILES - 1, atEnd = !!cur && cur.startsWith('hr-');   // a row is being chosen: Home stands on its last tile
+    const games = homeGames(), pins = new Set(pinnedGames().map((g) => g.id));
+    const cur = (rl.current() || {}).key || '', pin = cur.startsWith('pin-') ? games.findIndex((g) => 'pin-' + g.id === cur) : 0;
+    const large = cur.startsWith('hr-') ? games.length : pin >= TOP_FIT ? pin : 0;
+    const place = (el, i) => { el.classList.toggle('first', i === large); el.style.transform = `translate3d(calc(var(--u) * ${(i - large) * PITCH + (i > large ? GROWN : 0)}), 0, 0)`; };
     prune(tiles, new Set(games.map((g) => g.id)));
-    lib.classList.toggle('first', atEnd);
-    lib.style.transform = `translate3d(calc(var(--u) * ${Math.min(games.length, last) * 96}), 0, 0)`;
+    place(lib, games.length);
     games.forEach((g, i) => {
       let x = tiles.get(g.id);
       if (!x) { x = { el: tile('sq', g) }; tiles.set(g.id, x); top.append(x.el); }
-      x.el.classList.toggle('first', i === 0 && !atEnd);
-      x.el.classList.toggle('off', i === last && atEnd);
       x.el.classList.toggle('pin', pins.has(g.id));
-      x.el.style.transform = `translate3d(calc(var(--u) * ${i && !atEnd ? 74 + i * 96 : i * 96}), 0, 0)`;
+      place(x.el, i);
     });
 
     const on = homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id).slice(0, ROW_TILES) })).filter((r) => r.games.length);

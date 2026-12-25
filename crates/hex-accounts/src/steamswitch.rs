@@ -536,13 +536,9 @@ fn write_loginusers(path: &Path, old: &str, new: &str) -> io::Result<()> {
     // the first .bak is Steam's own file: keep it
     let bak = path.with_extension("vdf.bak");
     if !bak.exists() {
-        std::fs::write(&bak, old)?;
+        hex_platform::files::replace(&bak, old.as_bytes())?;
     }
-    let tmp = path.with_extension("vdf.hex-tmp");
-    std::fs::write(&tmp, new)?;
-    std::fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
+    hex_platform::files::replace(path, new.as_bytes())
 }
 
 /// After a switch: has Steam signed `steam_id` in? (`ActiveUser` becomes its account id.)

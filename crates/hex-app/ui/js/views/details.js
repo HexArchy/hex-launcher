@@ -7,7 +7,7 @@ import { t, lang, steamLang, locale } from '../i18n.js';
 import { storeArt, itemArt } from '../parts/storecard.js';
 import { priceLine, dateYearText } from '../parts/priceline.js';
 import { unitPx } from '../scale.js';
-import { state, subscribe, gameById, isChild, feature } from '../state.js';
+import { state, set, subscribe, gameById, isChild, feature } from '../state.js';
 import { askFit } from '../downloads.js';
 import { createViewer } from '../parts/viewer.js';
 import { openMedia, mediaCard, isClip, onMediaGone } from '../media.js';
@@ -16,7 +16,7 @@ import { dragScroll } from '../parts/dragscroll.js';
 import { openGameTrophies, openManage, openPatchNotes } from '../open.js';
 import { sessionWhen, sessionsText } from './history.js';
 import { sessionMenu, removedMenu } from '../parts/sessionfix.js';
-import { fmtDur } from '../util.js';
+import { fmtDur, sourceName } from '../util.js';
 import { storeTitle } from '../edits.js';
 import { fitText, fitDetails, fitTitle } from '../parts/willrun.js';
 import { withCloud } from '../stream.js';
@@ -27,6 +27,7 @@ import { emptyState } from '../parts/empty.js';
 import { askNote } from '../usernote.js';
 import { leftParts, sessionLine, noteCard } from '../parts/leftoff.js';
 import { cardsOf } from '../parts/framesline.js';
+import { ownedGameFor, platformName } from '../friends.js';
 
 /** A carousel with native scroll that can also be dragged; a drag cancels the pending focus parking. */
 const prow = () => { const r = h('div', { class: 'prow' }); return dragScroll(r, { onStart: () => { clearTimeout(r._fix); r._to = null; } }); };
@@ -39,7 +40,7 @@ const U = unitPx;
 const reduced = () => document.documentElement.classList.contains('reduce-motion');
 const memo = new Map();   // `${kind}|${id}|${lang}` -> { p: Promise, at }; the backend has the disk cache, this saves round trips
 // what changes while the app runs is asked again after a while
-const LIVE_MS = { fit: 60000, mine: 120000, friends: 120000, news: 6 * 3600000 };
+const LIVE_MS = { fit: 60000, mine: 120000, news: 6 * 3600000 };
 const MEMO_MAX = 160;   // the oldest go first
 function once(kind, id, fn) {
   const k = `${kind}|${id}|${storeLang()}`;
@@ -209,6 +210,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     // non-Steam facts name their source (Wikipedia's licence asks for the credit)
     const src = { wikipedia: 'det.srcWiki', riot: 'det.srcRiot', epic: 'det.srcEpic', gog: 'det.srcGog' }[d.source];
     if (src) parts.push(h('p', { class: 'pdim psrc' }, t(src)));
+    if (cur && cur.family) parts.push(h('p', { class: 'pdim psrc' }, `${sourceName(cur.source)} · ${t('det.family')}`));   // played through the family of the store, not bought
     s.el.append(...parts);
   }
 
@@ -455,13 +457,20 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (rest.length) later();
   }
 
-  function fillFriends(f) {
+  /** Who plays this game now, from the friends list: nobody while it is switched off or cannot be fresh. */
+  function fillFriends(view, game) {
     const s = by.friends;
     clearSec(s);
-    if (!f || !f.playing || !f.playing.length) return;
-    const cards = [fact(t('det.friends'), t('friends.summary', { n: f.online, t: f.total }), 'sum')];
-    for (const x of f.playing) cards.push(card('pfact friend' + (x.sameGame ? ' same' : ''), h('b', { class: 'pfv' }, x.name), h('span', { class: 'pfl' }, x.sameGame ? t('friends.same') : t('friends.in', { g: x.game }))));
-    rowOf(s, cards, t('det.friends'));
+    const here = (g) => g && ((ownedGameFor(g) || {}).id === game.id || (g.appid && 'steam:' + g.appid === game.id));
+    const people = (view && view.enabled && !state.offline ? view.people : []).filter((p) => here(p.game)).slice(0, 8);
+    if (!people.length) return;
+    const row = prow();
+    for (const p of people) {
+      const line = p.join ? t('soc.can', { g: p.game.title }) : platformName(p.gamePlatform);
+      row.append(register(s, card('pfact friend same', h('b', { class: 'pfv' }, p.name), h('span', { class: 'pfl' }, line)),
+        () => set({ overlayAt: { friend: p.key, top: true }, friendsFrom: null, overlay: 'friends' })));
+    }
+    s.el.append(heading(t('det.friends')), row);
   }
 
   // Store games only: add-ons, the demo and similar games (from shop_related), as tiles after the reviews.
@@ -610,8 +619,12 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
       run('hltb', (id) => api.getHltb(id, storeTitle(game)), fillHltb);
     }
     near.push(trophiesOf(game.id).then((r) => { if (my !== token) return; steady(() => fillTrophies(r)); refocus(); }).catch(() => { if (my === token) { steady(() => clearSec(by.tro)); refocus(); } }));
-    if (!child) run('friends', api.getFriends, fillFriends);
+    if (!child) askFriends(game, my);
     return near;
+  }
+  /** Not kept here: the answer comes from Hex's own memory, and the list can be switched off at any moment. */
+  function askFriends(game, my) {
+    api.friendsGet(false).then((v) => { if (my !== token) return; steady(() => fillFriends(v, game)); refocus(); }).catch(() => { if (my === token) steady(() => clearSec(by.friends)); });
   }
 
   function open(game) {
@@ -624,6 +637,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     // the same game again: trophies and sessions may have moved while the details were closed
     const my = token;
     loadSessions(game, my);
+    if (!isChild()) askFriends(game, my);
     if (own) askOwnNote(game, my);
     trophiesOf(game.id).then((r) => { if (my === token && active) { steady(() => fillTrophies(r)); refocus(); } }).catch(() => {});
   }
@@ -670,5 +684,5 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
 /** The optional blocks depend on settings the user can change: forgets their (possibly empty) answers. */
 export function forgetOptional() {
   forgetTrophies();
-  for (const k of [...memo.keys()]) if (/^(friends|hltb)\|/.test(k)) memo.delete(k);
+  for (const k of [...memo.keys()]) if (/^hltb\|/.test(k)) memo.delete(k);
 }

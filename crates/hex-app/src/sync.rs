@@ -1355,7 +1355,7 @@ mod tests {
             assert_eq!((s.theme.as_str(), s.home_pins.len(), p.shop.shared().unwrap().0.wishes.len()), ("black", 1, 1));
         }
         // and taking things back works as well
-        b.shop.wishlist_remove("steam:77");
+        b.shop.wishlist_remove("steam:77").unwrap();
         set(&b, &|s| s.home_pins.clear());
         b.s().reset_user_edit("steam:1", None).unwrap();
         b.sync(T + 80_000).unwrap();

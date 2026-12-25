@@ -312,6 +312,7 @@ cd crates/hex-app && cargo tauri build --config ../../target/ci-config.json   # 
 **Аддоны** можно выпускать под любой лицензией, в том числе коммерчески ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
 Название «Hex Launcher» и логотип — товарные знаки и в GPL не входят: форки приветствуются под своим названием ([TRADEMARKS.md](TRADEMARKS.md)).
 Сторонние лицензии и Real-ESRGAN: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Логотипы магазинов — [Simple Icons](https://simpleicons.org) (CC0).
+Сведения об играх загружаются на вашем компьютере и не входят в программу: Викиданные (CC0 1.0), Википедия (CC BY-SA 4.0), PCGamingWiki (CC BY-NC-SA 3.0).
 Названия игр и магазинов, обложки и фоны на скриншотах принадлежат их владельцам; программа их не содержит, они берутся с вашего компьютера или из магазинов.
 CrossOver — товарный знак CodeWeavers; Hex Launcher не связан с ним, с Whisky, Valve или каким-либо магазином.
 

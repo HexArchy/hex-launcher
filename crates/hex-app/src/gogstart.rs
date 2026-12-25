@@ -116,7 +116,7 @@ pub fn watch(app: AppHandle, launch: Arc<LaunchService>, id: String, direct: Lau
         let from = Instant::now();
         loop {
             std::thread::sleep(LOOK);
-            let active = still(mine, launch.is_active(&id));
+            let active = still(mine, launch.waited_for(&id).is_some());
             let l = Look {
                 waited: from.elapsed(),
                 cold,
