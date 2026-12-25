@@ -271,6 +271,7 @@ fn row_fits(os: &str, c: &Ctx) -> bool {
         "ubisoft connect" | "uplay" => c.game.source == Source::Ubisoft,
         "ea app" | "ea desktop" | "origin" => c.game.source == Source::Ea,
         "battle.net" => c.game.source == Source::BattleNet,
+        "microsoft store" => c.game.source == Source::Xbox,
         _ => false,
     }
 }
@@ -292,6 +293,8 @@ struct Finds {
     wiki: Option<Pcgw>,
     /// The store's own word about its cloud.
     cloud: Option<bool>,
+    /// The wiki names Xbox's own save store, which is left alone.
+    managed: bool,
 }
 
 /// `ask` false: neither the wiki nor the store is asked, only what is known already counts.
@@ -303,7 +306,7 @@ fn find(app: &AppHandle, c: &Ctx, g: &GameCfg, ask: bool) -> Finds {
 fn gather(c: &Ctx, g: &GameCfg, wiki: Option<Pcgw>, said: &named::Said) -> Finds {
     let mut out = Finds { wiki, cloud: said.cloud, ..Default::default() };
     let mut add = |loc: Loc, by: &'static str| {
-        let Ok(loc) = c.guard.check(&loc) else { return };
+        let Some(loc) = usable(c, &loc) else { return };
         if !out.places.iter().any(|p| p.loc.same(&loc)) {
             let excluded = by != "user" && g.excluded.iter().any(|e| e.same(&loc));
             out.places.push(Place { loc, by, excluded });
@@ -316,9 +319,15 @@ fn gather(c: &Ctx, g: &GameCfg, wiki: Option<Pcgw>, said: &named::Said) -> Finds
         } else {
             w.save_rows.iter().map(|r| (r.os.as_str(), r.path.as_str())).collect()
         };
-        for (_, path) in rows.into_iter().filter(|(os, _)| row_fits(os, c)) {
+        // "Windows" is then the copy of the other stores
+        let packaged = c.game.source == Source::Xbox && rows.iter().any(|(os, _)| *os == "microsoft store");
+        for (_, path) in rows.into_iter().filter(|(os, _)| row_fits(os, c) && !(packaged && os.ends_with("windows"))) {
             if is_registry(path) {
                 out.registry = true;
+                continue;
+            }
+            if named::is_xbox_store(path) {
+                out.managed = true;
                 continue;
             }
             out.expected.get_or_insert_with(|| path.to_string());
@@ -347,13 +356,18 @@ fn gather(c: &Ctx, g: &GameCfg, wiki: Option<Pcgw>, said: &named::Said) -> Finds
         }
     }
     for d in &g.folders {
-        if let Ok(loc) = c.guard.check(&Loc::folder(d)) {
+        if let Some(loc) = usable(c, &Loc::folder(d)) {
             if !out.places.iter().any(|p| p.loc.same(&loc)) {
                 out.places.push(Place { loc, by: "user", excluded: false });
             }
         }
     }
     out
+}
+
+/// Past the guard, and not in Xbox's own save store.
+fn usable(c: &Ctx, l: &Loc) -> Option<Loc> {
+    c.guard.check(l).ok().filter(|l| !named::is_xbox_store(&l.dir.to_string_lossy()))
 }
 
 fn key_of(l: &Loc) -> String {
@@ -425,6 +439,8 @@ pub struct SavesInfo {
     places: Vec<PlaceView>,
     expected: Option<String>,
     registry: bool,
+    /// Xbox keeps them in the game's package: nothing to copy.
+    by_store: bool,
     backups: Vec<BackupView>,
     /// This game's own answer; nothing: as for all games.
     auto_own: Option<bool>,
@@ -450,6 +466,7 @@ fn cloud(c: &Ctx, w: Option<&Pcgw>, galaxy: bool, said: Option<bool>) -> Option<
         Source::Gog if galaxy => "GOG Galaxy",
         Source::Ubisoft => "Ubisoft Connect",
         Source::Ea => "EA app",
+        Source::Xbox => "Xbox",
         _ => return None,
     };
     // Steam keeps this file for every game whose saves it syncs
@@ -501,6 +518,7 @@ fn info_blocking(app: &AppHandle, id: &str) -> CmdResult<SavesInfo> {
         places,
         expected: f.expected.clone(),
         registry: f.registry,
+        by_store: ctx.game.source == Source::Xbox && (f.managed || f.cloud == Some(true)),
         backups,
         auto_own: g.auto,
         auto_all: c.auto_all,
@@ -718,6 +736,7 @@ pub async fn saves_pick_folder(app: AppHandle, id: String, title: String, own: b
         let Some(dir) = crate::dialogs::pick_folder(&app, &title, own) else { return Ok(false) };
         let ctx = context(&app, &id)?;
         let loc = ctx.guard.check(&Loc::folder(dir)).map_err(|e| e.code().to_string())?;
+        let loc = usable(&ctx, &loc).ok_or_else(|| SaveError::Broad(loc.dir).code().to_string())?;
         measure(&loc).map_err(|e| e.code().to_string())?;
         edit_game(&id, |g| {
             g.excluded.retain(|e| !e.same(&loc));
@@ -995,6 +1014,58 @@ mod tests {
         for wide in ["<game folder>\\", r"%USERPROFILE%\Documents\", r"%USERPROFILE%\Saved Games\", r"%USERPROFILE%\Documents\..\"] {
             assert!(gather(&c, &g, None, &said(vec![one(wide, true)])).places.is_empty(), "{wide}");
         }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    const FAMILY: &str = "Contoso.Racer_8wekyb3d8bbwe";
+
+    #[test]
+    fn an_xbox_copy_reads_its_own_rows_and_leaves_xboxs_save_store_alone() {
+        let home = base("xboxrows").0;
+        let (x, steam) = (ctx(&home, Source::Xbox, FAMILY), ctx(&home, Source::Steam, "7"));
+        assert!(row_fits("microsoft store", &x) && row_fits("windows", &x) && !row_fits("steam", &x));
+        assert!(!row_fits("microsoft store", &steam) && row_fits("steam", &steam) && row_fits("windows", &steam));
+
+        // the way the page of Forza Horizon 5 is written: one row for each store
+        let store = format!(r"%LOCALAPPDATA%\Packages\{FAMILY}\SystemAppData\wgs\");
+        let w = || wiki(&[("microsoft store", &store), ("windows", r"%USERPROFILE%\Documents\Racer")], json!(["Xbox"]));
+        for d in [format!("AppData/Local/Packages/{FAMILY}/SystemAppData/wgs/0123_4567"), "Documents/Racer".into()] {
+            std::fs::create_dir_all(home.join(d)).unwrap();
+        }
+        let (g, none) = (GameCfg::default(), named::Said::default());
+        let f = gather(&x, &g, Some(w()), &none);
+        assert!(f.places.is_empty() && f.expected.is_none() && f.managed);
+        let f = gather(&steam, &g, Some(w()), &none);
+        assert!(f.places.len() == 1 && f.places[0].loc.dir.ends_with("Racer") && !f.managed);
+        // only a "Windows" row: that is all there is to go by
+        let f = gather(&x, &g, Some(wiki(&[("windows", r"%USERPROFILE%\Documents\Racer")], json!(null))), &none);
+        assert!(f.places.len() == 1 && !f.managed);
+        // another folder of the package is an ordinary one
+        let state = format!(r"%LOCALAPPDATA%\Packages\{FAMILY}\LocalState\Saves");
+        std::fs::create_dir_all(home.join(format!("AppData/Local/Packages/{FAMILY}/LocalState/Saves"))).unwrap();
+        let f = gather(&x, &g, Some(wiki(&[("microsoft store", &state)], json!(null))), &none);
+        assert!(f.places.len() == 1 && f.expected.is_some() && !f.managed);
+        // however it is written, and added by hand
+        for p in [r"%LocalAppData%/Packages/<user id>/systemappdata/XGS/a", r"%LOCALAPPDATA%\Packages\X_1\SystemAppData\WGS"] {
+            assert!(gather(&x, &g, Some(wiki(&[("microsoft store", p)], json!(null))), &none).managed, "{p}");
+        }
+        let g = GameCfg { folders: vec![home.join(format!("AppData/Local/Packages/{FAMILY}/SystemAppData/wgs/0123_4567"))], ..Default::default() };
+        assert!(gather(&x, &g, None, &none).places.is_empty());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn xbox_is_sure_when_the_wiki_says_so_or_the_store_is_there() {
+        let home = base("xboxcloud").0;
+        let c = ctx(&home, Source::Xbox, FAMILY);
+        let sure = |w: Option<serde_json::Value>| {
+            let v = cloud(&c, w.map(|v| wiki(&[], v)).as_ref(), true, named::xbox_keeps(&c).then_some(true));
+            v.map(|v| (v.name, v.sure))
+        };
+        assert_eq!((sure(Some(json!(["Xbox"]))), sure(Some(json!(["Steam"]))), sure(None)), (Some(("Xbox", true)), None, Some(("Xbox", false))));
+        std::fs::create_dir_all(home.join(format!("AppData/Local/Packages/{FAMILY}/SystemAppData/xgs"))).unwrap();
+        assert_eq!((sure(Some(json!(["Steam"]))), sure(None)), (Some(("Xbox", true)), Some(("Xbox", true))));
+        assert!(!named::xbox_keeps(&ctx(&home, Source::Xbox, "..")) && !named::xbox_keeps(&ctx(&home, Source::Steam, FAMILY)));
         let _ = std::fs::remove_dir_all(&home);
     }
 

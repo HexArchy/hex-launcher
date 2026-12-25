@@ -176,11 +176,12 @@ fn store_fits(id: &str) -> bool {
 
 /// The places to carry, or the reason why there are none (`sv.t.no.<reason>` in the UI). `said`: the store's own word about its cloud.
 fn places(c: &Ctx, g: &GameCfg, wiki: Option<&crate::extras::Pcgw>, said: Option<bool>, synced: &[PathBuf]) -> Result<Vec<Spot>, &'static str> {
-    if !store_fits(&c.game.id) {
-        return Err("store");
-    }
     // Galaxy's cloud counts even when Hex starts GOG games directly: the user can still play from Galaxy, and two clouds undo each other
-    match cloud(c, wiki, true, said) {
+    let cloud = cloud(c, wiki, true, said);
+    if !store_fits(&c.game.id) {
+        return Err(if c.game.source == Source::Xbox && cloud.is_some_and(|v| v.sure) { "cloud" } else { "store" });
+    }
+    match cloud {
         Some(v) if v.sure => return Err("cloud"),
         Some(_) => return Err("unknown"),
         None => {}
@@ -188,7 +189,8 @@ fn places(c: &Ctx, g: &GameCfg, wiki: Option<&crate::extras::Pcgw>, said: Option
     if !g.folders.is_empty() || !g.excluded.is_empty() {
         return Err("own");
     }
-    let rows: Vec<&str> = wiki.iter().flat_map(|w| &w.save_rows).filter(|r| row_fits(&r.os, c)).map(|r| r.path.as_str()).collect();
+    let rows: Vec<&str> =
+        wiki.iter().flat_map(|w| &w.save_rows).filter(|r| row_fits(&r.os, c) && !named::is_xbox_store(&r.path)).map(|r| r.path.as_str()).collect();
     let (_, list) = spots(&rows, &c.folders).map_err(|e| match e {
         NoFit::Unknown => "unknown",
         NoFit::Loose => "loose",
@@ -652,6 +654,8 @@ mod tests {
         assert_eq!(no(Source::Gog, &plain, Some(&good), &[]), "");
         assert_eq!(no(Source::Steam, &plain, Some(&good), &[]), "");
         assert_eq!(no(Source::Ea, &plain, Some(&good), &[]), "store");
+        assert_eq!(no(Source::Xbox, &plain, Some(&good), &[]), "store");
+        assert_eq!(no(Source::Xbox, &plain, Some(&wiki(&[docs], serde_json::json!(["Xbox"]))), &[]), "cloud");
         assert_eq!(no(Source::Gog, &plain, None, &[]), "unknown");
         let said = |w: Option<&crate::extras::Pcgw>, on| places(&ctx(Source::Gog), &plain, w, Some(on), &[]).err().unwrap_or("");
         assert_eq!((said(Some(&good), true), said(Some(&wiki(&[docs], serde_json::Value::Null)), false)), ("cloud", ""), "GOG's own word");

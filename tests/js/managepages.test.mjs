@@ -77,6 +77,22 @@ test('saves: the copies stand before the folders, and a restore shows on its cop
   }
 });
 
+test('saves: a folder the store names says so, and a game whose saves Xbox keeps has nothing to do', async () => {
+  await saves.open('gog:1207658924');
+  assert.ok(saves.text(saves.keys().find((k) => k.startsWith('p-')), '.st-d').includes(t('sv.by.gog')));
+  const xbox = state.games.find((g) => g.source === 'xbox').id, shown = () => saves.root.querySelector('.st-list').hidden !== true;
+  await saves.open(xbox);
+  assert.ok(saves.root.textContent.includes(t('sv.xbox')) && saves.root.textContent.includes(t('sv.xboxHint')) && !shown(), saves.root.textContent);
+  // a copy from before: the page lists it, and says the same where the folders stand
+  const ask = api.savesInfo;
+  for (const [change, title, lines] of [[{ backups: [{ id: '1-auto', at: 1, kind: 'auto', bytes: 1, files: 1 }] }, '', 'sv.xbox'], [{ cloud: { name: 'Xbox', sure: false } }, 'sv.none', '']]) {
+    api.savesInfo = async (id) => ({ ...await ask(id), ...change });
+    try { await saves.open(xbox); } finally { api.savesInfo = ask; }
+    if (title) { const said = saves.root.querySelector('.empty-page').textContent; assert.ok(said.includes(t(title)) && !said.includes(t('sv.xbox')), said); }
+    if (lines) assert.ok(shown() && saves.lines().some((l) => l.includes(t(lines))), String(saves.lines()));
+  }
+});
+
 test('screen and sound: what is worth turning on stands in its own row', async () => {
   const screen = await page('gamescreen', 'mountGameScreen');
   await screen.open(steam.id, 100);

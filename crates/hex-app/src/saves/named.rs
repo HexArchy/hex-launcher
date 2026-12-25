@@ -4,6 +4,7 @@
 //!
 //! GOG is asked for the game's public client number (no account, no cookies). That address is Galaxy's own and not documented by GOG;
 //! Heroic reads it too. Epic's folder comes with the catalogue the library is read with, so nothing more is asked.
+//! Xbox needs no question either: it keeps the saves in the game's package.
 
 use super::Ctx;
 use crate::details::{cache_dir, read_cache, write_cache};
@@ -68,8 +69,28 @@ pub(super) fn said(app: &AppHandle, c: &Ctx, ask: bool) -> Said {
             let user = accounts.credential(Source::Epic).and_then(|k| k.user_id);
             accounts.epic_saves(c.game.native_id()).map(|(win, mac)| epic(win.as_deref(), mac.as_deref(), user.as_deref(), build_of(c))).unwrap_or_default()
         }
+        Source::Xbox => Said { cloud: xbox_keeps(c).then_some(true), places: vec![] },
         _ => Said::default(),
     }
+}
+
+// ------------------------------------------------------------------ Xbox
+
+/// Xbox's own save store inside a package (`wgs`, older games `xgs`): files under numbers with an index, one folder per account, kept in
+/// step by Windows. A copy put back there would be undone or damage the index, so it is never a place.
+pub(super) fn is_xbox_store(path: &str) -> bool {
+    let p = format!("{}\\", path.replace('/', "\\").to_lowercase());
+    [r"\systemappdata\wgs\", r"\systemappdata\xgs\"].iter().any(|s| p.contains(s))
+}
+
+/// The package of this game has such a store. Only whether it is there: the folders in it carry account numbers.
+pub(super) fn xbox_keeps(c: &Ctx) -> bool {
+    let family = c.game.native_id();
+    if c.game.source != Source::Xbox || !hex_platform::packages::valid_family(family) {
+        return false;
+    }
+    let local = c.folders.starts.iter().filter(|(s, _)| s == "%localappdata%").flat_map(|(_, d)| d);
+    local.map(|d| d.join("Packages").join(family).join("SystemAppData")).any(|d| d.join("wgs").is_dir() || d.join("xgs").is_dir())
 }
 
 // ------------------------------------------------------------------ from a store's text to a place
