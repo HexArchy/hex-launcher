@@ -54,7 +54,8 @@ struct Seen {
 /// Downloads that are on their way, or next in line for it.
 fn under_way(v: &DownloadsView) -> Vec<Seen> {
     let next = |i: &DownloadItem| {
-        i.state == DownloadState::Queued && matches!(i.wait, None | Some(DownloadWait::OtherDownload | DownloadWait::ClosingClient | DownloadWait::StoreQueue))
+        i.state == DownloadState::Queued
+            && matches!(i.wait, None | Some(DownloadWait::OtherDownload | DownloadWait::ClosingClient | DownloadWait::StoreQueue | DownloadWait::NoConnection))
     };
     v.active.iter().filter(|i| i.state.is_busy() || next(i)).map(|i| Seen { id: i.id.clone(), state: i.state, bytes: i.bytes_done }).collect()
 }
@@ -817,6 +818,7 @@ mod tests {
         let n = |i| under_way(&DownloadsView { active: vec![i], ..Default::default() }).len();
         assert_eq!(n(item("downloading", serde_json::Value::Null)), 1, "a store's own download counts");
         assert_eq!(n(item("queued", "otherDownload".into())), 1);
+        assert_eq!(n(item("queued", "noConnection".into())), 1, "the store goes on when the network is back");
         for (state, wait) in
             [("paused", serde_json::Value::Null), ("queued", "yourAnswer".into()), ("queued", "gameRunning".into()), ("queued", "closeClient".into())]
         {

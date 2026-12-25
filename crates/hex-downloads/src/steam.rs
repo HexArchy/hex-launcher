@@ -8,7 +8,7 @@ use crate::place::same;
 use crate::steamlog::Log;
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
-    DownloadState, DownloadTarget, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
+    DownloadState, DownloadTarget, DownloadWait, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
 };
 use hex_platform::steam::app_info;
 use hex_sources::steam::{libraries, parse_manifest, Manifest};
@@ -29,6 +29,35 @@ pub mod flag {
 }
 /// "Steamworks Common Redistributables": Steam's own helper, not something the user asked for.
 const REDIST: u32 = 228_980;
+
+/// What a result of Steam's scheduler means for the download.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// No connection: Steam goes on by itself.
+    Net,
+    /// The game runs: Steam updates it afterwards.
+    Game,
+    /// Steam is busy with itself and comes back to it.
+    Soon,
+    /// It stays like this until somebody does something.
+    Bad(DownloadIssue),
+}
+
+pub fn verdict(result: &str) -> Verdict {
+    let r = result.trim().to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| r.contains(w));
+    match r.as_str() {
+        "no connection" | "connection timeout" | "no connection to content servers" => Verdict::Net,
+        "application running" => Verdict::Game,
+        "still busy" | "waiting for disk" | "self updating" => Verdict::Soon,
+        _ if has(&["space", "quota"]) => Verdict::Bad(DownloadIssue::NoSpace),
+        _ if has(&["disk write failure", "disk read failure", "corrupt disk"]) => Verdict::Bad(DownloadIssue::DiskError),
+        _ if has(&["missing file permissions"]) => Verdict::Bad(DownloadIssue::NoAccess),
+        _ if has(&["file locked"]) => Verdict::Bad(DownloadIssue::FileLocked),
+        _ if has(&["purchase pending", "not released", "region restricted", "parental control blocked"]) => Verdict::Bad(DownloadIssue::NotAvailable),
+        _ => Verdict::Bad(DownloadIssue::StoreError),
+    }
+}
 
 type Stamp = (Option<SystemTime>, u64);
 type Cached = (Stamp, Option<(Manifest, Progress)>);
@@ -278,13 +307,15 @@ impl DownloadBackend for SteamBackend {
             if id == REDIST || flags & flag::UNINSTALLING != 0 || (!active && phase.is_none() && flags & flag::FULLY_INSTALLED != 0) {
                 continue;
             }
-            let error = l.and_then(|l| l.error.as_deref()).filter(|_| client_running);
-            let state = match phase {
-                Some(p) => p,
-                None if error.is_some() => DownloadState::Failed,
-                None if flags & flag::UPDATE_PAUSED != 0 || l.is_some_and(|l| l.suspended) => DownloadState::Paused,
-                None if !client_running && flags & flag::UPDATE_STARTED != 0 => DownloadState::Paused,
-                None => DownloadState::Queued,
+            let error = l.and_then(|l| l.error.as_deref()).filter(|_| client_running).map(verdict);
+            let (state, issue, wait) = match (phase, error) {
+                (Some(p), _) => (p, None, None),
+                (_, Some(Verdict::Bad(issue))) => (DownloadState::Failed, Some(issue), None),
+                _ if flags & flag::UPDATE_PAUSED != 0 || l.is_some_and(|l| l.suspended) => (DownloadState::Paused, None, None),
+                (_, Some(Verdict::Net)) => (DownloadState::Queued, None, Some(DownloadWait::NoConnection)),
+                (_, Some(Verdict::Game)) => (DownloadState::Queued, None, Some(DownloadWait::GameRunning)),
+                _ if !client_running && flags & flag::UPDATE_STARTED != 0 => (DownloadState::Paused, None, None),
+                _ => (DownloadState::Queued, None, None),
             };
             let (mut done, mut total, speed) = log.progress(id, now);
             let estimated = state == DownloadState::Downloading && done.is_some_and(|d| d > f.p.done);
@@ -296,12 +327,12 @@ impl DownloadBackend for SteamBackend {
                 title: Some(f.m.name.clone()).filter(|n| !n.is_empty()),
                 kind: if flags & flag::FULLY_INSTALLED != 0 { DownloadKind::Update } else { DownloadKind::Install },
                 state,
-                issue: error.map(|e| if e.to_lowercase().contains("space") { DownloadIssue::NoSpace } else { DownloadIssue::StoreError }),
+                issue,
                 bytes_done: done,
                 bytes_total: total,
                 estimated,
                 speed_bps: speed.filter(|_| state == DownloadState::Downloading),
-                wait: None,
+                wait,
                 folder: Some(f.library),
             });
         }
@@ -468,6 +499,50 @@ pub(crate) mod tests {
         // Steam is gone: nothing downloads any more
         assert_eq!(find(&b.watch(false).unwrap(), "2").unwrap().state, DownloadState::Paused);
         assert!(b.is_installed("1") && !b.is_installed("2") && !b.is_installed("99"));
+    }
+
+    #[test]
+    fn a_lost_connection_waits_and_a_real_failure_says_which() {
+        let d = Dir::new("steam-verdict");
+        let b = setup(&d);
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1030, "Two"));
+        let log = std::cell::RefCell::new(String::new());
+        let after = |lines: &str| {
+            log.borrow_mut().push_str(lines);
+            d.put("steam/logs/content_log.txt", &log.borrow());
+            let o = b.watch(true).unwrap().remove(0);
+            (o.state, o.wait, o.issue)
+        };
+        let (queued, failed) = (DownloadState::Queued, DownloadState::Failed);
+        let run = "[2026-12-23 04:00:01] AppID 2 App update changed : Running Update,Downloading,\n[2026-12-23 04:00:02] AppID 2 App update changed : None\n";
+        let end =
+            |r: &str, state: &str| format!("{run}[2026-12-23 04:00:03] AppID 2 scheduler finished : removed from schedule (result {r}, state {state}) \n");
+        assert_eq!(after(&end("Connection timeout", "0x41a")), (queued, Some(DownloadWait::NoConnection), None));
+        assert_eq!(after("[2026-12-23 04:00:38] AppID 2 scheduler update : Priority First, 0 seconds\n"), (queued, None, None));
+        assert_eq!(after(&end("Application Running", "0x406")), (queued, Some(DownloadWait::GameRunning), None));
+        assert_eq!(after(&end("Still busy", "0x406")), (queued, None, None));
+        assert_eq!(after(&end("Missing file permissions", "0x406")), (failed, None, Some(DownloadIssue::NoAccess)));
+        assert_eq!(after(&end("Never heard of", "0x406")), (failed, None, Some(DownloadIssue::StoreError)));
+        assert_eq!(b.watch(false).unwrap()[0].issue, None, "Steam is closed: its error says nothing now");
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1542, "Two"));
+        assert_eq!(after(&end("Disk write failure", "0x212")), (failed, None, Some(DownloadIssue::DiskError)));
+        assert_eq!(after(&end("No connection", "0x212")), (DownloadState::Paused, None, None));
+    }
+
+    #[test]
+    fn every_result_has_a_verdict() {
+        for (r, v) in [
+            ("No connection to content servers", Verdict::Net),
+            ("NO CONNECTION", Verdict::Net),
+            ("Waiting for disk", Verdict::Soon),
+            ("Not enough disk space", Verdict::Bad(DownloadIssue::NoSpace)),
+            ("Disk quota exceeded", Verdict::Bad(DownloadIssue::NoSpace)),
+            ("Content file locked", Verdict::Bad(DownloadIssue::FileLocked)),
+            ("Region restricted", Verdict::Bad(DownloadIssue::NotAvailable)),
+            ("No connection lines", Verdict::Bad(DownloadIssue::StoreError)),
+        ] {
+            assert_eq!(verdict(r), v, "{r}");
+        }
     }
 
     #[test]

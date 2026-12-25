@@ -123,9 +123,11 @@ const isFull = (source) => storeInfo(source)?.level === 'full';
 const hasWindow = (source) => !isFull(source) || storeInfo(source).actions.some((a) => a.action === 'openClient');
 export const canMove = (g) => isReady(g) && !!storeInfo(g.source)?.actions.some((a) => a.action === 'move');
 
+/** Why a download the store keeps to itself does not run: nothing to do for anybody here. */
+const STORE_WAITS = ['noConnection', 'gameRunning'];
 /** What the top bar shows: Hex's own queue and running work. Updates a store has merely planned stay quiet. */
 export function topDownloads() {
-  const list = allDownloads().active.filter((d) => isBusy(d) || (d.own && d.state === 'paused') || (d.state === 'queued' && d.wait !== 'storeQueue'));
+  const list = allDownloads().active.filter((d) => isBusy(d) || (d.own && d.state === 'paused') || (d.state === 'queued' && d.wait !== 'storeQueue' && !(d.external && STORE_WAITS.includes(d.wait))));
   const sized = list.filter((d) => isBusy(d) && d.bytesTotal);
   const total = sized.reduce((n, d) => n + d.bytesTotal, 0), done = sized.reduce((n, d) => n + (d.bytesDone || 0), 0);
   return { n: list.length, part: total ? done / total : null };
@@ -137,6 +139,7 @@ const speed = (bps) => t('dl.speed', { s: fmtSize(bps) });
 const OWN_WORDS = { update: ['downloading', 'paused', 'installing', 'next', 'gameRunning', 'otherDownload', 'storeQueue'], move: ['next', 'gameRunning', 'otherDownload'] };
 function stateText(d) {
   const app = appOf(d);
+  if (d.wait === 'noConnection') return t('dl.wait.noConnection', { app });
   if (d.wait === 'yourAnswer') return t('dl.wait.yourAnswer', { app });
   if (d.wait === 'closingClient') return t('dl.wait.closingClient', { app });
   if (d.kind === 'update' && OWN_WORDS.update.includes(d.state)) return t('dl.u.' + d.state);
@@ -209,7 +212,7 @@ export function retryAction(d) {
   if (d.issue === 'noSpace') return { label: t('dsk.makeRoom'), run: () => makeRoom(d.drive, d.id), ...(d.store && !d.retry ? {} : { more }) };   // the same again fails until something is gone
   if (d.store) return d.retry ? again : null;
   if (d.issue === 'signIn') return { label: t('acc.reLogin'), run: () => import('./actions.js').then((m) => m.accountSignIn(d.source)), more };
-  if (hasWindow(d.source) && ['unknownFormat', 'clientMissing', 'storeError'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient'), more };
+  if (hasWindow(d.source) && ['unknownFormat', 'clientMissing', 'storeError', 'notAvailable'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient'), more };
   return again;
 }
 

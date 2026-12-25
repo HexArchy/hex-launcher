@@ -1161,6 +1161,28 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&p).unwrap(), newer);
     }
 
+    /// A word of a newer Hex in the list costs its own row, not the list.
+    #[test]
+    fn an_unknown_word_loses_one_row_at_most() {
+        let d = Dir::new("svc-words");
+        let (_, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_4.acf", &manifest(4, 6, "Four"));
+        d.put("steam/steamapps/appmanifest_5.acf", &manifest(5, 6, "Five"));
+        s.request(req(77, DownloadAction::Install, None)).unwrap();
+        s.tick();
+        drop(s);
+        let p = d.0.join("hex/downloads.json");
+        let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        v["known"]["steam:4"]["item"]["wait"] = "somethingNew".into();
+        std::fs::write(&p, v.to_string()).unwrap();
+        // a good copy beside it would be taken as it is
+        std::fs::remove_file(d.0.join("hex/downloads.json.bak")).unwrap();
+        let (_, s) = service(&d, Fake::new());
+        let s = s.lock();
+        assert_eq!(s.saved.queue.len(), 1);
+        assert!(s.saved.known.contains_key("steam:5"));
+    }
+
     #[test]
     fn several_requests_need_one_restart() {
         let d = Dir::new("svc");

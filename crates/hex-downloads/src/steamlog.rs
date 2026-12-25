@@ -1,7 +1,8 @@
 //! Live state of Steam's downloads from `logs\content_log.txt`. Steam writes there each phase of an update and, about once a minute,
 //! the download rate; the manifests only change at the start and the end. Bytes done are therefore an estimate: rate × time.
 
-use hex_core::DownloadState;
+use crate::steam::{flag, verdict, Verdict};
+use hex_core::{DownloadIssue, DownloadState};
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -21,6 +22,8 @@ pub struct AppLog {
     pub error: Option<String>,
     /// Stopped by the user or by Steam's queue.
     pub suspended: bool,
+    /// The game itself was worked on in this run, not only its workshop items: only then is a bad result about the game.
+    app_run: bool,
     downloading_since: Option<i64>,
 }
 
@@ -72,6 +75,12 @@ fn pair(text: &str, word: &str) -> Option<(u64, u64)> {
     Some((a.parse().ok()?, b.parse().ok()?))
 }
 
+/// `... (result No Error, state 0xc)` -> 12, the app's `StateFlags`
+fn state_of(text: &str) -> Option<u32> {
+    let hex = text.split("state 0x").nth(1)?;
+    u32::from_str_radix(hex.split(|c: char| !c.is_ascii_hexdigit()).next()?, 16).ok()
+}
+
 impl Log {
     pub fn new(path: PathBuf) -> Log {
         Log { path, ..Default::default() }
@@ -84,6 +93,15 @@ impl Log {
         for a in self.apps.values_mut() {
             a.phase = None;
             a.downloading_since = None;
+        }
+    }
+
+    /// A new Steam tries everything again: what the last one gave up with is history.
+    fn started(&mut self) {
+        self.stopped();
+        for a in self.apps.values_mut() {
+            a.error = None;
+            a.app_run = false;
         }
     }
 
@@ -120,8 +138,7 @@ impl Log {
             self.count(ts, bps);
             self.rate = Some((bps, ts));
         } else if t.starts_with("Client version:") {
-            // Steam starts: nothing of the last run is alive
-            self.stopped();
+            self.started();
         } else if let Some(r) = t.strip_prefix("AppID ") {
             let Some((id, r)) = r.split_once(' ') else { return };
             let Ok(id) = id.parse::<u32>() else { return };
@@ -137,6 +154,7 @@ impl Log {
         let rate = self.rate;
         let a = self.apps.entry(id).or_default();
         if let Some(p) = r.strip_prefix("App update changed :") {
+            a.app_run |= p.contains("Running Update");
             if p.contains("Stopping") {
                 return;
             }
@@ -155,13 +173,16 @@ impl Log {
         } else if let Some(p) = r.strip_prefix("update started :") {
             // nothing to fetch: the work is unpacking
             let (done, total) = pair(p, "download").filter(|x| x.1 > 0).or(pair(p, "stage")).unwrap_or_default();
-            *a = AppLog { phase: a.phase.or(Some(DownloadState::Preparing)), total, done: done as f64, ..Default::default() };
+            *a = AppLog { phase: a.phase.or(Some(DownloadState::Preparing)), total, done: done as f64, app_run: true, ..Default::default() };
         } else if let Some(p) = r.strip_prefix("scheduler finished :") {
             a.phase = None;
             a.downloading_since = None;
             let result = p.split("(result ").nth(1).and_then(|x| x.split([',', ')']).next()).unwrap_or("").trim();
             a.suspended = result == "Suspended";
-            a.error = (!matches!(result, "" | "No Error" | "Suspended" | "Canceled")).then(|| result.to_string());
+            let ours = std::mem::take(&mut a.app_run)
+                || matches!(verdict(result), Verdict::Bad(DownloadIssue::NoSpace | DownloadIssue::DiskError))
+                || state_of(p).is_some_and(|s| s & flag::UPDATE_REQUIRED != 0);
+            a.error = (ours && !matches!(result, "" | "No Error" | "Suspended" | "Canceled")).then(|| result.to_string());
         } else if r.starts_with("scheduler update :") {
             a.suspended = false;
             a.error = None;
@@ -247,6 +268,27 @@ mod tests {
         assert_eq!(l.apps[&1].error.as_deref(), Some("Not enough disk space"));
         feed(&mut l, "[2026-12-05 23:40:00] AppID 1 App update changed : Running Update,Downloading,\n[2026-12-05 23:41:00] Client version: 1700000000");
         assert_eq!(l.apps[&1].phase, None);
+    }
+
+    #[test]
+    fn a_bad_result_is_the_games_own_only_when_the_game_was_worked_on() {
+        let mut l = Log::default();
+        let result = |l: &mut Log, id: u32, r: &str| {
+            feed(l, &format!("[2026-12-05 23:39:00] AppID {id} scheduler finished : removed from schedule (result {r})"));
+            l.apps[&id].error.clone()
+        };
+        for state in ["0x0", "0xc", "0x4"] {
+            assert_eq!(result(&mut l, 1, &format!("No connection, state {state}")), None, "workshop items only");
+        }
+        assert_eq!(result(&mut l, 1, "Disk write failure, state 0x4").as_deref(), Some("Disk write failure"));
+        assert_eq!(result(&mut l, 1, "Something new, state 0x6").as_deref(), Some("Something new"));
+        feed(&mut l, "[2026-12-05 23:40:00] AppID 1 App update changed : Running Update,");
+        assert_eq!(result(&mut l, 1, "No connection, state 0x4").as_deref(), Some("No connection"));
+        assert_eq!(result(&mut l, 1, "No connection, state 0x4"), None, "the next run is another one");
+        feed(&mut l, "[2026-12-05 23:41:00] AppID 1 update started : download 0/10, store 0/0, stage 0/3");
+        assert!(result(&mut l, 1, "Corrupt disk, state 0x4").is_some());
+        feed(&mut l, "[2026-12-05 23:42:00] Client version: 1700000000");
+        assert_eq!(l.apps[&1].error, None, "a new Steam begins anew");
     }
 
     #[test]

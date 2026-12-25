@@ -653,6 +653,8 @@ Rules for writing to a launcher:
 * A move copies to `<name>.hex-moving`, checks it, switches the record, and only then deletes the old folder. Links are refused.
 
 Steam gives no live byte count, so progress is its logged rate multiplied by time and marked `estimated`.
+What its scheduler gave up with (`content_log.txt`) is judged by `steam::verdict`: no connection is a wait (`noConnection`, Steam goes on by itself), a running game another one, and only what stays until somebody acts is
+`failed` with an issue of its own (`noSpace`, `diskError`, `noAccess`, `fileLocked`, `notAvailable`, else `storeError`). Results of a run that touched only workshop items are not the game's; a new start of Steam clears them all.
 
 ### itch.io through butler (`hex-downloads/src/butler`, `hex-app/src/itch.rs`)
 

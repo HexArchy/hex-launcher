@@ -122,6 +122,8 @@ pub enum DownloadWait {
     ClosingClient,
     /// The store shows a question (an agreement, a folder, a sign-in) and goes on when the user has answered it there.
     YourAnswer,
+    /// The store has no connection and tries again by itself.
+    NoConnection,
 }
 
 /// Why something failed. Codes, not text: the UI has the words.
@@ -153,6 +155,14 @@ pub enum DownloadIssue {
     SignIn,
     /// The store's own tool that Hex drives could not be fetched, checked or started.
     ToolFailed,
+    /// The store cannot write or read files on the drive.
+    DiskError,
+    /// The store has no rights in the game's folder.
+    NoAccess,
+    /// Another program holds a file of the game.
+    FileLocked,
+    /// The store does not hand this game out now (not released, region, parental control, purchase pending).
+    NotAvailable,
 }
 
 /// One row of the Downloads screen.

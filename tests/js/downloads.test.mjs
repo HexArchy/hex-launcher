@@ -9,7 +9,7 @@ const ui = '../../crates/hex-app/ui/js/';
 const { state } = await import(ui + 'state.js');
 const { api } = await import(ui + 'ipc.js');
 const { setLang } = await import(ui + 'i18n.js');
-const { describe, progressText, targetRows, downloadMenu, retryAction, failedInstall, moveOf, shortState, openDownloads } = await import(ui + 'downloads.js');
+const { describe, progressText, targetRows, downloadMenu, retryAction, failedInstall, moveOf, shortState, openDownloads, topDownloads } = await import(ui + 'downloads.js');
 const { menuCommand } = await import(ui + 'parts/menu.js');
 Object.getPrototypeOf(app).animate = () => ({});
 const layer = Object.assign(document.createElement('div'), { after() {} });
@@ -35,7 +35,7 @@ test('an update and a move are called so', () => {
   assert.equal(plain(describe(row({ kind: 'update', state: 'paused', bytesDone: 2.1 * GB, bytesTotal: 6 * GB }))), 'Обновление на паузе · 2,1 из 6,0 ГБ');
   assert.equal(describe(row({ kind: 'update', state: 'queued', wait: 'storeQueue', source: 'riot' })), 'Обновление начнёт Riot Client');
   assert.equal(describe(row({ kind: 'move', state: 'queued', wait: 'gameRunning' })), 'Перенос начнётся, когда вы закроете игру');
-  for (const kind of ['install', 'update', 'move']) for (const wait of [null, 'gameRunning', 'otherDownload', 'closeClient', 'storeQueue', 'closingClient', 'yourAnswer']) assert.doesNotMatch(describe(row({ kind, state: 'queued', wait })), /dl\.|[{}]/);
+  for (const kind of ['install', 'update', 'move']) for (const wait of [null, 'gameRunning', 'otherDownload', 'closeClient', 'storeQueue', 'closingClient', 'yourAnswer', 'noConnection']) assert.doesNotMatch(describe(row({ kind, state: 'queued', wait })), /dl\.|[{}]/);
 });
 
 test('a failed row names what failed, once, and the drive', () => {
@@ -45,6 +45,20 @@ test('a failed row names what failed, once, and the drive', () => {
   assert.equal(bad({ issue: 'signIn' }), 'Установка не удалась. Войдите в Steam снова');
   assert.equal(bad({ kind: 'move', issue: 'moveFailed' }), 'Перенос не удался. Игра осталась на прежнем месте');
   assert.equal(bad({ kind: 'update', issue: 'upToDate' }), 'Новой версии нет');
+});
+
+test('a lost connection is a wait and no work for the top bar; a real failure says what is wrong', () => {
+  const d = row({ kind: 'update', state: 'queued', wait: 'noConnection', external: true });
+  for (const kind of ['install', 'update', 'move']) assert.equal(describe({ ...d, kind }), 'Нет связи. Steam продолжит сам');
+  state.downloads = { active: [d, { ...d, id: 'steam:2', wait: 'gameRunning' }, { ...d, id: 'steam:3', wait: 'storeQueue' }], recent: [] };
+  assert.equal(topDownloads().n, 0);
+  state.downloads = { active: [{ ...d, external: false }], recent: [] };
+  assert.equal(topDownloads().n, 1, 'one asked for in Hex');
+  state.downloads = { active: [], recent: [] };
+  const bad = (issue) => row({ kind: 'update', state: 'failed', issue });
+  assert.equal(describe(bad('diskError')), 'Обновление не удалось. Steam не может записать или прочитать файлы на диске');
+  for (const issue of ['fileLocked', 'noAccess', 'diskError']) assert.equal(retryAction(bad(issue)).label, 'Повторить');
+  assert.match(retryAction(bad('notAvailable')).label, /Steam/);
 });
 
 test('no space: Enter makes room, the same again is in the menu', () => {
