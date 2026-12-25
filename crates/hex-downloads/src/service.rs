@@ -17,7 +17,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 const RECENT: usize = 30;
-const JOURNALS: usize = 8;
+const JOURNAL: &str = "downloads-journal";
 /// Cloud saves can make a client slow to leave.
 const EXIT_WAIT: Duration = Duration::from_secs(90);
 const EXIT_POLL: Duration = Duration::from_millis(500);
@@ -216,12 +216,24 @@ impl DownloadService {
     }
     /// One file per piece of work: one that could not be ended (an old folder in use, a store's file that is held) stays for the next
     /// start, and what is done after it must not write over it.
-    fn journals(&self) -> [PathBuf; JOURNALS] {
-        std::array::from_fn(|n| self.dir.join(if n == 0 { "downloads-journal.json".into() } else { format!("downloads-journal-{}.json", n + 1) }))
+    fn journals(&self) -> Vec<PathBuf> {
+        let number = |name: &str| match name.strip_prefix(JOURNAL)?.strip_suffix(".json")? {
+            "" => Some(1),
+            n => n.strip_prefix('-')?.parse::<u32>().ok(),
+        };
+        let files = std::fs::read_dir(&self.dir).into_iter().flatten().flatten();
+        let mut all: Vec<_> = files.filter_map(|f| Some((number(f.file_name().to_str()?)?, f.path()))).collect();
+        all.sort();
+        all.into_iter().map(|j| j.1).collect()
     }
     fn free_journal(&self) -> PathBuf {
-        let all = self.journals();
-        all.iter().find(|p| !p.exists()).unwrap_or(&all[JOURNALS - 1]).clone()
+        let mut free = self.dir.join(format!("{JOURNAL}.json"));
+        let mut n = 1;
+        while free.exists() {
+            n += 1;
+            free = self.dir.join(format!("{JOURNAL}-{n}.json"));
+        }
+        free
     }
 
     /// Hex itself is moving a game or changing a store's files now.
@@ -1317,7 +1329,23 @@ mod tests {
         let s = DownloadService::new(f, vec![Box::new(setup(&d))], d.0.join("hex"));
         s.recover();
         assert!(!old.exists() && d.0.join("lib2/steamapps/common/One/data/p").exists());
-        assert!(s.journals().iter().all(|j| !j.exists()));
+        assert!(s.journals().is_empty());
+    }
+
+    #[test]
+    fn however_much_is_unfinished_nothing_writes_over_it() {
+        let d = Dir::new("svc");
+        let (_, s) = service(&d, Fake::new());
+        d.put("hex/downloads.json", "{}");
+        d.put("hex/downloads-journal.json.bak", "x");
+        let mut all = Vec::new();
+        for _ in 0..12 {
+            let j = s.free_journal();
+            assert!(!all.contains(&j));
+            std::fs::write(&j, "{}").unwrap();
+            all.push(j);
+        }
+        assert_eq!(s.journals(), all, "in the order of the work");
     }
 
     #[test]

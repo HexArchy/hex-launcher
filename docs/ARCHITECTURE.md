@@ -446,7 +446,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json`, `frames.json`, `overlays.json` | `hex-app` |
 | | `accounts.dat` (sealed), `accounts-cache.json`, `signin-share.json` | `hex-accounts`, `signins.rs` |
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
-| | `downloads.json`, `downloads-journal.json` (and `-2` to `-8`), `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
+| | `downloads.json`, `downloads-journal.json` (and `-2`, `-3`…), `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
 | | `sync.json`, `library-sync.json` | `sync.rs` |
 | | `save-travel.json` | `saves/travel.rs` |
 | | `media-index.json`, `media-thumbs/`, `media-marks.json` | `media/` |
@@ -473,7 +473,7 @@ Additive store API (hex-store, implemented):
 * Import layer: `Store::set_imported`, `is_live`, `imported_ids`. Live scan data wins field by field; art is filled from the import. Imported entries are never
   "installed" (install state belongs to the adapters) and survive `apply_scan`. Playnite playtime / last played are merged into `UserState` with `max`.
 * `Store::open_warnings()`: an unreadable `library.json`/`settings.json` is moved to `<name>.corrupt-<unix>` and its `.bak` is used; a NEWER schema is still refused.
-  Without a good `.bak` the library, start options, display choices, wish list, folders and downloads leave out only the values that do not fit (`persist::read_json_mended`); a library read so
+  Without a good `.bak` the library, start options, display choices, wish list, game folders and downloads leave out only the values that do not fit (`persist::read_json_mended`); a library read so
   counts for sync as one put back, so nothing is taken for deleted. Only a file that is no JSON at all starts empty.
 * `profiles.json` that cannot be read (held, newer) ends the start with a message: Hex never opens another profile's library instead. When it is lost, the profiles are found again by their folders.
 * Small files outside `persist` (sign-ins, secrets, files of Steam and the streaming host) are written with `hex_platform::files::replace`: beside, flushed, renamed, tried again while a scanner holds the old one.
@@ -639,7 +639,7 @@ it), `clientStops` (closed by its own exit, stays closed until resume), `clientW
 Rules for writing to a launcher:
 * Only through `safe.rs`: check format and version, journal, backup in `<profile>/launcher-backups/<store>/`, atomic write, read back;
   any failure rolls everything back, and an unfinished journal is rolled back at the next start. What cannot be ended then (a file is held, a drive
-  is away) keeps its journal, and later work takes the next free name; with eight of them open nothing new is begun.
+  is away) keeps its journal, and later work takes the next free name.
 * Only the game's own record: Steam `appmanifest_<id>.acf` (and the workshop record on a move), Epic's classic `.item` and
   `LauncherInstalled.dat`. Anything unfamiliar: write nothing, answer `unknownFormat`, offer the store's window.
 * The client must be closed. Steam is asked to exit with `-shutdown` and is never killed; not while a game runs or something downloads.
