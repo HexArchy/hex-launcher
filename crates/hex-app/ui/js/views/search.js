@@ -224,7 +224,7 @@ export function mountSearch(root) {
   function enter() { const x = flat()[fi] || enterOpens(); if (x) openItem(x); else focusResult(0); }
   function focusInput() { fi = -1; paint(false); input.focus(); }
   let keying = false;   // a key is being typed: the letters and digits of an address, no Cyrillic
-  const showKeys = (press) => openOsk(input, { press: press === true, kind: keying ? 'url' : 'text', ondone: () => { if (flat().length) focusResult(0); } });
+  const showKeys = (press) => openOsk(input, { press: press === true, kind: keying ? 'url' : 'text', onclose: () => { if (state.overlay === 'search' && flat().length) focusResult(0); } });   // Back as well as Done: a field without its keyboard is no place to stand
   function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } const at = { q: input.value, id }; flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => pageFromOverlay(id, at)); }
   const openShop = (s) => openStorePage(s.key, s.title, s, { q: input.value, id: s.key });
   function pasteKey() { keying = true; input.value = ''; run(); hint.textContent = t('rk.placeHint'); hint.hidden = false; say(hint.textContent); focusInput(); if (state.input === 'pad') showKeys(); }
