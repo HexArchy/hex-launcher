@@ -26,7 +26,8 @@ html.kbd .stt-tab[role="tab"].on::after { opacity: 1; }
 .stt-svg rect.on { fill: rgba(255, 255, 255, .72); }
 .stt-svg rect.on.today { fill: #fff; }
 .stt-svg rect.off { fill: rgba(255, 255, 255, .16); }
-.stt-axis { display: flex; justify-content: space-between; margin-top: calc(12 * var(--u)); font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); }
+.stt-axis { position: relative; display: flex; justify-content: space-between; margin-top: calc(12 * var(--u)); font-size: var(--fs-note); font-weight: 400; color: var(--text-quiet); }
+.stt-axis span:nth-child(2) { position: absolute; transform: translateX(-50%); white-space: nowrap; }   /* under its own bar, whatever the outer two are wide */
 .stt-games, .tro-recent, .gtro-list { margin: 0 calc(-30 * var(--u)); }
 .stt-games { display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
 .stt-game { position: relative; display: grid; grid-template-columns: auto 1fr auto; column-gap: calc(24 * var(--u)); align-items: center; width: 100%; min-height: calc(120 * var(--u)); padding: calc(12 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); text-align: left;

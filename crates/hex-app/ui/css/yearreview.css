@@ -13,7 +13,7 @@
 @keyframes yr-in { from { transform: scale(1.02) translate3d(0, 0, 0); } to { transform: scale(1.1) translate3d(-1%, -.6%, 0); } }
 @keyframes yr-out { from { transform: scale(1.1) translate3d(1%, 0, 0); } to { transform: scale(1.03) translate3d(0, 0, 0); } }
 /* a game that only has a cover: the cover itself, sharp, on the right */
-.yr-art.poster img { inset: auto; right: calc(300 * var(--u)); top: calc(170 * var(--u)); width: calc(530 * var(--u)); height: calc(742 * var(--u)); border-radius: var(--r-box); animation: none; }
+.yr-art.poster img { inset: auto; right: var(--side); top: calc(170 * var(--u)); width: calc(530 * var(--u)); height: calc(742 * var(--u)); border-radius: var(--r-box); animation: none; }
 .yr-art.none, .yr-art.poster { background: linear-gradient(135deg, #1b212b, #0a0d12 70%); }
 .yr-shade { position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(0deg, rgba(6, 8, 13, .9) 0%, rgba(6, 8, 13, .8) 22%, rgba(6, 8, 13, .46) 44%, rgba(6, 8, 13, .1) 66%, rgba(6, 8, 13, 0) 78%, rgba(6, 8, 13, .5) 100%),
@@ -61,6 +61,8 @@ html.kbd .yr-turn { opacity: 0; pointer-events: none; }
 .yr-rows { margin-left: calc(-30 * var(--u)); display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
 .yr-row { display: flex; align-items: center; justify-content: space-between; gap: calc(30 * var(--u)); min-height: calc(96 * var(--u)); padding: calc(12 * var(--u)) calc(30 * var(--u)); border-radius: var(--r-plate); font-size: var(--fs-ctl); font-weight: 400; transition: background-color 140ms ease; }
 .yr-row b { font-weight: 400; color: var(--text-dim); }
+.yr-val { flex: none; display: flex; align-items: center; gap: calc(20 * var(--u)); }
+.yr-val .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); opacity: .7; }   /* the sign of a choice, as in Settings */
 .yr-row.on { background: rgba(255, 255, 255, .14); }
 .yr-row::after { inset: 0; opacity: 0 !important; }
 html.kbd .yr-row.on::after { opacity: .9 !important; }
@@ -68,5 +70,6 @@ html.kbd .yr-row.on::after { opacity: .9 !important; }
 
 /* larger text and higher contrast */
 .big-text .yr-page { right: calc(300 * var(--u)); }
+.yr-page.beside, .big-text .yr-page.beside { right: calc(840 * var(--u)); }   /* the cover, its margin and 80 between */
 html.hc .yr-shade { background: linear-gradient(0deg, rgba(6, 8, 13, .94) 0%, rgba(6, 8, 13, .88) 50%, rgba(6, 8, 13, .6) 72%, rgba(6, 8, 13, .3) 84%, rgba(6, 8, 13, .8) 100%); }
 html.hc .yr-row.on { background: rgba(255, 255, 255, .22); }
