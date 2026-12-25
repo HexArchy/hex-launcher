@@ -154,7 +154,7 @@ export function launchHelp(id, failed = false, error = null, copy = null, presse
   const anchor = playButton();
   const list = !failed && late.has(id) ? [withoutGalaxy(id)] : [];
   if (cause === 'services' && !isChild()) list.push({ label: t('launch.getServices'), run: () => api.openGamingServices().catch((e) => { console.error(e); toast(t('toast.launcherFail', { app: 'Microsoft Store' })); }) });
-  if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods', modsFrom: state.overlay }) });
+  if (failed && !isChild() && NO_MODS.test(String(error && error.message || error))) list.push({ label: t('mods.title'), run: () => set({ manageId: id, overlay: 'mods', modsFrom: state.overlay === 'mods' ? state.modsFrom : state.overlay }) });
   // its launcher is gone: getting it is the only thing that helps, a report about it helps nobody
   const noApp = failed && ownLauncher(g) && NO_LAUNCHER.test(String(error && error.message || error));
   if (noApp && !isChild()) { openDownload(g.source, { id, act: 'play', copy }, pressedAt ?? undefined); return; }
