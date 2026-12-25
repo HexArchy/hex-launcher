@@ -339,6 +339,7 @@ ui:toast.fav 0f08ac
 ui:toast.unfav 3e9a32
 ui:notice.undone b8ad5c
 ui:notice.undoLost 2f89c5
+ui:notice.mended b540f0
 ui:notice.restored 5bdc64
 ui:notice.reset ec4973
 ui:toast.refreshed a23ace

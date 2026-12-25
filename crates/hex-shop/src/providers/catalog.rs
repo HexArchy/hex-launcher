@@ -97,7 +97,10 @@ pub struct RawGame {
     pub ru_subs: bool,
     /// `elanguage` ids with an interface translation.
     pub languages: Vec<u16>,
+    /// Valve's ratings: 0 none, 1 unsupported, 2 playable, 3 verified. SteamOS on other computers has only 1 and 2, there 2 is the best.
     pub deck: u8,
+    pub machine: u8,
+    pub steam_os: u8,
     /// 0 none, 1 partial, 2 full.
     pub controller: u8,
     pub tags: Vec<u32>,
@@ -166,6 +169,7 @@ pub fn parse_game(i: &Value, currency: &str, idx: u32, wanted: i64) -> Option<Ra
     let langs = i.get("supported_languages").and_then(Value::as_array).cloned().unwrap_or_default();
     let ru = langs.iter().find(|l| l.get("elanguage").and_then(num) == Some(wanted));
     let flag = |l: Option<&Value>, k: &str| l.and_then(|l| l.get(k)).and_then(Value::as_bool).unwrap_or(false);
+    let rating = |on: &str| i.pointer(&format!("/platforms/{on}_compat_category")).and_then(num).map_or(0, |d| d.clamp(0, 3) as u8);
     let controllers = ids(i.pointer("/categories/controller_categoryids"));
     Some(RawGame {
         id,
@@ -188,7 +192,9 @@ pub fn parse_game(i: &Value, currency: &str, idx: u32, wanted: i64) -> Option<Ra
             .filter(|l| flag(Some(l), "supported"))
             .filter_map(|l| l.get("elanguage").and_then(num).and_then(|n| u16::try_from(n).ok()))
             .collect(),
-        deck: i.pointer("/platforms/steam_deck_compat_category").and_then(num).map(|d| d.clamp(0, 3) as u8).unwrap_or(0),
+        deck: rating("steam_deck"),
+        machine: rating("steam_machine"),
+        steam_os: rating("steam_os"),
         controller: if controllers.contains(&CAT_FULL_CONTROLLER) {
             2
         } else if controllers.contains(&CAT_PARTIAL_CONTROLLER) {
@@ -823,6 +829,10 @@ mod tests {
         assert!(bg3.ru_interface && !bg3.ru_voice && bg3.ru_subs);
         assert_eq!((bg3.deck, bg3.controller), (3, 2));
         assert_eq!(bg3.tags[0], 122);
+        let rated = |p: Value| parse_game(&json!({ "id": 7, "name": "X", "platforms": p }), "RUB", 0, 8).map(|g| (g.deck, g.steam_os, g.machine)).unwrap();
+        let four =
+            json!({ "steam_deck_compat_category": 1, "steam_os_compat_category": 2, "steam_frame_compat_category": 1, "steam_machine_compat_category": 3 });
+        assert_eq!((rated(four), rated(json!({ "windows": true }))), ((1, 2, 3), (0, 0, 0)));
         let astro = games.iter().find(|g| g.id == 361420).unwrap();
         assert_eq!(astro.price.as_ref().map(|p| (p.fin, p.initial, p.discount)), Some((11000, 110000, 90)));
         let dota = games.iter().find(|g| g.id == 570).unwrap();

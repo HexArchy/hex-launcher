@@ -206,7 +206,7 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_catalog_meta` | `{lang}` | `{genres, tags, currency, priceSteps, offline}` |
 | `shop_catalog_extra` | `{source: "gog"\|"epic"}` | `CatalogItem[]` |
 | `shop_related` | `{key, lang}` | `{dlc, demo, similar, byDeveloper, developer, offline}` |
-| `shop_hardware` | `{key, lang}` | `{verdict: {level, parts, fine, need, have}\|null, strange, newer, via: "crossover"\|"proton"\|null, tier, deck, wont, antiCheat: "all"\|"online"\|null, antiCheatAt, text: {min, rec}}`; `null` for a game that is installed or was played here. Judged by `hex_shop::fit` (own classes of cards and processors, unknown stays unknown); the PC comes from `SystemInfo::hardware()` and is not sent anywhere. `newer`: parts from after the tables ([will-it-run.md](will-it-run.md)); `wont`: a real obstacle, the install dialog repeats the sentence |
+| `shop_hardware` | `{key, lang}` | `{verdict: {level, parts, fine, need, have}\|null, strange, newer, via: "crossover"\|"proton"\|null, tier, rated: "deck"\|"machine"\|"steamos"\|null, valve, firmware: "secureBoot"\|"tpm"\|null, wont, antiCheat: "all"\|"online"\|null, antiCheatAt, text: {min, rec}}`; `null` for a game that is installed or was played here. Judged by `hex_shop::fit` (own classes of cards and processors, unknown stays unknown); the PC comes from `SystemInfo::hardware()` and is not sent anywhere. `newer`: parts from after the tables ([will-it-run.md](will-it-run.md)); `wont`: a real obstacle, the install dialog repeats the sentence |
 | `shop_wont_run` | `{lang}` | keys of the wished games with a real obstacle, from pages kept on disk; missing pages are fetched one in 15 s and show the next time |
 | `shop_ignore` | `{key, on}` | `null` |
 | `shop_wishlist_target` | `{key, minor: number\|null}` | the target price as `Money` or `null` |
@@ -931,11 +931,11 @@ One row among the launch options of a game (`ui/js/parts/protonrow.js`), for ins
   of its games are Windows programs and Hydra knows their Wine or Proton (never tried on a real one). No install button. The row appears only when Hydra is installed or has games;
   `disabled_sources` switches it off like the others.
 * **CrossOver / Whisky** (macOS; `hex-platform/src/stores/bottles.rs` reads, `hex-sources/src/bottles.rs`, `Source::Crossover`): every bottle
-  with a `drive_c` (CrossOver `~/Library/Application Support/CrossOver/Bottles/*`, Whisky `~/Library/Containers/com.isaacmarovitz.Whisky/Bottles/*`)
-  while the app that runs it is installed. Games: Steam for Windows inside the bottle (`steamapps/appmanifest_*.acf`, id
+  with a `drive_c` (CrossOver `~/Library/Application Support/CrossOver/Bottles/*` and the folder chosen in its settings, Whisky `~/Library/Containers/com.isaacmarovitz.Whisky/Bottles/*`)
+  while the app that runs it is installed. Games: Steam for Windows inside the bottle (every library of its `libraryfolders.vdf`; what lies on a drive that is not connected stays in the library; id
   `crossover:<app>:<bottle>/steam/<appid>`, started through that Steam with `steam://rungameid/<id>`; the app id gives art and store data) and
   the Start Menu / Desktop `.lnk` shortcuts minus uninstallers, documents and store clients. Start: CrossOver `wine --bottle <name> start /unix <file>`,
-  Whisky `env WINEPREFIX=<bottle> <Whisky wine64> start /unix <file>`. No install button; the row appears only with games.
+  Whisky `env WINEPREFIX=<bottle> <Whisky wine64> start /unix <file>`. The program a shortcut names is the hint for play time (`winepath.rs` turns the paths of Windows into those of the Mac and back). No install button; the row appears only with games.
   `library_platforms` adds `wine` (ProtonDB tier, cached `<appid>-proton.json`, 7 days) for Windows-only Steam apps; Home on
   macOS lists native games, installed ones and, once CrossOver is installed, platinum / gold ones; the info card shows "На Mac".
 * **Custom games** (`hex-store/src/custom.rs`, `hex-app/src/customgames.rs`): `.exe`, `.lnk` and `.url` (protocol links only) are added from the

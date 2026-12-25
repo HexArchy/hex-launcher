@@ -119,7 +119,7 @@ pub use error::{Capability, PlatformError, Reason, Result};
 pub use folders::{CaptureFolders, KnownFolders, UserFolders};
 pub use frames::{FrameAccess, FrameReader, FrameSource};
 pub use geforcenow::CloudPlay;
-pub use hardware::{Gpu, Hardware};
+pub use hardware::{Gpu, Hardware, ValveOs};
 pub use host::{app_exe, host_command};
 pub use moonlight::StreamClient;
 pub use padread::PadReader;

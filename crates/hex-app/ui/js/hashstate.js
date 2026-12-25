@@ -4,7 +4,7 @@
 // #settings/profiles&kidparent, #home/0&child, #home/0&locked, #library/all&hidlock, #kidgames&kidparent: PINs and child profiles (flags in mockfamily.js)
 // #settings/phone&phon: Hex on the phone (flags in mockphone.js)
 // #stats&year=2026[-11][&yp=<page>]: "Your year in games" (flags in mockyear.js).
-// #storepage/<key>, #page/<id of a game that is not installed>&info: "will it run here" with &lowram, lowdisk, lowgpu, newgpu, oddgpu, crossover, proton, deck, nohw, anticheat (with proton or deck; anticheatall) (mockshop.js)
+// #storepage/<key>, #page/<id of a game that is not installed>&info: "will it run here" with &lowram, lowdisk, lowgpu, newgpu, oddgpu, crossover, proton, deck, steammachine, steamos, nosecureboot, notpm, nohw, anticheat (with proton or deck; anticheatall) (mockshop.js)
 // #page/<index>&manage&ptn: a Windows game on Linux with its Proton version (ptnhost: Game Mode, ptnnone: no saves found, ptnfail: they cannot be copied, ptngone: the chosen version is gone; mockgoodfor.js)
 // #stats&histp opens the history page of the statistics (mockplay.js).
 // Flags after &: system[=output|sleep|restart|shutdown] (the system menu over any screen; gamerun: with a game running), rows[=<row id>] (Home: the list of rows), pad / kbd (input device), near, keys=Escape.ArrowDown (replayed key presses), scale=125 (interface size), text=large / largest (text size), hc=on (higher contrast), static, lang=en, srcstore (Epic/GOG game facts from their own store instead of Steam).
