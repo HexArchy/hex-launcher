@@ -168,7 +168,7 @@ turned). `wake::rest` (friends, shop) and the pauses of the download service use
 | `sync.rs` | 10 s | 60 s | the folder of the sync. Off: reads its switch every 2 min, hidden 10 min |
 | `signins.rs` | 15 s | 2 min | the folder of the sign-ins. Off: as above |
 | `downloads.rs`, `downloads/service.rs` | 20 s, busy 10 s, waiting 5 s | 60 s | progress of the stores' downloads, read from their files |
-| `friends.rs` | 60 s to 10 min | 5 min | nothing is asked while hidden |
+| `friends.rs` | 60 s to 10 min | 5 min | nothing is asked while hidden; back on the screen it asks once, 3 s later, if the last try is older than 2 min |
 | `shop.rs` | 60 s to 6 h | 5 min | nothing is asked while hidden |
 | `updater.rs` | 6 h | 6 h | one small file from the release page |
 | `saves/travel.rs` | 15 min | 15 min | saves of other PCs in the sync folder; off: returns at once |

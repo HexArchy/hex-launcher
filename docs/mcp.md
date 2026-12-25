@@ -56,7 +56,7 @@ Tools (read-mostly; all annotated with `readOnlyHint` / `destructiveHint: false`
 | `stats` | today / week / month, totals, by-month minutes of a year, most played |
 | `wishlist_deals` | the wishlist with price, discount, target price and whether it is reached (from Hex's cache) |
 | `search_store` | public store search: title, price, discount, owned |
-| `friends_online` | **listed only while the Friends panel is on**: names, status, current game |
+| `friends_online` | **listed only while the Friends panel is on**: names, status, current game; an error when no platform answered within 20 minutes |
 | `launch_game` | starts an installed game, **only after the user answers in the app** (see below). Not read-only, not destructive, not idempotent |
 
 What no tool exposes: tokens, keys, accounts, file or folder paths, art paths, executable names, anything that runs code. Every id comes from `list_games`; there is no path, command or URL argument anywhere.

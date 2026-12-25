@@ -207,7 +207,7 @@ export function mountFriends(root) {
     const idx = rows.length;
     const hd = h('button', { class: 'fr-h fr-toggle ringable' + (offOpen ? ' open' : ''), type: 'button', 'aria-expanded': String(offOpen),
       onclick: () => flip() }, h('span', null, text), h('span', { class: 'fr-chev' }, ico('chevron')));
-    const flip = () => { offOpen = !offOpen; fi = idx; render(); paint(true); };
+    const flip = () => { offOpen = !offOpen; untouched = false; fi = idx; render(); paint(true); };
     hd.addEventListener('pointerenter', () => { fi = idx; paint(); });
     rows.push({ el: hd, key: 'off', run: flip });
     return h('section', { class: 'fr-sec' }, hd, offOpen ? children() : null);   // the rows of a folded list are not built: Down must not walk into hidden rows
@@ -271,7 +271,7 @@ export function mountFriends(root) {
     const top = list.scrollTop;
     list.replaceChildren(...kids);
     list.scrollTop = top;
-    const at = was && !(untouched && was === 'more') ? rows.findIndex((r) => r.key === was) : -1;
+    const at = was && !(untouched && (was === 'more' || was === 'off')) ? rows.findIndex((r) => r.key === was) : -1;
     fi = at >= 0 ? at : untouched || fi < 0 ? first() : Math.min(fi, rows.length - 1);
     paint(at >= 0 && document.documentElement.classList.contains('kbd'));   // somebody came online above: the marked row was pushed out of the window
   }
