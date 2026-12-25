@@ -89,7 +89,7 @@
 .wz-sw:hover, .wz-sw.is-focus { transform: scale(1.012); }
 .wz-btn:active, .wz-sw:active, .wz-tile:active, .wz-lang:active { transform: scale(.985); }
 .wz-rows.two { display: grid; grid-template-columns: 1fr 1fr; width: calc(1500 * var(--u)); gap: calc(14 * var(--u)) calc(20 * var(--u)); }
-.wz-rows.three { grid-template-columns: 1fr 1fr 1fr; width: calc(2160 * var(--u)); }
+.wz-rows.three { grid-template-columns: 1fr 1fr 1fr; width: calc(2100 * var(--u)); }
 .wz-rows.two .wz-sw { min-height: calc(104 * var(--u)); padding-right: calc(34 * var(--u)); }
 /* four rows and more (up to 16 launchers): lower cards and tighter margins keep Back / Next on the screen */
 .wz-rows.dense { gap: calc(16 * var(--u)) calc(20 * var(--u)); margin-top: calc(36 * var(--u)); }
