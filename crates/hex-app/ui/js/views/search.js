@@ -130,6 +130,8 @@ export function mountSearch(root) {
     const term = input.value.trim();
     const show = term.length >= 2 && (shopState === 'loading' || shopState === 'done') && !(shopState === 'done' && !shopList.length && setList.length);   // something was found: an empty shop is no news
     storeHead.hidden = !show;
+    const shopHead = t(shopList.length && shopList.every((s) => s.guess) ? 'search.guess' : 'search.inStore');   // the store has nothing of that name, but something close to it
+    storeHead.textContent = shopHead;
     sgrid.hidden = !shopList.length;
     storeNote.hidden = !(show && !shopList.length);
     storeNote.textContent = shopState === 'loading' ? t('search.storeLoading') : t('search.storeNone');
@@ -142,7 +144,7 @@ export function mountSearch(root) {
     note.replaceChildren(...(e ? [e.el] : []));
     if (none) storeNote.hidden = true, storeHead.hidden = true;
     // the focus stays in the field: a reader is told what Enter opens, or that there is nothing
-    const word = none ? t('search.none') : term2 && libList.length ? t('search.inLibrary') + ': ' + libList[0].title : term2 && setList.length ? (isKey(setList[0]) ? '' : t('search.inSettings') + ': ') + setList[0].label + (setList[0].named ? ', ' + setList[0].where : '') : term2 && shopList.length ? t('search.inStore') + ': ' + shopList[0].title : '';
+    const word = none ? t('search.none') : term2 && libList.length ? t('search.inLibrary') + ': ' + libList[0].title : term2 && setList.length ? (isKey(setList[0]) ? '' : t('search.inSettings') + ': ') + setList[0].label + (setList[0].named ? ', ' + setList[0].where : '') : term2 && shopList.length ? shopHead + ': ' + shopList[0].title : '';
     if (word !== told) { told = word; if (word) say(word); }
   }
 

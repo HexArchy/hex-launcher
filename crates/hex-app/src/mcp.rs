@@ -333,7 +333,11 @@ impl Backend for AppBackend {
                 })
             })
             .collect();
-        Ok(json!({ "items": v }))
+        let mut out = json!({ "items": v });
+        if items.first().is_some_and(|i| i.guess) {
+            out["note"] = json!("The store has no game of that name. These only have a similar one.");
+        }
+        Ok(out)
     }
 
     fn friends_enabled(&self) -> bool {
