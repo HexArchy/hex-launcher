@@ -49,17 +49,16 @@ pub fn parse_profile_xml(body: &[u8]) -> Option<String> {
 }
 
 // (id, store, first day, last day), dates YYYY-MM-DD UTC. The UI names an event through `sale.<id>` in i18n.
-// Dates are the stores' announced or usual windows, so events are marked `approx`.
+// Only what the store itself has published, never a guess from last year; a sale without a date is left out until it has one. Read on
+// 2026-12-25: Steam at partner.steamgames.com/doc/marketing/upcoming_events (Autumn 2027 still "TBD"), Epic's buyer's guide of the sale,
+// GOG's page of the sale.
 const SALES: &[(&str, &str, &str, &str)] = &[
-    ("steamWinter", "steam", "2026-12-17", "2027-01-05"),
-    ("epicHoliday", "epic", "2026-12-17", "2027-01-08"),
-    ("gogWinter", "gog", "2026-12-18", "2027-01-05"),
-    ("steamNextFest", "steam", "2027-02-22", "2027-03-01"),
+    ("steamWinter", "steam", "2026-12-17", "2027-01-04"),
+    ("epicHoliday", "epic", "2026-12-10", "2027-01-07"),
+    ("gogWinter", "gog", "2026-12-17", "2027-01-03"),
     ("steamSpring", "steam", "2027-03-18", "2027-03-25"),
-    ("epicMega", "epic", "2027-05-13", "2027-06-10"),
+    ("steamNextFest", "steam", "2027-06-14", "2027-06-21"),
     ("steamSummer", "steam", "2027-06-24", "2027-07-08"),
-    ("steamAutumn", "steam", "2027-11-24", "2027-12-01"),
-    ("steamWinter27", "steam", "2027-12-23", "2028-01-06"),
 ];
 
 /// Days since 1970-01-01 of a civil date (Howard Hinnant's algorithm).
@@ -84,7 +83,7 @@ pub fn upcoming_sales(now: i64, max: usize) -> Vec<SaleEvent> {
         .iter()
         .filter_map(|(id, store, a, b)| {
             let (starts_at, ends_at) = (unix_of(a)?, unix_of(b)? + 86400);
-            (ends_at > now).then(|| SaleEvent { id: (*id).into(), store: (*store).into(), starts_at, ends_at, approx: true, active: starts_at <= now })
+            (ends_at > now).then(|| SaleEvent { id: (*id).into(), store: (*store).into(), starts_at, ends_at, active: starts_at <= now })
         })
         .collect();
     v.sort_by_key(|s| s.starts_at);
@@ -276,12 +275,15 @@ mod tests {
         assert_eq!(unix_of("1970-01-02"), Some(86400));
         assert_eq!(unix_of("2000-03-01"), Some(951_868_800));
         let now = unix_of("2026-12-20").unwrap();
-        let v = upcoming_sales(now, 4);
-        assert_eq!(v.len(), 4);
-        assert!(v[0].active && v[0].id == "steamWinter");
+        let v = upcoming_sales(now, 9);
+        assert_eq!(v.iter().filter(|s| s.active).count(), 3, "Steam, Epic and GOG");
+        assert!(v.iter().all(|s| s.starts_at < s.ends_at));
+        assert_eq!(upcoming_sales(now, 2).len(), 2);
         assert!(v.windows(2).all(|w| w[0].starts_at <= w[1].starts_at));
         assert!(upcoming_sales(unix_of("2099-01-01").unwrap(), 5).is_empty());
         let later = upcoming_sales(unix_of("2027-01-10").unwrap(), 3);
-        assert!(later.iter().all(|s| !s.active) && later[0].id == "steamNextFest");
+        assert!(later.iter().all(|s| !s.active) && later[0].id == "steamSpring", "the Next Fest of February 2027 is cancelled");
+        let ends = |id: &str| v.iter().find(|s| s.id == id).unwrap().ends_at;
+        assert_eq!(ends("steamWinter"), unix_of("2027-01-05").unwrap(), "until the end of its last day");
     }
 }

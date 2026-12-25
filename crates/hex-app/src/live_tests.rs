@@ -147,15 +147,13 @@ fn public_addresses() {
     say("library facts", r.is_ok_and(|f| !f.is_empty()), String::new());
     let r = crate::mods::ask_names(&http, &["2169435993"]);
     say("workshop names", r.as_ref().is_ok_and(|m| m.values().any(Option::is_some)), format!("{r:?}"));
-    let r = crate::details::ask_reviews(|u| Plain::read(http.0.get(u).call()).map_err(|e| e.to_string()), ELDEN, "russian");
-    say(
-        "steam reviews",
-        r.is_ok_and(|b| {
-            let r = crate::details::parse_reviews(&serde_json::from_slice(&b).unwrap());
-            r.has_data && !r.items.is_empty()
-        }),
-        String::new(),
-    );
+    // each alone: together the second would hide that the first is gone
+    for (what, host) in [("steam reviews", "https://api.steampowered.com/"), ("steam reviews, second address", "https://store.steampowered.com/")] {
+        let get = |u: &str| if u.starts_with(host) { Plain::read(http.0.get(u).call()).map_err(|e| e.to_string()) } else { Err("not asked".into()) };
+        let r = crate::details::ask_reviews(get, ELDEN, "russian");
+        let r = r.map(|b| crate::details::parse_reviews(&serde_json::from_slice(&b).unwrap()));
+        say(what, r.as_ref().is_ok_and(|r| r.has_data && !r.items.is_empty()), format!("{:?}", r.map(|r| r.total)));
+    }
     let r =
         Http::get(&http, &format!("https://store.steampowered.com/api/appdetails?appids={ELDEN}&l=english")).ok().and_then(|b| serde_json::from_slice(&b).ok());
     let d = r.map(|b| crate::details::parse_details(ELDEN, &b)).unwrap_or_default();
