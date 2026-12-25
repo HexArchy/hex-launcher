@@ -3019,7 +3019,7 @@ export const texts = {
   'svt.played': '{d} 플레이함',
   'svt.none': '저장 데이터 없음',
   'svt.noTime': '시간 정보 없음',
-  'svt.coming': '“{pc}”의 저장 데이터를 기다릴까요?',
+  'svt.coming': '“{pc}”의 저장 데이터가 아직 오는 중입니다',
   'svt.comingText': '도착하는 대로 게임이 자동으로 시작됩니다.',
   'svt.busyText': '완료되면 게임이 자동으로 시작됩니다.',
   'svt.anyway': '기다리지 않고 시작',

@@ -3018,7 +3018,7 @@ export const texts = {
   'svt.played': 'Jugado: {d}',
   'svt.none': 'Sin partidas guardadas',
   'svt.noTime': 'Hora desconocida',
-  'svt.coming': '¿Esperar las partidas de «{pc}»?',
+  'svt.coming': 'Las partidas de «{pc}» aún están en camino',
   'svt.comingText': 'El juego se iniciará solo en cuanto lleguen.',
   'svt.busyText': 'El juego se iniciará solo cuando termine.',
   'svt.anyway': 'Iniciar sin ellas',

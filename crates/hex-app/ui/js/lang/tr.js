@@ -3018,7 +3018,7 @@ export const texts = {
   'svt.played': 'Oynama süresi: {d}',
   'svt.none': 'Kayıt yok',
   'svt.noTime': 'Süre bilinmiyor',
-  'svt.coming': '“{pc}” kayıtları beklensin mi?',
+  'svt.coming': '“{pc}” kayıtları hâlâ yolda',
   'svt.comingText': 'Kayıtlar gelir gelmez oyun kendiliğinden başlar.',
   'svt.busyText': 'Bu iş bitince oyun kendiliğinden başlar.',
   'svt.anyway': 'Onlarsız başlat',

@@ -3019,7 +3019,7 @@ export const texts = {
   'svt.played': 'プレイ時間 {d}',
   'svt.none': 'セーブデータなし',
   'svt.noTime': '日時不明',
-  'svt.coming': '「{pc}」のセーブデータを待ちますか？',
+  'svt.coming': '「{pc}」のセーブデータはまだ届いていません',
   'svt.comingText': '届きしだい、ゲームが自動で始まります。',
   'svt.busyText': '完了すると、ゲームが自動で始まります。',
   'svt.anyway': '待たずに始める',
