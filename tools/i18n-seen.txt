@@ -1810,7 +1810,7 @@ ui:md.favs d97d51
 ui:md.fav 9e619b
 ui:md.unfav a5bdec
 ui:md.delete e2d0a5
-ui:md.deleteAsk 9ae268
+ui:md.deleteAsk c1210c
 ui:md.deleteAskMac 595a6d
 ui:md.deleteDo 6ecc3d
 ui:md.deleted 205a91
