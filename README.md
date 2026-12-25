@@ -68,7 +68,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
     <td width="50%"><img src="docs/media/gamepad.png" alt="Gamepad hints"><br><b>Gamepad.</b> Button hints match your pad; every screen works without a mouse.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/addons.png" alt="Addons"><br><b>Addons.</b> Switch rows, themes and integrations on and off.</td>
+    <td width="50%"><img src="docs/media/addons.png" alt="Add-ons"><br><b>Add-ons.</b> Switch rows, themes and integrations on and off.</td>
     <td width="50%"><img src="docs/media/mcp.png" alt="MCP"><br><b>AI assistant (MCP).</b> One switch, off by default, with an audit list.</td>
   </tr>
 </table>
@@ -94,7 +94,7 @@ Hex Launcher finds the games of every launcher on your computer, and once you si
 | **For everybody** | Twelve languages, larger text, higher contrast, work with a screen reader, one-handed controls, touch. |
 | **Windows games on a Mac** | CrossOver / Whisky bottles become a library row with one-click start; every game shows whether it runs on your Mac. |
 | **Steam account switcher** | Several Steam accounts on one computer: Steam restarts with the one you pick. |
-| **Addons** | Rows, screens, themes and even store integrations can be added or replaced by addons. No fork needed. |
+| **Add-ons** | Rows, screens, themes and even store integrations can be added or replaced by add-ons. No fork needed. |
 | **AI assistant (MCP)** | Windows only. Optional, off by default. Your assistant can look at your library; starting a game needs your yes. |
 | **Playnite import** | Games, play time and favourites move over in one step (Windows). |
 | **Auto-update** | Signed updates from GitHub releases on all three systems. |
@@ -134,7 +134,6 @@ What Hex can do besides finding and starting a game differs by store:
 - **Windows** is what the launcher is developed and used on. Installing and moving through Hex was tried on a real PC with one small Steam game; the other stores, uninstalling through them, pausing and agreements were tested only with stand-ins. The setups of eleven launchers were downloaded and their signatures checked, but none was run. The line about how smoothly a game ran was not tried with real games.
 - **macOS:** it passes its automatic tests and was opened on a real Mac with Apple Silicon, where its screens were looked at. A controller, sound, full screen and Intel Macs were not tried.
 - **Linux:** it has never run on a real Linux computer or a Steam Deck.
-
 - **On all of them** emulators, mods, the screen and sound of a game, playing from another PC, GeForce NOW, the phone page, and sync and game saves between two real computers were tested only with stand-ins.
 
 If something looks off, please [open an issue](https://github.com/HexArchy/hex-launcher/issues).
@@ -191,11 +190,11 @@ Meant for desktop distributions and Steam Deck desktop mode (not tried on real h
 
 No ads. No telemetry. The full list of sites, stored data and changed files is in [docs/privacy.md](docs/privacy.md). In short:
 
-- **Other launchers.** Hex reads their library files. It changes them only when you ask, for example to install or move a game: then it edits that game's record in Steam or Epic Games after a copy, and Steam closes for a few seconds. Pausing a Steam download keeps Steam closed until you resume. Game processes are never touched.
+- **Other launchers.** Hex reads their library files. It changes them only when you ask, for example to install or move a game: then it edits that game's record in Steam or Epic Games after a copy, and Steam closes for a few seconds. Pausing a Steam download keeps Steam closed until you resume. Hex never reads or changes a running game, and closes one only when you press "Quit game".
 - **Sign-ins.** They happen on the store's own page. The access keys are encrypted with the system's secret store (DPAPI, Keychain, Secret Service).
 - **itch.io is the exception.** Signing in there is optional. Its games are installed by butler, itch.io's own tool, which Hex downloads when you sign in; butler keeps its access key itself, **unencrypted**, in the Hex data folder until you sign out.
 - **Network.** Artwork, game facts and prices, the stores you signed in to, update checks, and the sites of add-ons you allowed. A bug report goes to the developer only when you send it.
-- **Your files.** Screenshots, clips and saves stay on this computer. Backups hold no sign-ins or keys.
+- **Your files.** Screenshots, clips and saves stay on this computer, unless you send a capture to your phone or let saves go along with the sync. Backups hold no sign-ins or keys.
 - **Sync** is off by default and goes through a folder you choose. Without a password whoever can open that folder can read your games, play time, notes, wishlist and computer names; with one (Settings, Phone and other PCs, Sync between PCs) the files are encrypted ([what travels, and what the password does](docs/SYNC.md)). Sign-ins are not part of it; you can move them to your next computer once, encrypted, with a code you type yourself ([how it works](docs/SIGNIN-TRANSFER.md)).
 
 ## ❓ FAQ
@@ -209,7 +208,7 @@ A Mac may say that it cannot check the app: [what to do then](#-macos). SmartScr
 
 <details><summary><b>Does it change my other launchers?</b></summary>
 
-Only when you ask for something that needs it: installing, updating, pausing, resuming, moving or uninstalling a game, switching the Steam account, putting back a game's saves, or adding Hex to a game streaming host. The full list is in [docs/privacy.md](docs/privacy.md#files-of-other-programs). Otherwise it reads their library files and starts games through their normal links. Game processes are never touched (no injection, no memory access), so anti-cheat is not affected.
+Only when you ask for something that needs it: installing, updating, pausing, resuming, moving or uninstalling a game, switching the Steam account, putting back a game's saves, or adding Hex to a game streaming host. The full list is in [docs/privacy.md](docs/privacy.md#files-of-other-programs). Otherwise it reads their library files and starts games through their normal links. A running game is never read or changed (no injection, no memory access).
 
 </details>
 
@@ -241,8 +240,8 @@ Caches and logs (`logs`) are in the same folder. Another folder: set `HEX_DATA`,
 
 <details><summary><b>What does it send over the network?</b></summary>
 
-- **Game number:** Steam artwork and store data, PCGamingWiki, ProtonDB on macOS.
-- **Game title:** Steam, Epic Games, GOG, the Microsoft Store, the PlayStation Store and Wikipedia/Wikidata, to find artwork, descriptions and prices; PCGamingWiki for games without a Steam number; plati.market, if that price source is on; HowLongToBeat, only if you turn it on (then also for your library in the background, except hidden games and games you added yourself).
+- **Game number:** Steam artwork, store data and trophies, PCGamingWiki, ProtonDB on macOS and Linux.
+- **Game title:** Steam, Epic Games, GOG, the Microsoft Store, the PlayStation Store and Wikipedia/Wikidata, to find artwork, descriptions and prices; PCGamingWiki for games without a Steam number; plati.market, if that price source is on; HowLongToBeat, only if you turn it on (then also for your library in the background, except hidden games and games you added yourself). With friends switched on, Steam also gets the titles of games they play elsewhere, for the pictures.
 - **Hidden games:** nothing in the background; only when you open the page of one. The search for pictures by title can be switched off (Settings, System, Privacy, "Covers from the internet").
 - **Your sign-in:** only to the store it belongs to, to list owned games, friends, trophies and play time. If you move sign-ins to your other computer, a sealed file passes through the folder you chose.
 - **Bug report:** only when you press Send, and you see everything first. Your text and the diagnostics go to the developer: version, system, settings, number of games per launcher and the last 300 lines of the log, with game titles, folders, names and keys replaced.
@@ -253,11 +252,11 @@ Every host by name: [docs/privacy.md](docs/privacy.md). Offline Hex works with w
 
 </details>
 
-## 🧱 Addons
+## 🧱 Add-ons
 
-An addon is a small package that adds a row to Home, an item to the game menu, a theme, a list of games or a setting, and can replace a store integration.
-They run in a sandbox with explicit permissions, and you may write and share them under any license, even commercially ([addon exception](ADDONS-EXCEPTION.md)).
-Since addons can change almost everything, you do not need to fork the launcher. Start with [`docs/addons.md`](docs/addons.md) and the examples in [`examples/addons`](examples/addons).
+An add-on is a small package that adds a row to Home, an item to the game menu, a theme, a list of games or a setting, and can replace a store integration.
+They run in a sandbox with explicit permissions, and you may write and share them under any license, even commercially ([add-on exception](ADDONS-EXCEPTION.md)).
+Since add-ons can change almost everything, you do not need to fork the launcher. Start with [`docs/addons.md`](docs/addons.md) and the examples in [`examples/addons`](examples/addons).
 
 ## 🤖 Use with an AI assistant (MCP)
 
@@ -301,7 +300,6 @@ tools/stage-ui.sh '{"build":{"frontendDist":"../../target/ui-dist"},"bundle":{"c
 cd crates/hex-app && cargo tauri build --config ../../target/ci-config.json   # --bundles app,dmg  or  appimage,deb,rpm
 ```
 
-
 ## 💬 Contributing
 
 Bug reports, ideas and pull requests are welcome; [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to build, test and what a change should look like. Security problems go privately through [`SECURITY.md`](SECURITY.md). What changed in each version: [`CHANGELOG.md`](CHANGELOG.md).
@@ -309,7 +307,7 @@ Bug reports, ideas and pull requests are welcome; [`CONTRIBUTING.md`](CONTRIBUTI
 ## 📜 License
 
 Free and open source under the [GNU GPL v3](LICENSE): use, study, change and share it; versions you distribute stay under the GPL with their source.
-**Addons** may use any license, commercial too ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
+**Add-ons** may use any license, commercial too ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
 The name "Hex Launcher" and the logo are trademarks and not part of the GPL: forks are welcome under their own name ([TRADEMARKS.md](TRADEMARKS.md)).
 Third-party licenses and Real-ESRGAN: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Store logos are from [Simple Icons](https://simpleicons.org) (CC0).
 Facts about games are fetched on your computer and are not part of the program: Wikidata (CC0 1.0), Wikipedia (CC BY-SA 4.0), PCGamingWiki (CC BY-NC-SA 3.0).

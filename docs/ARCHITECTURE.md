@@ -132,7 +132,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `game_return` | `{id}` | brings that window to the front (`ClientWindows`, activation only, the process is never opened); `false`: no window, or the system did not switch |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
-| `frames_view` / `frames_set` | `{}` / `{on}` | `{available, on, access: "given"\|"afterSignIn"\|"missing", given}` ("How games run"); `given`: the right came through Hex |
+| `frames_view` / `frames_set` | `{}` / `{on}` | `{available, on, access: "given"\|"afterSignIn"\|"missing", given}` ("Watch how smoothly games run"); `given`: the right came through Hex |
 | `frames_allow` | `{on}` | the same; gives this Windows account the right to see frames and switches on, or takes back what Hex gave and switches off. Else `declined` (Windows got no yes), `cannot` (this PC does not let it be changed) or `failed`, and nothing has changed |
 | `frames_last` | `{id}` | how the game ran the last time, any copy: `{at, secs, word?, why?, fps?, low?, stutters, lost}`, or `null`; `frames-changed` (the id) when there is a new one |
 | `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
