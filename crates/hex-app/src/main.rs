@@ -39,6 +39,7 @@ mod hardware;
 mod images;
 mod itch;
 mod launchopts;
+mod libfacts;
 mod macpads;
 mod mcp;
 mod media;

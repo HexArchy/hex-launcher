@@ -724,7 +724,18 @@ pub(crate) fn cached_genres(dir: &Path, appid: u32, lang: &str) -> Option<Vec<Ge
     cached_facts(dir, appid, lang)?.genres
 }
 
+/// The game's own page when one is kept, else what the batch said ([`crate::libfacts`]).
 fn cached_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
+    page_facts(dir, appid, lang).or_else(|| {
+        let f = crate::libfacts::kept(dir).get(&appid)?.clone();
+        let (online, with) = together(&f.cats);
+        // no system at all is an answer that does not say
+        let platforms = (f.win || f.mac || f.linux).then_some(Platforms { windows: f.win, mac: f.mac, linux: f.linux, wine: None });
+        Some(Facts { genres: None, online, with, good: f.good_for(lang), platforms })
+    })
+}
+
+fn page_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     let path = dir.join(format!("{appid}-{lang}.json"));
     let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
     let Some(key) = key else { return parse_facts(dir, appid, lang) };
@@ -755,10 +766,15 @@ fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
             })
             .collect()
     });
-    // categories: 1 multiplayer, 20 MMO, 36 and 49 PvP, 47 PvP in the home network; 2 single player; 9, 38 and 48 co-op; 24, 37 and 39 at one screen
-    let has = |ids: &[u64]| {
-        data.get("categories").and_then(Value::as_array).into_iter().flatten().any(|c| c.get("id").and_then(Value::as_u64).is_some_and(|i| ids.contains(&i)))
-    };
+    let cats: Vec<u64> = data.get("categories").and_then(Value::as_array).into_iter().flatten().filter_map(|c| c.get("id")?.as_u64()).collect();
+    let (online, with) = together(&cats);
+    Some(Facts { genres, online, with, good: crate::goodfor::read(data, lang), platforms: parse_platforms(data) })
+}
+
+/// Only with others, and with whom. Categories: 1 multiplayer, 20 MMO, 36 and 49 PvP, 47 PvP in the home network; 2 single player; 9, 38 and
+/// 48 co-op; 24, 37 and 39 at one screen.
+fn together(cats: &[u64]) -> (bool, Option<With>) {
+    let has = |ids: &[u64]| cats.iter().any(|i| ids.contains(i));
     let with = if has(&[24, 37, 39]) {
         Some(With::Local)
     } else if has(&[9, 38, 48]) {
@@ -766,7 +782,7 @@ fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     } else {
         has(&[1, 20, 36, 47, 49]).then_some(With::Online)
     };
-    Some(Facts { genres, online: has(&[1, 20, 36, 49]) && !has(&[2]), with, good: crate::goodfor::read(data, lang), platforms: parse_platforms(data) })
+    (has(&[1, 20, 36, 49]) && !has(&[2]), with)
 }
 
 /// Genres per game id, from the disk cache only (the library filter). Games without a cache entry are absent.
@@ -873,7 +889,7 @@ pub(crate) fn warming() -> bool {
 /// same reading as the genres.
 pub(crate) fn cached_platforms(dir: &Path, appid: u32, lang: &str) -> Option<Platforms> {
     let kept = |l: &&str| dir.join(format!("{appid}-{l}.json")).is_file();
-    let lang = std::iter::once(lang).chain(hex_core::Lang::ALL.map(|l| l.steam())).find(kept)?;
+    let lang = std::iter::once(lang).chain(hex_core::Lang::ALL.map(|l| l.steam())).find(kept).unwrap_or(lang);
     cached_facts(dir, appid, lang)?.platforms
 }
 
@@ -920,7 +936,7 @@ fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let keep = name.split_once('-').and_then(|(a, _)| a.parse::<u32>().ok()).is_some_and(|id| library.contains(&id));
-        if keep {
+        if keep || name == crate::libfacts::FILE {
             continue;
         }
         let old = e
@@ -932,6 +948,28 @@ fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
         if old && e.file_type().is_ok_and(|t| t.is_file()) {
             let _ = std::fs::remove_file(e.path());
         }
+    }
+}
+
+/// The facts of the filters for every game without a page, before the pages: a few questions for the whole library. After an error not
+/// again until the next start.
+fn warm_facts(app: &AppHandle, dir: &Path, lib: &[LibApp], library: &std::collections::HashSet<u32>, lang: &str, hidden_now: impl Fn(&str) -> bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static FAILED: AtomicBool = AtomicBool::new(false);
+    let Some(http) = crate::extras::http().filter(|_| !FAILED.load(Ordering::SeqCst)) else { return };
+    let want: Vec<u32> = lib.iter().filter(|t| !dir.join(format!("{}-{lang}.json", t.appid)).exists() && !hidden_now(&t.id)).map(|t| t.appid).collect();
+    let country = hex_shop::offers::country(&crate::shop::shop(app).settings().region);
+    let wait = || {
+        while app.state::<AppState>().launch.any_active() {
+            std::thread::sleep(std::time::Duration::from_secs(15));
+        }
+    };
+    let before = crate::libfacts::kept(dir);
+    if hex_shop::net::as_background(|| crate::libfacts::fill(http, dir, &want, library, &country, now(), wait)).is_err() {
+        FAILED.store(true, Ordering::SeqCst);
+    }
+    if crate::libfacts::kept(dir) != before {
+        let _ = app.emit("genres-updated", 0);
     }
 }
 
@@ -956,10 +994,12 @@ pub fn warm_genres(app: AppHandle, lang: String) -> bool {
         let Some(dir) = cache_dir(&app) else { return };
         let lang = safe_lang(&lang);
         let lib = library_appids(&app);
-        prune_cache(&dir, &lib.iter().map(|t| t.appid).collect(), now());
+        let library = lib.iter().map(|t| t.appid).collect();
+        prune_cache(&dir, &library, now());
         // a hidden game is looked up only when its page is opened
         let lib: Vec<LibApp> = lib.into_iter().filter(|t| !t.hidden).collect();
         let hidden_now = |id: &str| app.state::<AppState>().store.lock().map_or(true, |s| s.all_hidden(&[id.to_string()]));
+        warm_facts(&app, &dir, &lib, &library, lang, hidden_now);
         let all: Vec<(String, u32)> = lib.iter().map(|t| (t.id.clone(), t.appid)).collect();
         let mut todo: Vec<(u32, bool, String)> = Vec::new();
         for LibApp { id, appid, installed, .. } in lib {
@@ -1082,15 +1122,16 @@ mod tests {
         let d = std::env::temp_dir().join(format!("hex-prune-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        for f in ["10-english.json", "20-english.json", "20-reviews-english.json", "trophy-x.json"] {
+        for f in ["10-english.json", "20-english.json", "20-reviews-english.json", "trophy-x.json", crate::libfacts::FILE] {
             std::fs::write(d.join(f), b"{}").unwrap();
         }
         let lib: std::collections::HashSet<u32> = [10].into_iter().collect();
         prune_cache(&d, &lib, now());
-        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 4, "fresh files stay");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 5, "fresh files stay");
         prune_cache(&d, &lib, now() + CACHE_KEEP_SECS + 3600);
-        let left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-        assert_eq!(left, vec!["10-english.json".to_string()]);
+        let mut left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["10-english.json", crate::libfacts::FILE]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1174,6 +1215,26 @@ mod tests {
         std::fs::write(d.join("9-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
         assert_eq!(cached_platforms(&d, 9, "russian"), Some(Platforms { windows: true, mac: true, linux: false, wine: None }));
         assert_eq!(cached_platforms(&d, 10, "russian"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_batch_stands_in_until_the_page_is_there() {
+        let d = std::env::temp_dir().join(format!("hex-batch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        write_cache(&d.join(crate::libfacts::FILE), &json!({"9": {"at": 1, "cats": [2, 24], "mac": true, "langs": [8]}, "10": {"at": 1}}));
+        let f = cached_facts(&d, 9, "russian").unwrap();
+        assert_eq!((f.genres, f.with, f.good.sofa, f.good.lang), (None, Some(With::Local), Some(true), Some(true)));
+        assert_eq!(cached_genres(&d, 9, "russian"), None);
+        assert!(cached_platforms(&d, 9, "russian").unwrap().mac);
+        assert_eq!((cached_platforms(&d, 10, "russian"), cached_facts(&d, 10, "russian").unwrap().good), (None, Default::default()));
+        assert!(cached_facts(&d, 11, "russian").is_none());
+        // the page is the whole truth, also where it says less
+        let page = json!({"9": {"success": true, "data": {"categories": [{ "id": 1 }], "platforms": {"windows": true}}}});
+        write_cache(&d.join("9-russian.json"), &page);
+        let f = cached_facts(&d, 9, "russian").unwrap();
+        assert_eq!((f.with, f.good.sofa, f.good.lang, f.platforms.unwrap().mac), (Some(With::Online), Some(false), None, false));
         let _ = std::fs::remove_dir_all(&d);
     }
 
