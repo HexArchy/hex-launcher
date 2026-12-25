@@ -130,7 +130,7 @@ function logoTarget(r) {
 
 /** Reads what an element shows now (animations included), stops its stage animations and returns the values to move from.
  *  It all happens in one task, so no frame shows the element without them. */
-function freeze(el, props = ['transform', 'opacity', 'filter']) {
+function freeze(el, props = ['transform', 'opacity']) {
   if (!el) return null;
   const cs = getComputedStyle(el);
   const now = Object.fromEntries(props.map((p) => [p, cs[p]]));
@@ -243,12 +243,11 @@ export async function openStage(game, { phase = () => 'start', from = '' } = {})
     [shade, load].forEach((e) => sanim(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease' }));
     return;
   }
-  const blur = Math.round(innerWidth * 0.005);
   const lead = artLayer ? T.swap * 0.6 : 0;
   // 1. the screens recede together
   ui.forEach((e) => {
     sanim(e, [{ transform: 'scale(1)' }, { transform: 'scale(.955)' }], { duration: T.recede, easing: RECEDE, composite: 'add' });
-    sanim(e, [{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: `blur(${blur}px)` }], { duration: T.recede, easing: RECEDE });
+    sanim(e, [{ opacity: 1 }, { opacity: 0 }], { duration: T.recede, easing: RECEDE });
   });
   // 2. the backdrop (or the game's art, crossfaded in first) pushes in, then keeps drifting
   if (artLayer) sanim(artLayer, [{ opacity: 0 }, { opacity: 1 }], { duration: T.swap, easing: EASE });
@@ -372,8 +371,8 @@ async function back(id, reason) {
   const ui = s.ui || [];
   const uiNow = ui.map((e) => freeze(e));
   const pushNow = s.push && s.push !== s.artLayer ? freeze(s.push, ['transform']) : null;
-  const artNow = s.artLayer ? freeze(s.artLayer, ['transform', 'opacity']) : null;
-  const logoNow = freeze(s.logo, ['transform', 'opacity']);
+  const artNow = s.artLayer ? freeze(s.artLayer) : null;
+  const logoNow = freeze(s.logo);
   const home = s.logoHome && s.logoHome.isConnected ? s.logoHome.getBoundingClientRect() : null;
   const calm = reduced() || typeof s.root.animate !== 'function';
   const d0 = wasPlaying ? (calm ? 300 : T.unveil * 0.7) : 0;
@@ -399,7 +398,7 @@ async function back(id, reason) {
   let last = null;
   ui.forEach((e, i) => {
     const f = uiNow[i];
-    last = sanim(e, [{ opacity: f.now.opacity, filter: f.now.filter === 'none' ? 'blur(0px)' : f.now.filter, transform: f.now.transform }, { opacity: f.base.opacity, filter: f.base.filter === 'none' ? 'blur(0px)' : f.base.filter, transform: f.base.transform }],
+    last = sanim(e, [{ opacity: f.now.opacity, transform: f.now.transform }, { opacity: f.base.opacity, transform: f.base.transform }],
       { duration: calm ? 300 : D, delay: d0 + (calm ? 0 : 160), easing: calm ? 'ease' : GLIDE });
   });
   const total = d0 + (calm ? 300 : D + 180);

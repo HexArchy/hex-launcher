@@ -423,10 +423,9 @@ ui:wz.r.scan c4d909
 ui:wz.r.scanned d9dae7
 ui:wz.r.arts 1e6245
 ui:wz.r.found e8f2e5
-ui:wz.r.art 41805f
+ui:wz.r.art 89de89
 ui:wz.r.artN f033b5
 ui:wz.r.artOff dd5ee5
-ui:wz.r.bg 36c459
 ui:wz.r.doneTitle e3650c
 ui:wz.s.games b0ee31
 ui:wz.s.accounts 8a7c8b
@@ -719,9 +718,9 @@ ui:sale.steamNextFest 092c43
 ui:sale.steamSpring d8c88f
 ui:sale.steamSummer 3399df
 ui:sale.steamAutumn 6f5698
-ui:exit.title 607608
+ui:exit.title 8c127d
 ui:exit.minimize 20f082
-ui:exit.close 7d9eb7
+ui:exit.close d17d84
 ui:hint.select 2a7802
 ui:hint.open ed077f
 ui:hint.menu 99af66

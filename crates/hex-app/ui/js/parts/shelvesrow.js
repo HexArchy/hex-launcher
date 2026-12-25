@@ -39,7 +39,7 @@ export function shelvesRow(rerender) {
   }
   async function run() {
     if (busy || !found) return;
-    if (!await askReview({ title: t('sh.ask'), hint: t('sh.only'), text: shelfLines(found).join('\n'), buttons: [[t('se.add'), true]] })) return;
+    if (!await askReview({ title: t('sh.ask'), hint: t('sh.only'), text: shelfLines(found).join('\n'), buttons: [[t('se.add'), true]], ready: true })) return;
     busy = true; rerender();
     try {
       const r = await api.steamShelvesTake();

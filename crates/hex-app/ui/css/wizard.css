@@ -5,15 +5,19 @@
 .wz-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .wz-bg i { position: absolute; border-radius: 50%; will-change: transform; }
 .wz-bg .a { width: 150%; height: 150%; left: -30%; top: -60%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, .085), rgba(255, 255, 255, .03) 55%, rgba(255, 255, 255, 0)); animation: wz-drift-a 70s ease-in-out infinite alternate; }
+  background: radial-gradient(closest-side, rgba(255, 255, 255, .085), rgba(255, 255, 255, .03) 55%, rgba(255, 255, 255, 0)); animation: wz-drift-a 70s steps(700) infinite alternate; }
 .wz-bg .b { width: 130%; height: 130%; left: 20%; top: 20%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02) 60%, rgba(255, 255, 255, 0)); animation: wz-drift-b 90s ease-in-out infinite alternate; }
+  background: radial-gradient(closest-side, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02) 60%, rgba(255, 255, 255, 0)); animation: wz-drift-b 90s steps(900) infinite alternate; }
+/* 10 steps a second, 5 from the battery, as the backdrop of Home (css/base.css); WebKit gets a smooth curve */
+html.battery:not(.mac) .wz-bg .a { animation-timing-function: steps(350); }
+html.battery:not(.mac) .wz-bg .b { animation-timing-function: steps(450); }
+.mac .wz-bg i { animation-timing-function: linear; }
 @keyframes wz-drift-a { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(14%, 10%, 0) scale(1.12); } }
 @keyframes wz-drift-b { from { transform: translate3d(0, 0, 0) scale(1.1); } to { transform: translate3d(-16%, -12%, 0) scale(.95); } }
 
 .wz-body { position: absolute; left: calc(230 * var(--u)); top: calc(160 * var(--u)); bottom: calc(110 * var(--u)); width: calc(1560 * var(--u)); display: flex; flex-direction: column; justify-content: flex-start; }
 .wz-step { font-size: calc(30 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.78, var(--dim))); margin-bottom: calc(24 * var(--u)); }
-.wz-mark { width: calc(104 * var(--u)); height: calc(104 * var(--u)); color: #fff; margin-bottom: calc(28 * var(--u)); display: block; }
+.wz-mark { width: calc(104 * var(--u)); height: calc(104 * var(--u)); color: #fff; margin: 0 0 calc(28 * var(--u)) calc(-12.5 * var(--u)); display: block; }   /* the drawing begins 12.5 inside its box */
 .wz-title { font-size: calc(80 * var(--u)); font-weight: 300; line-height: 1.12; letter-spacing: -.01em; }
 .wz-text { margin-top: calc(24 * var(--u)); font-size: calc(36 * var(--ut)); font-weight: 400; line-height: 1.45; color: rgba(255, 255, 255, max(.88, var(--dim))); max-width: calc(1260 * var(--u)); }
 .wz-sub { margin-top: calc(48 * var(--u)); font-size: calc(30 * var(--ut)); font-weight: 400; color: rgba(255, 255, 255, max(.74, var(--dim))); }
@@ -81,7 +85,10 @@
 .wz-btn { height: calc(94 * var(--u)); min-width: calc(250 * var(--u)); padding: 0 calc(54 * var(--u)); border-radius: calc(47 * var(--u)); background: rgba(255, 255, 255, .16);
   font-size: calc(38 * var(--ut)); font-weight: 600; display: grid; place-items: center; white-space: nowrap; transition: transform var(--dur-fast) var(--ease-spring), background-color 160ms ease; }
 .wz-btn.primary { background: #f2f2f2; color: #0a0a0a; }
-.wz-btn.quiet { background: transparent; font-weight: 400; color: rgba(255, 255, 255, max(.85, var(--dim))); padding-left: 0; padding-right: calc(30 * var(--u)); min-width: 0; }
+.wz-btn.quiet { background: transparent; font-weight: 400; color: rgba(255, 255, 255, max(.85, var(--dim))); padding: 0 calc(34 * var(--u)); min-width: 0; }
+/* the ring needs the room, the words stay on the left line */
+.wz-keyhow .wz-btn.quiet, .wz-foot > .wz-btn.quiet:first-child { margin-left: calc(-34 * var(--u)); }
+.wz-keyhow { margin-top: calc(24 * var(--u)); }
 .wz-btn.small { height: calc(64 * var(--u)); min-width: 0; padding: 0 calc(34 * var(--u)); font-size: calc(28 * var(--ut)); border-radius: calc(32 * var(--u)); }
 .wz-btn::after { border-radius: calc(55 * var(--u)); }
 .wz-btn.small::after { border-radius: calc(40 * var(--u)); }
@@ -99,12 +106,13 @@
 .wz-rows.dense .wz-sw .d { font-size: calc(28 * var(--ut)); line-height: 1.2; }
 .wz-body:has(.wz-rows.dense), html:not(.big-text) .wz-body:has(.wz-accs + .wz-rows) { top: calc(100 * var(--u)); }
 .wz-body:has(.wz-rows.dense) .wz-foot { margin-top: calc(48 * var(--u)); }
-.wz-sw.dis { opacity: .55; }
+.wz-sw.dis .sw { opacity: .45; }
+.wz-sw.dis .l { color: var(--text-dim); }   /* the line under it says why: it stays readable */
 .lmark.logo { color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .lmark.logo svg { width: 56%; height: 56%; display: block; }
 
 /* accounts step: two columns of compact cards, one main button (plus "download" when the launcher is missing) */
-.wz-accs { margin-top: calc(28 * var(--u)); width: calc(1660 * var(--ut) - 40 * var(--u)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14 * var(--u)) calc(20 * var(--u)); }
+.wz-accs { margin-top: calc(28 * var(--u)); width: calc(2100 * var(--u)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14 * var(--u)) calc(20 * var(--u)); }
 .wz-acc { display: flex; align-items: center; gap: calc(24 * var(--u)); height: calc(136 * var(--u)); padding: 0 calc(26 * var(--u)) 0 calc(30 * var(--u));
   border-radius: calc(28 * var(--u)); background: rgba(255, 255, 255, .07); }
 .wz-acc.ok { background: rgba(255, 255, 255, .11); }
@@ -129,7 +137,7 @@
 .wz-acc .nm, .wz-acc .st { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wz-acc .acts { gap: calc(8 * var(--u)); }
 .wz-acc .acts .wz-btn { white-space: nowrap; }
-.wz-accs + .wz-rows { width: calc(1660 * var(--ut) - 40 * var(--u)); }   /* wider with larger text: what is said of an account stays whole */
+.wz-accs + .wz-rows { width: calc(2100 * var(--u)); }   /* up to the right margin: what is said of an account stays whole */
 .wz-rows + .wz-priv { margin-top: calc(28 * var(--u)); }
 .wz-accs + .wz-priv { margin-top: calc(28 * var(--u)); }
 .wz-priv + .wz-foot { margin-top: calc(40 * var(--u)); }
@@ -156,7 +164,7 @@
 .wz-chip { display: inline-flex; align-items: center; gap: calc(12 * var(--u)); height: calc(72 * var(--u)); padding: 0 calc(26 * var(--u)) 0 calc(10 * var(--u)); border-radius: calc(36 * var(--u)); background: rgba(255, 255, 255, .1); font-weight: 400; }
 .wz-chip .lmark { width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: calc(14 * var(--u)); font-size: calc(28 * var(--ut)); background: rgba(255, 255, 255, .16); }
 .wz-chip .lmark svg { width: 62%; height: 62%; }
-.wz-chip.more { padding: 0 calc(26 * var(--u)); color: rgba(255, 255, 255, max(.8, var(--dim))); }
+.wz-chip.rest { padding: 0 calc(26 * var(--u)); color: rgba(255, 255, 255, max(.8, var(--dim))); }
 /* the code of the sign-in transfer: read from one screen, typed on another */
 .wz-code, .st-row[data-key="code"] .st-l { font-variant-numeric: tabular-nums; letter-spacing: .08em; font-weight: 600; -webkit-user-select: text; user-select: text; }
 .wz-code { margin-top: calc(48 * var(--u)); font-size: calc(112 * var(--ut)); line-height: 1.1; color: #fff; }

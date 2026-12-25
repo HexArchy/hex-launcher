@@ -49,8 +49,11 @@ export function mountWizard(root) {
   let lastSig = '';
 
   let mode = 'all';                              // first | more | all, see the top of the file
-  const optional = () => [...(KNOWN.some((s) => !draft.disabled.has(s)) ? ['accounts', 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window'];
-  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, ...(onlyOne() && step !== 'launchers' ? [] : ['launchers']), 'prepare'] : mode === 'more' ? ['accounts', 'friends'] : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
+  /** Stores one can sign in to; one few people use only when there is a sign of it. Settings > Launchers and accounts has all cards. */
+  const signable = () => state.accounts.filter((a) => a.canSignIn && !draft.disabled.has(a.source) && (!OPTIONAL_LAUNCHERS.includes(a.source) || usesStore(a)));
+  const accountsStep = () => (!state.accounts.length || signable().length ? ['accounts'] : []);   // nothing read yet: the step waits for it
+  const optional = () => [...(KNOWN.some((s) => !draft.disabled.has(s)) ? [...accountsStep(), 'friends'] : []), ...(playnite && playnite.found ? ['playnite'] : []), 'quality', 'window'];
+  const rebuildOrder = () => { const second = bring.shown() ? ['bring'] : []; order = mode === 'first' ? ['welcome', ...second, ...(onlyOne() && step !== 'launchers' ? [] : ['launchers']), 'prepare'] : mode === 'more' ? [...accountsStep(), 'friends'] : ['welcome', ...second, 'launchers', ...optional(), 'prepare']; };
   /** One launcher with games: there is nothing to choose, so its step is left out of the first start (it is a switch in Settings). */
   const onlyOne = () => { const l = (det || []).filter(isHere); return !detBusy && l.length === 1 && !l[0].error && l[0].gameCount > 0; };
   const idx = () => order.indexOf(step);
@@ -130,7 +133,7 @@ export function mountWizard(root) {
       const count = (l) => Math.max(l.gameCount || 0, launcherGameCount(l.source, l.gameCount));
       const none = !scanning && !found.length;
       const setup = none && setupRow();   // the launcher that is being installed from here
-      const empty = !detBusy && foundL.some((l) => !l.error && count(l) === 0);
+      const empty = !detBusy && foundL.length > 0 && foundL.every((l) => count(l) === 0);
       const cols = foundL.length > 8 ? 3 : 2;   // more rows would push the buttons below the screen
       const rows = foundL.map((l, i) => {
         const s = l.source;
@@ -148,7 +151,7 @@ export function mountWizard(root) {
           none && state.games.length ? note(t('nl.have', { n: gamesCountText(state.games.length) }), 'quiet') : null,
           rows.length ? h('div', { class: 'wz-rows' + (rows.length > 3 ? ' two' : '') + (cols === 3 ? ' three' : '') + (foundL.length > 9 ? ' dense' : '') }, rows) : null,
           mode !== 'first' && !scanning && missing.length && found.length ? note(t('wz.l.missing', { list: missing.join(', ') }), 'quiet') : null,
-          // no games found in a launcher that should have some: the report says where they were looked for
+          // launchers, but not one game: the report says where they were looked for
           empty ? h('div', { class: 'wz-keyhow' }, btn(t('wz.l.report'), { on: copyDetectionReport, k: 'report', r: 'report', cls: 'quiet' })) : null,
         ],
         foot: [backBtn(), none ? btn(t('wz.l.rescan'), { on: detect, k: 'rescan', cls: 'quiet' }) : null, nextBtn(!none || state.games.length > 0)],
@@ -156,8 +159,7 @@ export function mountWizard(root) {
     },
 
     accounts() {
-      // a store few people use has no card here until there is a sign of it; Settings > Accounts has them all
-      const list = sortAccounts(state.accounts.filter((a) => !draft.disabled.has(a.source) && (!OPTIONAL_LAUNCHERS.includes(a.source) || usesStore(a))));
+      const list = sortAccounts(signable());
       const card = (a, i) => {
         const m = accountModel(a);
         const main = m.actions.find((x) => x.role === 'main');
@@ -198,7 +200,7 @@ export function mountWizard(root) {
         const can = plats.some((p) => p.connected);
         return {
           title: t('wz.f.title'), text: t('wz.f.text'), wide: true,
-          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : 'wz.f.need'), on: can && c.enabled, disabled: !can, onToggle: (v) => switchFriends(v).then(() => { if (state.overlay === 'wizard') render(false); }) })), note(t('wz.f.short'), 'quiet')],
+          body: [h('div', { class: 'wz-rows' }, switchRow({ k: 'f-master', label: t('wz.f.master'), hintText: t(can || !c ? 'wz.f.masterHint' : order.includes('accounts') ? 'wz.f.need' : 'fr.noAccHint'), on: can && c.enabled, disabled: !can, onToggle: (v) => switchFriends(v).then(() => { if (state.overlay === 'wizard') render(false); }) })), note(t('wz.f.short'), 'quiet')],
           foot: [backBtn(), nextBtn()],
         };
       }
@@ -302,19 +304,19 @@ export function mountWizard(root) {
         bar('scan', scanning ? (p.phase === 'scanning' && p.total > 0 ? p.done / p.total : 0) : 1, scanning && !(p.phase === 'scanning' && p.total > 0)),
         h('div', { class: 'v', 'data-pct': 'scan' }, scanning ? (p.label || '') : t('wz.r.found', { n: games })));
       const artDet = p.phase === 'art' && p.total > 0;
-      const artRow = h('div', { class: 'wz-prog' }, h('div', { class: 'l' }, t(ready ? 'wz.r.arts' : 'wz.r.art')),
+      const artRow = h('div', { class: 'wz-prog' }, h('div', { class: 'l' }, t(artOn && p.phase === 'art' && !p.offline ? 'wz.r.art' : 'wz.r.arts')),
         bar('art', ready ? 1 : artDet ? p.done / p.total : 0, artOn && p.phase === 'art' && !artDet),
         h('div', { class: 'v', 'data-pct': 'art' }, !artOn ? t('wz.r.artOff') : (artDet || (ready && p.total > 0)) ? t('wz.r.artN', { done: p.done, total: p.total }) : ''));
       const none = ready && !games && !p.error;
       return {
-        mark: true, title: t(none ? 'home.empty' : ready ? 'wz.r.doneTitle' : 'wz.r.title'), text: t(none ? 'home.emptyHint' : ready ? (padHere() ? 'wz.r.donePad' : 'wz.r.doneText') : 'wz.r.text'),
+        mark: true, title: t(none ? 'home.empty' : ready ? 'wz.r.doneTitle' : 'wz.r.title'), text: none ? null : t(ready ? (padHere() ? 'wz.r.donePad' : 'wz.r.doneText') : 'wz.r.text'),
         body: [ready ? foundSummary() : h('div', { class: 'wz-progs' }, scanRow, artRow),   // what was counted there stands in the summary
           sofa() ? h('div', { class: 'wz-rows' }, switchRow({ k: 'sofa', label: t('wz.win.full'), hintText: t('wz.win.fullHint'), on: sofaFull, onToggle: (v) => { sofaFull = v; } })) : null,
-          ready && mode === 'first' ? note(t('wz.r.later'), 'quiet') : null,
-          ready && mode === 'first' ? note(t('wz.r.kids'), 'quiet') : null,
+          ready && !none && mode === 'first' ? note(t('wz.r.later'), 'quiet') : null,
+          ready && !none && mode === 'first' ? note(t('wz.r.kids'), 'quiet') : null,
           p.offline ? note(t('wz.r.offline'), 'quiet') : null,
           p.error ? note(t('wz.r.error', { e: plainError(p.error) }), 'warn') : null],
-        foot: [btn(ready ? t('wz.r.open') : t('wz.r.bg'), { primary: true, on: finish, k: 'finish' })],
+        foot: [btn(t('wz.r.open'), { primary: true, on: finish, k: 'finish' })],
       };
     },
   };
@@ -336,7 +338,7 @@ export function mountWizard(root) {
       // at most six chips; the rest as one "+N" so the step never grows past the screen
       ls.length ? line(t('wz.s.games'), h('span', { class: 'wz-chips' },
         ls.slice(0, 6).map((l) => h('span', { class: 'wz-chip' }, launcherMark(l.source), h('span', null, `${sourceName(l.source)} · ${l.gameCount}`))),
-        ls.length > 6 ? h('span', { class: 'wz-chip more' }, `+${ls.length - 6}`) : null)) : null,
+        ls.length > 6 ? h('span', { class: 'wz-chip rest' }, `+${ls.length - 6}`) : null)) : null,
       mode === 'first' ? null : line(t('wz.s.accounts'), h('span', { class: 'v' }, accs.length ? accs.join(', ') : t('wz.s.noAccounts'))));
   }
 
@@ -423,7 +425,7 @@ export function mountWizard(root) {
   let told = null;   // the title a reader knows: the focus is on "Next" again after every step and says nothing of it
   function render(animate = true) {
     rebuildOrder();
-    if (!order.includes(step)) step = order[0];
+    if (!order.includes(step)) { step = step === 'accounts' ? 'friends' : order[0]; saw(); }   // the accounts came and none can be signed in to: on, not back to the start
     state.wizardBack = canBack();
     const keyBefore = nav[fr] && nav[fr][fc] ? nav[fr][fc].dataset.k : null;
     const c = steps[step]();
