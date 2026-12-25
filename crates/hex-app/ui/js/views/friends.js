@@ -12,7 +12,7 @@ import { emptyState } from '../parts/empty.js';
 import { openMenu } from '../parts/menu.js';
 import { launcherMark } from '../parts/launchermark.js';
 import { makeFriendPages } from '../parts/friendpages.js';
-import { gameArtSources, platformName, loadFriendsCfg, setFriendsCfg } from '../friends.js';
+import { gameArtSources, platformName, loadFriendsCfg, switchFriends } from '../friends.js';
 import { setSocial } from '../social.js';
 import { reveal } from '../nav.js';
 
@@ -286,7 +286,7 @@ export function mountFriends(root) {
   addEventListener('resize', () => requestAnimationFrame(() => { if (state.overlay === 'friends' && document.documentElement.classList.contains('kbd')) paint(true); }));
 
   /** Here, beside the word where the list stays: no way through Settings for one press. */
-  async function turnOn() { await setFriendsCfg({ enabled: true }); untouched = true; data = null; load(true); }
+  async function turnOn() { await switchFriends(true); untouched = true; data = null; load(true); }
 
   // ---- menus
   const openSettings = () => settingsFrom('net');
