@@ -385,7 +385,11 @@ pub(crate) fn now() -> i64 {
 }
 
 pub(crate) fn read_cache(path: &Path, ttl: i64, allow_stale: bool) -> Option<Value> {
-    let w: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    cache_body(&std::fs::read(path).ok()?, ttl, allow_stale)
+}
+
+pub(crate) fn cache_body(bytes: &[u8], ttl: i64, allow_stale: bool) -> Option<Value> {
+    let w: Value = serde_json::from_slice(bytes).ok()?;
     let at = w.get("fetchedAt")?.as_i64()?;
     // A timestamp in the future (clock set ahead, then corrected) is not fresh, or it would freeze the entry for months.
     (allow_stale || (0..ttl).contains(&(now() - at))).then(|| w.get("body").cloned()).flatten()
@@ -400,7 +404,7 @@ pub(crate) fn write_cache(path: &Path, body: &Value) {
     // Unique temp name, so two writers of the same entry never share (and corrupt) one file.
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = path.with_extension(format!("{}-{seq}.tmp", std::process::id()));
-    if std::fs::write(&tmp, wrapped.to_string()).is_ok() && std::fs::rename(&tmp, path).is_err() {
+    if std::fs::write(&tmp, wrapped.to_string()).and_then(|()| std::fs::rename(&tmp, path)).is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
 }
@@ -776,8 +780,7 @@ fn cached_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
 
 fn page_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
     let path = dir.join(format!("{appid}-{lang}.json"));
-    let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())));
-    let Some(key) = key else { return parse_facts(dir, appid, lang) };
+    let key = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok().map(|t| (t, m.len())))?;
     if let Ok(g) = GENRE_MEMO.lock() {
         if let Some((k, v)) = g.as_ref().and_then(|m| m.get(&path)) {
             if *k == key {
@@ -785,15 +788,16 @@ fn page_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
             }
         }
     }
-    let v = parse_facts(dir, appid, lang);
+    // held for a moment by another program: looked at again next time
+    let v = parse_facts(&std::fs::read(&path).ok()?, appid, lang);
     if let Ok(mut g) = GENRE_MEMO.lock() {
         g.get_or_insert_with(Default::default).insert(path, (key, v.clone()));
     }
     v
 }
 
-fn parse_facts(dir: &Path, appid: u32, lang: &str) -> Option<Facts> {
-    let body = read_cache(&dir.join(format!("{appid}-{lang}.json")), 0, true)?;
+fn parse_facts(bytes: &[u8], appid: u32, lang: &str) -> Option<Facts> {
+    let body = cache_body(bytes, 0, true)?;
     let data = body.get(appid.to_string())?.get("data")?;
     let list = data.get("genres").and_then(Value::as_array);
     let genres = list.map(|l| {
@@ -1312,9 +1316,28 @@ mod tests {
         ] {
             let body = json!({"9": {"success": true, "data": {"categories": cats}}});
             std::fs::write(d.join("9-english.json"), json!({"fetchedAt": 1, "body": body}).to_string()).unwrap();
-            let f = parse_facts(&d, 9, "english").unwrap();
+            let f = parse_facts(&std::fs::read(d.join("9-english.json")).unwrap(), 9, "english").unwrap();
             assert_eq!((f.genres, f.online, f.with), (None, online, with));
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Another program holds the kept answers for a moment: they are not forgotten until they change.
+    #[cfg(windows)]
+    #[test]
+    fn a_kept_answer_that_is_in_use_is_looked_at_again() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("hex-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (page, batch) = (d.join("9-english.json"), d.join(crate::libfacts::FILE));
+        write_cache(&page, &json!({"9": {"success": true, "data": {"genres": [{ "id": "1", "description": "Action" }]}}}));
+        write_cache(&batch, &json!({"10": {"at": 1, "cats": [2], "mac": true}}));
+        let hold = [&page, &batch].map(|p| std::fs::File::options().read(true).share_mode(0).open(p).unwrap());
+        assert!(cached_genres(&d, 9, "english").is_none() && cached_facts(&d, 10, "english").is_none());
+        drop(hold);
+        assert_eq!(cached_genres(&d, 9, "english").map(|g| g.len()), Some(1), "the page");
+        assert!(cached_facts(&d, 10, "english").is_some(), "the batch");
         let _ = std::fs::remove_dir_all(&d);
     }
 

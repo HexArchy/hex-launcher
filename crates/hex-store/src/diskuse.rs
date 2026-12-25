@@ -77,6 +77,10 @@ pub fn measure(root: &Path, gate: &mut dyn FnMut() -> Gate) -> Option<Measured> 
             }
         }
     }
+    // the drive went away on the way: what was counted until then is not the size
+    if out.partial && std::fs::read_dir(root).is_err() {
+        return None;
+    }
     Some(out)
 }
 
@@ -307,6 +311,24 @@ pub fn is_broad(os: Os, home: Option<&Path>, key: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_that_goes_away_on_the_way_has_no_size() {
+        let d = std::env::temp_dir().join(format!("hex-away-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("sub")).unwrap();
+        std::fs::write(d.join("a"), [0; 10]).unwrap();
+        std::fs::write(d.join("sub/b"), [0; 5000]).unwrap();
+        let mut asked = 0;
+        let size = measure(&d, &mut || {
+            asked += 1;
+            if asked == 2 {
+                std::fs::remove_dir_all(&d).unwrap();
+            }
+            Gate::Go
+        });
+        assert_eq!(size, None, "ten bytes would stand for three days");
+    }
 
     #[test]
     fn a_game_of_files_counts_every_part_once_and_stays_in_its_folder() {
