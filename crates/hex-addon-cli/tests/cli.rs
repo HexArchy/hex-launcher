@@ -238,6 +238,13 @@ fn the_folder_may_be_left_out() {
     has(&run(d, &["check", "x", "--set", "a=b"], None).1, &["this command has no --set", "hex-addon check"]);
     has(&run(d, &["test", "x", "--lng", "de"], None).1, &["Did you mean --lang?"]);
     has(&run(d, &["new", "y", "--template", "stor"], None).1, &["Did you mean \"store\"?"]);
+    has(&run(d, &["check", "--fast"], None).1, &["there is no --fast"]);
+    has(&run(d, &["pack", "x", "--key", "--unsigned"], None).1, &["--key needs a value"]);
+    has(&run(d, &["check", "gone"], None).1, &["gone: this is not a folder"]);
+    has(&run(d, &["verify", "gone.hexaddon"], None).1, &["there is no such file"]);
+    // a path with a space can be copied from the answer, and a store has the name of its add-on
+    has(&run(d, &["new", "my shop", "--template", "store"], None).1, &["hex-addon test \"my shop\"", "\"id\" in hexaddon.json is a placeholder"]);
+    assert!(std::fs::read_to_string(d.join("my shop/hexaddon.json")).unwrap().contains(r#""id": "main", "name": "my shop""#));
     has(&run(d, &["--version"], None).1, &[env!("CARGO_PKG_VERSION")]);
 }
 
@@ -316,6 +323,17 @@ fn the_add_on_runs_in_the_sandbox() {
     std::fs::write(d.join("hello/main.js"), "hex.on('home.section', () => { hex.storage.get('x'); return [{ id: 'a', title: 'A' }]; });").unwrap();
     let (code, text) = run(d, &["test", "hello"], None);
     assert!(code == 1 && text.contains("permission storage"), "{text}");
+
+    // the page nobody wrote is said where it breaks the script; an open brace has no line; an event without games.read has no game
+    change(&d.join("hello/hexaddon.json"), "\"permissions\": [", "\"permissions\": [\"net:api.example.com\", \"events.games\", ");
+    change(&d.join("hello/hexaddon.json"), "\"homeSections\"", "\"events\": [\"game.stopped\"],\n    \"homeSections\"");
+    let script = "hex.on('home.section', async () => (await hex.net.fetch('https://api.example.com/a')).json().list.map(String));\nhex.events.on('game.stopped', () => {});";
+    std::fs::write(d.join("hello/main.js"), script).unwrap();
+    has(&run(d, &["test", "hello"], None).1, &["is made up and answered {}", "only with the permission games.read"]);
+    std::fs::write(d.join("hello/main.js"), "hex.on('home.section', () => {").unwrap();
+    has(&run(d, &["test", "hello"], None).1, &["main.js ends inside something"]);
+    change(&d.join("hello/hexaddon.json"), "\"net:api.example.com\", \"events.games\", ", "");
+    change(&d.join("hello/hexaddon.json"), "\"events\": [\"game.stopped\"],\n", "");
 
     // a script that cannot be read names its line, the log is shown, the web is made up and only as wide as the permissions
     std::fs::write(d.join("hello/main.js"), "hex.on('home.section', () => []);\n\nconst x = ;").unwrap();

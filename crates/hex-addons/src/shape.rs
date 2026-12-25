@@ -141,6 +141,9 @@ fn kind(v: &Value) -> &'static str {
     }
 }
 
+/// What many look for first, and "did you mean tasks" does not help them.
+const NO_PAGE: &str = "An add-on has no tab or page of its own. Take homeSections (a row on Home), gamePanels (a block in Manage game) or commands (buttons on the page of the add-on).";
+
 fn walk(v: &Value, schema: &Value, at: &str, out: &mut Vec<Wrong>) {
     let sub = |k: &str| if at.is_empty() { k.to_string() } else { format!("{at}.{k}") };
     if let Some(name) = schema["$ref"].as_str().and_then(|r| r.strip_prefix("#/definitions/")) {
@@ -184,7 +187,10 @@ fn walk(v: &Value, schema: &Value, at: &str, out: &mut Vec<Wrong>) {
                 match known.and_then(|p| p.get(k)) {
                     Some(s) => walk(x, s, &sub(k), out),
                     None if schema["additionalProperties"] == Value::Bool(false) => {
-                        let hint = near(k, names().filter(|n| !o.contains_key(*n)))
+                        let page = at == "contributes" && ["tab", "tabs", "page", "pages", "view", "views", "screen", "screens"].contains(&k.as_str());
+                        let hint = page
+                            .then(|| NO_PAGE.to_string())
+                            .or_else(|| near(k, names().filter(|n| !o.contains_key(*n))))
                             .or_else(|| (known?.len() <= 12).then(|| format!("Known here: {}", names().collect::<Vec<_>>().join(", "))));
                         out.push((sub(k), "unknown field".into(), hint));
                     }
@@ -241,6 +247,7 @@ mod tests {
         let v = json!({ "id": "a.b", "name": 5, "version": 1, "contributes": {
             "stores": { "id": "a" },
             "tasks": [{ "id": "t", "everyMinutes": "60" }, { "everyMinute": 60 }],
+            "tabs": [],
             "settings": [{ "key": "k", "type": "string", "titel": "K" }] } });
         let t = wrong(&v).into_iter().map(|(f, m, h)| format!("{f} {m} {}\n", h.unwrap_or_default())).collect::<String>();
         for n in [
@@ -252,6 +259,7 @@ mod tests {
             "contributes.tasks.1.id required field is missing",
             "contributes.settings.0.type is \"string\", and has to be one of: toggle, number, choice, text",
             "contributes.settings.0.label required",
+            "contributes.tabs unknown field An add-on has no tab",
             "author required",
         ] {
             assert!(t.contains(n), "{n:?} in\n{t}");
