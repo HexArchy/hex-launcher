@@ -151,7 +151,8 @@ pub fn start_if_enabled(app: &AppHandle) {
 }
 
 pub(crate) fn read_cfg(root: &Path) -> Cfg {
-    std::fs::read(root.join(CFG_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    // not a plain read: one that is only held right now would count as empty, and be written over with a new place no phone knows
+    hex_store::persist::read_json_lenient(&root.join(CFG_FILE)).ok().and_then(|(v, _)| v).unwrap_or_default()
 }
 
 /// Games that are starting (`false`) or running.
@@ -781,6 +782,24 @@ mod tests {
     #[test]
     fn a_note_has_the_same_length_on_both_sides() {
         assert_eq!(hex_phone::command::MAX_NOTE, hex_core::NOTE_MAX);
+    }
+
+    /// A backup program reads the file while Hex starts.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_in_use_is_not_written_over() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("hex-test-phone-held-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join(CFG_FILE);
+        std::fs::write(&file, r#"{"enabled":true,"port":0,"place":"abc"}"#).unwrap();
+        let hold = std::fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+        let c = read_cfg(&d);
+        assert!(!c.enabled);
+        drop(hold);
+        assert!(hex_store::persist::write_json_atomic(&file, &c).is_err());
+        assert_eq!(read_cfg(&d).place, "abc");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

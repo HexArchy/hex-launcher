@@ -78,7 +78,8 @@ pub struct Mcp {
 impl Mcp {
     /// `root` is the base data root shared by profiles: the token, the switch and the log belong to the install.
     pub fn open(root: &std::path::Path) -> Mcp {
-        let cfg = std::fs::read_to_string(root.join(CFG_FILE)).ok().and_then(|s| serde_json::from_str::<Cfg>(&s).ok()).unwrap_or_default();
+        // not a plain read: one that is only held right now would count as empty and be written over
+        let cfg = hex_store::persist::read_json_lenient::<Cfg>(&root.join(CFG_FILE)).ok().and_then(|(v, _)| v).unwrap_or_default();
         Mcp {
             root: root.to_path_buf(),
             cfg: Mutex::new(cfg),
