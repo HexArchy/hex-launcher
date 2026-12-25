@@ -221,6 +221,8 @@ function paint(focusKey) {
     const g = gameNames();
     head.push(h('p', { class: 'cm-warn' }, (g ? t('couch.game', { g }) : t('couch.gameUnknown')) + ' ' + t(view === 'sleep' ? 'couch.gameSleep' : 'couch.gameLost')));
   }
+  const plan = view === 'exit' && status && status.later && status.later.action;
+  if (plan) head.push(h('p', { class: 'cm-warn' }, t('night.off.' + plan) + '.'));   // Hex is the one that does it
   rows.forEach((r, i) => {
     r.el.addEventListener('pointerenter', () => { if (state.input === 'mouse') focusRow(i); });
     r.el.addEventListener('click', () => { focusRow(i); r.run(); });

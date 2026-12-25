@@ -68,7 +68,7 @@ export function mountPage(root) {
   const under = [rline, oline, tline, sline, fline, nline];   // what is graver comes first
   sec.append(...under);
   const ptop = h('div', { class: 'ptop' }, tile, title);
-  const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
+  const peek = h('button', { class: 'peek', type: 'button', tabindex: '-1', 'aria-label': t('det.hint'), onclick: () => openDetails() }, ico('chevron'));
   // opened straight on the info (Down on Home): Up from its top goes back to Home, not to the buttons
   let direct = false;
   const det = createDetails({ onUp: () => { if (direct) leavePage(); else closeDetails(); }, onNote: (g) => note.fill(g) });

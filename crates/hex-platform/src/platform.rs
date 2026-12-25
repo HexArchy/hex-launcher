@@ -77,6 +77,7 @@ pub struct Parts {
     pub shortcuts: Arc<dyn crate::shortcut::Shortcuts>,
     pub setups: Arc<dyn crate::setups::VendorSetups>,
     pub frames: Arc<dyn crate::frames::FrameSource>,
+    pub overlay: Arc<dyn crate::OverlaySurface>,
     pub stores: Vec<Arc<dyn StoreLocator>>,
     /// The tray itself is Tauri's (cross-platform); this only says how well it works here.
     pub tray: Support,
@@ -227,6 +228,10 @@ impl Platform {
     pub fn frames(&self) -> &dyn crate::frames::FrameSource {
         &*self.p.frames
     }
+    /// A picture of Hex over a running game.
+    pub fn overlay(&self) -> &dyn crate::OverlaySurface {
+        &*self.p.overlay
+    }
     pub fn stores(&self) -> &[Arc<dyn StoreLocator>] {
         &self.p.stores
     }
@@ -305,6 +310,7 @@ impl Platform {
                     Capability::Shortcuts => self.p.shortcuts.support(),
                     Capability::VendorSetups => self.p.setups.support(),
                     Capability::Frames => self.p.frames.support(),
+                    Capability::Overlay => self.p.overlay.support(),
                 },
             })
             .collect()
@@ -431,6 +437,7 @@ mod tests {
             lan: Arc::new(crate::lan::FakeLan::default()),
             awake: Arc::new(crate::awake::FakeAwake::default()),
             frames: Arc::new(crate::frames::FakeFrames::default()),
+            overlay: Arc::new(crate::surface::FakeSurface::default()),
             shortcuts: Arc::new(Unsupported(Reason::NotImplemented)),
             setups: Arc::new(crate::setups::FakeSetups::default()),
             stores: Vec::new(),

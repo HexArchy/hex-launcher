@@ -1,10 +1,10 @@
 # Hex Launcher add-ons
 
-An add-on is a small package that adds one thing to Hex Launcher: a row on Home, an item in "Manage game" (Управление игрой), a list of
+An add-on is a small package that adds one thing to Hex Launcher: a row on Home, an item in "Manage game", a list of
 games for the library, a colour theme, or a few settings. Add-ons are built to be shared: an author signs them, puts them on any web
 page, and Hex offers the next version to everybody who has them.
 
-Quiet by design: the user sees them in **Settings > Add-ons** (Дополнения) as one row each, with its picture and whether it is on. The row opens the page of the
+Quiet by design: the user sees them in **Settings > Add-ons** as one row each, with its picture and whether it is on. The row opens the page of the
 add-on, which has the switch and says what it does, who made it and what it may do. There is no promotion inside the launcher.
 
 ## Contents
@@ -42,7 +42,7 @@ You need Hex Launcher and a text editor. No build step, no packages, no account.
 4. **Look at it.** On Home go to the last tile (Library) and press Down, or click the arrow that opens the rows.
 5. **Change it.** Open `main.js`, change a title, save. In under a second Hex says it restarted the add-on, and the row is new.
 
-That is the whole cycle: save and look. Two more rows on the add-on's page for developers help when the result is not what you meant:
+That is the whole cycle: save and look. When the result is not what you meant, press the add-on's row under For developers; its menu has:
 
 * **Log**: what the script writes with `hex.log.*` or `console.*`, every error with its line, every call Hex refused, and **every piece of your answers that Hex
   did not take, with the reason**: `home.section: entry 2 (my game): id is "my game": use letters, digits, . _ : and -, up to 64 of them`.
@@ -163,7 +163,7 @@ In [`examples/addons/`](../examples/addons). To try one, copy it out of the repo
 | `main.js ends inside something` | a bracket, a brace or a quote is open to the end of the file, so no line can be named. The part changed last is the first place to look |
 | The row is not on Home | an installed add-on's row is off until the user turns it on in Settings > Look > Home |
 | A tile, a game, a picture or a part of a panel is missing | the Log says which one and why, once for each new mistake. Usually an `id` with spaces or used twice, no `title`, a picture from the web, or more than 30 tiles. A library game is also dropped when Hex does not open its `launch`; a tile stays and only loses it. |
-| "Hex did not open this link" (Hex не открыл эту ссылку) | the `launch` is a store link that does more than show a page, see [Links and programs](#links-and-programs) |
+| "Hex did not open this link" | the `launch` is a store link that does more than show a page, see [Links and programs](#links-and-programs) |
 | `api_version` | a call that came with API 2, and the manifest says 1. Write `"apiVersion": 2`. |
 | `rate_limited` | too many calls; the message says how many are allowed, see [Sandbox and limits](#sandbox-and-limits). Load a list once, not per game. |
 | `there is no handler '...'` | a name Hex does not ask for; the message lists those it does |
@@ -317,7 +317,7 @@ review the permissions, "Allow and turn on".
 ## Publish it
 
 You need the tool `hex-addon` ([above](#the-next-steps)) and a GitHub account; any web space with https does as well. All but `test` can also be done inside
-Hex, on the page of the add-on under For developers: "Make a .hexaddon file" writes the same files into `<your folder>-release`.
+Hex, in the menu of the add-on's row under For developers: "Make a .hexaddon file" writes the same files into `<your folder>-release`.
 
 1. **Your key, once in your life as an author.**
 
@@ -421,7 +421,7 @@ A package is a **folder** or a **`.hexaddon` file** (a zip with `hexaddon.json` 
 Allowed files: `.js`, `.json`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.txt`, `.md`. Anything else (exe, dll, wasm, bat, ps1, lnk, svg,
 html) refuses the whole package: **add-ons carry no native code**. A file with an allowed name and the content of a program or an archive is
 refused too. When Hex reads or packs a **folder** it skips development files (`.ts`, `.map`, `jsconfig.json`, `tsconfig.json`,
-`package.json`, `package-lock.json`, the schema, `node_modules`), finished packages (`.hexaddon`, `.sha256`) and everything that starts with
+`package.json`, `package-lock.json`, `hexaddon.test.json`, `hexaddon.handover.json`, the schema, `node_modules`), finished packages (`.hexaddon`, `.sha256`) and everything that starts with
 `.`. In a `.hexaddon` file the ones of an allowed type are left out as well, so a signature must not name them (`hex-addon` never does); one with a `.ts` or `.map` is refused.
 
 Limits: 200 files, 2 MB per file, 8 MB in total, folders up to 6 deep, manifest up to 64 KB, entry script up to 512 KB, no `..` or absolute
@@ -544,7 +544,7 @@ kept apart, because they are different things to the user:
 
 ```
 steam://store   steam://store/<id>   steam://nav/games   steam://nav/library   steam://nav/downloads   steam://nav/media
-steam://nav/games/details/<id>   steam://nav/library/app/<id>   steam://nav/games/grid   steam://nav/games/list
+steam://nav/games/details   steam://nav/games/details/<id>   steam://nav/library/app/<id>   steam://nav/games/grid   steam://nav/games/list
 com.epicgames.launcher://store   com.epicgames.launcher://store/<language>   .../p/<name>   .../product/<name>   .../product/<name>/home
 goggalaxy://openGameView/<id>
 ```
@@ -623,7 +623,7 @@ Add-on code runs in a Worker; the global `hex` is all it has. A call returns a P
 | `hex.refresh()` | | asks Hex to request your rows, games and stores again; a burst of 3, then one per 10 s (API 2) |
 | `hex.permissions.list()` / `has(name)` | | what the user has granted (API 2) |
 | `hex.games.get(id)` | `games.read` | one game or `null` (API 2) |
-| `hex.on(name, handler)` | | `home.section`, `game.action`, `library.games`, `tile.activate`, `provider.library`, `provider.launch`, `provider.art`, `provider.storeData`, `game.panel`, `store.data`, `metadata.get`, `launch.before`, `launch.after`, `command.run`, `task.run`, and `store.library`, `store.launch`, `store.install`, `store.update`, `store.uninstall`, `store.pause`, `store.resume`, `store.cancel`, `store.move`, `store.downloads`. One handler per name, another name throws. The handler may be async; it gets one object (with `lang`, except `tile.activate` and `game.action`) and returns plain JSON. |
+| `hex.on(name, handler)` | | `home.section`, `game.action`, `library.games`, `tile.activate`, `provider.library`, `provider.launch`, `provider.art`, `provider.storeData`, `game.panel`, `store.data`, `metadata.get`, `launch.before`, `launch.after`, `command.run`, `task.run`, and `store.library`, `store.launch`, `store.install`, `store.update`, `store.uninstall`, `store.pause`, `store.resume`, `store.cancel`, `store.move`, `store.downloads`. One handler per name, another name throws. The handler may be async; it gets one object (with `lang`) and returns plain JSON. |
 | `hex.i18n.t(key, vars?)` | | text from the add-on's own language files in the UI language, see [Localisation](#localisation); `hex.i18n.lang` is the language of Hex (`en`, `ru`, `de`, `fr`, `es`, `pt-BR`, `pl`, `tr`, `uk`, `zh-CN`, `ja`, `ko`). Both use `en` until Hex has asked a handler something: requests carry the language, events do not |
 | `hex.settings.get()` | | current values of the declared settings (defaults filled in) |
 | `hex.storage.get(key, fallback?)` | `storage` | value, else `fallback` (API 2), else `null` |
@@ -638,7 +638,7 @@ Storage quotas per add-on: 128 keys, 32 KB per value, 256 KB in total. It is del
 
 `hex.net.fetch`: https only, port 443, no credentials in the url, the host must match a granted `net:` rule exactly (a leading `*.` matches
 sub-domains, not the domain itself), never an IP address or a local name, and the name must not resolve to a private address. GET or POST;
-body up to 16 KB (POST only); headers limited to `Accept`, `Accept-Language`, `Content-Type`, `Authorization`, `X-Api-Key`, `If-None-Match`
+body up to 16 KB (POST only); up to 8 headers, only `Accept`, `Accept-Language`, `Content-Type`, `Authorization`, `X-Api-Key`, `If-None-Match`
 (values up to 512 characters). The url has up to 1024 characters. **Redirects are not followed** (the 3xx answer is returned), the answer is
 cut at 512 KB, the request may take 12 s. A url the rules do not allow fails with `net_denied`, no granted `net:` permission at all with
 `denied`, a wrong method, header or body with `bad_params`, a request that did not get through with `failed`. A status like 404 is an
@@ -715,7 +715,7 @@ Values are validated by the host on every change; the add-on reads them with `he
 <folder> --theme` starts one.
 
 A theme sets at least one of them; the channels are separated by one space. Anything else (other names, `url(...)`, `;`, `{}`, other
-formats) makes the manifest invalid. The user picks an add-on theme in Settings > Look (Оформление) > Theme; picking a built-in
+formats) makes the manifest invalid. The user picks an add-on theme in Settings > Look > Theme; picking a built-in
 theme switches it off.
 
 ## Replacing an integration
@@ -741,7 +741,7 @@ lives in `crates/hex-addons/src/providers.rs`). An add-on can take over some of 
   permission switches back at once; the host checks all of that on every call, not only when the user clicks.
 * **Fallback.** Each failure (error, bad answer, timeout over 5 s) is answered with the built-in code for that one call: a failing library
   pass keeps the built-in games, a failing launch starts (or installs) the built-in game with the same title. Three failures within ten minutes switch
-  the integration back for good; Settings shows why on the integration's row. A good answer resets the count. A timeout or a crash also counts
+  the integration back for good; the add-on's page says so on its "Replace the built-in …" row. A good answer resets the count. A timeout or a crash also counts
   against the add-on itself, see [Sandbox and limits](#sandbox-and-limits).
 * **Handlers** (the host asks, the add-on answers; everything is sanitised by the host):
   * `provider.library` `{ provider, lang }` -> `{ items: [{ id, title, installed?, subtitle?, art?: { cover, square, hero, logo, icon }, launch? }] }`
@@ -769,7 +769,7 @@ reduced to plain data by the host.
 | manifest (`contributes.`) | handler | what the user gets |
 |---|---|---|
 | `gamePanels: [{id, title}]` | `game.panel` `{ panel, game, action?, lang }` -> UI-kit tree | a block in "Manage game", with the add-on's name |
-| `storeSources: [{id, title, kind: "deals" \| "prices"}]` | `store.data` `{ source, lang }` -> `{ items: [{ id, title, url?, art?, currency?, price?, regular? }] }`, up to 60 | `deals`: a row on Home with your title, price and discount under each tile; off until the user turns it on in Settings > Look > Home (on in developer mode). Pressing a tile opens `url`. `prices`: nothing yet, it is not asked. `url` is a page as in [Links and programs](#links-and-programs), `currency` three capital letters |
+| `storeSources: [{id, title, kind: "deals" \| "prices"}]` | `store.data` `{ source, lang }` -> `{ items: [{ id, title, url?, art?, currency?, price?, regular? }] }`, up to 60 | `deals`: a row on Home with your title, price and discount under each tile; off until the user turns it on in Settings > Look > Home (on in developer mode). Pressing a tile opens `url`. `prices`: nothing yet, it is not asked. `url` is an `https` web page, `currency` three capital letters |
 | `metadata: [{id, title}]` | `metadata.get` `{ provider, game, lang }` -> `{ description, developer, publisher, release, genres, art }` | developer, publisher, release, up to 8 genres and the first 200 characters of the description in "Manage game". `art` is not used yet. Needs `games.read` too |
 | `wallpapers: [{id, name, image}]` | none | entries in Settings > Look > Wallpaper (the image is copied into the wallpapers folder) |
 | `launchHooks: [{id, when: "before" \| "after", timeoutMs}]` | `launch.before` / `launch.after` `{ hook, game, lang }` -> `{ toast? }` | `timeoutMs` 100-3000 (default 1500); "before" hooks share 3 s in total, not counting the time an add-on that is not running yet needs to start (up to 6 s); failures are ignored (a slow one gets a strike). "after" runs right after the start, not when the game ends. Not for games that come from add-ons |
@@ -829,7 +829,7 @@ in a translation, no English, a language Hex does not speak. These are warnings,
 * **Capabilities per call.** All `hex.*` calls go through one gate (`AddonHost::call` in `crates/hex-addons`): add-on exists and is on,
   method known, rate limit, permission declared **and** granted, parameter shape, quota.
 * **Display data is data.** Tiles, games and results are reduced to plain text, an image from the package and a checked launch target.
-  The UI sets text with `textContent`; an add-on cannot inject markup, styles or scripts.
+  Panels use a closed component set. The UI sets text with `textContent`; an add-on cannot inject markup, styles or scripts.
 * **Rate limits** (token buckets, per add-on): 20 calls/s (burst 40), of them 5 writes/s (burst 20), notifications a burst of 3 then 1 per 10 s,
   `hex.refresh` the same, 1 fetch per 2 s (burst 5). Log lines count apart: 20/s (burst 60), what is above is lost.
   So do texts (`hex.i18n.t`): 100/s (burst 400).
@@ -859,7 +859,6 @@ in a translation, no English, a language Hex does not speak. These are warnings,
 * **Overrides are explicit and reversible**: a permission, a warning with a confirmation, a one-click way back, automatic fallback.
 * **Tokens stay in the host.** Add-ons never receive credentials, cookies or sessions of built-in integrations. Results from an addon
   provider are reduced to games, a link, pictures and store items.
-* **Display data is data.** Panels use a closed component set; texts are set as text.
 * **Sandbox frame**: `frame-src 'none'` inside the add-on frame; the launcher's own page may frame only `hexaddon` and the YouTube player of
   trailers (both are tested).
 * **State file.** `addons/state.json` is written atomically (temp file, then rename, previous good copy kept as `state.json.bak`). If it is
@@ -1034,7 +1033,7 @@ A part of the catalogue, under the same signature and the same `serial`. So it c
   stopped version. Files, data and permissions stay, and the user can remove it. A repaired version is offered as always, and the user switches it on.
   Lifting a stop switches nothing on either.
 * **It never goes back.** An older `serial`, a wrong signature or a broken file changes nothing. Without a net the last good list counts.
-* With a catalogue, Hex reads it once a day (sooner after a failed look, see above) when any add-on is on, also for add-ons that are unsigned or have an `updateUrl`. The switch "Look for new versions" stops that too.
+* With a catalogue, Hex reads it once a day (sooner after a failed look, see above) when any add-on is on, also for add-ons that are unsigned or have an `updateUrl`. The switch "Look once a day" stops that too.
 * An add-on that runs from a folder in developer mode is not stopped: that is where its author repairs it.
 * Up to 1000 entries. One broken entry refuses the whole file, and the last good one stays.
 

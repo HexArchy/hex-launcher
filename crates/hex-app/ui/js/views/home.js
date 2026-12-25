@@ -40,7 +40,7 @@ export function mountHome(root) {
   const focusedGame = () => { const e = entries[idx()]; return (e && e.game) || null; };
   function paintName() { ttext.hidden = bigTitle && !state.homeMove && !!focusedGame(); }
   const card = createInfoCard();
-  const peek = h('button', { class: 'peek', type: 'button', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
+  const peek = h('button', { class: 'peek', type: 'button', tabindex: '-1', 'aria-label': t('home.more'), onclick: () => down() }, ico('chevron'));
   const more = h('button', { class: 'hr-open ringable', type: 'button', hidden: true, onclick: () => openRows() }, ico('chevron'), h('span', null, t('hint.rows')));
   const empty = h('div', { class: 'empty-page home-empty', hidden: true });
   // no games yet: what to do about it. The buttons have the focus (Left, Right), Up goes to the top bar
