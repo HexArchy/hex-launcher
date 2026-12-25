@@ -249,6 +249,7 @@ export function mountInput(v) {   // v: the mounted views by name
       if (cmd === 'down') { if (!enterFrom(zi, 1)) leaveZone(); return true; }
       if (cmd === 'accept') { ae.click(); if (ae.closest('.tabs')) leaveZone(); return true; }   // Games, Store: into the section, as LB / RB do
       if (cmd === 'back') { leaveZone(); return true; }
+      if (cmd === 'menu' && ae.closest('#lib-head')) { if (state.sel) v.library.command('menu'); else document.querySelector('#lib-head .cbtn-more').click(); return true; }   // the library's own actions, not those of the marked game
       return false;
     }
     const view = v[state.screen];

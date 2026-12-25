@@ -84,6 +84,7 @@ function drawMain() {
       const show = h('button', { class: 'fs-btn primary', type: 'button', tabindex: '-1', onclick: () => close(true, true) }, (custom && custom.show) || t('sheet.show'));
       node = h('div', { class: 'fs-row buttons' }, show, reset);   // the main one first, as in every dialog
       r.btns = [show, reset];
+      r.btns.forEach((b, j) => b.addEventListener('pointerenter', () => { if (hoverOk()) { f = i; r.sel = j; paintMain(); } }));   // one white button with the mouse too
     } else {
       const val = r.kind === 'toggle' ? h('span', { class: 'sw', 'aria-hidden': 'true' }, h('i')) : h('span', { class: 'fs-val' });
       const prev = h('span', { class: 'fs-arrow', onclick: (e) => { e.stopPropagation(); f = i; r.step(-1); refresh(); } }, ico('chevron'));

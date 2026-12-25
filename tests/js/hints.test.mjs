@@ -63,9 +63,12 @@ test('The menu and the settings say where sound and power are, a deeper page kee
 });
 
 test('Moving a row: the bar has the arrows and "done", nothing about leaving', () => {
-  const at = (cls) => bar({ overlay: 'arrange' }, h('div', { id: 'arrange', class: cls }));
-  assert.deepEqual(at(''), { accept: 'hint.select', menu: 'set.h.move', back: 'hint.back' });
-  assert.deepEqual(at('moving'), { move: 'set.h.move', accept: 'hint.done' });
+  const at = (cls, marked, ...keys) => bar({ overlay: 'arrange' }, h('div', { id: 'arrange', class: cls }, ...keys.map((key) => h('button', { class: key === marked ? 'st-row on' : 'st-row', dataset: { key } }))));
+  const stays = { accept: 'hint.select', back: 'hint.back' }, moves = { ...stays, menu: 'set.h.move' };
+  assert.deepEqual(at('', 'hr-b', 'pin-a', 'hr-a', 'hr-b', 'reset'), moves);
+  assert.deepEqual(at('', 'pin-a', 'pin-a', 'hr-a', 'hr-b', 'reset'), stays, 'nothing to change places with');
+  assert.deepEqual(at('', 'reset', 'pin-a', 'hr-a', 'hr-b', 'reset'), stays);
+  assert.deepEqual(at('moving', 'hr-a', 'hr-a', 'hr-b'), { move: 'set.h.move', accept: 'hint.done' });
 });
 
 test('The search: a controller in the field is told how to get the keyboard back, nothing found has nothing to open', () => {

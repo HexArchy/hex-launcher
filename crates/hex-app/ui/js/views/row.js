@@ -19,7 +19,7 @@ export function createRow({ onPick, onActivate, onMenu }) {
   el.style.setProperty('--small', SMALL);
   // The row slides as ONE layer: a tile sits at i * PITCH plus an offset for its role (before / focused / after), the track moves by -focus * PITCH.
   // So a focus move animates the track and two tiles, not all of them.
-  // Every tile stays in the page: 15 as a rule (HOME_GAMES and the library), 22 with every pin used. The way back to the first one then shows no tile without its picture.
+  // Every tile stays in the page: 12 as a rule (HOME_GAMES and the library), 22 with every pin used. The way back to the first one then shows no tile without its picture.
   let track = null;
   const newTrack = () => { if (track) track.remove(); track = h('div', { class: 'track' }); el.append(track); };
   newTrack();

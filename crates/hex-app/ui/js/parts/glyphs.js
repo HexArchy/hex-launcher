@@ -49,7 +49,7 @@ function padCap(x) {
   const txt = x.txt;
   if (SHAPES[txt]) return svg(40, [el('circle', { cx: 20, cy: 20, r: 17.5, class: 'gl-ring' }), SHAPES[txt]()], 'gl-r');
   if (txt.length === 1) return svg(40, [el('circle', { cx: 20, cy: 20, r: 17.5, class: 'gl-ring' }), label(txt, 20)], 'gl-r');
-  const w = Math.max(48, 17 * txt.length + 22);
+  const w = Math.max(56, 20 * txt.length + 22);
   return svg(w, [el('rect', { x: 1.25, y: 1.25, width: w - 2.5, height: 37.5, rx: 14, class: 'gl-ring' }), label(txt, w / 2)], 'gl-p');
 }
 

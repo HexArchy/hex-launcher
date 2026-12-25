@@ -1744,7 +1744,7 @@ const ru = {
   'hr.title': 'Ряды главной', 'hr.up': 'Наверх',
   'set.cat.home': 'Главная', 'set.cat.homeHint': 'Какие ряды показывать и в каком порядке',
   'set.h.pins': 'Закреплённые игры', 'set.h.noPins': 'Чтобы закрепить игру в начале главной, откройте её меню «…».', 'set.h.rows': 'Ряды под играми',
-  'set.h.intro': 'Эти ряды открываются стрелкой вниз с плитки «Библиотека». Порядок меняют кнопкой меню или мышью.',
+  'set.h.intro': 'Эти ряды открываются стрелкой вниз с плитки «{l}». Порядок меняют кнопкой «{b}» или мышью.',
   'set.h.resetRows': 'Сбросить ряды', 'set.h.resetAll': 'Сбросить ряды и открепить игры', 'set.h.preview': 'Так будет на главной', 'set.h.fromAddon': 'Дополнение',
   'menu.pin': 'Закрепить на главной', 'menu.unpin': 'Открепить с главной', 'menu.pinMove': 'Переместить на главной', 'home.pinned': 'Закреплено в начале главной', 'home.pinsFull': 'Можно закрепить не больше {n} игр',
   'home.moving': 'Двигайте влево и вправо, Enter или A — готово', 'hint.rows': 'Ряды', 'hint.games': 'К играм', 'hint.done': 'Готово',
@@ -1891,7 +1891,7 @@ const ru = {
   'store.menu.ignore': 'Не интересует', 'store.menu.unignore': 'Снова показывать', 'store.ignored': 'Скрыто. Вернуть можно в фильтрах каталога', 'store.unignored': 'Снова показывается',
   'sp.released': 'Вышла {date}', 'sp.soon': 'Скоро выйдет', 'sp.noDate': 'Дата выхода не объявлена', 'sp.soonOn': 'Выйдет {date}', 'sp.noScore': 'Обзоров пока нет', 'sp.liked': '{label}: {p}%',
   'sp.ru': 'Русский', 'sp.ruNone': 'Русского языка нет', 'sp.ruI': 'интерфейс', 'sp.ruV': 'озвучка', 'sp.ruS': 'субтитры',
-  'rel.dlc': 'Дополнения', 'rel.demo': 'Демо-версия', 'rel.similar': 'Похожие игры', 'rel.dev': 'Ещё от {who}', 'rel.loading': 'Ищу дополнения и похожие игры...', 'rel.none': 'Дополнений и похожих игр не найдено',
+  'rel.dlc': 'DLC', 'rel.demo': 'Демо-версия', 'rel.similar': 'Похожие игры', 'rel.dev': 'Ещё от {who}', 'rel.loading': 'Ищу DLC и похожие игры...', 'rel.none': 'DLC и похожих игр не найдено',
   'rel.fail': 'Не удалось загрузить: показано то, что есть', 'sp.hint': 'Вниз: подробности',
   // store extras (0.3)
   'store.importLink': 'Импорт по ссылке', 'store.importLinkTitle': 'Импорт списка желаемого по ссылке', 'store.importLinkHint': 'Вставьте ссылку на профиль Steam, SteamID или имя из адреса профиля. Список должен быть открыт для всех. Входить в аккаунт не нужно.', 'store.importDo': 'Импортировать',
@@ -2254,7 +2254,7 @@ const ru = {
   'sv.e.changed': 'Файлы менялись во время копирования. Попробуйте ещё раз', 'sv.e.damaged': 'Эта копия повреждена, восстановить её нельзя', 'sv.e.running': 'Сначала закройте игру', 'sv.e.unfinished': 'Восстановление прервалось. Закройте игру и откройте этот экран снова',
   'sv.e.busy': 'Hex ещё работает с сохранениями', 'sv.e.io': 'Не вышло прочитать или записать файлы',
   'set.d.saves': 'Копировать сохранения после игры', 'set.d.savesHint': 'Для всех игр. Для одной игры: «Управление игрой», «Сохранения»',
-  'mg.addons': 'Дополнения',
+  'mg.addons': 'Дополнения Hex',
 
   // system menu (js/parts/couch.js)
   'couch.title': 'Звук и питание', 'hint.system': 'Звук и питание', 'hint.mute': 'Звук вкл/выкл', 'couch.volume': 'Громкость', 'couch.muted': 'Без звука', 'couch.output': 'Куда выводить звук',
@@ -2329,7 +2329,7 @@ const en = {
   'hr.title': 'Home rows', 'hr.up': 'Back up',
   'set.cat.home': 'Home', 'set.cat.homeHint': 'Which rows to show and in what order',
   'set.h.pins': 'Pinned games', 'set.h.noPins': 'To pin a game to the front of Home, open its "…" menu.', 'set.h.rows': 'Rows under the games',
-  'set.h.intro': 'These rows open with Down from the Library tile. Change their order with the menu button or the mouse.',
+  'set.h.intro': 'These rows open with Down from the {l} tile. Change their order with the "{b}" button or the mouse.',
   'set.h.resetRows': 'Reset the rows', 'set.h.resetAll': 'Reset the rows and unpin all games', 'set.h.preview': 'How Home will look', 'set.h.fromAddon': 'Add-on',
   'menu.pin': 'Pin to Home', 'menu.unpin': 'Unpin from Home', 'menu.pinMove': 'Move on Home', 'home.pinned': 'Pinned to the front of Home', 'home.pinsFull': 'You can pin up to {n} games',
   'home.moving': 'Move left and right, Enter or A when done', 'hint.rows': 'Rows', 'hint.games': 'To games', 'hint.done': 'Done',
@@ -2471,7 +2471,7 @@ const en = {
   'store.menu.ignore': 'Not interested', 'store.menu.unignore': 'Show again', 'store.ignored': 'Hidden. You can bring it back in the catalog filters', 'store.unignored': 'Shown again',
   'sp.released': 'Released {date}', 'sp.soon': 'Coming soon', 'sp.noDate': 'Release date not announced', 'sp.soonOn': 'Out {date}', 'sp.noScore': 'No reviews yet', 'sp.liked': '{label}: {p}%',
   'sp.ru': 'Russian', 'sp.ruNone': 'No Russian', 'sp.ruI': 'interface', 'sp.ruV': 'voice-over', 'sp.ruS': 'subtitles',
-  'rel.dlc': 'Add-ons', 'rel.demo': 'Demo', 'rel.similar': 'Similar games', 'rel.dev': 'More from {who}', 'rel.loading': 'Looking for add-ons and similar games...', 'rel.none': 'No add-ons or similar games found',
+  'rel.dlc': 'DLC', 'rel.demo': 'Demo', 'rel.similar': 'Similar games', 'rel.dev': 'More from {who}', 'rel.loading': 'Looking for DLC and similar games...', 'rel.none': 'No DLC or similar games found',
   'rel.fail': 'Could not load: showing what is there', 'sp.hint': 'Down: details',
   // store extras (0.3)
   'store.importLink': 'Import by link', 'store.importLinkTitle': 'Import a wishlist by link', 'store.importLinkHint': 'Paste a Steam profile link, a SteamID or the name from the profile address. The list must be public. No sign-in needed.', 'store.importDo': 'Import',
@@ -2836,7 +2836,7 @@ const en = {
   'sv.e.changed': 'The files changed while they were copied. Try again', 'sv.e.damaged': 'This backup is damaged and cannot be restored', 'sv.e.running': 'Close the game first', 'sv.e.unfinished': 'The restore was interrupted. Close the game and open this screen again',
   'sv.e.busy': 'Hex is still working on saves', 'sv.e.io': 'The files could not be read or written',
   'set.d.saves': 'Back up saves after playing', 'set.d.savesHint': 'For all games. For a single game: Manage game, Saves',
-  'mg.addons': 'Add-ons',
+  'mg.addons': 'Hex add-ons',
 
   'couch.title': 'Sound and power', 'hint.system': 'Sound and power', 'hint.mute': 'Mute', 'couch.volume': 'Volume', 'couch.muted': 'Muted', 'couch.output': 'Sound output',
   'couch.sleep': 'Sleep', 'couch.restart': 'Restart', 'couch.shutdown': 'Shut down', 'couch.exit': 'Exit Hex Launcher',

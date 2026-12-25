@@ -1,11 +1,12 @@
 // Downloads (overlay): what is being downloaded, updated or moved now, what waits, what ended. Rows are patched in place, so the
 // focus stays while the numbers move. Enter opens the actions the store really supports, and so does the menu key; on a failed row Enter does the one that helps.
 import { h, ico } from '../dom.js';
-import { api, imgUrl } from '../ipc.js';
+import { api } from '../ipc.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
 import { t } from '../i18n.js';
 import { sourceApp } from '../util.js';
 import { createRows } from '../parts/rows.js';
+import { rowPicture, onLostPicture } from '../parts/art.js';
 import { lostRows } from '../parts/lost.js';
 import { emptyPage } from '../parts/empty.js';
 import { allDownloads, describe, progressText, downloadMenu, retryAction, isBusy, readDownloads, reloadStores, updatable, updateAll } from '../downloads.js';
@@ -24,17 +25,11 @@ export function mountDownloads(root) {
     const to = state.downloadsFrom;
     set({ overlay: to && to.overlay, overlayAt: to && to.at, settingsPage: to && to.overlay === 'settings' ? 'downloads' : null });
   };
-  // the game's own picture; one that does not load gives its place to the launcher's mark
-  const noPic = new Set();
-  const picture = (d) => {
-    const g = !d.own && !d.store && gameById(d.id), p = g && (g.square || g.icon || g.cover), src = p ? imgUrl(p, 160) : null;
-    return src && !noPic.has(src) ? { thumb: src, shape: 'game' } : {};
-  };
-  list.addEventListener('error', (e) => { if (e.target.matches?.('.st-thumb')) { noPic.add(e.target.getAttribute('src')); render(); } }, true);
+  onLostPicture(list, () => render());
 
   function row(d, sec) {
     const key = sec + d.id;
-    const r = { key, kind: 'action', lead: d.store ? 'addon' : d.source, label: d.title, desc: describe(d), ...picture(d) };
+    const r = { key, kind: 'action', lead: d.store ? 'addon' : d.source, label: d.title, desc: describe(d), ...rowPicture(!d.own && !d.store && gameById(d.id)) };
     const asks = !d.store && state.prompts.find((p) => p.source === d.source && (p.id === d.id || (!p.id && d.wait === 'yourAnswer')));
     if (asks) return { ...r, desc: promptTitle(asks.kind, asks.source), value: showLabel(asks), run: () => showPrompt(asks) };
     if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, chev: !a.label, opens: a.opens, run: () => a.run(rl.el(key)), more: a.more && (() => a.more(rl.el(key))) } : r; }

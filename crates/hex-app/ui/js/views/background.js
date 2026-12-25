@@ -115,7 +115,11 @@ export function mountBackground(root) {
       void layer.offsetWidth;   // commit opacity 0 so the fade-in runs
       if (!slow && !calm) for (const c of [...root.children]) if (c !== layer && c !== wall) c.classList.add('out');   // the previous art drifts the other way
       layer.classList.add('in');
-      setTimeout(() => { for (const c of [...root.children]) if (c !== latest && c !== wall) c.remove(); layer.classList.add('rest'); }, slow ? DISSOLVE_MS + 150 : 760);   // only the newest layer survives
+      setTimeout(() => {   // it covers what lies under it now; a newer layer over it may still be fading in
+        if (!layer.isConnected) return;
+        for (const c of [...root.children]) { if (c === layer) break; if (c !== wall) c.remove(); }
+        layer.classList.add('rest');
+      }, slow ? DISSOLVE_MS + 150 : 760);
     };
     const fallback = async () => {
       const onStore = state.screen === 'store' || state.screen === 'storepage';   // store art has no portrait cover, so no floating tile

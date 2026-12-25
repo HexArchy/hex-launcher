@@ -265,7 +265,7 @@ ui:set.cat.homeHint e7f0ec
 ui:set.h.pins 3c8c21
 ui:set.h.noPins e85fdf
 ui:set.h.rows a43ad3
-ui:set.h.intro 872548
+ui:set.h.intro 40b0ad
 ui:set.h.resetRows 7514bb
 ui:set.h.resetAll efcfde
 ui:set.h.preview 747f3c
@@ -662,12 +662,12 @@ ui:sp.ruNone 28181d
 ui:sp.ruI c796d3
 ui:sp.ruV 7b1b92
 ui:sp.ruS 74fc0b
-ui:rel.dlc ccfc53
+ui:rel.dlc d3387a
 ui:rel.demo 8a2cc0
 ui:rel.similar 820a26
 ui:rel.dev be255e
-ui:rel.loading 4677a5
-ui:rel.none 37b9ce
+ui:rel.loading dd24ac
+ui:rel.none 36a036
 ui:rel.fail ba2691
 ui:sp.hint 65337d
 ui:store.importLink 02c404
@@ -1752,9 +1752,9 @@ ui:sv.e.busy b6584f
 ui:sv.e.io 69e9ae
 ui:set.d.saves 523c3e
 ui:set.d.savesHint 00dd44
-ui:mg.addons ccfc53
 ui:couch.title c6708c
 ui:hint.system c6708c
+ui:mg.addons c84d94
 ui:hint.mute 8dd685
 ui:couch.volume b10fb9
 ui:couch.muted 2346f2
