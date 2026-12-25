@@ -151,9 +151,9 @@ pub fn expect(app: &AppHandle, source: Source, game: Option<&str>, why: Why) {
     run(app);
 }
 
-/// The launch screen gave up on a store's window: the wait goes on here.
-pub fn after_launch(app: &AppHandle, id: &str) {
-    if let Some(s) = source_of(id) {
+/// The launch screen gave up on a store's window: the wait goes on here. `client`: whose window that was, when it is known.
+pub fn after_launch(app: &AppHandle, id: &str, client: Option<Source>) {
+    if let Some(s) = client.or_else(|| source_of(id)) {
         expect(app, s, Some(id), Why::Play);
     }
 }
@@ -461,6 +461,7 @@ pub fn prompt_dismiss(app: AppHandle, source: Source) {
 }
 
 /// What the launch screen needs to know about the store of the game it starts.
+#[derive(Default)]
 pub struct LaunchEyes {
     source: Option<Source>,
     console: Option<steamtasks::Console>,
@@ -472,6 +473,11 @@ pub struct LaunchEyes {
     open: Vec<(u64, Role)>,
     /// Every window the store had since the launch began.
     pub known: HashSet<u64>,
+    /// The clients of all stores that run, and since when each of their windows is there (`None`: from before the launch).
+    clients: HashMap<u32, Source>,
+    came: HashMap<u64, Option<Instant>>,
+    looked: bool,
+    waits: Vec<(u64, Source, Instant)>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -483,6 +489,8 @@ pub struct Seen {
 
 /// An installer's box that stays this long wants something (or takes so long that the user should see it).
 const INSTALLER_STAYS: Duration = Duration::from_secs(8);
+/// Smaller than this it is a splash or a note, nothing to sign in to.
+const LEAST_WINDOW: (i32, i32) = (300, 200);
 
 impl LaunchEyes {
     pub fn new(app: &AppHandle, id: &str) -> LaunchEyes {
@@ -492,7 +500,36 @@ impl LaunchEyes {
         let console = root.zip(appid).map(|(r, a)| steamtasks::Console::new(&r, a));
         let vague = source.filter(|_| windows().support() != Support::Full);
         let before = vague.map(|s| store_windows(windows(), s, &windows().procs()).0.iter().map(|(w, _)| w.id).collect());
-        LaunchEyes { source, console, asked: None, installers: HashMap::new(), before, last: Seen::default(), open: Vec::new(), known: HashSet::new() }
+        LaunchEyes { source, console, before, ..LaunchEyes::default() }
+    }
+
+    /// The store whose client this process is, as of the last look.
+    pub fn client(&self, pid: u32) -> Option<Source> {
+        self.clients.get(&pid).copied()
+    }
+
+    /// A window that a client opened for this launch and that has been there for so long. Steam's never count: its questions are known
+    /// from its log.
+    pub fn stays(&self, now: Instant, hold: Duration) -> Option<(u64, Source)> {
+        self.waits.iter().find(|(.., since)| now.duration_since(*since) >= hold).map(|(id, s, _)| (*id, *s))
+    }
+
+    fn see_clients(&mut self, now: Instant, w: &dyn ClientWindows, procs: &[ClientProc]) {
+        self.clients = procs.iter().filter_map(|p| Some((p.info.pid, who::client_of(p)?))).collect();
+        let pids: Vec<u32> = self.clients.iter().filter(|(_, s)| **s != Source::Steam).map(|(p, _)| *p).collect();
+        let list = if pids.is_empty() { Vec::new() } else { w.windows(&pids) };
+        self.came.retain(|id, _| list.iter().any(|x| x.id == *id));
+        let first = !std::mem::replace(&mut self.looked, true);
+        self.waits.clear();
+        for x in &list {
+            let since = self.came.entry(x.id).or_insert((!first).then_some(now));
+            if x.minimised || x.width < LEAST_WINDOW.0 || x.height < LEAST_WINDOW.1 {
+                // the time counts from when the user could see it
+                *since = since.map(|_| now);
+            } else if let (Some(at), Some(s)) = (*since, self.clients.get(&x.pid)) {
+                self.waits.push((x.id, *s, at));
+            }
+        }
     }
 
     /// This question is not over: its window is there, and Steam still waits for the answer.
@@ -508,6 +545,10 @@ impl LaunchEyes {
         let (list, _) = store_windows(w, source, procs);
         self.open = list.iter().map(|(w, r)| (w.id, *r)).collect();
         self.known.extend(list.iter().map(|(w, _)| w.id));
+        // where the system does not tell the windows apart well enough, none is lifted for its age
+        if w.support() == Support::Full {
+            self.see_clients(now, w, procs);
+        }
         let task = self.console.as_mut().and_then(steamtasks::Console::waiting);
         self.last = Seen { window: self.choose(now, &list, task), permission: w.permission_asked(procs) };
         self.last
@@ -560,16 +601,38 @@ mod tests {
     }
 
     fn eyes(before: Option<Vec<u64>>) -> LaunchEyes {
-        LaunchEyes {
-            source: Some(Source::Steam),
-            console: None,
-            asked: None,
-            installers: HashMap::new(),
-            before,
-            last: Seen::default(),
-            open: Vec::new(),
-            known: HashSet::new(),
-        }
+        LaunchEyes { source: Some(Source::Steam), before, ..LaunchEyes::default() }
+    }
+
+    /// GTA V from Steam: Rockstar's launcher asks for the sign-in, and its window may come up under the launch screen without the foreground.
+    #[test]
+    fn a_client_window_that_came_with_the_launch_and_stays_is_found_whoevers_game_it_is() {
+        let t0 = Instant::now();
+        let (at, hold) = (|s| t0 + Duration::from_secs(s), Duration::from_secs(20));
+        let f = FakeWindows::default();
+        let procs = [
+            proc(1, 0, r"C:\Steam\steam.exe"),
+            proc(2, 1, r"C:\Program Files\Rockstar Games\Launcher\Launcher.exe"),
+            proc(3, 0, r"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe"),
+        ];
+        // Epic's window was open before, Steam's box is no question
+        f.state().windows = vec![win(30, 3, 0.4)];
+        let mut e = eyes(None);
+        e.see_clients(at(0), &f, &procs);
+        assert_eq!((e.client(2), e.client(9)), (Some(Source::Rockstar), None));
+        f.state().windows = vec![win(10, 1, 0.1), win(20, 2, 0.3), win(30, 3, 0.4)];
+        e.see_clients(at(5), &f, &procs);
+        assert_eq!(e.stays(at(24), hold), None, "it may go by itself");
+        // back in the tray for a moment: a new wait
+        f.state().windows[1].minimised = true;
+        e.see_clients(at(20), &f, &procs);
+        f.state().windows[1].minimised = false;
+        e.see_clients(at(21), &f, &procs);
+        assert_eq!(e.stays(at(26), hold), None);
+        assert_eq!(e.stays(at(40), hold), Some((20, Source::Rockstar)));
+        f.state().windows.retain(|w| w.id != 20);
+        e.see_clients(at(41), &f, &procs);
+        assert_eq!(e.stays(at(99), hold), None);
     }
 
     #[test]
