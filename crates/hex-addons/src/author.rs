@@ -5,13 +5,45 @@ use crate::registry::{Release, UpdateFile, FORMAT};
 use crate::sign::{sha256_hex, AuthorKey, Handover, HANDOVER_FILE, SIGNATURE_FILE};
 use std::path::{Path, PathBuf};
 
-const TEMPLATE_MANIFEST: &str = include_str!("../../../sdk/template/hexaddon.json");
-/// `new --theme`: colours only, so there is no script and no types.
-const TEMPLATE_THEME: &str = include_str!("../../../sdk/theme.json");
-const TEMPLATE_MAIN: &str = include_str!("../../../sdk/template/main.js");
-const TEMPLATE_JSCONFIG: &str = include_str!("../../../sdk/template/jsconfig.json");
+/// What `hex-addon new --template` starts with. Each of them passes the check and the test as it is.
+pub struct Template {
+    pub name: &'static str,
+    pub about: &'static str,
+    manifest: &'static str,
+    /// `None`: colours only, so there is no script and no types.
+    main: Option<&'static str>,
+    /// The made-up web of `hex-addon test`.
+    test: Option<&'static str>,
+}
+
+macro_rules! template {
+    ($name:literal, $about:literal, $main:expr, $test:expr) => {
+        Template { name: $name, about: $about, manifest: include_str!(concat!("../../../sdk/templates/", $name, "/hexaddon.json")), main: $main, test: $test }
+    };
+}
+
+pub const TEMPLATES: [Template; 6] = [
+    template!("row", "a row on Home", Some(include_str!("../../../sdk/templates/row/main.js")), None),
+    template!("panel", "a block with buttons in Manage game", Some(include_str!("../../../sdk/templates/panel/main.js")), None),
+    template!("action", "an item in Manage game, and a button in Settings", Some(include_str!("../../../sdk/templates/action/main.js")), None),
+    template!(
+        "store",
+        "a store with downloads, on a web service",
+        Some(include_str!("../../../sdk/templates/store/main.js")),
+        Some(include_str!("../../../sdk/templates/store/hexaddon.test.json"))
+    ),
+    template!(
+        "task",
+        "looks something up every hour and tells what is new",
+        Some(include_str!("../../../sdk/templates/task/main.js")),
+        Some(include_str!("../../../sdk/templates/task/hexaddon.test.json"))
+    ),
+    template!("theme", "a colour theme, without a script", None, None),
+];
+
+const JSCONFIG: &str = include_str!("../../../sdk/jsconfig.json");
 const TYPES: &str = include_str!("../../../sdk/hexaddon.d.ts");
-const SCHEMA: &str = include_str!("../../../sdk/hexaddon.schema.json");
+pub(crate) const SCHEMA: &str = include_str!("../../../sdk/hexaddon.schema.json");
 
 /// Where the key of this computer's author lies: one place for Hex and for `hex-addon`.
 pub fn key_file(home: &Path) -> PathBuf {
@@ -56,28 +88,24 @@ pub fn id_for(name: &str) -> String {
 }
 
 /// Writes a new add-on into a folder that is new or empty.
-pub fn create_project(dir: &Path, name: &str, id: &str, author: Option<&str>, theme: bool) -> Result<(), String> {
+pub fn create_project(dir: &Path, name: &str, id: &str, author: Option<&str>, template: &str) -> Result<(), String> {
+    let t = TEMPLATES.iter().find(|t| t.name == template).ok_or_else(|| {
+        let names = TEMPLATES.map(|t| t.name);
+        format!("there is no template \"{template}\". {}", crate::lint::near(template, names).unwrap_or_else(|| format!("There is {}.", names.join(", "))))
+    })?;
     if dir.exists() && std::fs::read_dir(dir).map_err(|e| e.to_string())?.next().is_some() {
         return Err("the folder is not empty".into());
     }
     let quoted = |s: &str| serde_json::to_string(s).map_err(|e| e.to_string());
-    let template = if theme { TEMPLATE_THEME } else { TEMPLATE_MANIFEST };
-    let mut manifest = template.replace("dev.example.my-addon", id).replace("\"My add-on\"", &quoted(name)?);
+    let mut manifest = t.manifest.replace("dev.example.my-addon", id).replace("\"My add-on\"", &quoted(name)?);
     if let Some(a) = author {
         manifest = manifest.replace("\"Your name\"", &quoted(a)?);
     }
     crate::Manifest::parse(&manifest).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    for (file, text) in [
-        ("hexaddon.json", manifest.as_str()),
-        ("main.js", TEMPLATE_MAIN),
-        ("jsconfig.json", TEMPLATE_JSCONFIG),
-        ("hexaddon.d.ts", TYPES),
-        ("hexaddon.schema.json", SCHEMA),
-    ] {
-        if theme && !file.ends_with(".json") || theme && file == "jsconfig.json" {
-            continue;
-        }
+    let script = t.main.map(|_| [("jsconfig.json", JSCONFIG), ("hexaddon.d.ts", TYPES)]);
+    let files = [("hexaddon.json", manifest.as_str()), ("hexaddon.schema.json", SCHEMA)].into_iter().chain(t.main.map(|m| ("main.js", m)));
+    for (file, text) in files.chain(t.test.map(|x| (package::TEST_FILE, x))).chain(script.into_iter().flatten()) {
         std::fs::write(dir.join(file), text).map_err(|e| e.to_string())?;
     }
     Ok(())

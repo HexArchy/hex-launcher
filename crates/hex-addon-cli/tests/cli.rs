@@ -156,12 +156,11 @@ fn pack_tests_first() {
         .output()
         .unwrap();
     assert!(o.status.success() && String::from_utf8_lossy(&o.stdout).contains("Not tested"), "{o:?}");
-    if Command::new("node").arg("--version").output().is_err() {
-        eprintln!("skipped: no Node.js here");
+    if !node() {
         return;
     }
     let (code, text) = run(d, &["pack", "hello", "--unsigned"], None);
-    assert!(code == 0 && text.contains("answered home.section"), "{text}");
+    assert!(code == 0 && text.contains("home.section (hello): 2 tiles"), "{text}");
     std::fs::write(d.join("hello/main.js"), "hex.on('home.section', () => nope);").unwrap();
     let (code, text) = run(d, &["pack", "hello", "--unsigned", "--out", "bad"], None);
     assert!(code == 1 && text.contains("nope is not defined") && text.contains("--no-test"), "{text}");
@@ -179,17 +178,138 @@ fn pack_tests_first() {
     assert!(!text.contains("sees the key"), "{text}");
 }
 
+/// Is Node.js here? The build servers of Hex have it, so there it must be.
+fn node() -> bool {
+    let here = Command::new("node").arg("--version").output().is_ok();
+    assert!(here || std::env::var_os("CI").is_none(), "no Node.js on the build server: the add-ons would go untested");
+    if !here {
+        eprintln!("skipped: no Node.js here");
+    }
+    here
+}
+
+fn has(text: &str, needles: &[&str]) {
+    for n in needles {
+        assert!(text.contains(n), "{n:?} in\n{text}");
+    }
+}
+
+/// Every sample of the repository and every template answers all it promises, in the gate of Hex, without a word of blame.
+#[test]
+fn samples_and_templates_run() {
+    let t = dir("samples");
+    let d = t.0.as_path();
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut all: Vec<PathBuf> = std::fs::read_dir(base.join("examples/addons")).unwrap().flatten().map(|e| e.path()).collect();
+    for k in std::fs::read_dir(base.join("sdk/templates")).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()) {
+        let (code, text) = run(d, &["new", &k, "--template", &k], None);
+        assert!(code == 0 && d.join(&k).join("hexaddon.schema.json").exists(), "{text}");
+        assert_eq!(d.join(&k).join("hexaddon.d.ts").exists(), k != "theme");
+        all.push(d.join(k));
+    }
+    assert!(all.len() > 12, "{all:?}");
+    if !node() {
+        return;
+    }
+    // one after the other they take a while, and two runs never share a folder
+    std::thread::scope(|s| {
+        for part in all.chunks(4) {
+            s.spawn(move || {
+                for a in part {
+                    let (code, text) = run(d, &["test", a.to_str().unwrap()], None);
+                    assert!(code == 0 && text.contains("It answers everything it promises.\n") && !text.contains("warning"), "{a:?}\n{text}");
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn the_folder_may_be_left_out() {
+    let t = dir("here");
+    let d = t.0.as_path();
+    assert_eq!(run(d, &["new", "x", "--template", "theme"], None).0, 0);
+    has(&run(&d.join("x"), &["check"], None).1, &["Nothing to repair"]);
+    has(&run(&d.join("x"), &["pack", "--unsigned"], None).1, &["x-release", "dev.example is a placeholder"]);
+    let (code, text) = run(d, &["pack"], None);
+    assert_eq!(code, 2);
+    has(&text, &["name the folder", "hex-addon pack [<folder>]"]);
+    has(&run(d, &["tset", "x"], None).1, &["Did you mean \"test\"?"]);
+    has(&run(d, &["check", "x", "--set", "a=b"], None).1, &["this command has no --set", "hex-addon check"]);
+    has(&run(d, &["test", "x", "--lng", "de"], None).1, &["Did you mean --lang?"]);
+    has(&run(d, &["new", "y", "--template", "stor"], None).1, &["Did you mean \"store\"?"]);
+    has(&run(d, &["--version"], None).1, &[env!("CARGO_PKG_VERSION")]);
+}
+
+#[test]
+fn a_mistake_has_a_line() {
+    let t = dir("line");
+    let d = t.0.as_path();
+    assert_eq!(run(d, &["new", "x"], None).0, 0);
+    change(&d.join("x/hexaddon.json"), "\"home.sections\"", "\"home.section\"");
+    change(&d.join("x/hexaddon.json"), "\"title\": \"Hello\"", "\"titel\": \"Hello\"");
+    has(
+        &run(d, &["check", "x"], None).1,
+        &["hexaddon.json:10 > permissions", "home.sections", "hexaddon.json:12 > contributes.homeSections.0.titel", "\"title\""],
+    );
+}
+
+/// What the gate of Hex and its sanitisers say about answers is said here in the same words.
+#[test]
+fn the_test_shows_what_hex_makes_of_the_answers() {
+    if !node() {
+        return;
+    }
+    let t = dir("shows");
+    let d = t.0.as_path();
+    assert_eq!(run(d, &["new", "x", "--template", "store"], None).0, 0);
+    let test = d.join("x/hexaddon.test.json");
+    let good = std::fs::read_to_string(&test).unwrap();
+    // a new user owns nothing yet: that is no mistake
+    std::fs::write(&test, r#"{ "settings": { "token": "a" }, "web": { "/games": { "games": [] } } }"#).unwrap();
+    let (code, text) = run(d, &["test", "x"], None);
+    assert_eq!(code, 0, "{text}");
+    has(&text, &["no game: an empty list", "a store without games"]);
+    // an entry that is lost is one, and says why
+    std::fs::write(&test, good.replace("\"id\": \"river\"", "\"id\": \"the river\"")).unwrap();
+    let (code, text) = run(d, &["test", "x"], None);
+    assert_eq!(code, 1, "{text}");
+    has(&text, &["1 game: Stone Garden", "entry 2 (the river): id is \"the river\": use letters"]);
+    // the made-up web says what it does not have
+    std::fs::write(&test, good.replace("\"POST /install\": {},", "")).unwrap();
+    has(&run(d, &["test", "x"], None).1, &["/v1/install -> no answer: nothing in \"web\" fits. Add \"/v1/install\"", "store.install: host not found"]);
+    std::fs::write(&test, "{\n  \"web\": {\n    \"/a\": ,\n").unwrap();
+    let (code, text) = run(d, &["test", "x"], None);
+    assert!(code == 2 && text.contains("hexaddon.test.json:3") && !text.contains("SyntaxError"), "{text}");
+    std::fs::write(&test, r#"{ "setings": {} }"#).unwrap();
+    has(&run(d, &["test", "x"], None).1, &["unknown field \"setings\". Did you mean \"settings\"?"]);
+    std::fs::write(&test, &good).unwrap();
+    has(&run(d, &["test", "x", "--set", "tokn=1"], None).1, &["The settings of this add-on: token"]);
+    // it is the author's own file
+    assert_eq!(run(d, &["pack", "x", "--unsigned", "--out", "out"], None).0, 0);
+    let zip = std::fs::read(d.join("out/dev.example.x-0.1.0.hexaddon")).unwrap();
+    assert!(!String::from_utf8_lossy(&zip).contains("hexaddon.test.json"));
+
+    // every error is shown, with its line; a script that hangs is started again
+    assert_eq!(run(d, &["new", "y"], None).0, 0);
+    change(&d.join("y/hexaddon.json"), "\"title\": \"Hello\" }", "\"title\": \"Hello\" }, { \"id\": \"two\", \"title\": \"Two\" }");
+    let code = "hex.on('home.section', ({ section }) => {\n  if (section === 'hello') return missing.x;\n  return [{ id: 'a', title: 'A', art: 'https://x.example.com/a.png' }];\n});\nhex.on('tile.activate', () => ({ text: 'Hi' }));";
+    std::fs::write(d.join("y/main.js"), code).unwrap();
+    let (code, text) = run(d, &["test", "y"], None);
+    assert_eq!(code, 1);
+    has(&text, &["missing is not defined (main.js:2:", "home.section (two): 1 tile: A", "no pictures from the web", "Hex does not know \"text\""]);
+}
+
 #[test]
 fn the_add_on_runs_in_the_sandbox() {
-    if Command::new("node").arg("--version").output().is_err() {
-        eprintln!("skipped: no Node.js here");
+    if !node() {
         return;
     }
     let t = dir("test");
     let d = t.0.as_path();
     assert_eq!(run(d, &["new", "hello"], None).0, 0);
     let (code, text) = run(d, &["test", "hello"], None);
-    assert!(code == 0 && text.contains("answered home.section"), "{text}");
+    assert!(code == 0 && text.contains("home.section (hello): 2 tiles"), "{text}");
     std::fs::write(d.join("hello/main.js"), "hex.on('home.section', () => nope);").unwrap();
     let (code, text) = run(d, &["test", "hello"], None);
     assert!(code == 1 && text.contains("nope is not defined"), "{text}");
@@ -211,5 +331,5 @@ fn the_add_on_runs_in_the_sandbox() {
     assert!(code == 0 && text.contains("in de") && text.contains("without a network: home.section"), "{text}");
     std::fs::write(d.join("hello/main.js"), code_of("other.example.com")).unwrap();
     let (code, text) = run(d, &["test", "hello"], None);
-    assert!(code == 1 && text.contains("other.example.com is not covered"), "{text}");
+    assert!(code == 1 && text.contains("add \"net:other.example.com\" to \"permissions\""), "{text}");
 }

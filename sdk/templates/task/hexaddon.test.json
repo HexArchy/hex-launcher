@@ -1,0 +1,10 @@
+{
+  "web": {
+    "/news": {
+      "inTurn": [
+        { "items": [{ "id": 1, "title": "Old news" }] },
+        { "items": [{ "id": 2, "title": "Season two is here" }, { "id": 1, "title": "Old news" }] }
+      ]
+    }
+  }
+}

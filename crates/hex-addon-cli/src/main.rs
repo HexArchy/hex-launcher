@@ -1,28 +1,34 @@
 //! `hex-addon`: what an author does with an add-on outside Hex. The rules are those of the app itself: this program only calls `hex-addons`.
 
+mod made_up;
+mod trial;
+
 use hex_addons::author::{self, Packed};
 use hex_addons::lint::{self, Level};
 use hex_addons::sign::{self, AuthorKey, Handover, HANDOVER_FILE};
 use hex_addons::stops::{Stop, REASONS};
 use hex_addons::{package, registry};
+use made_up::MadeUp;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use trial::Ran;
 
 const HELP: &str = "hex-addon: make, check, sign and pack add-ons for Hex Launcher
 
-  hex-addon new <folder> [--name <name>] [--id <id>] [--author <name>] [--theme]
-        a new add-on: a row on Home, or with --theme a colour theme without a script
-  hex-addon check <folder>
-        the mistakes Hex would find, and how to repair them
-  hex-addon test <folder> [--lang <language>] [--web <answers.json>]
-        run it in the sandbox of Hex and ask for all it promises (needs Node.js 22 or newer). The web is made up
+  hex-addon new <folder> [--template <template>] [--name <name>] [--id <id>] [--author <name>]
+        a new add-on that works at once. Templates: row (a row on Home, when you name none), panel, action, store, task, theme
+  hex-addon check [<folder>]
+        the mistakes Hex would find, with their line and how to repair them
+  hex-addon test [<folder>] [--set <setting>=<value>] [--lang <language>] [--web <answers.json> | --online]
+        run it in the sandbox of Hex, ask for all it promises and show what Hex makes of the answers (needs Node.js 22 or newer).
+        The web is made up: hexaddon.test.json in the folder, or --web, says what it answers. --online asks the real one
   hex-addon key new [--key <file>]
         your author key, once for all your add-ons. Keep a copy: without it nobody can update them
   hex-addon key show [--key <file>]
         the public key and its short form
   hex-addon key handover <folder> --to <public key> [--key <old key file>]
         from now on this add-on is signed with another key
-  hex-addon pack <folder> [--out <folder>] [--key <file>] [--unsigned] [--web <answers.json>] [--no-test]
+  hex-addon pack [<folder>] [--out <folder>] [--key <file>] [--unsigned] [--no-test]
         the signed .hexaddon file, its .sha256 and the update file, ready to be put on the web. An add-on with a script is
         tested first and not packed when that fails; --no-test leaves it out. With the key in HEX_ADDON_KEY nothing is run
   hex-addon sign <file.hexaddon> [--key <file>]
@@ -37,6 +43,7 @@ const HELP: &str = "hex-addon: make, check, sign and pack add-ons for Hex Launch
   hex-addon catalog sign <catalog.json> [--key <file>]
         writes <catalog.json>.sig
 
+In the folder of an add-on, check, test and pack need no <folder>. hex-addon <command> --help shows one command.
 The key is looked for in --key, then in the variable HEX_ADDON_KEY (the text of the key file, for build servers), then in
 <your home folder>/.hex-addon/author.key.
 ";
@@ -52,7 +59,7 @@ impl Args {
         let mut a = Args { words: Vec::new(), options: Vec::new() };
         while let Some(x) = it.next() {
             match x.strip_prefix("--") {
-                Some(name @ ("unsigned" | "help" | "theme" | "no-test")) => a.options.push((name.into(), None)),
+                Some(name @ ("unsigned" | "help" | "version" | "theme" | "no-test" | "online")) => a.options.push((name.into(), None)),
                 Some(name) => a.options.push((name.into(), Some(it.next().ok_or(format!("--{name} needs a value"))?))),
                 None => a.words.push(x),
             }
@@ -62,17 +69,24 @@ impl Args {
     fn get(&self, name: &str) -> Option<&str> {
         self.options.iter().find(|(n, _)| n == name).and_then(|(_, v)| v.as_deref())
     }
+    fn all(&self, name: &str) -> Vec<&str> {
+        self.options.iter().filter(|(n, _)| n == name).filter_map(|(_, v)| v.as_deref()).collect()
+    }
     fn has(&self, name: &str) -> bool {
         self.options.iter().any(|(n, _)| n == name)
     }
-    fn only(&self, words: usize, options: &[&str]) -> Result<(), String> {
-        if self.words.len() != words {
-            return Err("see hex-addon --help for how this command is written".into());
-        }
+    fn only(&self, options: &[&str]) -> Result<(), String> {
         match self.options.iter().find(|(n, _)| !options.contains(&n.as_str())) {
-            Some((n, _)) => Err(format!("this command has no --{n}")),
+            Some((n, _)) => {
+                let hint = lint::near(n, options.iter().copied()).map(|h| h.replace('"', "").replace("mean ", "mean --")).unwrap_or_default();
+                Err(format!("this command has no --{n}. {hint}\n{}", self.usage()))
+            }
             None => Ok(()),
         }
+    }
+    /// How the command that was meant is written.
+    fn usage(&self) -> String {
+        format!("\n{}", help(&self.words.iter().map(String::as_str).collect::<Vec<_>>()))
     }
 }
 
@@ -93,30 +107,44 @@ fn run(a: &Args) -> Result<bool, String> {
         print!("{}", help(&words));
         return Ok(true);
     }
+    if a.has("version") {
+        println!("hex-addon {}", env!("CARGO_PKG_VERSION"));
+        return Ok(true);
+    }
+    let here = Path::new(".");
+    let words = match words.as_slice() {
+        // whoever stands in the folder of the add-on means that one
+        [w @ ("check" | "test" | "pack")] if here.join(hex_addons::manifest::MANIFEST_FILE).is_file() => vec![*w, "."],
+        w => w.to_vec(),
+    };
     match words.as_slice() {
         [] => {
             print!("{HELP}");
             Ok(false)
         }
-        ["new", dir] => a.only(2, &["name", "id", "author", "theme"]).and_then(|()| new(Path::new(dir), a)),
-        ["check", dir] => a.only(2, &[]).map(|()| check(Path::new(dir), true)),
-        ["test", dir] => a.only(2, &["lang", "web"]).and_then(|()| test(Path::new(dir), a)),
-        ["key", "new"] => a.only(2, &["key"]).and_then(|()| key_new(a)),
+        ["new", dir] => a.only(&["template", "theme", "name", "id", "author"]).and_then(|()| new(Path::new(dir), a)),
+        ["check", dir] => a.only(&[]).map(|()| check(Path::new(dir), true)),
+        ["test", dir] => a.only(&["lang", "web", "set", "online"]).and_then(|()| test(Path::new(dir), a)),
+        ["key", "new"] => a.only(&["key"]).and_then(|()| key_new(a)),
         ["key", "show"] => {
-            a.only(2, &["key"])?;
+            a.only(&["key"])?;
             show_key(&need_key(a)?);
             Ok(true)
         }
-        ["key", "handover", dir] => a.only(3, &["key", "to"]).and_then(|()| handover(Path::new(dir), a)),
-        ["pack", dir] => a.only(2, &["key", "out", "unsigned", "web", "no-test"]).and_then(|()| pack(Path::new(dir), a)),
-        ["sign", file] => a.only(2, &["key"]).and_then(|()| resign(Path::new(file), a)),
-        ["verify", what] => a.only(2, &[]).and_then(|()| verify(Path::new(what))),
-        ["catalog", "check", file] => a.only(3, &[]).and_then(|()| catalog(Path::new(file)).map(|_| true)),
-        ["catalog", "stop", file] => a.only(3, &["id", "below", "author-key", "new-key", "reason"]).and_then(|()| catalog_stop(Path::new(file), a)),
-        ["catalog", "sign", file] => a.only(3, &["key"]).and_then(|()| catalog_sign(Path::new(file), a)),
-        _ => Err(format!("\"{}\" is not a command, or something is missing. See hex-addon --help", words.join(" "))),
+        ["key", "handover", dir] => a.only(&["key", "to"]).and_then(|()| handover(Path::new(dir), a)),
+        ["pack", dir] => a.only(&["key", "out", "unsigned", "web", "set", "online", "no-test"]).and_then(|()| pack(Path::new(dir), a)),
+        ["sign", file] => a.only(&["key"]).and_then(|()| resign(Path::new(file), a)),
+        ["verify", what] => a.only(&[]).and_then(|()| verify(Path::new(what))),
+        ["catalog", "check", file] => a.only(&[]).and_then(|()| catalog(Path::new(file)).map(|_| true)),
+        ["catalog", "stop", file] => a.only(&["id", "below", "author-key", "new-key", "reason"]).and_then(|()| catalog_stop(Path::new(file), a)),
+        ["catalog", "sign", file] => a.only(&["key"]).and_then(|()| catalog_sign(Path::new(file), a)),
+        ["check" | "test" | "pack"] => Err(format!("name the folder of the add-on, or stand in it: there is no hexaddon.json here\n{}", a.usage())),
+        [w, ..] if COMMANDS.contains(w) => Err(format!("this is not how \"{w}\" is written\n{}", a.usage())),
+        [w, ..] => Err(format!("there is no command \"{w}\". {}", lint::near(w, COMMANDS).unwrap_or_else(|| "See hex-addon --help".into()))),
     }
 }
+
+const COMMANDS: [&str; 8] = ["new", "check", "test", "key", "pack", "sign", "verify", "catalog"];
 
 /// The part of the help about one command, or all of it.
 fn help(words: &[&str]) -> String {
@@ -209,22 +237,39 @@ fn handover(dir: &Path, a: &Args) -> Result<bool, String> {
 // ---------------------------------------------------------------- the add-on
 
 fn new(dir: &Path, a: &Args) -> Result<bool, String> {
-    let from_dir = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // `new .`: the folder one stands in has a name, too
+    let whole = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let from_dir = whole.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let name = a.get("name").unwrap_or(&from_dir);
     let id = a.get("id").map_or_else(|| author::id_for(name), str::to_string);
-    author::create_project(dir, name, &id, a.get("author"), a.has("theme"))?;
-    println!("{id} is in {}\nNext: Hex > Settings > Add-ons > For developers > Run from a folder", dir.display());
-    if id.starts_with("dev.example.") {
-        println!("Choose your own \"id\" in hexaddon.json before you publish it: dev.example is a placeholder.");
+    let template = a.get("template").unwrap_or(if a.has("theme") { "theme" } else { "row" });
+    author::create_project(dir, name, &id, a.get("author"), template)?;
+    let about = author::TEMPLATES.iter().find(|t| t.name == template).map_or("", |t| t.about);
+    println!("{id} is in {}: {about}\n", dir.display());
+    if template != "theme" {
+        println!("Try it      hex-addon test {}", dir.display());
+    }
+    println!("See it      Hex > {DEV_PAGE} > Run from a folder");
+    println!("Change it   {} and hexaddon.json: Hex takes every change by itself", if template == "theme" { "the colours" } else { "main.js" });
+    if template == "row" && a.get("template").is_none() {
+        println!("\nMore to start from, with --template:");
+        for t in author::TEMPLATES.iter().skip(1) {
+            println!("  {:<7} {}", t.name, t.about);
+        }
     }
     Ok(true)
 }
+
+/// Where the developer's page is in Hex.
+const DEV_PAGE: &str = "Settings > Add-ons > For developers";
 
 fn check(dir: &Path, say_ok: bool) -> bool {
     let r = lint::check_folder(dir);
     for p in &r.problems {
         let level = if matches!(p.level, Level::Error) { "error   " } else { "warning " };
-        let place = p.field.as_ref().map_or_else(|| p.file.clone(), |f| format!("{} > {f}", p.file));
+        // file:line is what an editor jumps to
+        let at = p.line.map_or_else(|| p.file.clone(), |l| format!("{}:{l}", p.file));
+        let place = p.field.as_ref().map_or_else(|| at.clone(), |f| format!("{at} > {f}"));
         println!("  {level} {place}: {}", p.message);
         if let Some(h) = &p.hint {
             println!("           {h}");
@@ -236,71 +281,35 @@ fn check(dir: &Path, say_ok: bool) -> bool {
     r.ok
 }
 
-/// The files `test` runs, carried inside so that the program works without the repository.
-const RUNNER: [(&str, &str); 4] = [
-    ("frame.js", include_str!("../../hex-app/ui/addon-runtime/frame.js")),
-    ("sandbox.mjs", include_str!("../../../tests/js/helpers/sandbox.mjs")),
-    ("answers.mjs", include_str!("../../../tests/js/helpers/answers.mjs")),
-    ("run.mjs", include_str!("run.mjs")),
-];
-
-/// What became of a run in the sandbox.
-enum Ran {
-    Well,
-    Badly,
-    /// The program `node` is not there, or does not start.
-    NoNode(String),
-}
-
 fn test(dir: &Path, a: &Args) -> Result<bool, String> {
     let lang = a.get("lang").unwrap_or("en");
     if !hex_addons::texts::LANGS.contains(&lang) {
         return Err(format!("--lang is one of {}", hex_addons::texts::LANGS.join(", ")));
     }
-    let web = web_file(a)?;
+    let up = made_up(dir, a)?;
     if !check(dir, false) {
         println!("Repair this first.");
         return Ok(false);
     }
-    match run_node(dir, lang, web)? {
-        Ran::Well => {
-            println!("It answers everything it promises.");
-            Ok(true)
-        }
+    match trial::run(dir, lang, &up)? {
+        Ran::Well { warnings: 0 } => println!("It answers everything it promises."),
+        Ran::Well { .. } => println!("It answers everything it promises. The warnings are worth a look."),
         Ran::Badly => {
             println!("Something is wrong, see above.");
-            Ok(false)
+            return Ok(false);
         }
-        Ran::NoNode(e) => Err(format!("Node.js did not start ({e}). Install it from https://nodejs.org, or look at the Log in Hex instead")),
+        Ran::NoNode(e) => return Err(format!("Node.js did not start ({e}). Install it from https://nodejs.org, or look at the Log in Hex instead")),
     }
+    Ok(true)
 }
 
-fn web_file(a: &Args) -> Result<Option<PathBuf>, String> {
-    a.get("web").map(|f| std::fs::canonicalize(f).map_err(|e| format!("{f}: {e}"))).transpose()
-}
-
-fn run_node(dir: &Path, lang: &str, web: Option<PathBuf>) -> Result<Ran, String> {
-    let dir = std::fs::canonicalize(dir).map_err(|e| e.to_string())?;
-    let tmp = std::env::temp_dir().join(format!("hex-addon-test-{}", std::process::id()));
-    // a folder that is there already is somebody else's: what is in it would run
-    std::fs::create_dir(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    let done = RUNNER.iter().try_for_each(|(name, text)| std::fs::write(tmp.join(name), text)).map_err(|e| e.to_string()).map(|()| {
-        let mut c = std::process::Command::new("node");
-        c.arg("run.mjs").arg(dir).arg(lang).arg(web.map(|w| shown(&w)).unwrap_or_default()).current_dir(&tmp).env("HEX_FRAME", tmp.join("frame.js"));
-        c.env_remove(KEY_VARIABLE); // the add-on's code runs there
-        c.status()
-    });
-    let _ = std::fs::remove_dir_all(&tmp);
-    Ok(match done? {
-        Ok(s) if s.success() => Ran::Well,
-        Ok(_) => Ran::Badly,
-        Err(e) => Ran::NoNode(e.to_string()),
-    })
+fn made_up(dir: &Path, a: &Args) -> Result<MadeUp, String> {
+    MadeUp::load(dir, a.get("web"), &a.all("set"), a.has("online"))
 }
 
 /// The run before packing. False: it went wrong, and nothing is to be packed.
 fn tested(dir: &Path, a: &Args) -> Result<bool, String> {
-    let web = web_file(a)?;
+    let up = made_up(dir, a)?;
     if a.has("no-test") || package::read_source(dir).map_err(|e| e.to_string())?.manifest.entry.is_none() {
         return Ok(true);
     }
@@ -310,8 +319,8 @@ fn tested(dir: &Path, a: &Args) -> Result<bool, String> {
         return Ok(true);
     }
     println!("Testing it first (--no-test leaves this out):");
-    match run_node(dir, "en", web)? {
-        Ran::Well => Ok(true),
+    match trial::run(dir, "en", &up)? {
+        Ran::Well { .. } => Ok(true),
         Ran::Badly => {
             println!("Nothing was packed: repair this first, or pack with --no-test.");
             Ok(false)
@@ -336,6 +345,9 @@ fn pack(dir: &Path, a: &Args) -> Result<bool, String> {
         );
     }
     let p = author::pack_folder(dir, key.as_ref())?;
+    if p.id.starts_with("dev.example.") {
+        println!("  warning  {}: dev.example is a placeholder. Choose your own \"id\" before anybody installs it: it cannot change afterwards.", p.id);
+    }
     if !tested(dir, a)? {
         return Ok(false);
     }

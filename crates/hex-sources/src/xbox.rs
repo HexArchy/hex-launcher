@@ -442,6 +442,11 @@ pub fn downloads_cmd() -> Option<LaunchCmd> {
     (hex_platform::Os::current() == hex_platform::Os::Windows).then(|| packages::shell_cmd("ms-windows-store://downloadsandupdates"))
 }
 
+/// Removed since the last look. Not `NotInstalled`: that is about the launcher, and the Xbox app is not what is missing.
+fn gone(family: &str) -> SourceError {
+    SourceError::Other(format!("game not found: {family}"))
+}
+
 impl LibrarySource for XboxSource {
     fn id(&self) -> Source {
         Source::Xbox
@@ -456,7 +461,7 @@ impl LibrarySource for XboxSource {
     }
     fn launch_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         let family = game.native_id();
-        let f = discover(&RealPc).into_iter().find(|f| f.game.native_id == family && !f.app.is_empty()).ok_or(SourceError::NotInstalled)?;
+        let f = discover(&RealPc).into_iter().find(|f| f.game.native_id == family && !f.app.is_empty()).ok_or_else(|| gone(family))?;
         Ok(packages::shell_cmd(format!(r"shell:AppsFolder\{family}!{}", f.app)))
     }
     /// The game's Microsoft Store page, which offers the install.
