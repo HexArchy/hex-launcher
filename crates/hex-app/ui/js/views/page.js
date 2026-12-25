@@ -61,7 +61,7 @@ export function mountPage(root) {
   const rtext = h('b'), otext = h('b');
   const rline = h('button', { class: 'ptro pwarn ringable', type: 'button', hidden: true, onclick: () => onWarn && onWarn() }, rtext);
   const oline = h('p', { class: 'ptro pwarn', hidden: true }, otext);
-  const note = createNoteLine((l, on) => showLine(l, on), (s) => { v.last.textContent = dateText(s.start); }), nline = note.el;
+  const note = createNoteLine((l, on) => showLine(l, on)), nline = note.el;
   // how it ran the last time (src/frames.rs); a click shows the numbers behind it
   let ran = null;
   const sline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, onclick: () => { openDetails(); det.show('ran', ran); } });
@@ -319,7 +319,7 @@ export function mountPage(root) {
     v.time.textContent = pt.text;
     colTime.hidden = !pt.text;
     v.last.textContent = state.running[g.id] === 'running' ? t('dl.now') : fmtLast(g);
-    colLast.hidden = !v.last.textContent;
+    colLast.hidden = !v.last.textContent || (!g.lastPlayed && state.running[g.id] !== 'running' && pt.text === t('fmt.never'));   // "not played" is said once
     fillSize(g);
     colFrom.firstChild.textContent = t(g.system ? 'emu.system' : 'info.launcher');
     colSize.hidden = !!g.system && g.sizeBytes == null;   // the files belong to the emulator's own folders
