@@ -484,6 +484,8 @@ impl DownloadService {
             return;
         }
         let (mut seen, mut up) = (Vec::new(), HashSet::new());
+        // a store whose client was removed shows nothing any more: its last row would stay on the list for ever
+        seen.extend(self.backends().iter().filter(|b| b.info().watches && !b.info().installed).map(|b| (b.source(), Vec::new())));
         for b in self.backends().iter().filter(|b| b.info().watches && b.info().installed) {
             let running = self.host.client_running(b.source());
             if running {
@@ -1136,6 +1138,28 @@ mod tests {
         s.tick();
         let v = s.view();
         assert!(v.active.len() == 2 && v.active.iter().all(|i| !i.external) && v.recent.is_empty(), "{v:?}");
+    }
+
+    #[test]
+    fn a_download_of_a_client_that_was_removed_goes_from_the_list() {
+        let d = Dir::new("svc-removed");
+        d.put("m/half.item", r#"{"AppName":"Half","DisplayName":"Half","InstallLocation":"D:/Games/Half","bIsIncompleteInstall":true}"#);
+        let epic = |installed| crate::epic::EpicBackend {
+            installed,
+            manifests: Some(d.0.join("m")),
+            installed_dat: None,
+            user: None,
+            official: crate::official::Official::none(Source::Epic),
+        };
+        let open = |installed| DownloadService::new(Arc::new(Fake::new()), vec![Box::new(epic(installed))], d.0.join("hex"));
+        let s = open(true);
+        s.tick();
+        assert_eq!(s.view().active.iter().map(|i| (i.id.as_str(), i.state)).collect::<Vec<_>>(), [("epic:Half", DownloadState::Downloading)]);
+        drop(s);
+        // Hex starts again and Epic is gone
+        let s = open(false);
+        s.tick();
+        assert!(s.view().active.is_empty() && s.view().recent.is_empty(), "{:?}", s.view());
     }
 
     /// Seen with the real Steam: 20 seconds of "paused" with a "resume" while it was starting.
