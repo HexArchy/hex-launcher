@@ -505,12 +505,12 @@ export async function setLauncherEnabled(source, on) {
 }
 
 export async function setAutostart(on) {
+  const pressedAt = performance.now();
   await patchSettings({ autostart: !!on });
   if (!on || state.settings.autostart) return;   // the backend reports the real state
   if (!state.settings.autostartBlocked) { toast(t('toast.autostartFail')); return; }
-  if (await askChoice({ title: t('auto.blocked'), buttons: [[t('auto.open'), true]] })) api.autostartOpen().catch((e) => { console.error(e); toast(t('toast.autostartFail')); });
+  if (await askChoice({ title: t('auto.blocked'), buttons: [[t('auto.open'), true]], pressedAt })) api.autostartOpen().catch((e) => { console.error(e); toast(t('toast.autostartFail')); });
 }
-
 
 // ---- store accounts (sign-in happens in a backend window on the store's site; the UI only shows state)
 

@@ -1338,8 +1338,8 @@ return { ru, en };
 export const systems = (() => {
 // Valve's ratings beside the Steam Deck's and what a game asks of the firmware ("will it run here"), and a Mac that keeps Hex from starting by itself.
 const ru = {
-  'fit.machine.3': 'Проверено для Steam Machine', 'fit.machine.2': 'Играбельно на Steam Machine, с оговорками', 'fit.machine.1': 'Не поддерживается на Steam Machine',
-  'fit.steamos.2': 'Работает на SteamOS', 'fit.steamos.1': 'Не поддерживается на SteamOS',
+  'fit.machine.3': 'Проверена для Steam Machine', 'fit.machine.2': 'На Steam Machine играть можно, но с оговорками', 'fit.machine.1': 'На Steam Machine не поддерживается',
+  'fit.steamos.2': 'Работает на SteamOS', 'fit.steamos.1': 'На SteamOS не поддерживается',
   'fit.anti.machine': 'На Steam Machine не поддерживается: античит не пускает с Linux', 'fit.anti.steamos': 'На SteamOS не поддерживается: античит не пускает с Linux',
   'auto.blocked': 'macOS не даёт Hex запускаться самому. Разрешите это в Системных настройках, «Объекты входа».', 'auto.open': 'Открыть',
   'fit.fw.secureBoot': 'Игра требует Secure Boot, а здесь он, похоже, выключен', 'fit.fw.tpm': 'Игра требует TPM 2.0, а здесь он, похоже, выключен',

@@ -264,7 +264,8 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
 
 /** Menu of the installed launchers. */
 export function launcherMenuItems() {
-  return state.launchers.filter((l) => l.installed && l.source !== 'thirdparty').map((l) => ({ label: sourceApp(l.source), run: () => openLauncher(l.source) }));
+  const list = state.launchers.filter((l) => l.installed && l.source !== 'thirdparty').map((l) => ({ label: sourceApp(l.source), run: () => openLauncher(l.source) }));
+  return list.filter((x, i) => list.findIndex((y) => y.label === x.label) === i);   // Linux: Heroic stands for several stores
 }
 
 document.addEventListener('pointerdown', (e) => { if (open && !e.target.closest('#menu')) closeMenu(); }, true);
