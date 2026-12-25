@@ -5,12 +5,13 @@
 //! files (`games/<slug>-<timestamp>.yml`) still give the slugs. Games start with `lutris:rungameid/<id>` or
 //! `lutris:rungame/<slug>`.
 
-use super::{ExternalGame, StoreId};
+use super::{played_at, ExternalGame, StoreId};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-/// Parses the CLI's JSON array. `None`: it is no such list.
-pub fn parse_list_json(text: &str) -> Option<Vec<ExternalGame>> {
+/// Parses the CLI's JSON array. `None`: it is no such list. `zone_min`: minutes the local clock is ahead of UTC; `lastplayed` is
+/// written in local time.
+pub fn parse_list_json(text: &str, zone_min: i32, now: i64) -> Option<Vec<ExternalGame>> {
     let Ok(Value::Array(list)) = serde_json::from_str::<Value>(text.trim()) else { return None };
     let games = list
         .iter()
@@ -27,11 +28,26 @@ pub fn parse_list_json(text: &str) -> Option<Vec<ExternalGame>> {
                 platform: g.get("platform").and_then(Value::as_str).map(|p| p.to_ascii_lowercase()),
                 size_bytes: None,
                 playtime_secs: play_secs(g),
+                last_played: played_at(g.get("lastplayed"), zone_min, now),
+                cover: g.get("coverPath").and_then(Value::as_str).and_then(|p| own_cover(Path::new(p))),
                 launch_uri: format!("lutris:rungameid/{id}"),
             })
         })
         .collect();
     Some(games)
+}
+
+/// `coverPath` (Lutris 0.5.22 and later), when it is what Lutris itself keeps: a picture straight in `.../lutris/coverart`.
+fn own_cover(p: &Path) -> Option<PathBuf> {
+    const MOST: u64 = 10 << 20;
+    let is_named = |d: Option<&Path>, n: &str| d.and_then(Path::file_name).is_some_and(|f| f == n);
+    let dir = p.parent();
+    let plain = p.is_absolute() && !p.components().any(|c| c == std::path::Component::ParentDir);
+    let picture = p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["jpg", "jpeg", "png"].iter().any(|k| e.eq_ignore_ascii_case(k)));
+    if !(plain && picture && is_named(dir, "coverart") && is_named(dir.and_then(Path::parent), "lutris")) {
+        return None;
+    }
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && m.len() <= MOST).then(|| p.to_path_buf())
 }
 
 /// `playtimeSeconds`, or on versions without it the `playtime` text: Python's `str(timedelta)`, "[N day[s], ]H:MM:SS[.ffffff]".
@@ -97,6 +113,8 @@ pub fn from_config_dir(root: &Path, problem: &mut dyn FnMut(&str, &str)) -> Vec<
             platform: None,
             size_bytes: None,
             playtime_secs: 0,
+            last_played: None,
+            cover: None,
         })
         .collect();
     out.sort_by(|a, b| a.id.cmp(&b.id));
@@ -115,7 +133,8 @@ pub fn installed_games(root: Option<&Path>, client: Option<&Path>, problem: &mut
             &["--list-games", "--installed", "--json"],
             std::time::Duration::from_secs(15),
         );
-        match text.as_deref().map(parse_list_json) {
+        let zone = crate::unix::utc_offset_min().unwrap_or(0);
+        match text.as_deref().map(|t| parse_list_json(t, zone, super::now())) {
             Some(Some(games)) if !games.is_empty() => return games,
             Some(Some(_)) => {}
             Some(None) => problem("lutris --list-games", "unknown format"),
@@ -143,19 +162,45 @@ mod tests {
     #[test]
     fn cli_json_is_parsed() {
         let text = r#"[{"id": 3, "slug": "the-witcher-3", "name": "The Witcher 3: Wild Hunt", "runner": "wine", "platform": "Windows", "year": 2015,
-                        "directory": "/home/u/Games/the-witcher-3", "playtime": "12.5 hours", "lastplayed": "2026-01-01"},
-                       {"id": 7, "slug": "supertuxkart", "name": "", "runner": "linux", "platform": "Linux", "directory": ""},
+                        "directory": "/home/u/Games/the-witcher-3", "playtime": "12.5 hours", "lastplayed": "2026-01-01 03:00:05"},
+                       {"id": 7, "slug": "supertuxkart", "name": "", "runner": "linux", "platform": "Linux", "directory": "", "lastplayed": null},
+                       {"id": 8, "slug": "x", "lastplayed": "2026-01-01"},
+                       {"id": 9, "slug": "y", "lastplayed": "2030-01-01 00:00:00"},
                        {"slug": "no-id"}]"#;
-        let g = parse_list_json(text).unwrap();
-        assert_eq!(g.len(), 2);
+        let g = parse_list_json(text, 180, 1_800_000_000).unwrap();
+        assert_eq!(g.len(), 4);
+        assert_eq!(g.iter().map(|g| g.last_played).collect::<Vec<_>>(), [Some(1_767_225_605), None, Some(1_767_225_600 - 3 * 3600), None], "local time");
+        assert!(g.iter().all(|g| g.cover.is_none()));
         assert_eq!(g[0].title, "The Witcher 3: Wild Hunt");
         assert_eq!(g[0].launch_uri, "lutris:rungameid/3");
         assert_eq!(g[0].origin, "wine");
         assert_eq!(g[0].platform.as_deref(), Some("windows"));
         assert_eq!(g[1].title, "Supertuxkart");
         assert!(g[1].install_dir.is_none());
-        assert_eq!(parse_list_json("[]\n"), Some(vec![]));
-        assert_eq!(parse_list_json("lutris: warning\n"), None);
+        assert_eq!(parse_list_json("[]\n", 0, 0), Some(vec![]));
+        assert_eq!(parse_list_json("lutris: warning\n", 0, 0), None);
+    }
+
+    #[test]
+    fn a_cover_only_from_where_lutris_keeps_them() {
+        let r = std::env::temp_dir().join(format!("hexplat-lutris-art-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        let put = |rel: &str| {
+            let p = r.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, "x").unwrap();
+            p
+        };
+        let good = put("lutris/coverart/doom.JPG");
+        let game = |p: &Path| parse_list_json(&serde_json::json!([{ "id": 1, "slug": "doom", "coverPath": p }]).to_string(), 0, 0).unwrap().remove(0);
+        assert_eq!(game(&good).cover.as_ref(), Some(&good));
+        let bad = [put("lutris/doom.jpg"), put("other/coverart/doom.jpg"), put("lutris/coverart/doom.svg"), put("lutris/coverart/sub/doom.png")];
+        let more =
+            [r.join("lutris/coverart/gone.png"), r.join("lutris/coverart/../coverart/doom.JPG"), "lutris/coverart/doom.JPG".into(), r.join("lutris/coverart")];
+        for p in bad.iter().chain(&more) {
+            assert_eq!(game(p).cover, None, "{}", p.display());
+        }
+        let _ = std::fs::remove_dir_all(&r);
     }
 
     #[test]

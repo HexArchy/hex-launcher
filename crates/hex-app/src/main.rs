@@ -76,6 +76,7 @@ mod stage;
 mod state;
 mod stats;
 mod steamentry;
+mod steamshelves;
 mod steamswitch;
 mod storage;
 mod stream;
@@ -745,6 +746,7 @@ fn main() {
             stream::stream_start,
             stream::cloud::cloud_start,
             couch::bluetooth_open,
+            setup::autostart_open,
             stream::stream_open,
             stream::stream_site,
             stream::stream_set_mac,
@@ -770,6 +772,7 @@ fn main() {
             sysmod::profiles_list,
             sysmod::profile_create,
             sysmod::profile_delete,
+            sysmod::profile_rename,
             sysmod::profile_switch,
             sysmod::display_info,
             sysmod::display_set_pref,
@@ -883,6 +886,9 @@ fn main() {
             steamswitch::steam_forget,
             steamentry::steam_entry_status,
             steamentry::steam_entry_set,
+            steamshelves::steam_shelves_preview,
+            steamshelves::steam_shelves_take,
+            steamshelves::steam_shelves_undo,
             extras::get_extras_settings,
             extras::set_extras_settings,
             friends::friends_get,

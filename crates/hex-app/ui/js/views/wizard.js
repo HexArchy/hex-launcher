@@ -393,7 +393,7 @@ export function mountWizard(root) {
       // first invitation (an older Hex had a "no" to them)
       if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on || (on && !cfg.social && fd.before === false))) await switchFriends(on);
     }
-    if (patchObj.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
+    if (patchObj.autostart && !state.settings.autostart) toast(t(state.settings.autostartBlocked ? 'auto.blocked' : 'toast.autostartFail'));
     if (draft.winPicked && draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
   }
 

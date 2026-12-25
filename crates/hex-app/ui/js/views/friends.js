@@ -42,9 +42,10 @@ export function mountFriends(root) {
   const MORE = () => ({ el: more, key: 'more', run: () => moreMenu() });
 
   let stack = [], who = null;   // the open pages of one friend: [{ kind, at, fi, top }], and the friend's key
+  let straight = false;   // opened on this friend, not by way of the list: Back closes the panel
   const pages = makeFriendPages({
     row: pageRow, field, note: (s, big) => h('p', { class: 'fr-note' + (big ? ' big' : '') }, s), empty, head: (a, b) => h('div', { class: 'fr-msg fr-verdict' }, h('p', { class: 'fr-mh' }, a), b ? h('p', { class: 'fr-mt' }, b) : null),
-    sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, menu: (items, title) => openHere(items, title), redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, friend, people: () => people(),
+    sec: (s) => h('h2', { class: 'fr-h' }, s), go, back, menu: (items, title) => openHere(items, title), redraw: () => { if (stack.length) render(); }, reload: () => load(false), open, friend, people: () => people(), straight: () => straight,
     social: () => !!(data && data.social), muted: () => (data && data.muted) || [],
   });
   function go(kind) {
@@ -58,6 +59,7 @@ export function mountFriends(root) {
   function back(from = null) {
     if (from && !(stack.length && stack[stack.length - 1].kind === from)) return false;
     if (!stack.length) { if (query) look(''); else close(); return true; }
+    if (straight && stack.length === 1) { close(); return true; }
     stack.pop();
     const to = stack.length ? stack[stack.length - 1] : listAt;
     if (!stack.length) { who = null; pages.forget(); }
@@ -72,7 +74,7 @@ export function mountFriends(root) {
   /** Without a network nobody knows who is online or plays: only the names are left, in one list. */
   const people = () => (!data ? [] : !state.offline ? data.people : data.people.map((p) => ({ ...p, state: '', game: null, gamePlatform: null, join: null })).sort((a, b) => a.name.localeCompare(b.name, locale(), { sensitivity: 'base' })));
   const person = () => (data ? people().find((x) => x.key === who) || people().find((x) => x.accounts.some((a) => a.platform + ':' + a.id === who)) : null);   // `who` is the key of one account: after a merge the person may have another
-  function openPerson(p) { who = p.key; go('person'); }
+  function openPerson(p, direct = false) { who = p.key; straight = direct; go('person'); }
 
   const close = () => { const back = state.friendsFrom; state.friendsFrom = null; set(back ? { overlay: back, settingsPage: 'friends-list', overlayAt: state.friendsAt } : { overlay: null, overlayAt: null }); };
   // pictures shown once already: a rebuilt row shows them at once, without the fade
@@ -354,9 +356,9 @@ export function mountFriends(root) {
     const place = () => {
       const p = at && at.friend && people().find((x) => x.key === at.friend);
       if (p && at.stack) {   // back from the menu: the same page of the friend, deeper ones too
-        who = p.key; stack = at.stack; listAt = at.list; render();
+        who = p.key; straight = !!at.straight; stack = at.stack; listAt = at.list; render();
         const i = rows.findIndex((r) => r.key === at.on); fi = i >= 0 ? i : first(); paint(true);
-      } else if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p); fi = at.top ? first() : Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); } else if (at && at.on) { const i = rows.findIndex((r) => r.key === at.on); if (i >= 0) { fi = i; untouched = false; paint(true); } else return false; }
+      } else if (p) { fi = Math.max(first(), rows.findIndex((r) => r.key === 'f-' + p.key)); openPerson(p, !!(at.top || at.straight)); fi = at.top ? first() : Math.max(first(), rows.findIndex((r) => r.key === 'game')); paint(true); } else if (at && at.on) { const i = rows.findIndex((r) => r.key === at.on); if (i >= 0) { fi = i; untouched = false; paint(true); } else return false; }
       return !at || !at.friend || !!p;
     };
     loadFriendsCfg();
@@ -389,7 +391,7 @@ export function mountFriends(root) {
   });
 
   return {
-    here: () => ({ friend: who, off: offOpen, on: rows[fi] && rows[fi].key, ...(stack.length ? { stack: [...stack], list: listAt } : {}) }),
+    here: () => ({ friend: who, off: offOpen, on: rows[fi] && rows[fi].key, ...(stack.length ? { stack: [...stack], list: listAt, straight } : {}) }),
     command(cmd) {
       untouched = false;
       const by = { up: -1, down: 1, pageLeft: -5, pageRight: 5, first: -Infinity, last: Infinity }[cmd];

@@ -361,7 +361,7 @@ const commands = {
   ...makeTrophyCommands({ games, find, NOW }),
   ...makeMediaCommands({ games, NOW, mockShot, setHero: edits.setHero, child: () => { const l = library().games; return l.length < everything().games.length ? l.map((g) => g.id) : null; } }),
   ...edits.commands,
-  ...makeSteamCommands({ games, find, emit }),
+  ...makeSteamCommands({ games, find, emit, library: () => library(), collections: () => collections, setCollections: (v) => { collections = v; } }),
   ...makeGoodForCommands({ games, find }),
   ...makeOverlayCommands({ find }),
   ...makeCopyCommands({ games, find, emit, library }),
@@ -490,7 +490,9 @@ const commands = {
   warm_genres: async () => true,
   library_platforms: async () => mockPlatforms(),
   get_settings: () => ({ ...settings }),
-  set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
+  set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) };
+    if (r.autostart && location.hash.includes('autoblocked')) { settings.autostart = false; return { ...settings, autostartBlocked: true }; }
+    return { ...settings }; },
   get_components: () => [{ ...comp }],
   get_data_notices: () => (/&damaged/.test(location.hash) ? [{ kind: 'restored', file: 'library.json' }, { kind: 'reset', file: 'settings.json' }] : []),   // design-time: #...&damaged
   get_environment: () => ({ version: '0.1.0', systemLanguage: (/sys=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || ((navigator.language || 'en').startsWith('ru') ? 'ru' : 'en'),

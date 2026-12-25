@@ -2434,7 +2434,7 @@ ui:fam.freeDays 2571e9
 ui:fam.freeWhich 37b498
 ui:fam.freeBoth 01a726
 ui:fam.today e529e6
-ui:fam.played 4e348f
+ui:fam.played 0c268a de=4e348f es=4e348f fr=4e348f ja=4e348f ko=4e348f pl=4e348f pt-BR=4e348f tr=4e348f uk=4e348f zh-CN=4e348f
 ui:fam.playedLeft f23a10
 ui:fam.over cbb415
 ui:fam.calm 8feab3
