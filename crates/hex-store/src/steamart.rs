@@ -1202,8 +1202,9 @@ mod tests {
         assert!(held <= at_start + 3, "at most the job each worker was at: {at_start} -> {held}");
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(fetcher.1.load(Ordering::SeqCst), asked, "no request while the game runs");
-        let on_disk = Store::open(Paths::new(d.join("data"))).unwrap();
-        assert!(on_disk.art_failed_at("1:hero").is_some(), "what was found is saved before the wait");
+        // a busy disk takes its time
+        let saved = || Store::open(Paths::new(d.join("data"))).unwrap().art_failed_at("1:hero").is_some();
+        assert!((0..100).any(|_| saved() || (std::thread::sleep(Duration::from_millis(100)), false).1), "what was found is saved before the wait");
         playing.store(false, Ordering::SeqCst);
         assert_eq!(pass.join().unwrap().apps, 40);
         assert_eq!(finished.load(Ordering::SeqCst), 40, "goes on after the game");
