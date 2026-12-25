@@ -421,10 +421,9 @@ ui:wz.r.scan c4d909
 ui:wz.r.scanned d9dae7
 ui:wz.r.arts 1e6245
 ui:wz.r.found e8f2e5
-ui:wz.r.art 41805f
+ui:wz.r.art 89de89
 ui:wz.r.artN f033b5
 ui:wz.r.artOff dd5ee5
-ui:wz.r.bg 36c459
 ui:wz.r.doneTitle e3650c
 ui:wz.s.games b0ee31
 ui:wz.s.accounts 8a7c8b
@@ -718,9 +717,9 @@ ui:sale.steamNextFest 092c43
 ui:sale.steamSpring d8c88f
 ui:sale.steamSummer 3399df
 ui:sale.steamAutumn 6f5698
-ui:exit.title 607608
+ui:exit.title 8c127d
 ui:exit.minimize 20f082
-ui:exit.close 7d9eb7
+ui:exit.close d17d84
 ui:hint.select 2a7802
 ui:hint.open ed077f
 ui:hint.menu 99af66
@@ -1711,7 +1710,7 @@ ui:sv.include 0054e7
 ui:sv.forget f532c3
 ui:sv.registry 14f142
 ui:sv.regOnly faba1d
-ui:sv.regOnlyHint fd3e94
+ui:sv.regOnlyHint ffc393
 ui:sv.copies 3334fe
 ui:sv.k.manual 573ad1
 ui:sv.k.auto 63fc98
@@ -3385,7 +3384,7 @@ linux:addon.dev.linkHint 941a6b
 linux:md.emptyHint 4d374f
 linux:md.reveal da4787
 linux:sv.registry c8ea70
-linux:sv.regOnlyHint a6f025
+linux:sv.regOnlyHint e8f951
 linux:pr.h.admin 991540
 linux:sync.rowHint 61ae2f
 linux:upd.refusedText a8073e

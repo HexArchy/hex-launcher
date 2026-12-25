@@ -58,7 +58,7 @@ interval of the monitor (4.2 ms at 238 Hz, 16.7 ms at 60 Hz). The app never caps
 
 * **What rests uses `backwards` and no 3D transform**; `forwards` and `both` only where the last picture differs from the style. An animation that stays in force after its end keeps its element on
   a layer of its own, and every such layer is put together anew in each frame.
-* Nothing is `infinite` while nothing happens, or the GPU draws every refresh for it. The backdrop of a game with several pictures is the one standing motion: 10 steps a second, 5 on battery
+* Nothing is `infinite` while nothing happens, or the GPU draws every refresh for it. The backdrop of a game with several pictures and the ground of the setup are the two standing motions: 10 steps a second, 5 on battery
   (WebKit draws steps itself and gets a smooth curve).
 * One element moves, not all: the tiles of Home sit in one `.track`, a move animates it and the two tiles that change their role (`views/row.js`).
 * No motion runs on `setTimeout` or `setInterval`; the pad's stick scrolls by the time between frames. In normal use no WebView2 switch is set.

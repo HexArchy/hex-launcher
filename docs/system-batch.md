@@ -15,7 +15,7 @@ UI: `ui/js/system.js`, `ui/js/theme.js`, `ui/css/theme.css`, settings pages in `
 - `tray`: close hides the window to a tray icon (Open / Quit). If the icon cannot be created the window does not hide.
 - `startMinimized`: no window at start (tray on) or a minimised one.
 - `bigScreen`: always start full screen, as the big screen. Not applied in design-time capture modes (`HEX_ROUTE`, `HEX_WINDOW`).
-- "Exit Hex Launcher" (in the menu, and in the question "Leave Hex?" when Back would only hide Hex in the tray) really quits (`quit_app`); the display is given back first.
+- "Exit Hex Launcher" (in the menu, and in the question "Exit Hex?" when Back would only hide Hex in the tray) really quits (`quit_app`); the display is given back first.
 
 ## Data
 - Cache sizes: "store cache" = `shop\*` except `wishlist.json*`, plus `store-cache\`; "picture cache" = the art files the library points to inside `covers\` (Playnite-imported covers are not touched). Clearing art makes the art passes run again.

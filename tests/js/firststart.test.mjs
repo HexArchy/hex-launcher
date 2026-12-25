@@ -184,3 +184,32 @@ test('"Finish setup": the switch of the friends counts at once, whichever way th
   press('back'); await rest();
   assert.equal(state.settings.setupOffer, '');
 }));
+
+test('the report is offered only when no launcher has a game', async () => {
+  await start([launcher('steam', 5), launcher('emulator', 0)]);
+  wizard.command('accept');
+  await until('the list', () => keys().includes('l-steam'));
+  assert.ok(!keys().includes('report'));
+  await start([launcher('steam', 0), launcher('epic', 0, { error: 'x' })]);
+  wizard.command('accept');
+  await until('the list', () => keys().includes('l-steam'));
+  assert.ok(keys().includes('report'));
+});
+
+test('the end without a game promises nothing: Home says once what to do', async () => {
+  await start([launcher('steam', 0), launcher('epic', 0)], { wizardStart: 'prepare' });
+  set({ prepare: { phase: 'done', done: 0, total: 0, label: null, offline: false, error: null } });
+  await until('the last page', () => keys().includes('finish'));
+  assert.deepEqual([keys(), root.querySelectorAll('.wz-text').length, root.querySelectorAll('.wz-note').length], [['finish'], 0, 0]);
+});
+
+test('the page of accounts has only stores one can sign in to, and is left out when none is switched on', async () => {
+  const cards = () => root.querySelectorAll('.wz-f').map((e) => e.dataset.k).filter((k) => k.startsWith('a-'));
+  const all = await api.getAccounts();
+  await start([], { accounts: all, wizardMore: true });
+  await until('the cards', () => cards().length > 0);
+  assert.deepEqual(cards().filter((k) => /riot|battlenet|ubisoft/.test(k)), []);
+  await start([], { accounts: all, wizardMore: true, settings: { ...state.settings, disabledSources: all.filter((a) => a.canSignIn).map((a) => a.source) } });
+  await until('only the friends', () => keys().includes('f-master'));
+  assert.ok(!root.querySelector('.wz-step').textContent.includes('2'), 'the only page');
+});
