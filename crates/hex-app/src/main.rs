@@ -74,6 +74,7 @@ mod stage;
 mod state;
 mod stats;
 mod steamentry;
+mod steamshelves;
 mod steamswitch;
 mod storage;
 mod stream;
@@ -860,6 +861,9 @@ fn main() {
             steamswitch::steam_forget,
             steamentry::steam_entry_status,
             steamentry::steam_entry_set,
+            steamshelves::steam_shelves_preview,
+            steamshelves::steam_shelves_take,
+            steamshelves::steam_shelves_undo,
             extras::get_extras_settings,
             extras::set_extras_settings,
             friends::friends_get,

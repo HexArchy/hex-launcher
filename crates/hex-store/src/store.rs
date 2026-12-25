@@ -239,8 +239,8 @@ impl Paths {
     }
 }
 
-const MAX_COLLECTION_NAME: usize = 40;
-const MAX_COLLECTIONS: usize = 50;
+pub(crate) const MAX_COLLECTION_NAME: usize = 40;
+pub(crate) const MAX_COLLECTIONS: usize = 50;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -524,6 +524,8 @@ pub struct Store {
     view: View,
     /// The last multi-select change, for its undo (see `batch`; not persisted).
     pub(crate) last_batch: Option<crate::batch::Undo>,
+    /// The same for what was taken over from Steam (see `shelves`).
+    pub(crate) last_shelves: Option<crate::shelves::ShelvesUndo>,
 }
 
 /// Wakes the thread that writes what clicks changed: it has no timer, and a ring before its wait is not lost.
@@ -590,6 +592,7 @@ impl Store {
             changes: AtomicU64::new(0),
             view: View::All,
             last_batch: None,
+            last_shelves: None,
         };
         if mended {
             // without that number also at the next start, whatever happens in this one
@@ -1046,6 +1049,11 @@ impl Store {
     /// Fold copies by normalised title, then by the user's own rules (`copies`). Each group is sorted best-first.
     pub(crate) fn groups(&self) -> Vec<Vec<Game>> {
         self.fold(self.all_copies())
+    }
+
+    /// [`Self::groups`] with the games the view leaves out: for a change that concerns all of them, never for a list.
+    pub(crate) fn tiles_whatever_the_view(&self) -> Vec<Vec<Game>> {
+        self.fold(self.enabled_ids().filter_map(|id| self.merged(id)))
     }
 
     fn title_key(&self, id: &str) -> Option<String> {
@@ -2073,7 +2081,7 @@ impl ImageIndex {
     }
 }
 
-fn collection_name(name: &str) -> Result<String, StoreError> {
+pub(crate) fn collection_name(name: &str) -> Result<String, StoreError> {
     let name = hex_platform::files::nfc(&name.split_whitespace().collect::<Vec<_>>().join(" "));
     if name.is_empty() || name.chars().count() > MAX_COLLECTION_NAME {
         return Err(StoreError::Other("bad collection name".into()));

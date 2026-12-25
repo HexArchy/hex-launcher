@@ -138,6 +138,8 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
 
 ## Files of other programs
 
+"Shelves from Steam" (Settings, the page of Steam) reads which games are favourites, hidden or in a collection there. This is read on this computer when you open that page or search for the setting; nothing is sent, and Steam's file is never written.
+
 Hex reads the library files of the other launchers. It changes them only for something you asked for:
 
 | you ask for | what changes |
