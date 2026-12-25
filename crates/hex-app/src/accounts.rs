@@ -562,7 +562,7 @@ pub fn steam_key_for_friends(app: &AppHandle, reread: bool) -> Option<Credential
         return Some(c);
     }
     let gate = acc.sync_lock(Source::Steam);
-    let Ok(_g) = gate.try_lock() else { return Some(c) };
+    let Some(_g) = crate::friends::free(&gate) else { return Some(c) };
     let epoch = acc.epoch(Source::Steam);
     match refresh_session(app, Source::Steam, epoch) {
         Refresh::Done => acc.credential(Source::Steam),
@@ -601,11 +601,7 @@ pub fn sync_blocking(app: &AppHandle, s: Source) -> Result<AccountInfo, String> 
         return Ok(card(app, s));
     }
     let gate = acc.sync_lock(s);
-    let _guard = match gate.try_lock() {
-        Ok(g) => g,
-        Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
-        Err(std::sync::TryLockError::WouldBlock) => return Ok(card(app, s)),
-    };
+    let Some(_guard) = crate::friends::free(&gate) else { return Ok(card(app, s)) };
     let epoch = acc.epoch(s);
     let was = expired(&acc, s);
     acc.set_busy(s, Some(AccountState::Syncing));

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 
 /// A child module: it works on the store's private library file.
 #[path = "away.rs"]
@@ -26,6 +26,19 @@ pub mod useredits;
 
 /// The store as the app shares it between commands, the launch sink and background rescans.
 pub type SharedStore = Arc<Mutex<Store>>;
+
+/// The store, also after a thread panicked while it held the lock. A lock that stays poisoned would answer every click, every end of a game
+/// and every save with an error until Hex is started again, for one step that went wrong. What that step had changed counts as unsaved.
+pub fn mended(store: &Mutex<Store>) -> MutexGuard<'_, Store> {
+    store.lock().unwrap_or_else(|poisoned| {
+        let mut st = poisoned.into_inner();
+        st.later = false;
+        st.images.rebuild(&st.lib);
+        st.mark_dirty();
+        store.clear_poison();
+        st
+    })
+}
 
 /// Result of the (disk and decode heavy) stand-in check of one Steam game's covers, see [`Store::pending_cover_jobs`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3332,6 +3345,29 @@ mod tests {
         read.unwrap();
         writer.unwrap().join().unwrap().unwrap();
         assert_eq!((on_disk(), store.lock().unwrap().copy_ids().len()), (5, 5));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_panic_under_the_lock_does_not_end_the_session() {
+        let d = tmp("poisoned");
+        let store: SharedStore = Arc::new(Mutex::new(Store::open(Paths::new(&d)).unwrap()));
+        let on_disk = || Store::open(Paths::new(&d)).unwrap().copy_ids().len();
+        let scan = |n: usize| vec![report(Source::Steam, Ok((0..n).map(|i| ScannedGame::new(Source::Steam, i.to_string(), "A", true)).collect()))];
+        let (s, first) = (store.clone(), scan(1));
+        let fell = std::thread::spawn(move || {
+            let _ = s.lock().unwrap().save_later(|s| {
+                s.apply_scan(first).unwrap();
+                panic!("meant to");
+            });
+        });
+        assert!(fell.join().is_err() && store.lock().is_err());
+        assert!(mended(&store).is_dirty(), "the thread that saves is rung");
+        // from here on everybody gets the store again, and a save goes to the disk
+        assert!(store.lock().unwrap().flush().unwrap());
+        assert_eq!(on_disk(), 1);
+        store.lock().unwrap().apply_scan(scan(2)).unwrap();
+        assert_eq!(on_disk(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }
 

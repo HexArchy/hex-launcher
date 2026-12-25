@@ -3,7 +3,7 @@
 import { api, onLauncherSetupChanged } from './ipc.js';
 import { state, set, gameById, isChild, launcherInfo, onMac } from './state.js';
 import { t } from './i18n.js';
-import { sourceApp, sourceName, fmtSize } from './util.js';
+import { sourceApp, sourceName, fmtSize, LAUNCHER_ORDER } from './util.js';
 import { openMenu, isMenuOpen } from './parts/menu.js';
 import { isAskOpen } from './parts/ask.js';
 import { isPromptOpen } from './parts/prompt.js';
@@ -152,6 +152,7 @@ export function setupRow() {
 
 /** What Hex can do for a store without its launcher (`launcher_setup_info`): `null` while it is asked, `false`: nothing on this system. */
 export function offerOf(source) {
+  if (!LAUNCHER_ORDER.includes(source)) return null;   // the page of a group such as Minecraft before its programs are read: no store, and Rust refuses the name
   if (state.launcherOffers[source] === undefined) {
     state.launcherOffers[source] = null;
     api.launcherSetupInfo(source).then((o) => set({ launcherOffers: { ...state.launcherOffers, [source]: o || false } })).catch((e) => console.error(e));

@@ -59,6 +59,7 @@ pub fn init() {
             .unwrap_or_else(|| "?".into());
         let thread = std::thread::current().name().unwrap_or("?").to_string();
         append(&format!("PANIC in thread {thread} at {place}: {msg}"));
+        crate::state::mend_after_panic();
         // A panic in a background thread is survivable; only the start-up path and the main thread are fatal.
         if !SHOWN.load(Ordering::SeqCst) || thread == "main" {
             crate::setup::fatal_error(&format!("{msg}\n({place})\n\n{}", report_hint()), &hex_store::Paths::default_root());
