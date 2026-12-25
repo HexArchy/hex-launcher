@@ -212,7 +212,10 @@ export function mountFriends(root) {
     const idx = rows.length;
     const hd = h('button', { class: 'fr-h fr-toggle ringable' + (offOpen ? ' open' : ''), type: 'button', 'aria-expanded': String(offOpen),
       onclick: () => flip() }, h('span', null, text), h('span', { class: 'fr-chev' }, ico('chevron')));
-    const flip = () => { offOpen = !offOpen; untouched = false; fi = idx; render(); paint(true); };
+    const flip = () => {
+      offOpen = !offOpen; untouched = false; fi = idx; render(); paint(true);
+      if (offOpen) { reveal(rows[Math.min(idx + 2, rows.length - 1)].el); reveal(rows[idx].el); }   // the first of those who were asked for come into view, under the heading
+    };
     hd.addEventListener('pointerenter', () => { fi = idx; paint(); });
     rows.push({ el: hd, key: 'off', run: flip });
     return h('section', { class: 'fr-sec' }, hd, offOpen ? children() : null);   // the rows of a folded list are not built: Down must not walk into hidden rows
@@ -330,7 +333,7 @@ export function mountFriends(root) {
       { label: t('fr.refresh'), run: refreshNow },
       { label: t('fr.open.settings'), run: openSettings },
       { label: t('fr.open.accounts'), run: openAccounts },
-      ...(state.friendsCfg && state.friendsCfg.social && state.friendsCfg.muted ? [{ label: t('soc.mutedMenu', { n: state.friendsCfg.muted }), run: () => setSocial({ unmute: true }) }] : []),
+      ...(state.friendsCfg && state.friendsCfg.social && state.friendsCfg.announce && state.friendsCfg.muted ? [{ label: t('soc.mutedMenu', { n: state.friendsCfg.muted }), run: () => setSocial({ unmute: true }) }] : []),
     ], t('fr.title'));
   }
 
@@ -377,10 +380,16 @@ export function mountFriends(root) {
   function onClose() { clearInterval(timer); timer = 0; ticket++; root.classList.remove('shown'); }
 
   onFriendsChanged(() => { if (state.overlay === 'friends') load(false); });
+  let was = false, gone = 0;   // the panel is open; its way out
   subscribe((keys) => {
     if (keys.has('overlay')) {
-      const on = state.overlay === 'friends';
-      root.hidden = !on;
+      const on = state.overlay === 'friends', out = was && !on && !state.overlay;
+      clearTimeout(gone);
+      was = on;
+      root.inert = out;
+      scrim.hidden = out;   // parts/ground.js lets a copy of it go
+      root.hidden = !on && !out;
+      if (out) gone = setTimeout(() => { root.hidden = true; }, 200);   // it slides back, as the system menu does
       if (on) onOpen(); else onClose();
     } else if (state.overlay === 'friends' && (keys.has('offline') || keys.has('answersAt'))) {
       note = '';

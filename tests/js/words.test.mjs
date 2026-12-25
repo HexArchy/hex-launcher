@@ -44,6 +44,11 @@ test('"Not now" is only for a countdown', () => {
   for (const [l, re] of [['ru', /^не сейчас$/i], ['en', /^not now$/i]]) assert.deepEqual(Object.keys(src.ui[l]).filter((k) => re.test(src.ui[l][k])), ['night.no'], l);
 });
 
+test('the panel of sound and power is not called like the page "System" of the settings', async () => {
+  const tables = { ru: src.ui.ru, en: src.ui.en, ...Object.fromEntries(await Promise.all(tool.IDS.map(async (id) => [id, (await tool.language(id)).ui]))) };
+  for (const [l, x] of Object.entries(tables)) { assert.equal(x['couch.title'], x['hint.system'], l); assert.notEqual(x['couch.title'], x['set.cat.system'], l); }
+});
+
 test('a question with "Cancel" ends with a question mark', () => {
   const asks = new Set();
   for (const f of fs.readdirSync(ui, { recursive: true }).map(String).filter((x) => x.endsWith('.js') && !x.startsWith('lang'))) {

@@ -1,4 +1,4 @@
-// "Anna plays Deep Rock Galactic on Steam. You can join": one card in the corner with Join and Later (to hear no more of a friend: "..." on their page). It takes no focus by itself:
+// "Anna plays Deep Rock Galactic on Steam. You can join": one card in the corner with Join and Close (to hear no more of a friend: "..." on their page). It takes no focus by itself:
 // the mouse clicks it, L3 or Ctrl J goes to it. Never over a game, the launch screen, the first start or the friends list (it says the same).
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
@@ -63,7 +63,7 @@ export function showJoinCard(j) {
   const btn = (label, run) => h('button', { class: 'cbtn jc-b', type: 'button', tabindex: '-1', onclick: () => { closeJoinCard(); run(); } }, label);
   btns = [
     btn(t('soc.join'), () => joinFriend(j.key, j.gameId)),
-    btn(t('soc.j.later'), () => {}),
+    btn(t('hint.close'), () => {}),
   ];
   const line = t('soc.j.now', { g: j.title });
   el = h('div', { class: 'joincard', role: 'group', 'aria-label': t('soc.join') },

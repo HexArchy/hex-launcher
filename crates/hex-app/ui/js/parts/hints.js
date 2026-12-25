@@ -75,7 +75,7 @@ function hintsHere() {
   if (isMenuOpen()) return [['accept', 'hint.select'], ['back', isSubMenu() ? 'hint.back' : 'hint.cancel']];
   if (isSheetOpen()) return isSheetTags() ? [['accept', 'hint.select'], ['back', 'hint.back']] : [['accept', $('#fsheet .fs-row.buttons.focus') ? 'hint.select' : 'hint.change'], ['back', 'hint.done']];
   if (isPinOpen()) return pinHints();
-  if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'soc.j.later']];
+  if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'hint.close']];
   if (isPromptOpen()) return promptHints();
   if (isInHead()) return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ...(state.wizardBack ? [['back', 'hint.back']] : [])];
@@ -86,7 +86,7 @@ function hintsHere() {
   }
   if (state.overlay === 'arrange') return $('#arrange.moving') ? [['move', 'set.h.move'], ['accept', 'hint.done']] : [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
-  if (state.overlay === 'settings' && document.querySelector('#settings .st-tabs:not([hidden])')) return [['accept', 'hint.select'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
+  if (state.overlay === 'settings' && document.querySelector('#settings .st-tabs:not([hidden])')) return [['accept', 'hint.select'], ['tabs', 'hint.tabs'], ['system', 'hint.system'], ['back', 'hint.back']];
   if (state.overlay === 'kidgames') return [['accept', 'hint.mark'], ['back', 'hint.done']];
   if (state.overlay === 'settings') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (ROWS.includes(state.overlay)) return [...rowHints(state.overlay), ['back', 'hint.back']];

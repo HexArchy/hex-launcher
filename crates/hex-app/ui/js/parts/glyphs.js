@@ -12,7 +12,7 @@ const FACE = {
   switch: { accept: 'B', back: 'A', menu: 'Y', search: 'X' },   // Nintendo labels the same positions the other way round
   ps: { accept: 'cross', back: 'circle', menu: 'square', search: 'triangle' },
 };
-const SHOULDER = { ps: { undo: ['L3'], tabs: ['L1', 'R1'], page: ['L2', 'R2'] }, switch: { undo: ['LS'], tabs: ['L', 'R'], page: ['ZL', 'ZR'] }, xbox: { undo: ['LS'], tabs: ['LB', 'RB'], page: ['LT', 'RT'] }, generic: { undo: ['LS'], tabs: ['LB', 'RB'], page: ['LT', 'RT'] } };
+const SHOULDER = { ps: { undo: ['L3'], tabs: ['L1', 'R1'], page: ['L2', 'R2'] }, switch: { undo: ['L3'], tabs: ['L', 'R'], page: ['ZL', 'ZR'] }, xbox: { undo: ['L3'], tabs: ['LB', 'RB'], page: ['LT', 'RT'] }, generic: { undo: ['L3'], tabs: ['LB', 'RB'], page: ['LT', 'RT'] } };
 const EXTRA = { move: [{ ico: 'dpad' }], filters: [{ ico: 'viewkey' }], settings: [{ ico: 'startkey' }], scroll: [{ txt: 'RS' }], system: [{ txt: 'R3' }], sides: [{ txt: '←→' }], updown: [{ txt: '↑↓' }] };
 const KEY = {
   undo: ['Ctrl Z'], card: ['Ctrl J'], accept: ['Enter'], back: ['Esc'], menu: ['Shift F10'], search: ['Ctrl F'], tabs: ['Ctrl ←→'], page: ['PgUp PgDn'], filters: ['F2'], settings: ['Ctrl ,'], system: ['F10'],

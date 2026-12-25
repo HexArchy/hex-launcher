@@ -1,5 +1,5 @@
-/* Friends: one quiet icon in the top bar (count of friends in game) and a right-side panel (PS5 Game Base style). White / grey only, text >= 28u. */
-.friends-btn .cnt { position: absolute; right: calc(-4 * var(--u)); top: calc(2 * var(--u)); min-width: calc(40 * var(--ut)); height: calc(40 * var(--ut)); padding: 0 calc(10 * var(--u)); border-radius: var(--r-pic);
+/* Friends: one quiet icon in the top bar (count of friends in game; with larger text it grows away from the icon) and a right-side panel (PS5 Game Base style). White / grey only, text >= 28u. */
+.friends-btn .cnt { position: absolute; right: calc(36 * var(--u) - 40 * var(--ut)); top: calc(42 * var(--u) - 40 * var(--ut)); min-width: calc(40 * var(--ut)); height: calc(40 * var(--ut)); padding: 0 calc(10 * var(--u)); border-radius: var(--r-pic);
   background: #fff; color: #0a0d12; font-size: var(--fs-note); font-weight: 600; font-style: normal; line-height: calc(40 * var(--ut)); text-align: center; font-variant-numeric: tabular-nums;
   box-shadow: 0 0 0 calc(4 * var(--u)) rgba(10, 13, 18, .85); pointer-events: none; }
 html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent)); }

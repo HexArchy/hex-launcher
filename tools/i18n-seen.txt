@@ -1258,7 +1258,6 @@ ui:fr.line.local f04a0d
 ui:fr.find 93f790
 ui:fr.findAll bea84b
 ui:fr.findNone b62b16
-ui:fr.openGame 2af017
 ui:fr.same d64336
 ui:fr.same.who acea3f
 ui:fr.sameAsk 6fffbf
@@ -1752,8 +1751,8 @@ ui:sv.e.io 69e9ae
 ui:set.d.saves 523c3e
 ui:set.d.savesHint 00dd44
 ui:mg.addons ccfc53
-ui:couch.title 6725e7
-ui:hint.system 6725e7
+ui:couch.title c6708c
+ui:hint.system c6708c
 ui:hint.mute 8dd685
 ui:couch.volume b10fb9
 ui:couch.muted 2346f2
@@ -2069,7 +2068,6 @@ ui:soc.m.plain dfd7dc
 ui:soc.m.account 4f6a4b
 ui:soc.m.join 65f707
 ui:soc.j.now 8ff5c5
-ui:soc.j.later 73b6e4
 ui:soc.j.focus 42129e
 ui:soc.e.gone f97a73
 ui:soc.e.busy 97a0bd
