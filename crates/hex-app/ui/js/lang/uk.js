@@ -3288,6 +3288,7 @@ export const mac = {
   'dl.pauseNote': 'На паузі {app} закрито',
   'pr.h.admin': 'Вирішуєте лише ви, у вікні macOS. Воно відкрите поверх решти.',
   'md.reveal': 'Показати у Finder',
+  'upd.refusedText': 'Версія {v} потребує дозволу macOS. У вас лишився Hex {c}, він працює як раніше.',
 };
 export const linux = {
   'set.lang.auto': 'Як у системі',

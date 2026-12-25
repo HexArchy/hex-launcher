@@ -38,6 +38,14 @@ pub fn show_error(body: &str) {
     message(Tone::Error, false, body);
 }
 
+/// Started from the disk image, or downloaded and never moved: says once per start what to do. Hex works meanwhile.
+pub fn say_where_it_belongs() {
+    if hex_platform::host::in_passing() {
+        crate::diag::step("runs from a disk image or a translocated copy: no updates, no autostart");
+        std::thread::spawn(|| message(Tone::Warning, false, &say_early(T::mac_moved, &[])));
+    }
+}
+
 /// WebView2 refused every profile folder: explain and offer Microsoft's WebView2 page.
 pub fn webview_error(detail: &str) {
     let log = crate::diag::log_dir().join("startup.log").display().to_string();
@@ -127,7 +135,9 @@ pub fn set_autostart(on: bool) -> bool {
         DRY_AUTOSTART.store(on, std::sync::atomic::Ordering::SeqCst);
         return on;
     }
-    if let Ok(exe) = hex_platform::app_exe() {
+    // an entry for a place that is gone next time would do nothing, or break the one of the installed copy
+    let lasting = !on || !hex_platform::host::in_passing();
+    if let Some(exe) = hex_platform::app_exe().ok().filter(|_| lasting) {
         let _ = crate::platform::get().autostart().set_enabled(on, &exe);
     }
     autostart_enabled()

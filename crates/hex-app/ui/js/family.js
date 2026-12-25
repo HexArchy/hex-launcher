@@ -1,6 +1,6 @@
 // PINs and child profiles: what the page does about them. Every rule is kept by the backend (src/family/mod.rs); here is only what to ask and to hide.
 import { api, onBackendEvent } from './ipc.js';
-import { state, set, subscribe, setLibrary, isChild } from './state.js';
+import { state, set, subscribe, setLibrary, isChild, feature } from './state.js';
 import { t, lang } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { askPin, askNewPin, pinInfo, pinBehind, isPinOpen } from './parts/pinpad.js';
@@ -173,7 +173,7 @@ export async function showLock() {
   const me = list.find((p) => p.id === f.profile), others = list.filter((p) => p.id !== f.profile);
   const over = (list, o) => { openMenu(null, list, { ...o, onclose: () => pinBehind(false) }); pinBehind(true); };
   const pick = (from = others) => over(from.map((p) => ({ label: profileName(p), run: () => leave(p) })), { title: t('pin.other') });
-  const exit = () => over([{ label: t('ask.cancel'), run: () => {} }, { label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) }, { label: t('exit.close'), run: () => api.quitApp().catch(() => {}) }], { title: t('exit.title'), index: 1 });
+  const exit = () => over([{ label: t('ask.cancel'), run: () => {} }, ...(feature('windowed') ? [{ label: t('exit.minimize'), run: () => api.windowMinimize().catch(() => {}) }] : []), { label: t('exit.close'), run: () => api.quitApp().catch(() => {}) }], { title: t('exit.title'), index: 1 });
   const other = (from) => ({ label: t('pin.other') + '…', run: () => pick(from) });
   const show = () => askPin({ lock: true, back: exit, wait: f.wait, note: f.broken ? t('pin.broken') : '',
     title: f.pins.includes(f.profile) ? t('pin.enter', { name: profileName(me) }) : t('pin.parent'), run: (pin) => api.familyUnlock(pin),

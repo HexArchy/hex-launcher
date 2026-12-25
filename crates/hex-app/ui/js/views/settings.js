@@ -186,7 +186,7 @@ export function mountSettings(root) {
       nav('stores', 'set.cat.stores', 'set.cat.storesHint', { icon: 'bag' }),
       nav('profiles', 'set.cat.profiles', 'set.cat.profilesHint', { icon: 'friends', value: fp.name() }),
       nav('pictures', 'set.cat.pictures', 'set.cat.picturesHint', { icon: 'picture' }),
-      nav('screen', 'set.cat.screen', 'set.cat.screenHint', { icon: 'fullscreen' }),
+      nav('screen', 'set.cat.screen', feature('windowed') ? 'set.cat.screenHint' : 'set.w.sizeHint', { icon: 'fullscreen' }),
       nav('gamepad', 'set.cat.gamepad', 'set.cat.gamepadHint', { icon: 'pad' }),
       nav('devices', 'set.cat.devices', 'set.cat.devicesHint', { icon: 'phone' }),
       nav('addons', 'set.cat.addons', 'set.cat.addonsHint', { icon: 'puzzle', value: state.addons.some((a) => a.enabled) ? String(state.addons.filter((a) => a.enabled).length) : '' }),

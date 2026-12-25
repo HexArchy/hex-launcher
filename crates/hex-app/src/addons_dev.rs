@@ -20,7 +20,7 @@ fn path_of(s: &str) -> PathBuf {
 }
 
 /// Folders in the addons folder that Hex cannot use, with the reason.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_broken(state: State<'_, AppState>) -> Vec<Broken> {
     state.addons.broken()
 }
@@ -39,7 +39,7 @@ pub fn addons_event(state: State<'_, AppState>, name: String, data: Value) -> Ve
 }
 
 /// What a store of an addon answered, reduced to plain data (see `hex_addons::store`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_store_answer(state: State<'_, AppState>, id: String, store: String, kind: String, value: Value) -> Result<Value, ApiError> {
     state.addons.store_answer(&id, &store, &kind, &value)
 }
@@ -70,12 +70,12 @@ pub async fn addons_drives() -> Result<Vec<Drive>, String> {
 
 // ---- developer mode
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_dev_get(state: State<'_, AppState>) -> bool {
     state.addons.dev_mode()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_dev_set(state: State<'_, AppState>, on: bool) {
     state.addons.set_dev_mode(on);
 }
@@ -123,7 +123,7 @@ pub async fn addons_dev_pack(app: AppHandle, id: String) -> Result<Packed, Strin
     .await?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_dev_log(state: State<'_, AppState>, id: String, after: u64) -> Vec<Line> {
     state.addons.dev_log(&id, after)
 }
