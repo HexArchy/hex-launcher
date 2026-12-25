@@ -145,6 +145,24 @@ impl Ask {
     }
 }
 
+/// Ends the pauses of the trackers: Hex closes, a game is no longer followed, or somebody asks for a look. A game runs for hours beside
+/// them, so nobody wakes up only to ask whether one of these has happened.
+#[derive(Default)]
+struct Bell(Mutex<()>, Condvar);
+
+impl Bell {
+    /// After the flag that a pause looks at was set.
+    fn ring(&self) {
+        drop(lock(&self.0));
+        self.1.notify_all();
+    }
+
+    /// Until the end of `d`, or `over`, which is asked under the lock: whoever sets its flag rings after that.
+    fn pause(&self, d: Duration, over: impl Fn() -> bool) {
+        let _ = self.1.wait_timeout_while(lock(&self.0), d, |()| !over());
+    }
+}
+
 /// So long somebody who pressed Play waits for the look at the processes.
 const ASK_WAIT: Duration = Duration::from_secs(3);
 
@@ -164,6 +182,7 @@ pub struct LaunchService {
     /// Processes still in a game's folder when its run was over: no new run of it.
     left: Arc<Mutex<HashSet<u32>>>,
     shutdown: Arc<AtomicBool>,
+    bell: Arc<Bell>,
     /// Tracker threads, joined by `shutdown_and_wait`.
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
@@ -186,6 +205,7 @@ impl LaunchService {
             outside: Mutex::default(),
             left: Arc::default(),
             shutdown: Arc::default(),
+            bell: Arc::default(),
             threads: Mutex::default(),
         }
     }
@@ -245,6 +265,7 @@ impl LaunchService {
     /// Ends the watching of every game that was started elsewhere. What was played so far is recorded.
     pub fn release_outside(&self) {
         lock(&self.outside).values().for_each(|stop| stop.store(true, Ordering::SeqCst));
+        self.bell.ring();
     }
 
     /// The running programs that belong to no game Hex follows, now or until a moment ago.
@@ -312,6 +333,7 @@ impl LaunchService {
             all_pres: self.pres.clone(),
             asks: self.asks.clone(),
             shutdown: self.shutdown.clone(),
+            bell: self.bell.clone(),
         };
         let spawned = std::thread::Builder::new().name(format!("hex-track-{id}")).spawn(move || job.run());
         let spawned = spawned.map(|h| {
@@ -331,6 +353,7 @@ impl LaunchService {
     /// Refuses new `play` calls from now on. Returns false when a tracker did not finish in time.
     pub fn shutdown_and_wait(&self, max: Duration) -> bool {
         self.shutdown.store(true, Ordering::SeqCst);
+        self.bell.ring();
         let end = Instant::now() + max;
         loop {
             let mut t = lock(&self.threads);
@@ -435,6 +458,7 @@ impl LaunchService {
         let Some(ask) = lock(&self.asks).get(game_id).cloned() else { return false };
         ask.turn(Ask::NO, Ask::NONE);
         ask.turn(Ask::NONE, Ask::ASKED);
+        self.bell.ring();
         let end = Instant::now() + ASK_WAIT;
         while ask.is(Ask::ASKED) && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(10));
@@ -492,6 +516,7 @@ impl Drop for LaunchService {
     /// Trackers stop (reporting a session if a game is running) when the service goes away.
     fn drop(&mut self) {
         self.shutdown.store(true, Ordering::SeqCst);
+        self.bell.ring();
     }
 }
 
@@ -1053,6 +1078,7 @@ struct Job {
     all_pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
     asks: Arc<Mutex<HashMap<String, Arc<Ask>>>>,
     shutdown: Arc<AtomicBool>,
+    bell: Arc<Bell>,
 }
 
 impl Job {
@@ -1101,18 +1127,7 @@ impl Job {
 
     /// Sleep `d`, waking early on shutdown and when somebody asks for a look. Returns false when shut down.
     fn nap(&self, d: Duration) -> bool {
-        // a game runs for hours beside this loop: five looks a second, not fifty. `shutdown_and_wait` has the patience for one.
-        const LOOK: Duration = Duration::from_millis(200);
-        let end = Instant::now() + d;
-        while let Some(left) = end.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()) {
-            if self.ends() {
-                return false;
-            }
-            if self.ask.is(Ask::ASKED) {
-                return true;
-            }
-            std::thread::sleep(LOOK.min(left));
-        }
+        self.bell.pause(d, || self.ends() || self.ask.is(Ask::ASKED));
         !self.ends()
     }
 
@@ -1619,6 +1634,32 @@ mod tests {
         assert!(!svc.end_now("steam:1") && svc.is_active("steam:1"));
         assert_eq!(rec.sessions.lock().unwrap().len(), 1);
         assert_eq!(rec.events.lock().unwrap().len(), 5);
+    }
+
+    /// The tracker sleeps from one look to the next, however long that is, and still hears everybody who cannot wait.
+    #[test]
+    fn a_sleeping_tracker_hears_a_question_the_end_of_hex_and_that_it_is_not_wanted() {
+        let sleepy = || LaunchOptions { poll: Duration::from_secs(600), exit_grace: Duration::from_secs(900), ..fast() };
+        let quick = |t: Instant| assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+        let (rec, procs, svc, ..) = running(sleepy());
+        let t = Instant::now();
+        assert!(!svc.end_now("steam:1"), "it runs");
+        procs.0.lock().unwrap().clear();
+        assert!(svc.end_now("steam:1"));
+        quick(t);
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+        let (rec, _, svc, ..) = running(sleepy());
+        let t = Instant::now();
+        assert!(svc.shutdown_and_wait(Duration::from_secs(3)));
+        quick(t);
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+        let (_, _, svc, ..) = running(sleepy());
+        assert!(svc.adopt("epic:9", Matcher::new(Some(Path::new(p("C:\\Games\\Foo"))), None)));
+        let t = Instant::now();
+        svc.release_outside();
+        wait_for(|| !svc.is_active("epic:9"));
+        quick(t);
+        assert!(svc.is_active("steam:1"), "the other one is followed on");
     }
 
     #[test]
