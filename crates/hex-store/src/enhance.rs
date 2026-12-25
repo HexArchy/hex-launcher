@@ -17,7 +17,6 @@ use crate::steamart::{appid_for, art_dir, steam_titles};
 use crate::store::{now_unix, ArtSet, SharedStore};
 use image::{imageops::FilterType, DynamicImage, RgbImage};
 use std::collections::BTreeMap;
-use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +38,8 @@ pub enum EngineError {
     Unavailable(String),
     /// It ran and produced nothing usable.
     Failed(String),
+    /// A picture could not be opened or saved: the disk's trouble, not to be remembered.
+    Disk(String),
 }
 
 /// An external x4 upscaler: `src` image in, PNG out.
@@ -172,17 +173,8 @@ fn refresh(store: &SharedStore, g: &Group) -> bool {
     changed
 }
 
-fn save_jpeg(img: &RgbImage, dest: &Path, quality: u8) -> std::io::Result<()> {
-    if let Some(p) = dest.parent() {
-        std::fs::create_dir_all(p)?;
-    }
-    let tmp = dest.with_extension("jpg.part");
-    {
-        let f = BufWriter::new(std::fs::File::create(&tmp)?);
-        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, quality);
-        enc.encode_image(img).map_err(|e| std::io::Error::other(e.to_string()))?;
-    }
-    std::fs::rename(&tmp, dest)
+fn save(img: &RgbImage, dest: &Path) -> Result<(), EngineError> {
+    crate::images::save_jpeg(img, dest, 90).map_err(|e| EngineError::Disk(e.to_string()))
 }
 
 /// Smooth fallback: Lanczos3 x2 (never wider than 3840 px) with a mild unsharp mask. `None` when enlarging would not help.
@@ -205,14 +197,15 @@ fn lanczos_enlarge(img: &DynamicImage) -> Option<RgbImage> {
     Some(out)
 }
 
-fn decode(path: &Path) -> Result<DynamicImage, String> {
-    let img = image::ImageReader::open(path).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?;
-    img.lim().decode().map_err(|e| e.to_string())
+fn decode(path: &Path) -> Result<DynamicImage, EngineError> {
+    let disk = |e: std::io::Error| EngineError::Disk(e.to_string());
+    let img = image::ImageReader::open(path).map_err(disk)?.with_guessed_format().map_err(disk)?;
+    img.lim().decode().map_err(|e| EngineError::Failed(e.to_string()))
 }
 
-fn do_lanczos(src: &Path, dest: &Path) -> Result<(), String> {
-    let out = lanczos_enlarge(&decode(src)?).ok_or("nothing to enlarge")?;
-    save_jpeg(&out, dest, 90).map_err(|e| e.to_string())
+fn do_lanczos(src: &Path, dest: &Path) -> Result<(), EngineError> {
+    let out = lanczos_enlarge(&decode(src)?).ok_or_else(|| EngineError::Failed("nothing to enlarge".into()))?;
+    save(&out, dest)
 }
 
 fn do_ai(engine: &dyn Engine, src: &Path, dest: &Path, interrupt: &dyn Fn() -> bool) -> Result<(), EngineError> {
@@ -222,14 +215,14 @@ fn do_ai(engine: &dyn Engine, src: &Path, dest: &Path, interrupt: &dyn Fn() -> b
     let png = dest.with_extension("x4.png");
     let _ = std::fs::remove_file(&png);
     let result = engine.upscale_x4(src, &png, interrupt).and_then(|()| {
-        let img = decode(&png).map_err(EngineError::Failed)?;
+        let img = decode(&png)?;
         let mut rgb = img.to_rgb8();
         drop(img);
         if rgb.width() > MAX_AI_WIDTH {
             let nh = (rgb.height() as f64 * MAX_AI_WIDTH as f64 / rgb.width() as f64).round().max(1.0) as u32;
             rgb = image::imageops::resize(&rgb, MAX_AI_WIDTH, nh, FilterType::Lanczos3);
         }
-        save_jpeg(&rgb, dest, 90).map_err(|e| EngineError::Failed(e.to_string()))
+        save(&rgb, dest)
     });
     let _ = std::fs::remove_file(&png);
     result
@@ -255,6 +248,8 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
 
     let screens = (cx.screens)();
     let mut since_save = 0u32;
+    // the engine works for minutes: not again and again for a disk that takes nothing
+    let mut disk = true;
     for g in &groups {
         if cx.stop.load(Ordering::Relaxed) {
             rep.interrupted = true;
@@ -287,7 +282,7 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
         let failed_recently =
             |k: &str| cx.store.lock().ok().and_then(|s| s.art_failed_at(k)).is_some_and(|t| hex_core::age_secs(now_unix(), t) < RETRY_AFTER_SECS);
         let mut produced = false;
-        if let Some(eng) = engine() {
+        if let Some(eng) = engine().filter(|_| disk) {
             if !failed_recently(&ai_key) {
                 let interrupt = || cx.stop.load(Ordering::Relaxed) || (cx.paused)();
                 match do_ai(eng.as_ref(), &src, &ai_dest, &interrupt) {
@@ -303,6 +298,7 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
                     }
                     // fall back to the smooth version below
                     Err(EngineError::Unavailable(_)) => {}
+                    Err(EngineError::Disk(_)) => disk = false,
                     Err(EngineError::Failed(_)) => {
                         rep.failed += 1;
                         if let Ok(mut st) = cx.store.lock() {
@@ -322,6 +318,7 @@ pub fn run(cx: &Ctx, engine: &dyn Fn() -> Option<Box<dyn Engine>>, on_change: &(
                     rep.lanczos += 1;
                     produced = true;
                 }
+                Err(EngineError::Disk(_)) => {}
                 Err(_) => {
                     rep.failed += 1;
                     if let Ok(mut st) = cx.store.lock() {
@@ -406,7 +403,8 @@ impl ArtService {
         }
         let me = self.clone();
         std::thread::spawn(move || loop {
-            run(&me.cx, &|| me.make_engine(), &*me.on_change);
+            // a picture that brings a decoder down must not leave "running" behind, or no pass would ever start again
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&me.cx, &|| me.make_engine(), &*me.on_change)));
             let Ok(mut s) = me.state.lock() else { return };
             if s.1 && !me.cx.stop.load(Ordering::Relaxed) {
                 s.1 = false;
@@ -564,6 +562,51 @@ mod tests {
         assert!(store2.lock().unwrap().art_failed_at("ai:steam_10").is_some());
         let _ = std::fs::remove_dir_all(&d);
         let _ = std::fs::remove_dir_all(&d2);
+    }
+
+    /// The disk refuses the file (here a folder stands in its place).
+    #[test]
+    fn a_picture_that_cannot_be_saved_is_tried_again_next_time() {
+        let (d, store, _c, cx) = setup("nodisk");
+        let dir = d.join("data/covers/steam_10");
+        for f in [AI_FILE, LZ_FILE] {
+            std::fs::create_dir_all(dir.join(f).join("x")).unwrap();
+        }
+        let eng = Arc::new(Nearest { calls: Mutex::new(0), fail: false });
+        let e2 = eng.clone();
+        run(&cx, &move || Some(Box::new(Arc2(e2.clone())) as Box<dyn Engine>), &|| {});
+        assert_eq!(*eng.calls.lock().unwrap(), 1, "the engine does not go on for a disk that takes nothing");
+        for k in ["ai:steam_10", "lz:steam_10"] {
+            assert!(store.lock().unwrap().art_failed_at(k).is_none(), "{k}");
+        }
+        std::fs::remove_dir_all(dir.join(LZ_FILE)).unwrap();
+        run(&cx, &|| None, &|| {});
+        assert!(dir.join(LZ_FILE).is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_pass_that_panics_does_not_stand_in_the_way_of_the_next() {
+        let (d, store, comps, _) = setup("panic");
+        let asked = Arc::new(AtomicBool::new(false));
+        let a = asked.clone();
+        let screens = move || {
+            assert!(a.swap(true, Ordering::SeqCst), "the first pass breaks");
+            vec![(3840, 2160)]
+        };
+        let art = ArtService::new(store, comps, Arc::new(|| false), Arc::new(screens), Arc::new(|| {}));
+        let settled = || {
+            let t0 = std::time::Instant::now();
+            while art.is_running() && t0.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            !art.is_running()
+        };
+        art.kick();
+        assert!(settled(), "running for ever");
+        art.kick();
+        assert!(settled() && d.join("data/covers/steam_10").join(LZ_FILE).is_file());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
