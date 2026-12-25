@@ -168,11 +168,11 @@ pub fn overlay(l: &Look, (width, height): (u32, u32), measure: Measure) -> Scene
     let left = (w - span) / 2.0;
     let time = clock(l.now, l.setup.offset, l.setup.half_day);
     d.sheet(Part::Clock, Rect { x: left + span - 420.0 * u, y: 50.0 * u, w: 420.0 * u, h: 78.0 * u });
-    // the game behind it may be snow
+    // the game behind it may be snow; digits have no tails and stand a little higher than letters would
     let (pad, long) = (28.0 * u, d.width(&time, (HEAD, false)));
     let plate = Rect { x: left + span - long - 2.0 * pad, y: 50.0 * u, w: long + 2.0 * pad, h: 78.0 * u };
     d.plate(plate, plate.h / 2.0, HINTS);
-    d.words(Rect { x: left + span - 420.0 * u, w: 420.0 * u - pad, ..plate }, &time, (HEAD, false), Side::Right, TEXT);
+    d.words(Rect { x: left + span - 420.0 * u, w: 420.0 * u - pad, h: 73.0 * u, ..plate }, &time, (HEAD, false), Side::Right, TEXT);
     let gap = 28.0 * u;
     let wide = (span - gap * (CARDS - 1) as f32) / CARDS as f32;
     match l.menu.inner() {
