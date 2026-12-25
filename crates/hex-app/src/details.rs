@@ -551,6 +551,9 @@ pub(crate) fn resolve_appid(app: &AppHandle, id: &str) -> Option<u32> {
 
 /// [`details_appid`] for work after a game: the view does not matter, and nobody is asked, so no title leaves this computer.
 pub(crate) fn known_appid(app: &AppHandle, id: &str) -> Option<u32> {
+    if let Some(a) = battlenet_appid(id) {
+        return Some(a);
+    }
     let state = app.state::<AppState>();
     let st = state.store.lock().ok()?;
     if let Some(n) = id.strip_prefix("steam:") {
@@ -585,10 +588,16 @@ pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
     Some(st.paths().root.join("store-cache"))
 }
 
+/// The Steam app of a Battle.net game that is sold there too. For its page and facts only: [`resolve_appid`] does not know it, because
+/// trophies, accounts and friends are about the copy one has.
+pub(crate) fn battlenet_appid(id: &str) -> Option<u32> {
+    hex_sources::steamtwin::steam_appid(id.strip_prefix("battlenet:")?)
+}
+
 /// The Steam app id for the game page: the library's own, else a Steam store search by title for Epic, EA, Ubisoft, GOG and Xbox
 /// games (cached in `gamelookup`).
 pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
-    if let Some(a) = resolve_appid(app, id) {
+    if let Some(a) = battlenet_appid(id).or_else(|| resolve_appid(app, id)) {
         return Some(a);
     }
     if !on_steam_too(id) {
@@ -600,7 +609,8 @@ pub(crate) fn details_appid(app: &AppHandle, id: &str) -> Option<u32> {
     crate::gamelookup::steam_appid(&dir, gated.as_ref().map(|g| g as &dyn hex_shop::net::Http), &title)
 }
 
-/// Only these stores mostly overlap with Steam. Battle.net, Riot and own launchers keep their own pages.
+/// Only these stores mostly overlap with Steam. Riot and own launchers keep their own pages, and so does Battle.net but for
+/// [`battlenet_appid`].
 fn on_steam_too(id: &str) -> bool {
     matches!(id.split(':').next(), Some("epic" | "ea" | "ubisoft" | "gog" | "xbox"))
 }
@@ -693,7 +703,7 @@ fn apps_of(st: &hex_store::Store) -> Vec<LibApp> {
     st.games()
         .into_iter()
         .filter(|g| !hex_store::group::own_tile(&g.id)) // see `resolve_appid`
-        .filter_map(|g| appid_for(&g.id, &g.title, &titles).map(|appid| LibApp { appid, installed: g.installed, hidden: g.hidden, id: g.id }))
+        .filter_map(|g| battlenet_appid(&g.id).or_else(|| appid_for(&g.id, &g.title, &titles)).map(|appid| LibApp { appid, installed: g.installed, hidden: g.hidden, id: g.id }))
         .collect()
 }
 
@@ -1114,6 +1124,22 @@ mod tests {
         let mut apps: Vec<(String, u32)> = apps_of(&st).into_iter().map(|a| (a.id, a.appid)).collect();
         apps.sort();
         assert_eq!(apps, [("gog:9".to_string(), 2310), ("steam:7".to_string(), 7)]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_battlenet_game_is_known_by_its_steam_number_without_a_steam_copy() {
+        use hex_core::{LauncherInfo, ScannedGame, Source};
+        let d = std::env::temp_dir().join(format!("hex-twin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut st = hex_store::Store::open(hex_store::Paths::new(&d)).unwrap();
+        let game = |id: &str, t: &str| ScannedGame::new(Source::BattleNet, id, t, true);
+        let result = Ok(vec![game("fen_enus", "Diablo IV"), game("wow", "World of Warcraft")]);
+        st.apply_scan(vec![hex_sources::ScanReport { source: Source::BattleNet, info: LauncherInfo { installed: true, exe: None }, result }]).unwrap();
+        assert_eq!(apps_of(&st).into_iter().map(|a| (a.id, a.appid)).collect::<Vec<_>>(), [("battlenet:fen_enus".to_string(), 2_344_520)]);
+        // what trophies and accounts ask goes on knowing nothing
+        assert_eq!(appid_for("battlenet:fen_enus", "Diablo IV", &steam_titles(&st)), None);
+        assert_eq!((battlenet_appid("epic:fen"), battlenet_appid("battlenet:wow")), (None, None));
         let _ = std::fs::remove_dir_all(&d);
     }
 

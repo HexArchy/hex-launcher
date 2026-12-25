@@ -523,7 +523,7 @@ fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()> {
 }
 
 fn pcgw_blocking(app: &AppHandle, id: &str) -> Option<Pcgw> {
-    pcgw_for(app, resolve_appid(app, id)?)
+    pcgw_for(app, resolve_appid(app, id).or_else(|| crate::details::battlenet_appid(id))?)
 }
 
 pub(crate) fn pcgw_for(app: &AppHandle, appid: u32) -> Option<Pcgw> {
