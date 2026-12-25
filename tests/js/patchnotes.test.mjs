@@ -80,8 +80,16 @@ test('a post without its text is read when it is opened, once, and never fills a
   await wait();
   assert.ok(text().includes('Text 1') && !text().includes('Steam'), text());
   assert.deepEqual([x.asked.length, web().textContent], [0, 'Open on the game\'s site']);
+  // the link is in view, as below a short text
+  const { set } = await import('../../crates/hex-app/ui/js/state.js');
+  for (const el of [web(), root.querySelector('.pn-scroll')]) el.getBoundingClientRect = () => ({ top: 10, bottom: 20, height: 10 });
+  set({ input: 'pad' });
+  view.command('first');
+  const onLink = () => web().classList.contains('focus');
+  assert.ok(onLink());
   view.command('right');
   assert.ok(text().includes('Patch 2') && text().includes('Lead 2'), 'the title and the first words at once');
+  assert.ok(!onLink(), 'a second press must not open the browser while the text is on its way');
   view.command('right');
   view.command('left');
   view.command('right');
@@ -92,6 +100,7 @@ test('a post without its text is read when it is opened, once, and never fills a
   x.asked[1].no('offline');
   await wait();
   assert.ok(text().includes('Lead 3'), 'without an answer the first words stay');
+  assert.ok(onLink(), 'and the link is what is left to press');
   web().click();
   assert.deepEqual(x.opened, ['https://playvalorant.com/3']);
   view.command('left');

@@ -71,7 +71,7 @@ export function mountPatchNotes(root) {
       if (!full || full.more) return;
       Object.assign(p, full);
       if (open && ctx.posts[ctx.at] === p) fill(p);
-    }).catch(() => {}).finally(() => asked.delete(p));
+    }).catch(() => {}).finally(() => { asked.delete(p); if (open) paint(); });
   }
 
   function draw() {
@@ -79,6 +79,7 @@ export function mountPatchNotes(root) {
     const { n, here } = sinceLast(ctx.posts, g && g.lastPlayed);
     title.replaceChildren(h('span', null, g ? g.title : ''), ...(n ? [h('span', { class: 'pn-new' }, sinceText(n))] : []));
     top = [...(ctx.at === here ? [h('p', { class: 'pn-here' }, t('news.here', { date: when(g.lastPlayed) }))] : []), h('time', { class: 'pn-date' }, when(p.at)), h('h1', null, p.title)];
+    if (p.more) readOn(p);
     fill(p);
     nav.hidden = ctx.posts.length < 2;
     newer.disabled = ctx.at === 0;
@@ -87,7 +88,6 @@ export function mountPatchNotes(root) {
     scroller.scrollTop = 0;
     paint();
     enter([post], 0);
-    if (p.more) readOn(p);
   }
   /** The title and what stands under it. */
   let top = [];
@@ -107,9 +107,9 @@ export function mountPatchNotes(root) {
   }
 
   // the link is at the end of the text and has the focus once it is in view; until then the focus is on the way to the next post, so that
-  // Accept never acts on something unseen
+  // Accept never acts on something unseen. Nor does the link take the focus while the text is on its way: a second press on "older" would open the browser
   const webSeen = () => { const a = web.getBoundingClientRect(), b = scroller.getBoundingClientRect(); return a.height > 0 && a.bottom <= b.bottom + 1 && a.top >= b.top; };
-  const target = () => (webSeen() ? web : [older, newer].find((x) => !nav.hidden && !x.disabled) || back);
+  const target = () => (webSeen() && !asked.has(ctx.posts[ctx.at]) ? web : [older, newer].find((x) => !nav.hidden && !x.disabled) || back);
   const paint = () => { const at = state.input !== 'mouse' && target(); for (const x of [web, older, newer, back]) x.classList.toggle('focus', x === at); };
   scroller.addEventListener('scroll', paint, { passive: true });
 
