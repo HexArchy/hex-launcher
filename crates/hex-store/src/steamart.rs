@@ -697,7 +697,16 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
         match r {
             Ok(bytes) => {
                 cx.offline.store(0, Ordering::Relaxed);
-                let Some((w, ext)) = sniff(&bytes) else { continue };
+                let Some((w, ext)) = sniff(&bytes) else {
+                    if bytes.trim_ascii_start().starts_with(b"<") {
+                        // a web page where the picture should be comes from somebody else (a proxy, a hotel): not known, not missing
+                        net = true;
+                        misses.clear();
+                        cx.offline.fetch_add(1, Ordering::Relaxed);
+                        break;
+                    }
+                    continue;
+                };
                 if w <= ex_w.max(best_w) && (existing.is_some() || best_local.is_some()) {
                     continue; // not better than what we have
                 }
@@ -1521,6 +1530,21 @@ mod tests {
             (Some(3840), Some(1200))
         );
         assert!(find_dest(&dir, "art-logo-new").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The sign-in page of a hotel, or of a proxy, in the place of every picture.
+    #[test]
+    fn a_web_page_is_no_missing_picture() {
+        let (d, store) = library("hotel", &[20]);
+        let mut steam = Steam::default();
+        for f in KINDS.iter().flat_map(|k| k.remote) {
+            steam.files.insert((20, f.to_string()), b"\r\n<!DOCTYPE html><title>Hotel Wi-Fi</title>".to_vec());
+        }
+        run_pass(&store, None, Arc::new(steam), &one_by_one(), &|| {});
+        for k in ["20:cover", "20:logo", "20:hero"] {
+            assert!(store.lock().unwrap().art_failed_at(k).is_none(), "{k}: asked again next time");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
