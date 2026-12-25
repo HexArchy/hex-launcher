@@ -3,10 +3,11 @@ import { api, onNotesChanged, onBigScreen, onLibrarySave, onBackendEvent } from 
 import { isStageOpen } from './parts/stage.js';
 import { closeMenu } from './parts/menu.js';
 import { sound, syncSounds } from './haptics.js';
-import { state, set, subscribe, screenFromOverlay, gameById, isChild, hiddenCount } from './state.js';
+import { state, set, subscribe, settingsFrom, screenFromOverlay, gameById, isChild, hiddenCount } from './state.js';
 import { hiddenWaiting } from './family.js';
 import { patchSettings } from './actions.js';
 import { toast } from './parts/toast.js';
+import { offerUndo } from './undo.js';
 import { openStorePage } from './shop.js';
 import { fmtLastPlayed } from './util.js';
 import { t } from './i18n.js';
@@ -29,6 +30,7 @@ export function noteText(n) {
     case 'done': return doneText(n.title, n.body);
     case 'stayed': return t('note.stayed.' + n.title, { why: t('note.why.' + n.body) });
     case 'update': return t('note.update', { v: n.title });
+    case 'signin': return t('note.signin', { p: n.title });
     case 'time': return n.title === '0' ? t('note.time.over') : t(n.body === 'evening' ? 'note.time.evening' : 'note.time.day', { n: n.title });
     default: return n.title;
   }
@@ -49,6 +51,15 @@ export async function tellHiddenMoved() {
   if (!state.settings.showHidden) toast(t('lib.hiddenMoved'), 10000);
 }
 
+/** A download ended while Hex is in front. One new game: the message leads to its page, unless it would push out a change that can still be taken back. */
+export function tellDone(m) {
+  const text = m.more || !m.title ? doneText(m.title, m.more) : t('dl.t.' + m.kind, { t: m.title });
+  const g = m.kind === 'install' && !m.more && m.title ? gameById(m.id) : null;   // its id may be that of a copy inside a joined tile
+  const here = g && state.screen === 'page' && state.pageId === g.id;
+  if (g && !here && !state.undo && !state.overlay) offerUndo(text, null, g.id, 'nx.openHint');
+  else toast(text, 5000);
+}
+
 export const noteAge = (n) => fmtLastPlayed(n.at);
 
 export function bindSystemEvents() {
@@ -58,11 +69,13 @@ export function bindSystemEvents() {
     await loadNotes();
     const fresh = state.notes.items.find((n) => !n.read);
     // a quiet in-app message for something new while the window is open
-    if (unread > before && fresh && state.overlay !== 'wizard') { sound('note'); toast(noteText(fresh)); }
+    const waits = fresh && fresh.kind === 'signin' && Object.keys(state.running).length > 0;   // over a game it only stands in the bell
+    if (unread > before && fresh && !waits && state.overlay !== 'wizard') { sound('note'); toast(noteText(fresh)); }
   });
   syncSounds();
   subscribe((keys) => { if (keys.has('settings')) syncSounds(); });
-  onBackendEvent('download-done', (m) => toast(m.more || !m.title ? doneText(m.title, m.more) : t('dl.t.' + m.kind, { t: m.title }), 5000));
+  onBackendEvent('download-done', tellDone);
+  onBackendEvent('note-open', openTold);
   onBackendEvent('couch-later', (p) => import('./parts/goodnight.js').then((m) => m.showNight(p)));
   // macOS: the green button and the Window menu change full screen without asking the page
   onBackendEvent('window-fullscreen', (on) => { if (on !== state.fullscreen && !isStageOpen()) set({ fullscreen: on }); });
@@ -101,8 +114,8 @@ async function playAsked(id) {
   setTimeout(() => import('./actions.js').then((m) => m.play(g.id)), 600);   // Home is in place, so the launch screen has something to grow from
 }
 
-/** Mark read and go where the note points. From the list of notes Back returns to the note, wherever it led. */
-export async function openNote(n) {
+/** Mark read and go where the note points. From the list of notes Back returns to the note, wherever it led. `jump`: how that list opens another page of Settings. */
+export async function openNote(n, jump = null) {
   if (!n.read) api.notesRead(n.id).then(loadNotes).catch(() => {});
   const at = state.overlay === 'settings' ? { page: 'notifications', key: 'note-' + n.id } : null;
   const tab = (patch) => (at ? screenFromOverlay(patch, at) : set({ ...patch, overlay: null }));
@@ -112,6 +125,16 @@ export async function openNote(n) {
   else if (n.kind === 'folder') import('./views/folderscan.js').then((m) => m.openFolderScan(null, at && { overlay: 'settings', at }));
   else if (n.kind === 'done') { const g = gameById(n.key); tab(g ? { screen: 'page', pageId: g.id, pageOver: null, pageFrom: state.screen === 'page' ? state.pageFrom : state.screen } : { screen: 'home', homeJump: 'recent' }); }
   else if (n.kind === 'update') import('./parts/update.js').then((m) => m.askAgain());
+  else if (n.kind === 'signin') (jump || settingsFrom)('stores', 'nav-store-' + n.key);
+}
+
+/** The system notification of this note was clicked; the window is in front already. A note that is gone by now leads nowhere. */
+export async function openTold(id) {
+  await loadNotes();
+  const n = state.notes.items.find((x) => x.id === id);
+  if (!n || state.overlay === 'wizard') return;
+  closeMenu();
+  await openNote(n);
 }
 
 export async function markAllRead() { try { await api.notesRead(null); await loadNotes(); } catch (e) { console.error(e); } }

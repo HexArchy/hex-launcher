@@ -23,6 +23,9 @@ winreg = "0.56"
 # Core Audio and the network list are COM only, which windows-sys does not cover (the version Tauri already builds)
 windows-core = "0.62"
 windows = { version = "0.62", features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
     "Win32_Devices_FunctionDiscovery",
     "Win32_Graphics_Imaging",
     "Win32_Media_Audio",
