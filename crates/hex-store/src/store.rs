@@ -542,6 +542,7 @@ impl Store {
     }
 
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
+        persist::tidy_leftovers(&paths.root);
         let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
         let settings_doubtful = settings.is_none() || w2.is_some();
@@ -3158,6 +3159,51 @@ mod tests {
         read.unwrap();
         writer.unwrap().join().unwrap().unwrap();
         assert_eq!((on_disk(), store.lock().unwrap().copy_ids().len()), (5, 5));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The other half of the next test: a process of its own that saves until it is killed.
+    #[test]
+    fn saves_until_it_is_killed() {
+        let Some(d) = std::env::var_os("HEX_TEST_SAVES") else { return };
+        let store = Mutex::new(Store::open(Paths::new(PathBuf::from(d))).unwrap());
+        for n in 0..u32::MAX {
+            // the title says how much there is: a mixture of two states would be noticed
+            let title = format!("{n} {}", "x".repeat(200));
+            let games = (0..2000).map(|i| ScannedGame::new(Source::Steam, i.to_string(), title.as_str(), true)).collect();
+            let (r, save) = store.lock().unwrap().save_later(|s| s.apply_scan(vec![report(Source::Steam, Ok(games))]));
+            r.unwrap();
+            save.unwrap().write().unwrap();
+            println!("saved {n}");
+        }
+    }
+
+    #[test]
+    fn a_process_killed_while_it_saves_leaves_a_whole_library() {
+        use std::io::BufRead;
+        let d = tmp("killed");
+        for round in 0..8u64 {
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "store::tests::saves_until_it_is_killed", "--nocapture"])
+                .env("HEX_TEST_SAVES", &d)
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut lines = std::io::BufReader::new(c.stdout.take().unwrap()).lines();
+            let told = |l: Option<std::io::Result<String>>| l.and_then(|l| l.unwrap().rsplit_once("saved ").and_then(|(_, n)| n.parse::<u64>().ok()));
+            while told(Some(lines.next().expect("it goes on until it is killed"))) != Some(1) {}
+            // somewhere in the next save: its text, its bytes, the flush, the change of names
+            std::thread::sleep(std::time::Duration::from_millis(round * 7));
+            c.kill().unwrap();
+            let last = lines.filter_map(|l| told(Some(l))).last().unwrap_or(1);
+            c.wait().unwrap();
+            let st = Store::open(Paths::new(&d)).unwrap();
+            assert!(st.open_warnings().is_empty(), "{:?}", st.open_warnings());
+            let states: HashSet<u64> = st.lib.scanned.values().map(|g| g.title.split(' ').next().unwrap().parse().unwrap()).collect();
+            assert!(states.len() == 1 && st.lib.scanned.len() == 2000, "one state: {states:?}");
+            let n = *states.iter().next().unwrap();
+            assert!(n == last || n == last + 1, "what was said to be saved is there: {n}, told {last}");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
