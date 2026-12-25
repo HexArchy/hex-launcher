@@ -37,12 +37,15 @@ function posOf(el) {
   const all = [...el.parentElement.children].filter((e) => (e.getAttribute('role') || '').startsWith(role.slice(0, 3)));
   return all.length > 1 ? [all.indexOf(el) + 1, all.length] : null;
 }
-/** The words a reader would hear: without the signs that are only drawn. */
-function wordsOf(el) {
-  if (!el.querySelector('[aria-hidden="true"]')) return clean(el.innerText);
-  const c = el.cloneNode(true);
-  c.querySelectorAll('[aria-hidden="true"], [hidden]').forEach((e) => e.remove());
-  return clean([...c.childNodes].map((n) => n.textContent).join(' '));
+/** The words a reader would hear: without the signs that are only drawn, and what stands apart on the screen is said apart. */
+export function wordsOf(el) {
+  const words = (n) => {
+    if (n.nodeType !== 1) return n.nodeType === 3 ? n.textContent : '';
+    if (n.hidden || n.getAttribute('aria-hidden') === 'true') return ' ';
+    const own = [...n.childNodes].map(words).join(''), look = getComputedStyle(n).display;
+    return look === 'none' ? ' ' : look === 'inline' ? own : ' ' + own + ' ';
+  };
+  return clean([...el.childNodes].map(words).join(' '));
 }
 const nameOf = (el) => el.getAttribute('aria-label') || clean((document.getElementById(el.getAttribute('aria-labelledby')) || {}).textContent) || '';
 /** What is said about an element: at once, and after a pause. */
