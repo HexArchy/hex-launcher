@@ -166,7 +166,7 @@ export function mountManage(root) {
         run: async () => { await patchSettings({ gogGalaxy: !state.settings.gogGalaxy }); render(); } });
       rows.push(...proton.rows());
       if (/^steam:\d+$/.test(g.id)) rows.push({ key: 'sprops', kind: 'action', mark: 'steam', label: t('mg.steamProps'), desc: t('mg.steamPropsHint'), run: () => steamProps(g) });
-    } else if (infoFailed) rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
+    } else if (infoFailed) rows.push({ key: 'fail', kind: 'info', quiet: true, label: t('lo.loadFail') }, { key: 'again', kind: 'action', label: t('cat.retry'), run: () => { loadInfo(g); render(); } });
     else rows.push({ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') });
     return rows;
   }

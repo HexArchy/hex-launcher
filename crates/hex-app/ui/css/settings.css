@@ -56,6 +56,7 @@ html.kbd .st-row.on::after { opacity: .9 !important; }
 .st-bar i { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 0; transition: transform 300ms linear; }
 .st-info { margin: calc(6 * var(--u)) calc(40 * var(--u)) calc(14 * var(--u)); font-size: var(--fs-text); font-weight: 400; line-height: 1.45; color: var(--text-dim); max-width: calc(1300 * var(--u)); }
 .st-info.quiet { margin-top: calc(18 * var(--u)); font-size: var(--fs-note); color: var(--text-quiet); }
+.st-info[data-key="wait"] { animation: fadein 300ms ease 500ms backwards; }   /* only when it takes long */
 .settings .sw { flex: none; width: calc(100 * var(--u)); height: calc(56 * var(--u)); border-radius: calc(28 * var(--u)); background: rgba(255, 255, 255, .22); position: relative; transition: background-color 200ms ease; }
 .st-row[data-kind="status"] { pointer-events: none; }
 /* beside a way to a page the menu of the row shows only on the row in use: the page is what the list is for */

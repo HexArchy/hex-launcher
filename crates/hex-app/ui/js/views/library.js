@@ -108,7 +108,7 @@ export function mountLibrary(root) {
       ...(list.some(canSelect) ? [{ label: t('sel.start'), run: () => startSelect() }] : []),
       ...(state.collections.length || state.smart.length ? [{ label: t('sc.all'), run: () => collectionsMenu() }] : []),
       ...(own ? [{ label: t('sc.save'), run: () => saveSmart() }] : s ? [{ label: t('sc.edit', { c: s.name }), run: () => smartMenu(s) }] : []),
-      ...(isChild() ? [] : [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => import('./folderscan.js').then((m) => m.openFolderScan()) }]), { label: t('lib.rescan'), run: () => refresh() }], { title: t('hint.actions') });
+      ...(isChild() ? [] : [{ label: t('cg.add'), run: () => addGameFlow() }, { label: t('fs.menu'), run: () => import('./folderscan.js').then((m) => m.openFolderScan()) }]), { label: t('set.lib.now'), run: () => refresh() }], { title: t('hint.actions') });
   }
 
   let idxAt = 0;   // asked several times per step: usually the same place as before
@@ -121,7 +121,7 @@ export function mountLibrary(root) {
     if (state.segment === 'hidden') return { text: t('lib.emptyHidden'), hint: t('lib.emptyHiddenHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'favorites') return { text: t('lib.emptyFav'), hint: t('lib.emptyFavHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'installed' && hasAll()) return { text: t('lib.emptyInstalled'), hint: t('lib.emptyInstalledHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: 'all' }); persistView(); } } };
-    return { text: t(state.segment === 'installed' ? 'lib.emptyInstalled' : 'lib.emptyAll'), hint: t('lib.emptyScanHint'), act: { label: t('lib.rescan'), run: () => refresh() } };
+    return { text: t(state.segment === 'installed' ? 'lib.emptyInstalled' : 'lib.emptyAll'), hint: t('lib.emptyScanHint'), act: { label: t('set.lib.now'), run: () => refresh() } };
   }
 
   function drawEmpty() {

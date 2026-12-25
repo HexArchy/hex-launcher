@@ -2,6 +2,7 @@
 import { h, ico } from '../dom.js';
 import { t, IS_MAC } from '../i18n.js';
 import { state } from '../state.js';
+import { padName } from '../padlogic.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -76,6 +77,14 @@ export function faceName(id) {
   if (state.padSwap) id = { accept: 'back', back: 'accept' }[id] || id;
   const txt = FACE[state.padKind][id];
   return IN_TEXT[txt] || txt;
+}
+
+const MIDDLE = { ps: ['Create', 'Options'], switch: ['−', '+'] };
+/** What is written on the two small buttons beside the middle of the pad in use: { a, b }, left and right. */
+export function middleNames() {
+  const old = state.padKind === 'ps' && navigator.getGamepads && [...navigator.getGamepads()].some((p) => p && padName(p.id) === 'DualShock 4');
+  const [a, b] = old ? ['SHARE', 'OPTIONS'] : MIDDLE[state.padKind] || ['View', 'Menu'];
+  return { a, b };
 }
 
 function padCaps(id, kind) {

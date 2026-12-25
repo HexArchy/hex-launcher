@@ -33,5 +33,5 @@ html.edges .touch-edge { left: calc(-1 * var(--ex)); }
 .ed-text { margin-top: calc(24 * var(--u)); max-width: calc(1300 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; line-height: 1.45; color: var(--text-dim); }
 .ed-row { display: flex; align-items: center; gap: calc(32 * var(--u)); margin: calc(72 * var(--u)) 0 calc(64 * var(--u)); }
 .ed-value { min-width: calc(400 * var(--u)); font-size: var(--fs-head); font-weight: 400; }
-.ed-step { width: calc(96 * var(--u)); height: calc(96 * var(--u)); border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .12); font-size: var(--fs-head); font-weight: 300; line-height: 1; }
+.ed-step { width: calc(96 * var(--u)); height: calc(96 * var(--u)); border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .12); font-size: var(--fs-head); font-weight: 500; line-height: 1; }
 .ed-step:disabled { opacity: .55; }

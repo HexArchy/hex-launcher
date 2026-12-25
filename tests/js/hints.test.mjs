@@ -62,6 +62,14 @@ test('The menu and the settings say where sound and power are, a deeper page kee
   assert.deepEqual(at(true), { accept: 'hint.select', back: 'hint.back' });
 });
 
+test('The games of a child: "mark" on a game, "select" on the button above and on a page with none', () => {
+  const kid = (...kids) => bar({ overlay: 'kidgames' }, h('div', { id: 'kidgames' }, ...kids)).accept;
+  const empty = (hidden) => { const e = h('div', { class: 'empty-page' }); e.hidden = hidden; return e; };
+  assert.equal(kid(h('button', { class: 'cbtn' }), empty(true)), 'hint.mark');
+  assert.equal(kid(h('button', { class: 'cbtn focus' }), empty(true)), 'hint.select');
+  assert.equal(kid(h('button', { class: 'cbtn' }), empty(false)), 'hint.select');
+});
+
 test('Moving a row: the bar has the arrows and "done", nothing about leaving', () => {
   const at = (cls, marked, ...keys) => bar({ overlay: 'arrange' }, h('div', { id: 'arrange', class: cls }, ...keys.map((key) => h('button', { class: key === marked ? 'st-row on' : 'st-row', dataset: { key } }))));
   const stays = { accept: 'hint.select', back: 'hint.back' }, moves = { ...stays, menu: 'set.h.move' };

@@ -47,6 +47,16 @@ test('a protected game says why instead of offering a choice', async () => {
   assert.match(bar.textContent, /Hex здесь не открывается/);
 });
 
+test('the two buttons that open it have the names on the pad in use', async () => {
+  api.ingameView = async () => ({ offered: true, on: true, call: 'both', counter: null, corner: 'topLeft' });
+  const p = ingamePage(() => null, () => {}), value = (padKind) => { set({ padKind }); return p.rows().find((r) => r.key === 'call').value; };
+  await p.load();
+  assert.equal(value('xbox'), 'View и Menu вместе');
+  assert.equal(value('ps'), 'Create и Options вместе');
+  assert.equal(value('switch'), '− и + вместе');
+  set({ padKind: 'xbox' });
+});
+
 test('the page has four rows, two of them only with numbers', async () => {
   let v = { offered: true, on: false, call: 'both', counter: null, corner: 'topLeft' };
   api.ingameView = async () => v;

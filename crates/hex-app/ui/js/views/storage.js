@@ -230,7 +230,7 @@ export function mountStorage(root) {
     head.hidden = !els.games.length && !n;   // the empty list says it itself
     if (els.games.length || n) gameList.replaceChildren(...els.games, ...rest);
     else {
-      const e = emptyState(only ? { title: t('dsk.noneHere'), acts: [{ label: t('lib.showAll'), run: () => { only = null; render(); } }] } : { title: t('dsk.none'), hint: t('lib.emptyScanHint'), acts: [{ label: t('lib.rescan'), run: () => refresh() }] });
+      const e = emptyState(only ? { title: t('dsk.noneHere'), acts: [{ label: t('lib.showAll'), run: () => { only = null; render(); } }] } : { title: t('dsk.none'), hint: t('lib.emptyScanHint'), acts: [{ label: t('set.lib.now'), run: () => refresh() }] });
       els.games = e.btns;
       e.btns[0].addEventListener('pointerenter', () => focus('games', 0, false));
       gameList.replaceChildren(e.el);

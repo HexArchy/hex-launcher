@@ -96,6 +96,40 @@ test('Start over a screen: from the other tab Back leads there too, and two scre
   assert.equal(state.overlay, null);
 });
 
+test('Start over a screen, then a tile of the menu: Back is the menu, and Back again the screen Start was pressed on', async () => {
+  const at = { keep: true, line: 'saves' }, tile = async (o) => { set({ overlay: o }); await wait(5); }, home = async () => { set({ overlay: 'settings', settingsPage: 'menu' }); await wait(120); };
+  const start = async (o, x) => { settingsFrom('menu', null, x); await wait(120); assert.ok(isMenu(), o); };
+  set({ overlay: null }); await wait(5);
+  await tile('manage'); await start('manage', at);
+  await tile('downloads'); await home();   // a tile's screen leaves by itself, with no word about where from
+  await tile('stats'); await home();
+  let got = null;
+  const stop = (await import(ui + 'js/state.js')).subscribe((k) => { if (k.has('overlay') && state.overlay === 'manage') got = state.overlayAt; });
+  await back();
+  stop();
+  assert.equal(state.overlay, 'manage');
+  assert.equal(got, at, 'on its row');
+
+  // Start once more on the screen of the tile: one step after the other, back to the first
+  await start('manage', at);
+  await tile('downloads'); await start('downloads', {});
+  await back(); assert.equal(state.overlay, 'downloads');
+  await home(); assert.ok(isMenu());
+  await back(); assert.equal(state.overlay, 'manage');
+
+  // the screen Start was pressed on is the one of the tile: they do not lead to each other for ever
+  set({ overlay: null }); await wait(5);
+  await tile('downloads'); await start('downloads', {});
+  await tile('downloads'); await home();
+  await back(); assert.equal(state.overlay, null);
+
+  // nothing of it is left for a Start on Home
+  await tile('manage'); await start('manage', at);
+  set({ overlay: null }); await wait(5);
+  await home(); await back();
+  assert.equal(state.overlay, null);
+});
+
 test('the bell, a note, the place it leads to: Back is the note, and Back again leaves to where the bell was', async () => {
   set({ overlay: null, screen: 'home' });
   await from(null, 'notifications');

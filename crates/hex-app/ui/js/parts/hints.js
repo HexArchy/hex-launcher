@@ -95,7 +95,7 @@ function hintsHere() {
   if (state.overlay === 'arrange') return $('#arrange.moving') ? [['move', 'set.h.move'], ['accept', 'hint.done']] : [['accept', 'hint.select'], ...(movable() ? [['menu', 'set.h.move']] : []), ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-tabs:not([hidden])')) return [['accept', 'hint.select'], ['tabs', 'hint.tabs'], ['system', 'hint.system'], ['back', 'hint.back']];
-  if (state.overlay === 'kidgames') return [['accept', 'hint.mark'], ['back', 'hint.done']];
+  if (state.overlay === 'kidgames') return [['accept', $('#kidgames .cbtn.focus, #kidgames .empty-page:not([hidden])') ? 'hint.select' : 'hint.mark'], ['back', 'hint.done']];
   if (state.overlay === 'settings') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (ROWS.includes(state.overlay)) return [...rowHints(state.overlay), ['back', 'hint.back']];
   if (state.overlay === 'edges') return [['move', 'ed.move'], ['accept', 'hint.done']];

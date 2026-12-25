@@ -106,9 +106,9 @@ export function accountDetailRows(p, acc, ctl) {
   if (acc.active && acc.steam) rows.push({ key: 'who', kind: 'info', label: t('acc.active') });   // the title says the name
   if (p === 'xbox') rows.push({ key: 'st-xbox', kind: 'status', label: t('acc.xboxSub'), value: t('acc.inShort') });
   else rows.push({ key: 'st-store', kind: 'status', label: t('acc.store'), value: storeStatus(acc) });
-  if (acc.steam) rows.push({ key: 'st-pc', kind: 'status', label: t('acc.onPc'), value: gamesPc(acc.steam.games || 0) + (acc.steam.remembered ? '' : '  ·  ' + t('sw.needsPw')) });
+  if (acc.steam) rows.push({ key: 'st-pc', kind: 'status', label: t('acc.onPc'), value: gamesPc(acc.steam.games || 0) });
   if (acc.web && acc.web.error) rows.push({ key: 'st-err', kind: 'info', quiet: true, label: t('acc.err.' + (acc.web.error === 'sync-partial' ? 'partial' : 'sync')) });
-  if (acc.steam && !acc.active && feature('steamSwitch')) rows.push({ key: 'act-active', kind: 'action', label: t('acc.makeActive'), run: () => switchSteam(acc.steam) });
+  if (acc.steam && !acc.active && feature('steamSwitch')) rows.push({ key: 'act-active', kind: 'action', label: t('acc.makeActive'), desc: acc.steam.remembered ? '' : t('sw.needsPw'), run: () => switchSteam(acc.steam) });
   if (p === 'xbox') {
     rows.push({ key: 'act-relogin', kind: 'action', label: t('acc.reLogin'), run: () => xboxSignIn() });
     rows.push(...awayRows([{ key: 'act-remove', label: t('acc.removeIt', { name: acc.name }), run: () => confirm(ctl.anchor('act-remove'), t('set.f.xboxOutAsk'), t('acc.removeDo'), () => { xboxSignOut(); ctl.done(); }) }]));
