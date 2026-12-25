@@ -345,9 +345,9 @@ export function makeShopCommands({ games, art, emit, NOW }) {
         : [mk('alan-wake-2', 'Alan Wake 2', 2499, 3999, 1), mk('control', 'Control', 399, 1999, 2), mk('lies-of-p', 'Lies of P', 1799, 2999, 3)];
     },
     shop_sales: async () => [
-      { id: 'steamWinter', store: 'steam', startsAt: NOW - 2 * DAY, endsAt: NOW + 17 * DAY, approx: true, active: true },
-      { id: 'epicHoliday', store: 'epic', startsAt: NOW + 1 * DAY, endsAt: NOW + 24 * DAY, approx: true, active: false },
-      { id: 'steamNextFest', store: 'steam', startsAt: NOW + 72 * DAY, endsAt: NOW + 79 * DAY, approx: true, active: false },
+      { id: 'steamWinter', store: 'steam', startsAt: NOW - 2 * DAY, endsAt: NOW + 17 * DAY, active: true },
+      { id: 'epicHoliday', store: 'epic', startsAt: NOW + 1 * DAY, endsAt: NOW + 24 * DAY, active: false },
+      { id: 'steamSpring', store: 'steam', startsAt: NOW + 83 * DAY, endsAt: NOW + 90 * DAY, active: false },
     ],
     shop_refresh: async () => { changed('home'); },
     shop_wont_run: async () => { await sleep(80); return flag('wont') ? ['steam:2050650'].filter((k) => wish.has(k)) : []; },   // &wont

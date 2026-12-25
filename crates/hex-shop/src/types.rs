@@ -348,8 +348,6 @@ pub struct SaleEvent {
     pub store: String,
     pub starts_at: i64,
     pub ends_at: i64,
-    /// Dates announced in advance; the store may shift them.
-    pub approx: bool,
     pub active: bool,
 }
 
