@@ -42,9 +42,10 @@ struct CfgData {
 }
 
 impl CfgData {
-    /// The master switch; true: it was off until now. Off also ends the consent to invitations: it is given with the switch.
-    fn switch(&mut self, on: bool) -> bool {
-        self.social.on = on && self.social.on;
+    /// The master switch; true: it was off until now. Off also ends the consent to invitations: it is given with the switch
+    /// (`invites`), where the page said so.
+    fn switch(&mut self, on: bool, invites: bool) -> bool {
+        self.social.on = on && (invites || self.social.on);
         let was = std::mem::replace(&mut self.enabled, on);
         on && !was
     }
@@ -868,16 +869,16 @@ pub fn friends_get_config(app: AppHandle) -> ConfigView {
     config_view(&app)
 }
 
-/// `enabled`: the master switch. `platform` + `on`: one platform. Turning something off removes its friends from the disk.
+/// `enabled`: the master switch, `invites`: with the consent to invitations. `platform` + `on`: one platform. Turning something off removes its friends from the disk.
 #[tauri::command]
-pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, platform: Option<String>, on: Option<bool>) -> CmdResult<ConfigView> {
+pub fn friends_set_config(app: AppHandle, enabled: Option<bool>, invites: Option<bool>, platform: Option<String>, on: Option<bool>) -> CmdResult<ConfigView> {
     let st = app.state::<AppState>();
     let f = &st.friends;
     let mut started = false;
     {
         let mut c = lock(&f.cfg);
         if let Some(e) = enabled {
-            started = c.switch(e);
+            started = c.switch(e, invites == Some(true));
         }
         if let (Some(p), Some(on)) = (platform.as_deref(), on) {
             if !PLATFORMS.contains(&p) {
@@ -1157,8 +1158,9 @@ mod tests {
         assert_eq!(f.accounts_of("steam:76561198000000002").unwrap().len(), 1);
         // friends off takes the consent to invitations back, and on again does not give it by itself
         let mut c = lock(&f.cfg);
-        assert!(!c.switch(true) && c.social.on, "on already");
-        assert!(!c.switch(false) && !c.enabled && !c.social.on);
-        assert!(c.switch(true) && c.enabled && !c.social.on);
+        assert!(!c.switch(true, false) && c.social.on, "on already");
+        assert!(!c.switch(false, true) && !c.enabled && !c.social.on);
+        assert!(c.switch(true, false) && c.enabled && !c.social.on, "a sign-in is no consent");
+        assert!(!c.switch(true, true) && c.social.on, "friends that came on by a sign-in, then the switch of the setup");
     }
 }

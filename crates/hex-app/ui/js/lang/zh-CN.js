@@ -1267,7 +1267,7 @@ export const texts = {
   'fr.linked': '{a} 和 {b} 现在是同一个人',
   'wz.f.title': '好友',
   'wz.f.text': '把你所有账户的好友放进一个列表：谁在线、在玩什么。Hex 里没有聊天功能：对话会在平台自己的应用中打开。',
-  'wz.f.local': '列表只留在这台电脑上，Hex 不会转交给任何人。你邀请好友时，Hex 会向 Steam 查询对方有哪些游戏。随时可以关闭。',
+  'wz.f.local': '列表只留在这台电脑上。你邀请好友时，Hex 会向 Steam 查询对方有哪些游戏。随时可以关闭。',
   'wz.f.master': '显示好友',
   'wz.f.masterHint': '顶部的图标和右侧的面板',
   'wz.f.xboxBusy': '正在等待 Microsoft 窗口…',

@@ -1950,7 +1950,7 @@ const ru = {
   'fr.openGame': 'Открыть игру', 'fr.same': 'Объединить с другим другом', 'fr.same.who': 'С кем объединить', 'fr.sameAsk': '{a} и {b}: это один человек?', 'fr.sameDo': 'Объединить',
   'fr.apart': 'Разделить аккаунты', 'fr.apartAsk': '{n}: разделить аккаунты?', 'fr.apartDo': 'Разделить', 'fr.parted': '{n}: аккаунты теперь отдельно', 'fr.linked': '{a} и {b} теперь один человек',
   'wz.f.title': 'Друзья', 'wz.f.text': 'Один список друзей со всех ваших аккаунтов: кто в сети и во что играет. Чата внутри Hex нет: переписка открывается в приложении платформы.',
-  'wz.f.local': 'Список остаётся на этом ПК, Hex никому его не передаёт. Чтобы позвать друга, Hex спросит у Steam, какие у него игры. Выключить можно в любой момент.',
+  'wz.f.local': 'Список остаётся на этом ПК. Чтобы позвать друга, Hex спросит у Steam, какие у него игры. Выключить можно в любой момент.',
   'wz.f.master': 'Показывать друзей', 'wz.f.masterHint': 'Значок наверху и панель справа',
   'wz.f.xboxBusy': 'Жду вход в окне Microsoft...',
   // MCP: AI assistants
@@ -2526,7 +2526,7 @@ const en = {
   'fr.openGame': 'Open game', 'fr.same': 'Merge with another friend', 'fr.same.who': 'Merge with', 'fr.sameAsk': 'Are {a} and {b} the same person?', 'fr.sameDo': 'Merge',
   'fr.apart': 'Separate the accounts', 'fr.apartAsk': 'Separate the accounts of {n}?', 'fr.apartDo': 'Separate', 'fr.parted': '{n}: the accounts are now separate', 'fr.linked': '{a} and {b} are now one person',
   'wz.f.title': 'Friends', 'wz.f.text': 'One friends list from all your accounts: who is online and what they play. There is no chat inside Hex: conversations open in the platform\'s own app.',
-  'wz.f.local': 'The list stays on this PC and Hex passes it to nobody. When you invite a friend, Hex asks Steam which games they have. You can turn this off at any time.',
+  'wz.f.local': 'The list stays on this PC. When you invite a friend, Hex asks Steam which games they have. You can turn this off at any time.',
   'wz.f.master': 'Show friends', 'wz.f.masterHint': 'An icon at the top and a panel on the right',
   'wz.f.xboxBusy': 'Waiting for the Microsoft window...',
   // MCP: AI assistants

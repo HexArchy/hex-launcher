@@ -374,7 +374,7 @@ export function mountWizard(root) {
   }
 
   async function commit() {
-    const c = comp();
+    const c = comp(), first = !isOnboarded();
     const patchObj = mode === 'more' ? {} : {   // two pages about accounts and friends change nothing else
       setupDone: true, downloadArt: draft.downloadArt, autostart: draft.autostart,
       disabledSources: [...draft.disabled], aiUpscale: !!(draft.ai && c && c.state === 'ready'),
@@ -389,7 +389,8 @@ export function mountWizard(root) {
       const any = !!cfg && cfg.platforms.some((p) => p.connected), on = fd.enabled && any;
       for (const p of cfg ? cfg.platforms : []) if (p.connected && p.on === fd.off.has(p.platform)) await setFriendsCfg({ platform: p.platform, on: !fd.off.has(p.platform) });
       // switching off deletes the friends: never only because no account answers now (an expired sign-in) or the answer is not here yet
-      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on)) await switchFriends(on);
+      // the first setup: a sign-in on the step before may have switched them on already, the page with the text is agreed to all the same
+      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on || (first && on && !cfg.social))) await switchFriends(on);
     }
     if (patchObj.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
     if (draft.winPicked && draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);

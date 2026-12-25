@@ -148,8 +148,8 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     friends_get: async () => { if (flag('floading')) await sleep(4000); else await sleep(250); return view(); },
     friends_count: () => count(),
     friends_get_config: () => cfgView(),
-    friends_set_config: async ({ enabled, platform, on }) => {
-      if (enabled != null) { cfg.enabled = !!enabled; social.on = social.on && cfg.enabled; }
+    friends_set_config: async ({ enabled, invites, platform, on }) => {
+      if (enabled != null) { cfg.enabled = !!enabled; social.on = cfg.enabled && (!!invites || social.on); }
       if (platform != null && on != null) { if (!PLATFORMS.includes(platform)) throw 'unknown platform'; cfg.off = cfg.off.filter((x) => x !== platform); if (!on) cfg.off.push(platform); }
       changed(); return cfgView();
     },

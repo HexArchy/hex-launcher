@@ -1266,7 +1266,7 @@ export const texts = {
   'fr.linked': '{a} y {b} ahora son una sola persona',
   'wz.f.title': 'Amigos',
   'wz.f.text': 'Una sola lista de amigos de todas tus cuentas: quién está en línea y a qué juega. Hex no tiene chat: las conversaciones se abren en la aplicación de cada plataforma.',
-  'wz.f.local': 'La lista se queda en este PC y Hex no se la pasa a nadie. Cuando invitas a alguien, Hex pregunta a Steam qué juegos tiene. Puedes desactivarlo cuando quieras.',
+  'wz.f.local': 'La lista se queda en este PC. Cuando invitas a alguien, Hex pregunta a Steam qué juegos tiene. Puedes desactivarlo cuando quieras.',
   'wz.f.master': 'Mostrar amigos',
   'wz.f.masterHint': 'Un icono arriba y un panel a la derecha',
   'wz.f.xboxBusy': 'Esperando a la ventana de Microsoft…',

@@ -1266,7 +1266,7 @@ export const texts = {
   'fr.linked': '{a} und {b} sind jetzt eine Person',
   'wz.f.title': 'Freunde',
   'wz.f.text': 'Eine Freundesliste aus all deinen Konten: wer online ist und was gespielt wird. Einen Chat gibt es in Hex nicht: Unterhaltungen öffnen sich in der App der jeweiligen Plattform.',
-  'wz.f.local': 'Die Liste bleibt auf diesem PC, Hex gibt sie niemandem weiter. Wenn du jemanden einlädst, fragt Hex Steam, welche Spiele die Person hat. Ausschalten kannst du es jederzeit.',
+  'wz.f.local': 'Die Liste bleibt auf diesem PC. Wenn du jemanden einlädst, fragt Hex Steam, welche Spiele die Person hat. Ausschalten kannst du es jederzeit.',
   'wz.f.master': 'Freunde zeigen',
   'wz.f.masterHint': 'Ein Symbol oben und eine Leiste rechts',
   'wz.f.xboxBusy': 'Warte auf das Microsoft-Fenster…',
