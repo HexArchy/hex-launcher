@@ -300,6 +300,7 @@ export const own = {
   library_hltb: async () => ({ enabled: false, hours: {} }),
   get_trophies: async () => null,
   get_trophy_pins: async () => [],
+  steam_shelves_preview: async () => null,
   retro_account: async () => ({ user: null, refused: false, possible: false }),
   get_accounts: async () => [],
   signin_share_status: async () => ({ enabled: false, busy: false, folder: null, suggestions: [], offer: [], asks: [], pending: null, todo: [], links: [], note: null }),   // asked with the menu; its rows are not shown
@@ -382,7 +383,7 @@ export const HIDDEN = [
   'addons_provider_failed', 'addons_provider_ok', 'addons_provider_sanitize', 'addons_remove', 'addons_remove_exe_root', 'addons_route', 'addons_sanitize', 'addons_sanitize_rich', 'addons_set_enabled', 'addons_set_override',
   'addons_set_permission', 'addons_set_setting', 'addons_set_theme', 'addons_store_answer', 'addons_strike', 'addons_wallpaper_apply',
   // nobody is signed in and no friends are linked
-  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'steam_entry_status', 'steam_entry_set', 'proton_set', 'proton_open', 'overlay_set', 'friends_get', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
+  'sign_in', 'sign_out', 'cancel_sign_in', 'steam_forget', 'steam_switch', 'steam_entry_status', 'steam_entry_set', 'steam_shelves_take', 'steam_shelves_undo', 'proton_set', 'proton_open', 'overlay_set', 'friends_get', 'friends_link', 'friends_open', 'friends_set_config', 'friends_unlink', 'friends_xbox_cancel', 'friends_xbox_sign_in',
   'friends_xbox_sign_out', 'social_check', 'social_games', 'social_join', 'social_mute', 'social_session', 'social_set', 'trophies_overview', 'set_trophy_pins', 'set_retro_account',
   'signin_share_ask', 'signin_share_cancel', 'signin_share_enable', 'signin_share_find', 'signin_share_folder', 'signin_share_give', 'signin_share_ignore', 'signin_share_skip', 'signin_share_unlink',
   // files of this computer: library backups and sync, own programs and folders, own pictures, the cache
@@ -394,7 +395,7 @@ export const HIDDEN = [
   'shortcut_make',
   // parts of the installed program
   'install_component', 'remove_component', 'cancel_component', 'start_preparation', 'enter_big_screen_cmd', 'mcp_answer', 'mcp_audit', 'mcp_audit_clear', 'mcp_forget_clients', 'mcp_get', 'mcp_revoke',
-  'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_site', 'cloud_start', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'launcher_setup_info', 'launcher_setup_start', 'launcher_setup_open', 'launcher_setup_cancel', 'third_party_open', 'third_party_play',
+  'mcp_set_enabled', 'phone_network_settings', 'vibepollo_add', 'vibepollo_remove', 'vibepollo_status', 'stream_host_games', 'stream_open', 'stream_site', 'cloud_start', 'autostart_open', 'stream_reach', 'stream_set_mac', 'stream_start', 'stream_tell', 'stream_wake', 'stream_wake_stop', 'open_store_download', 'launcher_setup_info', 'launcher_setup_start', 'launcher_setup_open', 'launcher_setup_cancel', 'third_party_open', 'third_party_play',
 ];
 
 export async function mockInvoke(cmd, args = {}) {

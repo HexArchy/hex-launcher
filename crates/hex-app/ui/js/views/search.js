@@ -4,7 +4,7 @@ import { h, ico } from '../dom.js';
 import { flyToPage } from '../parts/fly.js';
 import { onNetworkBack } from '../offline.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, pageFromOverlay, takeOverlayAt, gameById, recentlyPlayed, isChild } from '../state.js';
+import { state, set, subscribe, pageFromOverlay, takeOverlayAt, returnTo, gameById, recentlyPlayed, isChild } from '../state.js';
 import { searchGames, warmSearch } from '../libsearch.js';
 import { play } from '../actions.js';
 import { emptyState } from '../parts/empty.js';
@@ -40,7 +40,8 @@ export function mountSearch(root) {
   const storeNote = h('div', { class: 's-note', hidden: true });
   const note = h('div', { class: 's-none' });
   const scroll = h('div', { class: 'lib-scroll s-scroll' }, hint, qrow, libHead, grid, setHead, sets, storeHead, sgrid, storeNote, note);
-  root.append(h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => set({ overlay: null }) }, ico('back')), bar, scroll);
+  root.append(h('button', { class: 'st-back ringable', type: 'button', tabindex: '-1', 'aria-label': t('set.back'), onclick: () => leave() }, ico('back')), bar, scroll);
+  const leave = () => { if (state.searchFrom) returnTo(state.searchFrom, { searchFrom: null }); else set({ overlay: null }); };
   // one letter matches most of a big library: only the rows in view are built
   let libFocus = null;             // id of the focused library tile
   const vg = createVGrid({ scroll, grid, showSource: false, offset: () => grid.offsetTop, focusId: () => libFocus });
@@ -172,6 +173,7 @@ export function mountSearch(root) {
     // the very name of a place: a game that only sounds like it ("настройки", Counter-Strike) does not stand before it
     const low = q.trim().toLowerCase();
     if (setList.length && setList[0].label.toLowerCase() === low) libList = libList.filter((g) => g.title.toLowerCase().includes(low));
+    else if (libList.length && setList.length && setList[0].exact) libList = searchGames(q, true);   // the same for a word of its name ("аккаунт")
     if (!learned && q.trim().length > 2) { learned = true; Promise.all([learn(), ready()]).then(() => { if (state.overlay === 'search') again(); }); }
     renderLib(); renderSets();
     const term = shopTerm = name || q.trim();
@@ -227,7 +229,7 @@ export function mountSearch(root) {
   function enter() { const x = flat()[fi] || enterOpens(); if (x) openItem(x); else focusResult(0); }
   function focusInput() { fi = -1; paint(false); input.focus(); }
   let keying = false;   // a key is being typed: the letters and digits of an address, no Cyrillic
-  const showKeys = (press) => openOsk(input, { press: press === true, kind: keying ? 'url' : 'text', ondone: () => { if (flat().length) focusResult(0); } });
+  const showKeys = (press) => openOsk(input, { press: press === true, kind: keying ? 'url' : 'text', onclose: () => { if (state.overlay === 'search' && flat().length) focusResult(0); } });   // Back as well as Done: a field without its keyboard is no place to stand
   function openGame(id) { if (String(id).startsWith('addon:')) { set({ overlay: null }); play(id); return; } const at = { q: input.value, id }; flyToPage(grid.querySelector(`.lcell[data-id="${CSS.escape(id)}"]`), () => pageFromOverlay(id, at)); }
   const openShop = (s) => openStorePage(s.key, s.title, s, { q: input.value, id: s.key });
   function pasteKey() { keying = true; input.value = ''; run(); hint.textContent = t('rk.placeHint'); hint.hidden = false; say(hint.textContent); focusInput(); if (state.input === 'pad') showKeys(); }
@@ -263,7 +265,7 @@ export function mountSearch(root) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) enter(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); focusResult(0); }
-    else if (e.key === 'Escape') { e.preventDefault(); set({ overlay: null }); }
+    else if (e.key === 'Escape') { e.preventDefault(); leave(); }
     e.stopPropagation();
   });
   qrow.addEventListener('pointerover', (e) => { const c = e.target.closest('.s-q'); if (c) { fi = qList.indexOf(c.dataset.q); paint(false); } });
@@ -282,6 +284,7 @@ export function mountSearch(root) {
     if (back && back.gone && !state.overlay && state.screen === back.screen && state.pageId === back.pageId) { set({ overlay: 'search', overlayAt: back.at }); return; }
     root.hidden = !on;
     const at = on && takeOverlayAt();
+    if (on && (!at || at.paste) && !keys.has('searchFrom')) state.searchFrom = null;   // opened anew, over no screen of the menu
     if (at && at.keep && !at.id) { requestAnimationFrame(() => root.classList.add('shown')); input.value = at.q; run(); input.focus(); }   // back in the field
     else if (at && at.paste) { requestAnimationFrame(() => root.classList.add('shown')); pasteKey(); }   // "Redeem a game key" of a store page
     else if (at) {   // back from a found game: the same results, the focus on that game
@@ -314,7 +317,7 @@ export function mountSearch(root) {
         case 'down': vertical(1); return true;
         case 'up': vertical(-1); return true;
         case 'accept': { const x = flat()[fi]; if (x) openItem(x); return true; }
-        case 'back': set({ overlay: null }); return true;
+        case 'back': leave(); return true;
         default: return true;
       }
     },

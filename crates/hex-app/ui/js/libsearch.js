@@ -9,4 +9,4 @@ function findable() {
   if (of !== state.games || by !== state.settings) { of = state.games; by = state.settings; games = state.games.filter(shown); }
   return games;
 }
-export const searchGames = (query) => searchTitles(query, findable(), cmpRecent);
+export const searchGames = (query, sureOnly) => searchTitles(query, findable(), cmpRecent, sureOnly);

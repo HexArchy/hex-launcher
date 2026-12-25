@@ -22,6 +22,7 @@ const FIRST = {
   minecarft: 'Minecraft', майнкрафт: 'Minecraft', ьштускфае: 'Minecraft', vfqyrhfan: 'Minecraft', валорант: 'VALORANT', rocketleague: 'Rocket League', кщслуе: 'Rocket League', киберпанк: 'Cyberpunk 2077', 'cyberpunk 20': 'Cyberpunk 2077',
   скайрим: 'The Elder Scrolls V: Skyrim', tes5: 'The Elder Scrolls V: Skyrim', фоллаут: 'Fallout 4', 'одни из нас': 'The Last of Us Part I', tlou: 'The Last of Us Part I', 'бог войны': 'God of War', gow: 'God of War', pokemon: 'Pokémon Quest',
   дум: 'DOOM Eternal', форнайт: 'Fortnite', wow: 'World of Warcraft', вов: 'World of Warcraft', дота: 'Dota 2', 'assassins creed 2': 'Assassin’s Creed II', ызудгтлн: 'Spelunky', silksong: 'Hollow Knight: Silksong',
+  'ведмак 3': 'The Witcher 3: Wild Hunt', 'ведьмаг 3': 'The Witcher 3: Wild Hunt', скайрм: 'The Elder Scrolls V: Skyrim', 'ред дед': 'Red Dead Redemption 2', 'ред дэд 2': 'Red Dead Redemption 2', 'холлоу найт': 'Hollow Knight: Silksong', 'холоу найт': 'Hollow Knight: Silksong',
 };
 
 test('a renamed game is found by both names', () => {
@@ -53,6 +54,13 @@ test('also finds', () => {
   assert.deepEqual(search('ведьмак').slice(1, 3), ['The Witcher 2: Assassins of Kings', 'The Witcher 3: Wild Hunt']);
   assert.ok(search('цшескук').includes('The Witcher 3: Wild Hunt'), 'wrong layout and a typo');
   assert.equal(search('grand theft').length, 3);
+});
+
+test('sure hits alone: no title that only sounds like it', () => {
+  const sure = (q) => searchTitles(q, games, () => 0, true).map((g) => g.title);
+  assert.ok(search('аккаунт').includes('Counter-Strike 2'));
+  assert.deepEqual(sure('аккаунт'), []);
+  assert.deepEqual(sure('ведмак 3'), ['The Witcher 3: Wild Hunt']);
 });
 
 test('does not find', () => {

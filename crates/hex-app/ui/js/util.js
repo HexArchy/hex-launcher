@@ -1,4 +1,4 @@
-import { t, plural, locale } from './i18n.js';
+import { t, plural, locale, IS_LINUX } from './i18n.js';
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -16,8 +16,10 @@ export const sourceName = (s) => BRAND[s] || (s === 'prism' ? t('src.prism') : s
 export const sourceShort = (s) => BRAND_SHORT[s] || BRAND[s] || (s === 'custom' ? t('src.customShort') : s === 'thirdparty' ? t('src.thirdpartyShort') : s === 'emulators' ? t('src.emulators') : s);
 /** Where a game is from, in one or two words: its launcher, or the console of an emulated game. */
 export const originName = (g) => g.system || sourceName(g.source);
+// on Linux Heroic brings the games of these stores, and Heroic is what opens
+const HEROICS = ['epic', 'gog', 'amazon'];
 /** Name of the launcher program for "open launcher" commands. */
-export const sourceApp = (s) => APP[s] || t('app.custom');
+export const sourceApp = (s, linux = IS_LINUX) => APP[linux && HEROICS.includes(s) ? 'heroic' : s] || t('app.custom');
 
 // The play time names whoever counted it (`playtimeFrom`, see "Play time" in docs/ARCHITECTURE.md). A game added by hand starts counting here, so its time
 // is all there is. A game without time counted shows none at all, except in launchers that always count: the others (EA, Ubisoft...) do not say, it may

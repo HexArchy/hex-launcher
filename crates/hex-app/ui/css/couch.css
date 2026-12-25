@@ -18,6 +18,9 @@
 .cm-row > .ico { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
 .cm-row.on { background: #f2f2f2; color: #000; font-weight: 600; }
 .cm-l { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-l:has(.cm-n) { line-height: 1.2; }
+.cm-n { display: block; margin-top: calc(2 * var(--u)); overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-note); font-weight: 400; line-height: 1.2; color: var(--text-quiet); }
+.cm-row.on .cm-n { color: #444; }
 .cm-go .ico { display: block; width: calc(36 * var(--u)); height: calc(36 * var(--u)); transform: rotate(-90deg); opacity: .7; }
 /* the bar is thin, the area that takes the pointer is not */
 .cm-track { position: relative; flex: 1; height: calc(56 * var(--u)); touch-action: none; cursor: pointer; }

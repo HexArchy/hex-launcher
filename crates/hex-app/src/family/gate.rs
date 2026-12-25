@@ -200,6 +200,7 @@ mod tests {
         // the way out: other people's profiles and the rules themselves
         "profile_create",
         "profile_delete",
+        "profile_rename",
         "family_pin_set",
         "family_pin_asks",
         "family_parent",
@@ -276,6 +277,9 @@ mod tests {
         "steam_forget",
         "steam_entry_status",
         "steam_entry_set",
+        "steam_shelves_preview",
+        "steam_shelves_take",
+        "steam_shelves_undo",
         "signin_share_status",
         "signin_share_enable",
         "signin_share_folder",
@@ -436,6 +440,7 @@ mod tests {
         "cloud_start",
         // a page of the system, behind which all its other settings are
         "bluetooth_open",
+        "autostart_open",
         "stream_open",
         "stream_site",
         "stream_set_mac",

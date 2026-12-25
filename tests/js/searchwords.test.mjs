@@ -59,6 +59,14 @@ const RU = `
 тёмная тема -> pictures/theme
 обои -> pictures/wall
 сменить фон ~> pictures/wall
+сортировка -> place/filters
+сортировать -> place/filters
+фильтр -> place/filters
+фильтры -> place/filters
+игры на двоих -> place/filters
+кооператив -> place/filters
+вход -> root/nav-stores
+логин -> root/nav-stores
 заставка ~> pictures/idle
 язык -> region/lang
 английский язык -> region/lang
@@ -137,6 +145,11 @@ neural network ~> pictures/ai
 steam key ~> store-steam/steam-key
 autostart -> start/auto
 start with windows ~> start/auto
+sort -> place/filters
+filters -> place/filters
+co-op -> place/filters
+sign in -> root/nav-stores
+login -> root/nav-stores
 overscan -> screen/edges
 narrator -> screen/read
 dark theme -> pictures/theme
@@ -215,6 +228,11 @@ test('a title is no setting, and an action names its game', () => {
   assert.deepEqual(ids('install elden ring').filter((x) => x === 'elden/install'), [], 'it is installed');
   for (const q of ['game', 'steam', 'игры', 'screen', 'show']) assert.ok(findSettings(q).length <= 5, q);
   assert.deepEqual(['play hades', 'как установить the witcher', 'hades', 'играть', 'buy'].map(nameIn), ['hades', 'witcher', '', '', '']);
+});
+
+test('a place says when its own name was typed: games that only sound like it give way (views/search.js)', () => {
+  setLang('ru');
+  assert.deepEqual(['аккаунт', 'логин', 'шрифт', 'аккаунт дота'].map((q) => !!findSettings(q)[0]?.exact), [true, true, false, false]);
 });
 
 test('without a name it is the game the search was opened over', () => {

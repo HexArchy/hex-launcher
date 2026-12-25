@@ -15,6 +15,15 @@ pub struct Gpu {
     pub vram_bytes: Option<u64>,
 }
 
+/// A machine or system for which Valve publishes ratings of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValveOs {
+    Deck,
+    Machine,
+    /// SteamOS on a computer of somebody else.
+    SteamOs,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hardware {
     pub os: Os,
@@ -27,12 +36,26 @@ pub struct Hardware {
     pub ram_bytes: Option<u64>,
     /// Only cards that are there now: an external one counts while it is connected. Software and remote adapters are left out.
     pub gpus: Vec<Gpu>,
-    pub steam_deck: bool,
+    pub valve: Option<ValveOs>,
+    /// Secure Boot is on. `None`: this system or this computer does not say.
+    pub secure_boot: Option<bool>,
+    /// There is a TPM 2.0 that is switched on.
+    pub tpm2: Option<bool>,
 }
 
 impl Hardware {
     pub fn new(os: Os) -> Hardware {
-        Hardware { os, os_version: (0, 0, 0), arm: cfg!(target_arch = "aarch64"), cpu: None, ram_bytes: None, gpus: Vec::new(), steam_deck: false }
+        Hardware {
+            os,
+            os_version: (0, 0, 0),
+            arm: cfg!(target_arch = "aarch64"),
+            cpu: None,
+            ram_bytes: None,
+            gpus: Vec::new(),
+            valve: None,
+            secure_boot: None,
+            tpm2: None,
+        }
     }
 }
 
@@ -79,8 +102,9 @@ pub fn read_linux(root: &Path) -> Hardware {
     hw.cpu =
         text("proc/cpuinfo").and_then(|t| t.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).and_then(|(_, v)| one_line(v))));
     let dmi = |f: &str| text(&format!("sys/devices/virtual/dmi/id/{f}")).unwrap_or_default().trim().to_string();
-    // Jupiter: LCD, Galileo: OLED
-    hw.steam_deck = dmi("sys_vendor") == "Valve" && matches!(dmi("product_name").as_str(), "Jupiter" | "Galileo");
+    let release = ["etc/os-release", "usr/lib/os-release"].iter().find_map(|p| text(p)).unwrap_or_default();
+    let steamos = release.lines().any(|l| l.strip_prefix("ID=").is_some_and(|v| v.trim().trim_matches(['"', '\'']) == "steamos"));
+    hw.valve = valve_os(&dmi("sys_vendor"), &dmi("product_name"), steamos);
     let mut cards: Vec<_> =
         std::fs::read_dir(root.join("sys/class/drm")).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     cards.retain(|n| n.strip_prefix("card").is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit())));
@@ -107,6 +131,16 @@ pub fn read_linux(root: &Path) -> Hardware {
         hw.gpus.push(Gpu { name, vram_bytes });
     }
     hw
+}
+
+/// Jupiter and Galileo are the Steam Deck (LCD, OLED). Fremont is what the Steam Machine is expected to call itself; under another name it
+/// is a computer with SteamOS.
+fn valve_os(vendor: &str, product: &str, steamos: bool) -> Option<ValveOs> {
+    match (vendor, product) {
+        ("Valve", "Jupiter" | "Galileo") => Some(ValveOs::Deck),
+        ("Valve", "Fremont") if steamos => Some(ValveOs::Machine),
+        _ => steamos.then_some(ValveOs::SteamOs),
+    }
 }
 
 /// NVIDIA's own driver tells the exact model under the card's PCI address.
@@ -197,7 +231,7 @@ mod tests {
         put("sys/class/drm/card0/device/mem_info_vram_total", "1073741824\n");
         put("sys/class/drm/card0-eDP-1/status", "connected\n");
         let hw = read_linux(&root);
-        assert!(hw.steam_deck);
+        assert_eq!(hw.valve, Some(ValveOs::Deck));
         assert_eq!(hw.cpu.as_deref(), Some("AMD Custom APU 0405"));
         assert_eq!(hw.gpus, vec![Gpu { name: "AMD Custom GPU 0405".into(), vram_bytes: Some(1 << 30) }]);
 
@@ -206,7 +240,13 @@ mod tests {
         put("sys/class/drm/card1/device/device", "0x9999\n");
         put("sys/class/drm/card1/device/uevent", "DRIVER=nvidia\nPCI_SLOT_NAME=0000-01-00.0\n");
         let hw = read_linux(&root);
-        assert!(!hw.steam_deck);
+        assert_eq!(hw.valve, None, "whatever runs on it is not SteamOS");
+        put("etc/os-release", "NAME=\"SteamOS\"\nID=steamos\nID_LIKE=arch\n");
+        assert_eq!(read_linux(&root).valve, Some(ValveOs::Machine));
+        put("sys/devices/virtual/dmi/id/sys_vendor", "LENOVO\n");
+        assert_eq!(read_linux(&root).valve, Some(ValveOs::SteamOs));
+        put("etc/os-release", "ID=bazzite\nID_LIKE=\"fedora steamos\"\n");
+        assert_eq!(read_linux(&root).valve, None);
         assert_eq!(hw.gpus[1].name, "PCI 10de:9999", "an unknown card is not hidden");
         put("proc/driver/nvidia/gpus/0000-01-00.0/information", "Model: \t\t NVIDIA GeForce RTX 5090\nIRQ: 1\n");
         assert_eq!(read_linux(&root).gpus[1].name, "NVIDIA GeForce RTX 5090");
