@@ -663,7 +663,7 @@ fn package_of(cmd: &LaunchCmd) -> Option<(String, String)> {
 
 /// The Java that shows windows. On Windows `java.exe` is the one of consoles and servers.
 pub fn is_java(name: &str) -> bool {
-    name.eq_ignore_ascii_case("javaw.exe") || !cfg!(windows) && name == "java"
+    name.eq_ignore_ascii_case("javaw.exe") || hex_platform::Os::current() != hex_platform::Os::Windows && name == "java"
 }
 
 /// Path separator of the process image paths on this OS.
