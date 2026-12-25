@@ -742,3 +742,35 @@ fn a_giveaway_that_begins_is_asked_for_alone_and_told_by_its_name() {
     assert_eq!(s.free_next(), Some(at("16:00") + 86400));
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_slip_of_the_finger_still_finds_the_game() {
+    let none = br#"{"total":0,"items":[]}"#;
+    let ids = br#"{"response":{"ids":[{"appid":10},{"appid":11},{"appid":12},{"appid":13},{"appid":14}]}}"#;
+    let names = r#"{"response":{"store_items":[{"appid":10,"name":"Keylocker"},{"appid":11,"name":"Cyberpunk 2077"},{"appid":12,"name":"Cyberpunk SFX"},
+        {"appid":13,"name":"Cyberpong"},{"appid":14,"name":"Cyberpunk Again"}]}}"#;
+    let http = Arc::new(
+        FakeHttp::new()
+            .with_contains("storesearch/?term=elden", fx("steam_storesearch.json"))
+            .with_contains("storesearch/?term=broken", b"<html>busy</html>".as_slice())
+            .with_contains("storesearch", none.as_slice())
+            .with_contains("SearchSuggestions", ids.as_slice())
+            .with_contains("GetItems", names),
+    );
+    let (s, d) = svc("guess", http.clone());
+    let asked = || http.calls.lock().unwrap().iter().filter(|u| u.contains("SearchSuggestions")).count();
+    let titles = |v: Vec<StoreItem>| v.into_iter().map(|i| (i.title, i.guess)).collect::<Vec<_>>();
+    assert!(titles(s.search("elden", &nothing())).iter().all(|(_, guess)| !guess));
+    assert!(s.search("broken", &nothing()).is_empty());
+    assert!(s.search("cyb", &nothing()).is_empty());
+    assert!(hex_shop::net::as_background(|| s.search("cyberpnk", &nothing())).is_empty(), "a picture is not looked for by a guess");
+    assert_eq!(asked(), 0, "not after hits, after a failure or for three letters");
+    let want = ["Cyberpunk 2077", "Cyberpunk SFX", "Cyberpong"].map(|t| (t.to_string(), true));
+    assert_eq!(titles(s.search("cyberpnk", &nothing())), want, "Steam's order, at most three, nothing that only fills the list");
+    assert_eq!(titles(s.search("cyberpnk", &nothing())), want);
+    assert_eq!(asked(), 1);
+    assert!(s.search("qqqqqqqq", &nothing()).is_empty());
+    s.search("qqqqqqqq", &nothing());
+    assert_eq!(asked(), 2, "that nothing fits is known for a while too");
+    let _ = std::fs::remove_dir_all(d);
+}

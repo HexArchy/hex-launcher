@@ -379,37 +379,101 @@ pub fn offer(ctx: &Ctx, appid: u32, title: &str, region: &str, c: &Cached<PriceE
     })
 }
 
-/// Steam store search in the region (`type == app` only). Cached 6 h by (cc, term).
+/// The language Steam is asked in for names: its word and Hex's code.
+fn names_in(ctx: &Ctx) -> (&'static str, &'static str) {
+    let l = hex_core::Lang::from_tag(ctx.settings.names_lang()).unwrap_or(hex_core::Lang::Ru);
+    (l.steam(), l.code())
+}
+
+/// Steam store search in the region (`type == app` only). Cached 6 h by (cc, language, term).
 pub fn search(ctx: &Ctx, term: &str, region: &str, network: bool) -> Cached<Vec<SearchHit>> {
-    let cc = steam_cc(region);
-    let key = format!("search2/{}", hash_key(&format!("{cc}|{}", term.trim().to_lowercase())));
+    let (cc, (lang, code)) = (steam_cc(region), names_in(ctx));
+    let key = search_key(&cc, code, term);
     let c: Cached<Vec<SearchHit>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
     if !network || (c.value.is_some() && !c.stale) {
         return c;
     }
-    let url = format!("https://store.steampowered.com/api/storesearch/?term={}&l=russian&cc={cc}", enc(term.trim()));
+    let url = format!("https://store.steampowered.com/api/storesearch/?term={}&l={lang}&cc={cc}", enc(term.trim()));
     match ctx.http.get(&url) {
         Ok(b) if serde_json::from_slice::<Value>(&b).is_ok() => {
             let hits = parse_storesearch(&b);
             ctx.cache.put(&key, &hits, ctx.now);
-            ctx.cache.prune("search2", 200);
+            ctx.cache.prune("search3", 200);
+            ctx.cache.prune("search2", 0); // of older versions, without the language
             Cached { value: Some(hits), fetched_at: ctx.now, stale: false }
         }
         _ => c,
     }
 }
 
+fn search_key(cc: &str, code: &str, term: &str) -> String {
+    format!("search3/{}", hash_key(&format!("{cc}|{code}|{}", term.trim().to_lowercase())))
+}
+
+/// Letters that have to be added, dropped, changed or swapped with their neighbour to make `b` of `a`.
+fn slips(a: &[char], b: &[char]) -> usize {
+    let (mut before, mut above) = (vec![0; b.len() + 1], (0..=b.len()).collect::<Vec<_>>());
+    for i in 1..=a.len() {
+        let mut row = vec![i; b.len() + 1];
+        for j in 1..=b.len() {
+            let change = above[j - 1] + usize::from(a[i - 1] != b[j - 1]);
+            row[j] = change.min(above[j] + 1).min(row[j - 1] + 1);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                row[j] = row[j].min(before[j - 2] + 1);
+            }
+        }
+        before = std::mem::replace(&mut above, row);
+    }
+    above[b.len()]
+}
+
+/// Could `term` be a slip of the finger for `name`? Every longer word of it has to be close to a word of the name, or to the beginning of one.
+fn close_to(term: &str, name: &str) -> bool {
+    let words =
+        |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.chars().collect()).collect::<Vec<Vec<char>>>();
+    let (typed, name) = (words(term), words(name));
+    let mut long = typed.iter().filter(|w| w.len() >= 4).peekable();
+    // two slips in four letters make any word of any other
+    let near = |t: &[char], n: &[char]| slips(t, n) <= if t.len() > 4 { 2 } else { 1 };
+    long.peek().is_some() && long.all(|t| name.iter().any(|n| near(t, n) || near(t, &n[..t.len().min(n.len())])))
+}
+
+const MAX_GUESSES: usize = 3;
+
+/// What Steam's own search field would offer for a term its search has no game for. Only names that look like the term: Steam fills
+/// the list up with others. Cached 6 h, an empty answer too.
+pub fn suggest(ctx: &Ctx, term: &str, region: &str) -> Vec<(u32, String)> {
+    let term: String = term.trim().chars().take(100).collect();
+    if term.chars().count() < 4 {
+        return vec![];
+    }
+    let (cc, (lang, code)) = (steam_cc(region), names_in(ctx));
+    let key = search_key(&cc, code, &format!("{term}|s"));
+    let ids = super::cached_fetch(ctx, &key, TTL_PRICE, true, || {
+        let ask = serde_json::json!({ "query_name": "search", "context": { "language": lang, "country_code": country(region) }, "search_term": term,
+            "max_results": 5, "filters": { "type_filters": { "include_games": true } }, "use_spellcheck": true });
+        let url = format!("https://api.steampowered.com/IStoreQueryService/SearchSuggestions/v1/?input_json={}", enc(&ask.to_string()));
+        let v: Value = serde_json::from_slice(&super::get_json_with(ctx, &url, "/response")?).ok()?;
+        let ids = v.pointer("/response/ids").and_then(Value::as_array);
+        Some(ids.into_iter().flatten().filter_map(|i| u32::try_from(num(i.get("appid")?)?).ok()).take(5).collect::<Vec<u32>>())
+    });
+    let ids = ids.value.unwrap_or_default();
+    let names = meta(ctx, &ids, region, code, true);
+    let named = ids.into_iter().filter_map(|id| Some((id, names.get(&id)?.name.clone())));
+    named.filter(|(_, name)| close_to(&term, name)).take(MAX_GUESSES).collect()
+}
+
 /// Steam specials for the region (a curated ~10 items). Cached 6 h.
 pub fn specials(ctx: &Ctx, region: &str, network: bool) -> Cached<Vec<Special>> {
-    let cc = steam_cc(region);
-    let key = format!("specials-{cc}");
+    let (cc, (lang, code)) = (steam_cc(region), names_in(ctx));
+    let key = format!("specials-{cc}-{code}");
     let c: Cached<Vec<Special>> = ctx.cache.get(&key, TTL_PRICE, ctx.now);
     // a cache written before the art addresses were kept has none: fetch again
     let no_art = c.value.as_ref().is_some_and(|v| !v.is_empty() && v.iter().all(|s| s.art.is_empty()));
     if !network || (c.value.is_some() && !c.stale && !no_art) {
         return c;
     }
-    let url = format!("https://store.steampowered.com/api/featuredcategories?cc={cc}&l=russian");
+    let url = format!("https://store.steampowered.com/api/featuredcategories?cc={cc}&l={lang}");
     match ctx.http.get(&url) {
         Ok(b) if serde_json::from_slice::<Value>(&b).is_ok() => {
             let s = parse_specials(&b);
@@ -551,6 +615,53 @@ mod tests {
         let r = prices(&ctx3, &[1245620], "RU", true);
         assert!(r[&1245620].stale && r[&1245620].value.is_some());
         let _ = std::fs::remove_dir_all(&cache.root);
+    }
+
+    #[test]
+    fn the_store_is_searched_in_the_language_of_the_interface() {
+        let hit = |name: &str| format!(r#"{{"items":[{{"type":"app","id":1,"name":"{name}"}}]}}"#);
+        let http = FakeHttp::new().with_contains("storesearch/?term=x&l=german", hit("Deutsch")).with_contains("storesearch/?term=x&l=russian", hit("Русское"));
+        let http = http.with_contains("featuredcategories", fx("steam_specials.json"));
+        let cache = temp_cache("steam-lang");
+        let find = |ui_lang| {
+            let s = ShopSettings { ui_lang, ..Default::default() };
+            let ctx = Ctx { http: &http, cache: &cache, now: 5, rates: None, settings: &s };
+            assert!(specials(&ctx, "RU", true).value.is_some());
+            search(&ctx, "x", "RU", true).value.unwrap().remove(0).name
+        };
+        use hex_core::Lang::{De, En, Ru};
+        assert_eq!([find(Some(De)), find(Some(Ru)), find(Some(En)), find(None), find(Some(De))], ["Deutsch", "Русское", "Русское", "Русское", "Deutsch"]);
+        let calls = http.calls.lock().unwrap();
+        assert_eq!(calls.iter().filter(|u| u.contains("l=german")).count(), 2, "{calls:?}");
+        assert_eq!(calls.len(), 4, "each language keeps its own answers: {calls:?}");
+        let _ = std::fs::remove_dir_all(&cache.root);
+    }
+
+    #[test]
+    fn a_guess_looks_like_what_was_typed() {
+        for (term, name) in [
+            ("cyberpnk", "Cyberpunk 2077"),
+            ("cyberpnk 2077", "Cyberpunk 2077"),
+            ("hdaes", "Hades II"),
+            ("witchr 3", "The Witcher® 3: Wild Hunt"),
+            ("eldn rng", "ELDEN RING"),
+            ("baldrus gate", "Baldur's Gate 3"),
+            ("ведьмка", "Ведьмак 3: Дикая Охота"),
+            ("cybrpu", "Cyberpunk 2077"),
+        ] {
+            assert!(close_to(term, name), "{term} - {name}");
+        }
+        for (term, name) in [
+            ("cyberpnk", "Keylocker"),
+            ("cyberpnk", "Cyber Hook"),
+            ("doom", "Dota 2"),
+            ("qqqqqq", "Hades"),
+            ("witcher slots", "The Witcher 3"),
+            ("the of", "The Last of Us"),
+            ("abc", "Abc"),
+        ] {
+            assert!(!close_to(term, name), "{term} - {name}");
+        }
     }
 
     #[test]

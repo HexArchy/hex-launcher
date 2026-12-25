@@ -629,6 +629,8 @@ impl ShopService {
         })
     }
 
+    /// Games of the store by name. When Steam has none, up to three it takes the term for, marked as a `guess`; the search for pictures by title
+    /// (background work) gets none.
     pub fn search(&self, term: &str, owned: &Owned) -> Vec<StoreItem> {
         let term = term.trim();
         if term.chars().count() < 2 {
@@ -638,14 +640,20 @@ impl ShopService {
             let region = &ctx.settings.region;
             let found = steam::search(ctx, term, region, true);
             let (at, stale) = (found.fetched_at, found.stale);
-            let hits = found.value.unwrap_or_default();
+            let nothing = !stale && found.value.as_ref().is_some_and(Vec::is_empty);
+            let mut hits = found.value.unwrap_or_default();
+            if nothing && !crate::net::is_background() {
+                let guess = |(id, name)| steam::SearchHit { id, name, price: None, image: None };
+                hits.extend(steam::suggest(ctx, term, region).into_iter().map(guess));
+            }
             let wl = self.lock().clone();
             let mut items: Vec<StoreItem> = hits
                 .iter()
                 .take(12)
                 .map(|h| {
                     let price = h.price.as_ref().map(|r| steam::to_price(r, ctx, at, stale));
-                    steam_item(h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)))
+                    let item = steam_item(h.id, &h.name, price, owned, wl.contains(&format!("steam:{}", h.id)));
+                    StoreItem { guess: nothing, ..item }
                 })
                 .collect();
             // prices / release dates and the art lookup are independent, so they run side by side

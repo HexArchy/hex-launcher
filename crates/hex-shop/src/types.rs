@@ -97,6 +97,9 @@ pub struct StoreItem {
     /// How exact `release_at` is for a game that is not out: `day` | `month` | `quarter` | `year` (Steam gives the last day of the span).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_by: Option<String>,
+    /// Not what was typed into the search but close to it: the store knows no game of that name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guess: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
