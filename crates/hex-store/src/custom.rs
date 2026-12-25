@@ -460,7 +460,8 @@ mod tests {
         assert!(!is_interpreter(Path::new(p("D:\\Games\\Hades2.exe"))));
         assert!(resolve_file(Path::new("\\\\srv\\share\\g.exe"), |_| true).is_err());
         assert!(resolve_file(Path::new(p("C:\\Windows\\System32\\cmd.exe")), |_| true).is_err());
-        assert!(resolve_file(Path::new(p("D:\\Games\\Hades2.exe")), |_| true).is_ok());
+        // Linux starts a Windows program only through another launcher
+        assert_eq!(resolve_file(Path::new(p("D:\\Games\\Hades2.exe")), |_| true).is_ok(), !cfg!(target_os = "linux"));
     }
 
     /// A shortcut built by hand: no ID list, LinkInfo with a local base path, unicode string data.

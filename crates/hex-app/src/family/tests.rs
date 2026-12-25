@@ -739,12 +739,29 @@ fn lost_and_damaged_files_never_open_a_childs_profile() {
     assert!(p.state(NOON, h.clock).reset_at.is_none() && h.open().is_locked());
 }
 
+/// A file this system takes for a program: an `.exe`, on Linux one without that ending that may be executed.
+fn program(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join(name);
+        std::fs::write(&p, b"MZ").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let p = dir.join(format!("{name}.exe"));
+        std::fs::write(&p, b"MZ").unwrap();
+        p
+    }
+}
+
 #[test]
 fn a_childs_library_is_ready_and_knows_the_games_added_by_hand() {
     let h = home("adopt");
     let mut mine = library(&h.dir);
-    let exe = h.dir.join("My Game.exe");
-    std::fs::write(&exe, b"MZ").unwrap();
+    let exe = program(&h.dir, "My Game");
     let r = hex_store::custom::resolve_file(&exe, |_| true).unwrap();
     let (id, _) = mine.add_custom(&r, "My Game").unwrap();
     let mut theirs = Store::open(Paths::new(profiles::root_of(&h.dir, &h.kid))).unwrap();

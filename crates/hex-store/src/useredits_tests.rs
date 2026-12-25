@@ -246,11 +246,28 @@ fn a_full_folder_takes_no_more_and_a_failed_save_changes_nothing() {
     std::fs::remove_dir_all(l.dir.join("library.json")).unwrap();
 }
 
+/// A file this system takes for a program: an `.exe`, on Linux one without that ending that may be executed.
+fn program(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join(name);
+        std::fs::write(&p, b"x").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let p = dir.join(format!("{name}.exe"));
+        std::fs::write(&p, b"x").unwrap();
+        p
+    }
+}
+
 #[test]
 fn a_custom_game_is_looked_up_by_its_new_name_and_takes_its_pictures_along_when_removed() {
     let mut l = lib("custom");
-    let exe = l.dir.join("a.exe");
-    std::fs::write(&exe, b"x").unwrap();
+    let exe = program(&l.dir, "a");
     let r = crate::custom::resolve_file(&exe, |p| p.is_file()).unwrap();
     let (id, _) = l.st.add_custom(&r, "a_game").unwrap();
     l.st.set_user_title(&id, Some("Hades")).unwrap();
@@ -293,8 +310,7 @@ fn games_of_an_added_folder_take_the_look_of_their_tile_and_leave_it_whole_when_
     let mut l = lib("folder");
     l.st.set_user_title("steam:1", Some("Rip")).unwrap();
     set(&mut l.st, "steam:1", EditField::Cover);
-    let exe = l.dir.join("doom.exe");
-    std::fs::write(&exe, b"x").unwrap();
+    let exe = program(&l.dir, "doom");
     let r = crate::custom::resolve_file(&exe, |p| p.is_file()).unwrap();
     let added = l.st.add_custom_many(&[(r, "Doom".into())]).unwrap();
     let id = added[0].clone().unwrap().0;

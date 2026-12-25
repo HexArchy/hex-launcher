@@ -351,8 +351,11 @@ mod tests {
 
     #[test]
     fn only_games_files_are_accepted_from_a_drop() {
-        assert!(is_game_file(Path::new(r"C:\a\Game.EXE")));
-        assert!(is_game_file(Path::new(r"C:\a\Game.lnk")));
+        // Linux takes its own shortcuts, not the files of Windows
+        let linux = cfg!(target_os = "linux");
+        assert_eq!(is_game_file(Path::new(r"C:\a\Game.EXE")), !linux);
+        assert_eq!(is_game_file(Path::new(r"C:\a\Game.lnk")), !linux);
+        assert_eq!(is_game_file(Path::new("/a/Game.desktop")), linux);
         assert!(is_game_file(Path::new(r"C:\a\Game.url")));
         assert!(!is_game_file(Path::new(r"C:\a\Game.zip")));
         assert!(!is_game_file(Path::new(r"C:\a\Game")));
