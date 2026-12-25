@@ -407,6 +407,44 @@ pub fn couch_timer(app: AppHandle, minutes: u32) -> Result<(), String> {
     Ok(())
 }
 
+// ---- a restart of Hex: another profile, the same computer ----------------------------------------------------------------------------
+
+const ENV_PLAN: &str = "HEX_PLAN";
+
+/// "Sleep" or "Shutdown", for the sleep timer with its time ("Sleep 1766700000").
+fn packed(p: Plan) -> String {
+    let at = p.due.and_then(|(_, w)| w.duration_since(SystemTime::UNIX_EPOCH).ok());
+    format!("{:?}{}", p.action, at.map(|d| format!(" {}", d.as_secs())).unwrap_or_default())
+}
+
+fn unpacked(s: &str, now: Instant, wall: SystemTime) -> Option<Plan> {
+    let (action, at) = s.split_once(' ').map_or((s, None), |(a, t)| (a, Some(t)));
+    let action = [PowerAction::Sleep, PowerAction::Shutdown].into_iter().find(|a| format!("{a:?}") == action)?;
+    let Some(at) = at else { return Some(Plan::new(action)) };
+    let left = Duration::from_secs(at.parse().ok()?).saturating_sub(wall.duration_since(SystemTime::UNIX_EPOCH).ok()?);
+    let left = left.min(Duration::from_secs(u64::from(*TIMER.end()) * 60));
+    Some(Plan { due: Some((now + left, wall + left)), ..Plan::new(action) })
+}
+
+/// Call before `AppHandle::restart`: the plan goes with it.
+pub fn before_restart() {
+    if let Some(p) = with(|n| n.plan) {
+        std::env::set_var(ENV_PLAN, packed(p));
+    }
+}
+
+/// At the start: the plan of the Hex that has just made room for this one.
+pub fn after_restart(app: &AppHandle) {
+    let plan = std::env::var(ENV_PLAN).ok().and_then(|s| unpacked(&s, Instant::now(), SystemTime::now()));
+    // not for what is started from here
+    std::env::remove_var(ENV_PLAN);
+    if let Some(p) = plan {
+        with(|n| n.plan = Some(p));
+        crate::diag::step(&format!("the planned {:?} goes on", p.action));
+        changed(app, false);
+    }
+}
+
 /// The page shows something about this plan.
 fn shown(p: Plan) -> bool {
     p.countdown.is_some() || p.asked.is_some()
@@ -736,6 +774,24 @@ mod tests {
         assert_eq!(p.clone().next(t + S(1799), W + S(1799), Look { idle: Some(S(3)), ..busy }), Next::Forget(Why::Known), "a touch stops it");
         assert_eq!(p.next(t + S(1800), W + S(1800), Look { idle: Some(S(100)), ..busy }), Next::Go);
         assert!(!p.waits() && Plan::new(PowerAction::Sleep).waits(), "only a wait for downloads keeps the computer up");
+    }
+
+    #[test]
+    fn a_plan_outlives_a_restart_of_hex() {
+        let (t, w) = (Instant::now(), W + S(1_766_700_000));
+        let timer = Plan::timer(30, t, w);
+        assert_eq!(packed(timer), "Sleep 1766701800");
+        // twenty seconds later in the new process, whose first clock has nothing to do with the old one
+        let (t2, w2) = (t + S(5000), w + S(20));
+        assert_eq!(unpacked(&packed(timer), t2, w2), Some(Plan { due: Some((t2 + S(1780), w + S(1800))), ..Plan::new(PowerAction::Sleep) }));
+        assert_eq!(unpacked(&packed(timer), t2, w + S(9000)).unwrap().due.unwrap().0, t2, "late: at once, with its minute");
+        for a in [PowerAction::Sleep, PowerAction::Shutdown] {
+            assert_eq!(unpacked(&packed(Plan::new(a)), t, w), Some(Plan::new(a)));
+        }
+        for s in ["", "Restart", "Sleep x", "Sleep -1", "sleep"] {
+            assert_eq!(unpacked(s, t, w), None, "{s}");
+        }
+        assert_eq!(unpacked("Sleep 18446744073709551615", t, w).unwrap().due.unwrap().0, t + S(12 * 3600));
     }
 
     #[test]
