@@ -949,7 +949,7 @@ export const texts = {
   'dsk.askFree': 'Zwolni się około {s}.',
   'dsk.askShared': 'Folder jest wspólny z „{t}”, więc miejsca może nie przybyć.',
   'dsk.openedApp': 'Otwieranie {app}: odinstaluj tam „{t}”',
-  'dsk.removed': 'Odinstalowano „{t}”',
+  'dsk.removing': 'Odinstalowywanie „{t}”…', 'dsk.removed': 'Odinstalowano „{t}”',
   'dsk.removedFree': 'Odinstalowano „{t}”. Na {d} wolne: {s}',
   'dsk.isRunning': 'Najpierw zamknij „{t}”',
   'dsk.offlineHint': '„{t}”: podłącz dysk, aby zarządzać grą',

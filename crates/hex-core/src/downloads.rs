@@ -370,6 +370,10 @@ pub trait DownloadBackend: Send + Sync {
     fn drives(&self) -> bool {
         false
     }
+    /// The same for one game, where another program downloads for the store as well (Heroic).
+    fn drives_game(&self, _native_id: &str) -> bool {
+        self.drives()
+    }
     /// What the store offers for this game and how much room it takes. May ask the network.
     fn offer(&self, _req: &DownloadRequest) -> Result<(Vec<DownloadVariant>, Option<u64>), DownloadIssue> {
         Ok((Vec::new(), None))
@@ -421,6 +425,9 @@ impl<T: DownloadBackend + ?Sized> DownloadBackend for std::sync::Arc<T> {
     }
     fn drives(&self) -> bool {
         (**self).drives()
+    }
+    fn drives_game(&self, native_id: &str) -> bool {
+        (**self).drives_game(native_id)
     }
     fn offer(&self, req: &DownloadRequest) -> Result<(Vec<DownloadVariant>, Option<u64>), DownloadIssue> {
         (**self).offer(req)

@@ -154,6 +154,9 @@ impl DownloadBackend for HeroicBackend {
     fn drives(&self) -> bool {
         self.direct.is_some()
     }
+    fn drives_game(&self, native_id: &str) -> bool {
+        self.direct.as_ref().is_some_and(|e| e.has(native_id) || e.is_old(native_id))
+    }
     fn act(&self, req: &DownloadRequest) -> Result<(), DownloadIssue> {
         self.direct.as_ref().ok_or(DownloadIssue::StartFailed)?.act(req)
     }

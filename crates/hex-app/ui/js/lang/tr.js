@@ -949,7 +949,7 @@ export const texts = {
   'dsk.askFree': 'Yaklaşık {s} boşalır.',
   'dsk.askShared': 'Klasörü “{t}” ile ortak, bu yüzden az yer boşalabilir.',
   'dsk.openedApp': '{app} açılıyor: “{t}” oyununu orada kaldır',
-  'dsk.removed': '“{t}” kaldırıldı',
+  'dsk.removing': '“{t}” kaldırılıyor…', 'dsk.removed': '“{t}” kaldırıldı',
   'dsk.removedFree': '“{t}” kaldırıldı. {d} diskinde {s} boş',
   'dsk.isRunning': 'Önce “{t}” oyununu kapat',
   'dsk.offlineHint': '“{t}”: oyunu yönetmek için diski bağla',

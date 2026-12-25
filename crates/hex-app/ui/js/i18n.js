@@ -1990,7 +1990,7 @@ const ru = {
   'dsk.allGames': 'Установленные игры', 'dsk.gamesOn': 'Игры на диске {d}', 'dsk.none': 'Установленных игр не найдено', 'dsk.noneHere': 'На этом диске игр нет', 'dsk.fail': 'Не удалось прочитать диски',
   'dsk.played': 'Последний запуск: {w}', 'dsk.noDate': 'Нет данных о запусках', 'dsk.shared': 'в одной папке с «{t}»', 'dsk.waiting': 'Ждёт удаления в {app}',
   'dsk.askFree': 'Освободится около {s}.', 'dsk.askShared': 'Папка общая с «{t}»: места может не прибавиться.',
-  'dsk.openedApp': 'Открываю {app}: удалите там «{t}»', 'dsk.removed': '«{t}» удалена', 'dsk.removedFree': '«{t}» удалена. На {d} свободно {s}', 'dsk.isRunning': 'Сначала закройте «{t}»',
+  'dsk.openedApp': 'Открываю {app}: удалите там «{t}»', 'dsk.removing': '«{t}» удаляется…', 'dsk.removed': '«{t}» удалена', 'dsk.removedFree': '«{t}» удалена. На {d} свободно {s}', 'dsk.isRunning': 'Сначала закройте «{t}»',
   'dsk.offlineHint': '«{t}»: подключите диск, чтобы управлять игрой',
   'dsk.short': 'Мало места: на {d} свободно {f}, нужно около {n}.', 'dsk.fits': 'Поместится на диск {d}', 'dsk.makeRoom': 'Освободить место', 'dsk.installAnyway': 'Всё равно установить',
   // launch options, verify files, uninstall
@@ -2570,7 +2570,7 @@ const en = {
   'dsk.allGames': 'Installed games', 'dsk.gamesOn': 'Games on {d}', 'dsk.none': 'No installed games found', 'dsk.noneHere': 'No games on this drive', 'dsk.fail': 'Could not read the drives',
   'dsk.played': 'Last played: {w}', 'dsk.noDate': 'No play data', 'dsk.shared': 'in one folder with "{t}"', 'dsk.waiting': 'Waiting for {app} to remove it',
   'dsk.askFree': 'About {s} will be freed.', 'dsk.askShared': 'It shares a folder with "{t}", so little may be freed.',
-  'dsk.openedApp': 'Opening {app}: uninstall "{t}" there', 'dsk.removed': '"{t}" was uninstalled', 'dsk.removedFree': '"{t}" was uninstalled. {d} has {s} free', 'dsk.isRunning': 'Close "{t}" first',
+  'dsk.openedApp': 'Opening {app}: uninstall "{t}" there', 'dsk.removing': 'Uninstalling "{t}"…', 'dsk.removed': '"{t}" was uninstalled', 'dsk.removedFree': '"{t}" was uninstalled. {d} has {s} free', 'dsk.isRunning': 'Close "{t}" first',
   'dsk.offlineHint': '"{t}": connect the drive to manage the game',
   'dsk.short': 'Low on space: {d} has {f} free, about {n} is needed.', 'dsk.fits': 'It fits on {d}', 'dsk.makeRoom': 'Free up space', 'dsk.installAnyway': 'Install anyway',
   // launch options, verify files, uninstall

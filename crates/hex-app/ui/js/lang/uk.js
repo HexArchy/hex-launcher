@@ -949,7 +949,7 @@ export const texts = {
   'dsk.askFree': 'Звільниться близько {s}.',
   'dsk.askShared': 'Папка спільна з «{t}», тож місця може звільнитися мало.',
   'dsk.openedApp': 'Відкриваю {app}: видаліть «{t}» там',
-  'dsk.removed': '«{t}» видалено',
+  'dsk.removing': '«{t}» видаляється…', 'dsk.removed': '«{t}» видалено',
   'dsk.removedFree': '«{t}» видалено. На {d} вільно {s}',
   'dsk.isRunning': 'Спершу закрийте «{t}»',
   'dsk.offlineHint': '«{t}»: під\'єднайте диск, щоб керувати грою',

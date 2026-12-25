@@ -950,7 +950,7 @@ export const texts = {
   'dsk.askFree': '약 {s}의 공간이 확보됩니다.',
   'dsk.askShared': '“{t}” 게임과 폴더를 공유하므로 공간이 많이 확보되지 않을 수 있습니다.',
   'dsk.openedApp': '{app} 여는 중: 거기에서 “{t}” 게임을 제거하세요',
-  'dsk.removed': '“{t}” 게임을 제거했습니다',
+  'dsk.removing': '“{t}” 게임을 제거하는 중…', 'dsk.removed': '“{t}” 게임을 제거했습니다',
   'dsk.removedFree': '“{t}” 게임을 제거했습니다. {d}에 {s} 사용 가능',
   'dsk.isRunning': '먼저 “{t}” 게임을 종료하세요',
   'dsk.offlineHint': '“{t}”: 게임을 관리하려면 드라이브를 연결하세요',

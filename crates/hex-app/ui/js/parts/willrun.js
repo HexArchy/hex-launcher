@@ -11,8 +11,8 @@ const gb = (n) => new Intl.NumberFormat(locale(), { maximumFractionDigits: n < 1
 export const fitTitle = () => t(onMac() ? 'fit.titleMac' : 'fit.title');
 
 /** The sentence, only when it warns: before installing. Too little space is no reason (the choice of a drive shows it), a Windows game on
- * a Mac without good reports is one. */
-export const fitWarning = (fit) => (fit.wont || (fit.via === 'crossover' && TIER[fit.tier] !== 'good') || (fit.antiCheat && !lacks(fit)) || fit.firmware ? fitText(fit) : null);
+ * a Mac without good reports is one. `fit` is null when nothing is known about the game. */
+export const fitWarning = (fit) => (!fit ? null : fit.wont || (fit.via === 'crossover' && TIER[fit.tier] !== 'good') || (fit.antiCheat && !lacks(fit)) || fit.firmware ? fitText(fit) : null);
 const lacks = (fit) => !!fit.verdict && fit.verdict.level === 'no' && fit.verdict.parts[0] !== 'disk';
 
 /** One sentence for the answer of `shop_hardware`. */

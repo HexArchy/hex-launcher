@@ -141,6 +141,7 @@ export function mountStorage(root) {
   }
 
   async function remove(g) {
+    if (g.remove === 'hex') toast(t('dsk.removing', { t: g.title }), 15000);
     try {
       const how = await api.storageRemove(g.id);
       waiting.set(g.id, { title: g.title, drive: g.drive });

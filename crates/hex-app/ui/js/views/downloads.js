@@ -85,7 +85,8 @@ export function mountDownloads(root) {
     if (keys.has('overlay')) {
       const on = state.overlay === 'downloads';
       root.hidden = !on;
-      if (on) { if (state.dlRead === 'lost') { lost = true; retry(); } readPlan(); rl.fi = 0; rl.reset(); render(true); const at = takeOverlayAt(); if (at) ['ask', 'now', 'next', 'recent'].forEach((s) => rl.focusKey(s + at)); requestAnimationFrame(() => root.classList.add('shown')); }
+      if (on) { if (state.dlRead === 'lost') { lost = true; retry(); } readPlan(); rl.fi = 0; rl.reset(); render(true); const at = takeOverlayAt(); if (at) ['recent', 'next', 'now', 'ask'].forEach((s) => rl.focusKey(s + at));   // the last one that is there: what runs, before what the same game did last time
+      requestAnimationFrame(() => root.classList.add('shown')); }
       else root.classList.remove('shown');
     } else if (state.overlay === 'downloads' && (keys.has('downloads') || keys.has('dlRead') || keys.has('dlAfter') || keys.has('prompts') || keys.has('addonDownloads') || keys.has('launcherSetup'))) render();
   });

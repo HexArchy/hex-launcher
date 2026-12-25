@@ -949,7 +949,7 @@ export const texts = {
   'dsk.askFree': 'Etwa {s} werden frei.',
   'dsk.askShared': 'Der Ordner wird mit „{t}“ geteilt, daher wird vielleicht nur wenig frei.',
   'dsk.openedApp': '{app} wird geöffnet: Deinstalliere „{t}“ dort',
-  'dsk.removed': '„{t}“ wurde deinstalliert',
+  'dsk.removing': '„{t}“ wird deinstalliert …', 'dsk.removed': '„{t}“ wurde deinstalliert',
   'dsk.removedFree': '„{t}“ wurde deinstalliert. Frei auf {d}: {s}',
   'dsk.isRunning': 'Beende zuerst „{t}“',
   'dsk.offlineHint': '„{t}“: Schließe das Laufwerk an, um das Spiel zu verwalten',

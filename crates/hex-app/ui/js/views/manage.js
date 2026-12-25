@@ -242,7 +242,7 @@ export function mountManage(root) {
     if (rare.length === 1) rows.push(rare[0]);
     else if (rare.length) rows.push({ key: 'more', kind: 'action', chev: true, label: t('mg.more'), desc: rare.slice(0, 3).map((r, i) => (i ? midSentence(r.label) : r.label).replace(/…$/, '')).join(', '), run: () => openMore() });
 
-    if (info ? info.canUninstall || isHexItch(g) : canUninstall(g)) {
+    if (isReady(g) && (info ? info.canUninstall || isHexItch(g) : canUninstall(g))) {   // `info` is from before it was removed
       const setup = !!info && !!info.ownUninstaller;
       group('remove', t('mg.remove'), [{ key: 'uninstall', kind: 'action', danger: true, label: t('menu.uninstall'), desc: t({ hex: 'mg.uninstallHex', setup: 'mg.uninstallSetup', windows: 'mg.uninstallWin', page: 'mg.uninstallIn', client: 'mg.uninstallHint' }[uninstallWay(g, setup)], { app: sourceApp(g.source) }), run: () => uninstallGame(g.id, rl.el('uninstall'), setup) }]);
     }

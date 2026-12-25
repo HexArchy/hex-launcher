@@ -30,6 +30,8 @@ Tried on a Mac with Apple Silicon: one Epic game (install, going on after Hex wa
 - **A Mac game in a window** gets the screen after 3 seconds instead of 12.
 
 ### Fixed
+- **The page of a game that is not installed** stopped filling itself in when nothing was known about the game's requirements.
+- **Downloads** opened from a game that is installed again stood on its old entry under "Recent" instead of the running download.
 - **Grey covers and logos,** as on Battlefield 6. Steam's servers handed out empty grey pictures for a while; Hex no longer takes them and replaces the ones it has.
 - **Logos cut off or unreadable.** A sharper logo was cut to the frame of the old one, and a black logo, as that of Cult of the Lamb, is now drawn light on the dark page.
 - **The keyboard stays in Hex** while Steam is closed and started again in the background. Installing from scratch was tried with three small games.

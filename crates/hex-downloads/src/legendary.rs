@@ -35,6 +35,9 @@ struct Row {
     /// The whole download, as the first run said it.
     #[serde(default)]
     size: Option<u64>,
+    /// How much of it was there, until the next run has counted.
+    #[serde(default)]
+    got: Option<u64>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -150,7 +153,18 @@ impl Epic {
                 let folder = (self.root)().filter(|_| plain(id)).and_then(|r| heroic::mac_folder(&r, id)).ok_or(DownloadIssue::NotAvailable)?;
                 let base = req.target.clone().or_else(|| Some(self.targets().pop()?.path)).ok_or(DownloadIssue::StartFailed)?;
                 let fresh = !base.join(&folder).exists();
-                s.saved.rows.push(Row { id: id.clone(), title: req.title.clone(), base, folder, fresh, update: false, held: false, failed: None, size: None });
+                s.saved.rows.push(Row {
+                    id: id.clone(),
+                    title: req.title.clone(),
+                    base,
+                    folder,
+                    fresh,
+                    update: false,
+                    held: false,
+                    failed: None,
+                    size: None,
+                    got: None,
+                });
             }
             (DownloadAction::Pause, Some(i)) => {
                 s.saved.rows[i].held = true;
@@ -181,6 +195,7 @@ impl Epic {
                     held: false,
                     failed: None,
                     size: None,
+                    got: None,
                 });
             }
             _ => return Err(DownloadIssue::StartFailed),
@@ -280,7 +295,12 @@ impl Epic {
                     Some(_) => DownloadState::Downloading,
                 },
             };
-            let (bytes_done, bytes_total) = done(r.size, left, p);
+            let (counted, bytes_total) = done(r.size, left, p);
+            // on disk now and then: after a restart the row does not begin at nothing
+            if let Some(n) = counted.filter(|n| works && n.abs_diff(r.got.unwrap_or(0)) > r.size.unwrap_or(0) / 50) {
+                (r.got, learned) = (Some(n), true);
+            }
+            let bytes_done = counted.or(r.got);
             ObservedDownload {
                 native_id: r.id.clone(),
                 title: Some(r.title.clone()).filter(|t| !t.is_empty()),
@@ -401,8 +421,9 @@ touch "$d/installed"
         assert_eq!((e.watch()[0].state, e.at_work()), (DownloadState::Paused, false));
         drop(e);
         // Hex was closed in between; half was there, half of the rest came
+        std::fs::remove_file(d.0.join("hex/heroic/8f.log")).unwrap();
         let e = make();
-        assert_eq!(e.watch()[0].state, DownloadState::Paused);
+        assert_eq!((e.watch()[0].state, e.watch()[0].bytes_done), (DownloadState::Paused, Some(100 << 20)), "known without the words of the last run");
         e.act(&req(DownloadAction::Resume, &base)).unwrap();
         until(&e, Some(DownloadState::Downloading));
         assert_eq!(e.watch()[0].bytes_done, Some(150 << 20));

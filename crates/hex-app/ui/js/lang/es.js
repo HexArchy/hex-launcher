@@ -949,7 +949,7 @@ export const texts = {
   'dsk.askFree': 'Se liberarán unos {s}.',
   'dsk.askShared': 'Comparte carpeta con «{t}», así que puede que se libere poco.',
   'dsk.openedApp': 'Abriendo {app}: desinstala «{t}» allí',
-  'dsk.removed': '«{t}» se ha desinstalado',
+  'dsk.removing': 'Desinstalando «{t}»…', 'dsk.removed': '«{t}» se ha desinstalado',
   'dsk.removedFree': '«{t}» se ha desinstalado. {d} tiene {s} libres',
   'dsk.isRunning': 'Cierra antes «{t}»',
   'dsk.offlineHint': '«{t}»: conecta el disco para gestionar el juego',

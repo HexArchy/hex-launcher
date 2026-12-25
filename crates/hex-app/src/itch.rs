@@ -240,7 +240,12 @@ pub fn installed(state: &AppState) -> Vec<String> {
 /// The UI offers "uninstall" for these and says that Hex does it: Hex's itch.io games, and on a Mac the Epic games of its tool there.
 #[tauri::command(async)]
 pub fn itch_games(app: AppHandle) -> Vec<String> {
-    let mut ids = installed(&app.state::<AppState>());
+    removed_by_hex(&app.state::<AppState>())
+}
+
+/// Installed by Hex itself or by its tool, so no launcher takes part in the removal.
+pub fn removed_by_hex(state: &AppState) -> Vec<String> {
+    let mut ids = installed(state);
     ids.extend(hex_sources::heroic::own_games().iter().map(|id| Source::Epic.make_id(id)));
     ids
 }

@@ -670,7 +670,10 @@ impl DownloadService {
             (Some(v), Some(d), Some(t)) if v > 0 && t > d => Some((t - d) / v),
             _ => None,
         };
-        let drives = self.backend(source).is_some_and(|b| b.drives());
+        let native = id.split_once(':').map_or("", |i| i.1);
+        let drives = self.backend(source).is_some_and(|b| b.drives_game(native));
+        // a program beside Hex's own tool: what Hex does by itself is no use for its downloads
+        let foreign = !drives && self.backend(source).is_some_and(|b| b.drives());
         let wait = if drives { o.wait } else { (o.state == DownloadState::Queued).then_some(o.wait.unwrap_or(DownloadWait::StoreQueue)) };
         let due_at = (wait == Some(DownloadWait::StoreQueue)).then(|| self.backend(source)?.due_at(id.split_once(':')?.1)).flatten();
         let mut wanted = Vec::new();
@@ -697,7 +700,9 @@ impl DownloadService {
         if o.kind == DownloadKind::Install {
             wanted.push(DownloadAction::Cancel);
         }
-        wanted.push(DownloadAction::OpenClient);
+        if !drives {
+            wanted.push(DownloadAction::OpenClient); // the client knows nothing of what Hex downloads by itself
+        }
         DownloadItem {
             source,
             title,
@@ -713,7 +718,7 @@ impl DownloadService {
             drive: o.folder.as_deref().map(|p| self.host.drive_name(p)),
             folder: o.folder,
             external,
-            actions: wanted.into_iter().filter_map(|a| self.support(source, a)).collect(),
+            actions: wanted.into_iter().filter_map(|a| self.support(source, a)).filter(|a| !foreign || a.route != ActionRoute::Quiet).collect(),
             started_at,
             finished_at: None,
             due_at,

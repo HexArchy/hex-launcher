@@ -950,7 +950,7 @@ export const texts = {
   'dsk.askFree': '大约会释放 {s}。',
   'dsk.askShared': '它与“{t}”共用一个文件夹，因此可能释放不了多少空间。',
   'dsk.openedApp': '正在打开 {app}：请在那里卸载“{t}”',
-  'dsk.removed': '“{t}”已卸载',
+  'dsk.removing': '正在卸载“{t}”…', 'dsk.removed': '“{t}”已卸载',
   'dsk.removedFree': '“{t}”已卸载。{d} 可用 {s}',
   'dsk.isRunning': '请先关闭“{t}”',
   'dsk.offlineHint': '“{t}”：请连接磁盘后再管理这款游戏',

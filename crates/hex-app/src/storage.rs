@@ -280,7 +280,7 @@ fn remove_kind(sources: &[Box<dyn LibrarySource>], g: &Game, ready: bool, opens:
 }
 
 fn overview(state: &AppState) -> CmdResult<Overview> {
-    let own = crate::itch::installed(state);
+    let own = crate::itch::removed_by_hex(state);
     let snap = snapshot(state)?;
     let mut drives: Vec<DriveOut> = snap
         .drives

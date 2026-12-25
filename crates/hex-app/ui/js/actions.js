@@ -711,6 +711,7 @@ export async function uninstallGame(id, anchor, setup = false) {
 
 async function doUninstall(g, setup) {
   const own = isHexItch(g);
+  if (own) toast(t('dsk.removing', { t: g.title }), 15000);   // legendary alone needs some seconds to start
   try { await api.gameUninstall(g.id); toast(own ? t('dsk.removed', { t: g.title }) : setup ? t('uninstall.setup', { t: g.title }) : ASKS_ITSELF.includes(g.source) ? t('uninstall.client', { t: g.title, app: sourceApp(g.source) }) : g.source === 'xbox' ? t('uninstall.win', { t: g.title }) : t('uninstall.page', { t: g.title, app: sourceApp(g.source) })); }
   catch (e) { console.error(e); toast(t('uninstall.fail')); }
 }

@@ -950,7 +950,7 @@ export const texts = {
   'dsk.askFree': '約{s}の空きができます。',
   'dsk.askShared': '「{t}」とフォルダーを共有しているため、あまり空かない可能性があります。',
   'dsk.openedApp': '{app}を開いています。そこから「{t}」をアンインストールしてください',
-  'dsk.removed': '「{t}」をアンインストールしました',
+  'dsk.removing': '「{t}」をアンインストールしています…', 'dsk.removed': '「{t}」をアンインストールしました',
   'dsk.removedFree': '「{t}」をアンインストールしました。{d}の空きは{s}です',
   'dsk.isRunning': '先に「{t}」を終了してください',
   'dsk.offlineHint': '「{t}」：ゲームを管理するにはドライブを接続してください',

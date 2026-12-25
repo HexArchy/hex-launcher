@@ -20,6 +20,7 @@ test('before installing only a warning is said', () => {
   setLang('en');
   for (const level of ['well', 'enough', 'below', 'partly', 'unsure']) assert.equal(fitWarning(fit(level, ['graphics'])), null, level);
   assert.equal(fitWarning({ ...fit('no', ['memory'], { wont: true }), verdict: { level: 'no', parts: ['memory'], need: 12, have: 8 } }), 'Needs 12 GB of memory, this PC has 8');
+  assert.equal(fitWarning(null), null, 'nothing is known about the game');
   assert.equal(fitWarning(fit('no', ['disk'])), null, 'the drives say that themselves');
   assert.equal(fitWarning(fit(null, [], { via: 'crossover', tier: 'gold' })), null);
   assert.match(fitWarning(fit(null, [], { via: 'crossover' })), /only through CrossOver/);
