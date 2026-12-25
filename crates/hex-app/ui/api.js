@@ -167,6 +167,7 @@ export const api = {
   getGameDetails: (id, lang) => call('get_game_details', { id, lang }),
   getGameReviews: (id, lang) => call('get_game_reviews', { id, lang }),
   getGameNews: (id, lang) => call('get_game_news', { id, lang }),
+  getGamePost: (id, post, lang) => call('get_game_post', { id, post, lang }),
   helpPlaces: (id, lang) => call('help_places', { id, lang }),
   helpOpen: (id, kind, achievement, to, lang) => call('help_open', { id, kind, achievement, to, lang }),
   updatedSincePlayed: (id) => call('game_updated_since', { id }),

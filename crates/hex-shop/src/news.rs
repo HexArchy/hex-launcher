@@ -12,12 +12,12 @@ use hex_core::Lang;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const TTL: i64 = 6 * 3600;
+pub const TTL: i64 = 6 * 3600;
 const FEED: &str = "steam_community_announcements";
 const MAX_POSTS: usize = 10;
 /// Fewer updates than this among the latest posts: Steam is asked once more, for the marked ones only.
 const ENOUGH: usize = 3;
-const LEAD: usize = 240;
+pub const LEAD: usize = 240;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +30,20 @@ pub struct Post {
     pub blocks: Vec<Block>,
     pub cut: bool,
     pub url: String,
+    /// Only the lead is here: the text is on a page of its own, asked for when somebody reads it.
+    #[serde(default)]
+    pub more: bool,
+    #[serde(default)]
+    pub from: Site,
+}
+
+/// Who published the notes, and where the link leads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Site {
+    #[default]
+    Steam,
+    Riot,
 }
 
 fn url(appid: u32, count: u32, marked: bool) -> String {
@@ -161,6 +175,7 @@ pub fn parse(bytes: &[u8], appid: u32) -> Option<Vec<Post>> {
                 title,
                 blocks: text.blocks,
                 cut: text.cut,
+                ..Post::default()
             })
         })
         .collect();
@@ -168,7 +183,8 @@ pub fn parse(bytes: &[u8], appid: u32) -> Option<Vec<Post>> {
     Some(out)
 }
 
-fn tidy(v: &mut Vec<Post>) {
+/// Newest first, each once, no more than are shown.
+pub fn tidy(v: &mut Vec<Post>) {
     v.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.id.cmp(&a.id)));
     v.dedup_by(|a, b| a.id == b.id);
     v.truncate(MAX_POSTS);

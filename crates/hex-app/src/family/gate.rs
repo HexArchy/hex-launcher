@@ -507,6 +507,7 @@ mod tests {
         "year_picture_copy",
         "year_picture_can_copy",
         "get_game_news",
+        "get_game_post",
         // guides lead to the open web
         "help_places",
         "help_open",

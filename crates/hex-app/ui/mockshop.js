@@ -265,7 +265,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
       const q = norm(term);
       if (q.length < 2) return [];
       const hits = POOL.filter((p) => norm(p.title).includes(q)).slice(0, 12).map(storeItem);
-      return hits.length || !'cyberpnk'.startsWith(q) || q.length < 8 ? hits : [{ ...storeItem(byKey('steam:1091500')), guess: true }];   // #search/cyberpnk: a slip of the finger
+      return hits.length || q !== 'resdent' ? hits : [{ ...storeItem(POOL.find((p) => /^Resident/.test(p.title))), guess: true }];   // #search/resdent: a slip of the finger
     },
     // the first time a page is opened nothing of it is on disk; &slowshops: plati.ru answers after the page
     shop_page: async ({ key, title, lang, cached }) => {
