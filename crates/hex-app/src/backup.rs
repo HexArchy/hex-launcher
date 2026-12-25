@@ -652,11 +652,12 @@ fn apply(d: &Data, file: &Map<String, Value>, parts: &[String], replace: bool) -
     Err(e)
 }
 
-/// What `recover_at_start` did, for `get_data_notices`: a kind and the folder with the files it took out of use.
-static RECOVERED: Mutex<Option<(&'static str, String)>> = Mutex::new(None);
+/// What `recover_at_start` did, for `get_data_notices`: whose data, a kind and the folder with the files it took out of use.
+static RECOVERED: Mutex<Option<(PathBuf, &'static str, String)>> = Mutex::new(None);
 
-pub fn recovery_notice() -> Option<(&'static str, String)> {
-    RECOVERED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+pub fn recovery_notice(root: &Path) -> Option<(&'static str, String)> {
+    let of = RECOVERED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    of.filter(|r| r.0 == root).map(|(_, kind, dir)| (kind, dir))
 }
 
 /// Before the data is opened: undoes a restore that a crash interrupted. On an error the data must stay closed: a later start
@@ -679,10 +680,10 @@ pub fn recover_at_start(root: &Path) -> Result<(), String> {
             }
         }
     };
-    crate::diag::step(&format!("an interrupted restore: {kind}"));
-    // relative to the data folder: the page shows no full path
+    // relative to the data folder: no full path leaves it
     let dir = dir.strip_prefix(root).unwrap_or(&dir).to_string_lossy().replace('\\', "/");
-    *RECOVERED.lock().unwrap_or_else(|e| e.into_inner()) = Some((kind, dir));
+    crate::diag::step(&format!("an interrupted restore: {kind}, what it replaced is in {dir}"));
+    *RECOVERED.lock().unwrap_or_else(|e| e.into_inner()) = Some((root.to_path_buf(), kind, dir));
     Ok(())
 }
 
@@ -996,7 +997,7 @@ mod tests {
         std::fs::write(&lib, "half").unwrap();
         recover_at_start(&root).unwrap();
         assert_eq!(pc.files(), before);
-        let (kind, dir) = recovery_notice().unwrap();
+        let (kind, dir) = recovery_notice(&root).unwrap();
         assert!(kind == "undone" && std::fs::read(root.join(dir).join("library.json")).unwrap() == b"half");
         // later starts leave it alone
         std::fs::write(&lib, "later").unwrap();

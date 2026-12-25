@@ -9,9 +9,9 @@ import { fmtLastPlayed } from '../util.js';
 import { openMenu } from './menu.js';
 import { askNewPassword, askPassword } from './syncpass.js';
 
-const ERRORS = ['noFolder', 'noWrite', 'safety', 'full', 'inHex', 'otherProfile', 'failed', 'askPassword', 'passwordChanged', 'passwordGone', 'lockWait', 'notYet'];
+const ERRORS = ['noFolder', 'noWrite', 'safety', 'full', 'inHex', 'otherProfile', 'failed', 'askPassword', 'passwordChanged', 'passwordGone', 'notYet'];
 const ASKS = ['askPassword', 'passwordChanged'];
-const errorText = (e) => { const k = String((e && e.message) || e); return t('sync.e.' + (ERRORS.includes(k) ? k : 'failed')); };
+const errorText = (e) => { const k = String((e && e.message) || e); return t(k === 'lockWait' ? 'sync.st.wait' : 'sync.e.' + (ERRORS.includes(k) ? k : 'failed')); };
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `isPage(p)` says whether it is the open one; `rerender()` redraws it. */
 export function createSyncPage({ rl, show, isPage, rerender }) {

@@ -1,10 +1,57 @@
-//! Cemu: its own list with names and play time (`GameCache` of `settings.xml`), and the folders set in it.
+//! Cemu: its own list with names (`GameCache` of `settings.xml`) and the folders set in it. Since 2.0 the play time is kept the way the
+//! console does (`PlayStats.dat` on its drive), and the list holds only what was counted before.
 
+use super::env::Env;
 use super::env::{text, walk};
 use super::find::Emu;
-use super::formats::{field, records, xml, Xml};
+use super::find::{Install, Start};
+use super::formats::{attr, field, records, unescape, xml, Xml};
 use super::{roots, systems, Ctx, Found};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+/// Where the console's drive and the list of titles lie: beside the settings, but in a folder of its own on Linux.
+fn data(env: &Env, i: &Install, root: &Path) -> PathBuf {
+    let own = match &i.start {
+        Start::Flatpak(_) => i.flatpak_data(env, "data/Cemu"),
+        _ if env.os == hex_platform::Os::Linux && env.config("Cemu").as_deref() == Some(root) => env.home(".local/share/Cemu"),
+        _ => None,
+    };
+    own.unwrap_or_else(|| root.to_path_buf())
+}
+
+/// Seconds played and the last day (at noon) by title id: a count, then entries of 20 bytes, all big-endian.
+fn play_stats(b: &[u8]) -> HashMap<u64, (u64, i64)> {
+    const DAY_ZERO: i64 = 946_684_800; // 2000-01-01
+    let Some((n, rest)) = b.split_first_chunk::<4>() else { return HashMap::new() };
+    let n = usize::try_from(u32::from_be_bytes(*n)).unwrap_or(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(i64::MAX, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    rest.as_chunks::<20>()
+        .0
+        .iter()
+        .take(n.min(256))
+        .map(|e| {
+            let id = e[..8].iter().fold(0, |v, b| v << 8 | u64::from(*b));
+            let minutes = e[8..12].iter().fold(0, |v, b| v << 8 | u64::from(*b));
+            let day = i64::from(u16::from_be_bytes([e[16], e[17]]));
+            (id, (minutes * 60, (DAY_ZERO + day * 86_400 + 43_200).min(now)))
+        })
+        .collect()
+}
+
+/// The title ids Cemu found in the files of its folders. A `.wua` says it nowhere outside.
+fn title_ids(env: &Env, data: &Path) -> HashMap<PathBuf, u64> {
+    let mut out = HashMap::new();
+    let Some(t) = text(&data.join("title_list_cache.xml"), "title_list_cache.xml", 16 << 20) else { return out };
+    records(&t, "title", |r| {
+        let id = r.iter().find(|x| x.0 == "@").and_then(|a| attr(&a.1, "titleId")).and_then(|v| u64::from_str_radix(&v, 16).ok());
+        // the update and the add-ons of a game may lie in the same file
+        if let Some((id, p)) = id.filter(|id| matches!(id >> 32, 0x0005_0000 | 0x0005_0002)).zip(field(r, "path").and_then(|p| env.path(p, None))) {
+            out.entry(p).or_insert(id);
+        }
+    });
+    out
+}
 
 pub fn read(c: &mut Ctx<'_>) {
     let e = c.env;
@@ -13,6 +60,13 @@ pub fn read(c: &mut Ctx<'_>) {
     for (i, root) in roots(&c.of(Emu::Cemu), e, portable, &[e.config("Cemu")], &["config/Cemu"]) {
         let Some(t) = text(&root.join("settings.xml"), "settings.xml", 16 << 20) else { continue };
         let base = i.dir();
+        let data = data(e, i, &root);
+        let drive = e.path(&unescape(part(&t, "mlc_path")), base);
+        let stats = drive.unwrap_or_else(|| data.join("mlc01")).join("usr/save/system/pdm/80000001/PlayStats.dat");
+        let stats = std::fs::metadata(&stats).ok().filter(|m| m.len() < 1 << 20).and_then(|_| std::fs::read(&stats).ok());
+        let stats = stats.map(|b| play_stats(&b)).unwrap_or_default();
+        let ids = if stats.is_empty() { HashMap::new() } else { title_ids(e, &data) };
+        let played = |id: Option<u64>, p: &Path| id.or_else(|| ids.get(p).copied()).and_then(|id| stats.get(&id)).copied();
         let mut known: Vec<PathBuf> = Vec::new();
         let (list, folders) = (part(&t, "GameCache"), part(&t, "GamePaths"));
         let mut games = Vec::new();
@@ -35,6 +89,7 @@ pub fn read(c: &mut Ctx<'_>) {
             known.push(p.clone());
             let cmd = i.play(&p);
             let place = unpacked(&p);
+            let since = played(id, &p);
             if let Some(mut f) = Found::new(s, p, name.as_deref().map(|n| (n, true)), (i, cmd)) {
                 // unpacked games start from `code/<short name>.rpx`, which says little
                 if let Some(id) = id.filter(|_| f.path.extension().is_some_and(|x| x.eq_ignore_ascii_case("rpx"))) {
@@ -42,6 +97,9 @@ pub fn read(c: &mut Ctx<'_>) {
                 }
                 f.place = place;
                 (f.secs, f.last) = (secs, (last > 0).then_some(last));
+                if let Some((secs, last)) = since {
+                    (f.secs, f.last) = (f.secs.saturating_add(secs), f.last.max(Some(last)));
+                }
                 c.push(Some(f));
             }
         }
@@ -55,11 +113,10 @@ pub fn read(c: &mut Ctx<'_>) {
             if known.contains(&p) {
                 continue;
             }
-            let mut name = None;
+            let (mut name, mut id) = (None, None);
             if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("rpx")) {
                 let Some(meta) = p.parent().filter(|d| d.ends_with("code")).and_then(Path::parent).map(|g| g.join("meta/meta.xml")) else { continue };
                 let Some(t) = text(&meta, "meta.xml", 1 << 20) else { continue };
-                let mut id = None;
                 records(&t, "menu", |r| {
                     name = field(r, "longname_en").map(|n| n.replace(['\n', '\r'], " "));
                     id = field(r, "title_id").and_then(|v| u64::from_str_radix(v, 16).ok());
@@ -70,7 +127,8 @@ pub fn read(c: &mut Ctx<'_>) {
             }
             let cmd = i.play(&p);
             let place = unpacked(&p);
-            c.push(Found::new(s, p, name.as_deref().map(|n| (n, true)), (i, cmd)).map(|f| Found { place, ..f }));
+            let (secs, last) = played(id, &p).map_or((0, None), |(s, l)| (s, Some(l)));
+            c.push(Found::new(s, p, name.as_deref().map(|n| (n, true)), (i, cmd)).map(|f| Found { place, secs, last, ..f }));
         }
     }
 }

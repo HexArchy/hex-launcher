@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const MAX_NOTES: usize = 100;
-pub const KINDS: [&str; 10] = ["price", "free", "release", "found", "update", "folder", "time", "done", "stayed", "signin"];
+pub const KINDS: [&str; 11] = ["price", "free", "release", "found", "update", "folder", "time", "done", "stayed", "signin", "data"];
 /// A price target can come round again after a day (the shop re-arms it); everything else is told once for as long as it is in the list.
 const DEDUPE_SECS: i64 = 24 * 3600;
 
@@ -17,6 +17,8 @@ fn dedupe_window(kind: &str) -> i64 {
         "price" => DEDUPE_SECS,
         // the same game can be downloaded again
         "done" => 60,
+        // and the same file be damaged again
+        "data" => 0,
         _ => i64::MAX,
     }
 }

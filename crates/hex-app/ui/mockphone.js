@@ -12,9 +12,9 @@ export function makePhoneCommands({ emit, NOW, notes }) {
   const win = !/&(macos|linux|deck)/.test(H);
   const status = () => ({
     enabled, active: flag('phonehere'), net: enabled ? net : 'off', knowsPublic: win, networkSettings: win,
-    ...(enabled ? { addresses: net === 'on' ? ['192.168.1.20:47815'] : [], code: code && { code, left: 170 }, devices, full: devices.length >= 8 } : {}),
+    ...(enabled ? { addresses: net === 'on' ? ['192.168.1.20:47815'] : [], ...(code ? { code: { code, left: 170 } } : {}), devices, full: devices.length >= 8 } : {}),
   });
-  if (flag('phonepair')) setTimeout(() => { code = null; devices = [{ id: 'c3', name: 'iPhone', seen: NOW, here: true }]; emit('phone-changed', { active: true, paired: 'iPhone' }); }, 2500);
+  if (flag('phonepair')) setTimeout(() => { code = null; devices = [{ id: 'c3', name: 'iPhone', seen: NOW, here: true, answers: false }]; emit('phone-changed', { active: true, paired: 'iPhone' }); }, 2500);
   if (flag('phnote')) {
     const write = (text) => { const id = Object.keys(notes)[0]; notes[id] = text; emit('phone-note', id); };
     setTimeout(write, 2000, 'Written on the phone: the key is behind the second waterfall');

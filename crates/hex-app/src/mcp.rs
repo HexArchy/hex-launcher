@@ -75,10 +75,15 @@ pub struct Mcp {
     next_id: std::sync::atomic::AtomicU64,
 }
 
+/// Waits for a file that is held for a moment. A damaged one is "off", and no older copy with the switch on takes its place.
+fn read_cfg(root: &std::path::Path) -> Cfg {
+    hex_store::persist::read_json(&root.join(CFG_FILE)).ok().flatten().unwrap_or_default()
+}
+
 impl Mcp {
     /// `root` is the base data root shared by profiles: the token, the switch and the log belong to the install.
     pub fn open(root: &std::path::Path) -> Mcp {
-        let cfg = std::fs::read_to_string(root.join(CFG_FILE)).ok().and_then(|s| serde_json::from_str::<Cfg>(&s).ok()).unwrap_or_default();
+        let cfg = read_cfg(root);
         Mcp {
             root: root.to_path_buf(),
             cfg: Mutex::new(cfg),
@@ -93,6 +98,8 @@ impl Mcp {
 
     fn save(&self) {
         let c = self.cfg.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        // held at the start and free now: what the user has just chosen counts, or an "off" would be gone at the next start
+        let _ = read_cfg(&self.root);
         // whole or not at all: a half-written file would switch the assistant off
         let _ = hex_store::persist::write_json_atomic(&self.root.join(CFG_FILE), &c);
     }
@@ -594,6 +601,28 @@ pub fn run_companion() -> i32 {
 mod tests {
     use super::*;
     use hex_core::{LauncherInfo, ScannedGame, Source};
+
+    /// A backup program reads the file while Hex starts.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_in_use_at_the_start_stays_until_the_user_chooses() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("hex-mcp-held-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join(CFG_FILE);
+        std::fs::write(&file, r#"{"enabled":true}"#).unwrap();
+        let hold = std::fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+        let mcp = Mcp::open(&d);
+        assert!(!mcp.enabled());
+        drop(hold);
+        assert!(read_cfg(&d).enabled);
+        let hold = std::fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+        let mcp = Mcp::open(&d);
+        drop(hold);
+        mcp.save();
+        assert!(!read_cfg(&d).enabled, "an off that is chosen is kept");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     /// docs/mcp.md: an assistant never hears of a hidden game, and the store must not tell it "you own this" either.
     #[test]

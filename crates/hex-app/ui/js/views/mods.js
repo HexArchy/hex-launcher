@@ -124,11 +124,12 @@ export function mountMods(root) {
   }
 
   function groupRows(g) {
-    const rows = [];
+    // Hex switches no single mod: where that is done stands at the way there
+    const rows = [], one = !g.mods.some((m) => !m.item) ? '' : t(g.manager ? 'mods.oneThere' : 'mods.oneOut');
     if (elsewhere(g, info.ways)) rows.push({ key: 'where', kind: 'info', quiet: true, label: t('mods.elsewhere', { name: g.name }) });
-    if (g.manager) rows.push({ key: 'manager', kind: 'action', label: t('menu.openApp', { app: g.name }), run: () => open(g.id, 'manager') });
+    if (g.manager) rows.push({ key: 'manager', kind: 'action', label: t('menu.openApp', { app: g.name }), desc: one, run: () => open(g.id, 'manager') });
     if (g.kind === 'workshop') rows.push({ key: 'shop', kind: 'action', label: t('mods.openWorkshop'), run: () => open(g.id, 'workshop') });
-    if (g.folder) rows.push({ key: 'folder', kind: 'action', label: t('mods.openFolder'), run: () => open(g.id, 'folder') });
+    if (g.folder) rows.push({ key: 'folder', kind: 'action', label: t('mods.openFolder'), desc: g.manager ? '' : one, run: () => open(g.id, 'folder') });
     if (!g.total) { rows.push({ key: 'none', kind: 'info', label: t('mods.none') }); return rows; }
     rows.push({ key: 'h-list', kind: 'head', label: amount(g) });
     g.mods.forEach((m, i) => {

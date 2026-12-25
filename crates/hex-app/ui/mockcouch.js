@@ -8,7 +8,7 @@ export function makeCouchCommands({ emit } = {}) {
   let muted = false;
   const cur = () => outs.find((o) => o.current);
   const audio = () => (flag('nosound') ? null : { volume: cur().volume, muted, outputs: (flag('onesound') ? outs.slice(0, 1) : outs).map(({ id, name, current }) => ({ id, name, current })) });
-  let plan = flag('timerset') ? 'sleep' : null, at = plan && Date.now() / 1000 + 3600;
+  let plan = flag('timerset') ? 'sleep' : null, at = plan && Math.round(Date.now() / 1000) + 3600;
   if (emit && flag('timernight')) setTimeout(() => emit('couch-later', { action: 'sleep', left: 60, timer: true }), 1500);
   if (emit && flag('timergame')) setTimeout(() => emit('couch-later', { action: 'sleep', left: 0, ask: true }), 1500);
   if (emit && (flag('dlnight') || flag('dloff'))) setTimeout(() => emit('couch-later', { action: flag('dloff') ? 'shutdown' : 'sleep', left: 60 }), 1500);
@@ -29,9 +29,9 @@ export function makeCouchCommands({ emit } = {}) {
       later: { available: flag('dlnow') || (flag('#downloads') && !flag('dlnone') && !flag('dlquiet')), action: plan, at },
     }),
     couch_later: async ({ action }) => { plan = action; at = null; log('later', action); },
-    couch_timer: async ({ minutes }) => { plan = 'sleep'; at = Date.now() / 1000 + minutes * 60; log('timer', minutes); },
+    couch_timer: async ({ minutes }) => { plan = 'sleep'; at = Math.round(Date.now() / 1000 + minutes * 60); log('timer', minutes); },
     couch_volume: async ({ volume, muted: m }) => { if (volume != null) cur().volume = volume; if (m != null) muted = m; log('volume', volume, m); },
-    couch_output: async ({ id }) => { outs.forEach((o) => { o.current = o.id === id; }); log('output', id); return audio(); },
+    couch_output: async ({ id }) => { if (flag('nosound') || !outs.some((o) => o.id === id)) throw 'not found: sound output'; outs.forEach((o) => { o.current = o.id === id; }); log('output', id); return audio(); },
     couch_power: async ({ action, withGame }) => { log('power', action, withGame); if (flag('powerfail')) throw 'access denied'; },
   };
 }

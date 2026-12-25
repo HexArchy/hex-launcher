@@ -8,7 +8,7 @@ import { setLauncherEnabled, loadAccounts, loadThirdParty, openThirdParty, openL
 import { loadFriendsCfg, setFriendsCfg, askSteamKey, clearSteamKey, openSteamKeyHelp } from '../friends.js';
 import { loadSteamAccounts } from '../steam.js';
 import { askLauncher, offerLabel, offerOf, lacksLauncher, setupRow } from '../getlauncher.js';
-import { ACC_PLATFORMS, accountDetailRows, isBusy, needsSignIn, platformAccounts, storeAccounts, supported } from './accplat.js';
+import { ACC_PLATFORMS, accountDetailRows, gone, isBusy, needsSignIn, platformAccounts, storeAccounts, supported } from './accplat.js';
 import { friendPlatforms } from './friendplats.js';
 import { forgetOptional } from '../views/details.js';
 import { openMenu } from './menu.js';
@@ -50,7 +50,7 @@ function storeDesc(p) {
  *   pages: { id: (arg) => rows }, load: { id: async (arg) => false when it failed }, blank: { id: () => true while nothing true can be said },
  *   title: (id, arg) => the name of a page that has none in the dictionary ("set.cat.<id>"), gone: (id, arg) => true when what it shows is no more.
  * A page about one thing is "store-steam": id "store", arg "steam". Where it hangs stands in js/ways.js, the names of its rows in js/settingsindex.js.
- * `s`: { rl, nav, show(page), back(), rerender(), current() the open page with its arg, read(page) again, confirm(anchor, title, label, run), data, partRow, part }.
+ * `s`: { rl, nav, show(page, row), back(), rerender(), current() the open page with its arg, read(page) again, confirm(anchor, title, label, run), data, partRow, part }.
  */
 export function createStorePages(s) {
   const { rl, rerender } = s;
@@ -100,7 +100,7 @@ export function createStorePages(s) {
   function showStore(p) {
     s.show('store-' + p);
     if (isOff(p) || isBusy(p)) return;
-    const over = platformAccounts(p).find((a) => a.web && a.web.state === 'expired');
+    const over = platformAccounts(p).find(gone);
     if (over) rl.focusKey('acc-' + over.id); else if (storeValue(p) === t('acc.signIn')) rl.focusKey('add-' + p);
   }
 
@@ -196,7 +196,7 @@ export function createStorePages(s) {
     if (launcherFound(l)) rows.push(showRow(p, t('st.show', { app: sourceName(p) }), gamesCountText(launcherGameCount(p, l.gameCount))));
     rows.push(...friendsRow(p), ...(p === 'steam' ? steamRows() : []), ...launcherRow(p));
     if (state.accLost && ACC_PLATFORMS.includes(p)) rows.push(...lostRows(t('acc.none'), loadAccounts));
-    else rows.push(...storeAccounts(p, { anchor: (k) => rl.el(k), account: (acc) => { who = { p, id: acc.id }; s.show('account-' + p); } }));
+    else rows.push(...storeAccounts(p, { anchor: (k) => rl.el(k), account: (acc) => { who = { p, id: acc.id }; s.show('account-' + p, gone(acc) ? 'act-relogin' : null); } }));
     return rows;
   }
 

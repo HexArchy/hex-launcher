@@ -124,9 +124,16 @@ impl SteamBackend {
                 }
                 let path = e.path();
                 let stamp = e.metadata().map(|m| (m.modified().ok(), m.len())).unwrap_or_default();
-                let got = match cache.remove(&path) {
-                    Some((s, v)) if s == stamp => v,
-                    _ => std::fs::read_to_string(&path).ok().and_then(|t| read_manifest(&t)),
+                let (stamp, got) = match cache.remove(&path) {
+                    Some((s, v)) if s == stamp => (stamp, v),
+                    old => match std::fs::read(&path) {
+                        Ok(b) => (stamp, String::from_utf8(b).ok().and_then(|t| read_manifest(&t))),
+                        // held right now: what was known stays, and the next look reads again
+                        Err(_) => {
+                            mark = None;
+                            old.unwrap_or(((None, 0), None))
+                        }
+                    },
                 };
                 match &got {
                     Some((m, _)) if m.state_flags & (flag::FULLY_INSTALLED | flag::UNINSTALLING) == flag::FULLY_INSTALLED && m.appid != REDIST => {
@@ -494,6 +501,28 @@ pub(crate) mod tests {
         std::fs::create_dir_all(main.join("appcache")).unwrap();
         std::fs::write(main.join("appcache").join("appinfo.vdf"), appinfo(77, false, "released")).unwrap();
         SteamBackend::new(Some(main))
+    }
+
+    /// Steam closes its file without another change: the look that found it held must not count as the answer.
+    #[cfg(windows)]
+    #[test]
+    fn a_manifest_that_was_in_use_is_read_at_the_next_look() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = Dir::new("steam-held");
+        let b = setup(&d);
+        let rel = "steam/steamapps/appmanifest_5.acf";
+        let held = || std::fs::File::options().read(true).share_mode(0).open(d.0.join(rel)).unwrap();
+        d.put(rel, &manifest(5, 4, "Five"));
+        let hold = held();
+        assert!(!b.is_installed("5"));
+        drop(hold);
+        assert!(b.is_installed("5"));
+        // what was known stays while the new text cannot be read
+        d.put(rel, &(manifest(5, 1026, "Five") + "\n"));
+        let hold = held();
+        assert!(b.is_installed("5"));
+        drop(hold);
+        assert!(!b.is_installed("5"));
     }
 
     pub fn req(id: u32, action: DownloadAction, target: Option<PathBuf>) -> DownloadRequest {

@@ -53,16 +53,29 @@ const budget = (w) => (w.length >= 8 ? 2 : w.length >= 5 ? 1 : 0);
 const swapped = (a, b) => a.length === b.length && a.length >= 4 && [...a].filter((c, i) => c !== b[i]).length === 2 && [...a].sort().join('') === [...b].sort().join('') && within(a, b, 1);
 
 /** One query against many titles. Titles share most of their words, so the answer for a word is worked out once.
- *  Every word of the query (3+ letters) must match the start of some word of the title, allowing a small slip. Words are lower-case Latin (translit). */
+ *  Every word of the query (3+ letters) must match the start of some word of the title, allowing a small slip, or the words together sound like
+ *  words of the title that stand side by side. Words are lower-case Latin (translit). */
 export function matcherFor(query) {
   const qs = query.filter((w) => w.length >= 3).map((q) => ({ q, sq: skeleton(q), max: budget(q), seen: new Map() }));
   if (!qs.length) return () => false;
-  return (ts) => qs.every(({ q, sq, max, seen }) => ts.some((t) => {
+  const fits = ({ q, sq, max, seen }, t) => {
     let r = seen.get(t);
     if (r === undefined) seen.set(t, r = close(q, sq, max, t));
     return r;
-  }));
+  };
+  const phrase = qs.length > 1 && qs.reduce((n, x) => n + x.sq.length, 0) >= 3;
+  return (ts) => qs.every((x) => ts.some((t) => fits(x, t))) || (phrase && sideBySide(qs, ts, fits));
 }
+
+/** "рокет лига", "ред дед", "блэк мит": a word too short to be trusted alone ("лига" is only "lg") counts when it sounds exactly like the
+ *  title word at that place, and all the others fit in the same order. */
+function sideBySide(qs, ts, fits) {
+  const long = ts.filter((t) => t.length >= 3);
+  for (let i = 0; i + qs.length <= long.length; i++) if (qs.every((x, k) => sounds(x.sq, long[i + k]) || fits(x, long[i + k]))) return true;
+  return false;
+}
+// "вейк", "вар": an English w is a "в" as often as it is silent
+const sounds = (sq, t) => skeletons(t).includes(sq) || (t.includes('w') && skeleton(t.replace(/w/g, 'v')) === sq);
 
 function close(q, sq, max, t) {
   if (t.startsWith(q)) return true;

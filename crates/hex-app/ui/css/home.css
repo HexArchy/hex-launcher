@@ -69,7 +69,7 @@
 .play[aria-disabled="true"], .play.busy { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: none; }
 .play.lit, .play.lit.is-focus { transform: scale(.985); background: rgba(255, 255, 255, .78); color: #0a0a0a; }   /* pressed, and not answered yet */
 /* launch status: a ring and a label while a start is on its way; the stuck state is a quiet glass button that opens the help menu */
-.play.busy { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(18 * var(--u)); font-size: var(--fs-ctl); }
+.play.busy { width: auto; min-width: calc(424 * var(--u)); display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); padding: 0 calc(18 * var(--u)); font-size: var(--fs-ctl); }
 .play .plbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; padding: 0 calc(24 * var(--u)); }
 .play.busy .plbl { padding: 0; min-width: 0; flex: 0 1 auto; }
 .play .pspin { flex: none; width: calc(30 * var(--u)); height: calc(30 * var(--u)); border-radius: 50%; border: calc(4 * var(--u)) solid rgba(255, 255, 255, .3); border-top-color: #fff;

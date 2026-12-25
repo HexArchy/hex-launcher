@@ -129,8 +129,22 @@ export function fillStoreFace(face, src, title, { fit = false, lookup: canLook =
 /** Banner art with the focus ring and owned mark. The wrapper scales on focus, the face clips the art. */
 export function storeArt(src, title, { ring = true, owned = false, lookup = true } = {}) {
   const face = fillStoreFace(h('span', { class: 'sface' }), src, title, { lookup });
+  face._of = title + '|' + [src].flat().join();
   return h('span', { class: 'sfwrap' }, face, ring ? h('span', { class: 'sring' }) : null,
     owned ? h('span', { class: 'sown', title: t('store.owned') }, ico('check')) : null);
+}
+
+/** A list drawn anew: the pictures of `old` go to the same games in `list`, so they do not load and fade in a second time. */
+export function keepFaces(old, list) {
+  const by = new Map();
+  for (const f of old) if (f._of && f.classList.contains('loaded')) by.set(f._of, [...(by.get(f._of) || []), f]);
+  for (const f of list.querySelectorAll('.sface')) {
+    const was = (by.get(f._of) || []).shift();
+    if (!was || was === f) continue;
+    f._fill = null;   // what it has asked for is not needed
+    was.querySelectorAll('.fade-in').forEach((i) => i.classList.remove('fade-in'));
+    f.replaceWith(was);
+  }
 }
 
 /** "In library", or "Already on Epic Games" when the copy is from another store than this item. */

@@ -138,6 +138,11 @@ pub struct FetchResponse {
     pub truncated: bool,
 }
 
+/// Says that it speaks HTTP/1.1, as `hex_sources::tls` does (this crate stands alone): without that Cloudflare answers 403.
+fn tls() -> Result<native_tls::TlsConnector, native_tls::Error> {
+    native_tls::TlsConnector::builder().request_alpns(&["http/1.1"]).build()
+}
+
 /// Carries out a request that [`crate::AddonHost::call`] approved: the host name must resolve to public addresses only, redirects are not
 /// followed (a redirect could leave the declared hosts), the answer is cut at 512 KB, and the whole thing may take 12 seconds.
 pub fn execute(req: &crate::host::FetchRequest) -> Result<FetchResponse, String> {
@@ -147,7 +152,7 @@ pub fn execute(req: &crate::host::FetchRequest) -> Result<FetchResponse, String>
     if addrs.is_empty() || addrs.iter().any(|a| is_private_ip(&a.ip())) {
         return Err("host not allowed".into());
     }
-    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+    let tls = tls().map_err(|e| e.to_string())?;
     let agent = ureq::AgentBuilder::new()
         .resolver(PublicOnly)   // the connect itself resolves again: a rebinding answer cannot slip a private address in
         .tls_connector(std::sync::Arc::new(tls))
@@ -196,7 +201,7 @@ pub(crate) fn redirect_target(from: &str, location: &str) -> Result<String, Stri
 pub fn http_get(url: &str, max: u64) -> Result<Vec<u8>, String> {
     use std::io::Read;
     crate::registry::web_host(url)?;
-    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
+    let tls = tls().map_err(|e| e.to_string())?;
     let agent = ureq::AgentBuilder::new()
         .resolver(PublicOnly)
         .tls_connector(std::sync::Arc::new(tls))

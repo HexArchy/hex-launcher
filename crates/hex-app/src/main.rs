@@ -40,6 +40,8 @@ mod images;
 mod itch;
 mod launchopts;
 mod libfacts;
+#[cfg(test)]
+mod live_tests;
 mod macpads;
 mod mcp;
 mod media;
@@ -63,6 +65,7 @@ mod pulse;
 mod redeem;
 mod riotinfo;
 mod saves;
+mod scanturn;
 mod scrub;
 #[cfg(target_os = "macos")]
 mod selfshot;

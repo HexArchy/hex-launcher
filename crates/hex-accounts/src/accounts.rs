@@ -474,19 +474,7 @@ impl Accounts {
     /// locked for a moment by a closing WebView2: a few retries. `Err` = still there; the next sign-in without a key
     /// tries again and refuses to start on it, so the old session can never sign the old account back in.
     pub fn remove_profile(&self, s: Source) -> Result<()> {
-        let dir = self.profile_dir(s);
-        let mut last = None;
-        for i in 0..8 {
-            match std::fs::remove_dir_all(&dir) {
-                Ok(()) => return Ok(()),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-                Err(e) => {
-                    last = Some(e);
-                    std::thread::sleep(std::time::Duration::from_millis(150 * (i + 1)));
-                }
-            }
-        }
-        Err(AccError::Io(format!("profile folder not removed: {}", last.map(|e| e.kind().to_string()).unwrap_or_default())))
+        remove_session_dir(&self.profile_dir(s))
     }
 
     /// "Выйти", both halves in one go (tests, simple callers).
@@ -498,6 +486,22 @@ impl Accounts {
     pub fn login_url(s: Source) -> Option<String> {
         nav::login_url(s)
     }
+}
+
+/// Removes the folder of a sign-in window, waiting for a WebView2 that is still closing. No folder is fine; `Err`: it is still there.
+pub fn remove_session_dir(dir: &Path) -> Result<()> {
+    let mut last = None;
+    for i in 0..8 {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                last = Some(e);
+                std::thread::sleep(std::time::Duration::from_millis(150 * (i + 1)));
+            }
+        }
+    }
+    Err(AccError::Io(format!("profile folder not removed: {}", last.map(|e| e.kind().to_string()).unwrap_or_default())))
 }
 
 #[cfg(all(test, windows))]
@@ -618,6 +622,26 @@ mod tests {
         assert!(!kept());
         assert_eq!(acc.info(Source::Epic, true, None).state, AccountState::SignedIn);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_session_that_is_still_held_goes_a_moment_later_or_counts_as_there() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tmp("held").join("friends-xbox");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("Cookies"), b"session").unwrap();
+        // as WebView2 has it open for a moment after its window
+        let held = std::fs::File::options().read(true).share_mode(1).open(d.join("Cookies")).unwrap();
+        assert!(std::fs::remove_dir_all(&d).is_err() && d.join("Cookies").exists(), "one try is not enough");
+        assert!(remove_session_dir(&d).is_err(), "held for good: told, so that nobody signs in on it");
+        let free = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+        remove_session_dir(&d).unwrap();
+        free.join().unwrap();
+        assert!(!d.exists());
+        remove_session_dir(&d).unwrap();
     }
 
     #[test]

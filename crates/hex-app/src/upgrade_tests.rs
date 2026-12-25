@@ -273,3 +273,23 @@ fn a_damaged_file_costs_only_itself_and_is_kept() {
         assert!(small.contains(&f) || d.files().values().any(|b| b == half), "{f}: the damaged file is gone");
     }
 }
+
+#[test]
+fn damaged_files_leave_a_note_each_and_only_once() {
+    let d = Folder::of("0.4.9", "damaged");
+    let told = |o: &Opened| o.notes.list().items.into_iter().filter(|n| n.kind == "data").map(|n| (n.key, n.title, n.read)).collect::<Vec<_>>();
+    let break_it = || {
+        for f in ["settings.json", "library.json"] {
+            std::fs::write(d.0.join(f), b"{ broken").unwrap();
+            let _ = std::fs::remove_file(d.0.join(format!("{f}.bak")));
+        }
+    };
+    break_it();
+    let two = [("library.json".to_string(), "reset".to_string(), false), ("settings.json".to_string(), "reset".to_string(), false)];
+    let mut first = told(&d.start());
+    first.sort();
+    assert_eq!(first, two);
+    assert_eq!(told(&d.start()).len(), 2, "nothing new at the next start");
+    break_it();
+    assert_eq!(told(&d.start()).len(), 4, "damaged again: told again");
+}

@@ -55,7 +55,7 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
   };
   const parent = () => { if (!f.parent) throw 'family:pin'; };
   const BLANK = { games: [], minutes: null, until: null, freeMinutes: null, freeUntil: null, freeDays: 96 };
-  const allow = (id) => { const r = f.kids.get(me()); r.games = [...r.games, id]; emit('library-changed', library()); };
+  const allow = (id) => { const r = f.kids.get(me()); if (!r) throw 'family:child'; r.games = [...r.games, id]; emit('library-changed', library()); };
   let asking = 0;
   return {
     f,   // the public demo keeps it between two restarts (site/demo/demo/family.js)

@@ -23,7 +23,7 @@ is "By number and title"; and when you open the game's page.
 | Genres and facts of the library, in the background | `store.steampowered.com`, `api.steampowered.com` | app numbers, store country |
 | Age ratings on a child's page "Games for ...", for a parent and only while that page is open; pages Hex does not have yet, one after another, not for hidden games; kept with the other game pages | `store.steampowered.com` | app number |
 | Game page; choosing pictures by hand | `store.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
-| Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title, or the app number |
+| Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title, or the app number |
 | Game page and update notes of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
 | "Mods" of a Steam game with Workshop items, when you open that page; the answer is kept for two weeks | `api.steampowered.com` | numbers of the Workshop items |
@@ -140,7 +140,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
 
 ## Files of other programs
 
-"Shelves from Steam" (Settings, the page of Steam) reads which games are favourites, hidden or in a collection there. This is read on this computer when you open that page or search for the setting; nothing is sent, and Steam's file is never written.
+"Collections and favourites from Steam" (Settings, the page of Steam) reads which games are favourites, hidden or in a collection there. This is read on this computer when you open that page or search for the setting; nothing is sent, and Steam's file is never written.
 
 Hex reads the library files of the other launchers (of Ubisoft Connect's saves only the dates, to say when a game was last played). It changes them only for something you asked for:
 

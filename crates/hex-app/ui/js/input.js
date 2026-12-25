@@ -150,9 +150,9 @@ export function mountInput(v) {   // v: the mounted views by name
     if (cmd === 'system') return repeat || toggleCouch();
     if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd, repeat);
     const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
-    const before = snapshot(layer), screen = state.screen, overlay = state.overlay;
+    const before = snapshot(layer), screen = state.screen, overlay = state.overlay, tile = state.focusId;
     const handled = dispatchInner(cmd, repeat);
-    if (!layer || screen !== state.screen || overlay !== state.overlay || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
+    if (!layer || screen !== state.screen || overlay !== state.overlay || tile !== state.focusId || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
     if (changedSince(before, layer)) return handled;
     return edgeScroll(layer, cmd) || handled;
   }
@@ -225,7 +225,7 @@ export function mountInput(v) {   // v: the mounted views by name
       }
       if (cmd === 'up') { if (!repeat) enterFrom(zi, -1); return true; }
       if (cmd === 'down') { if (!enterFrom(zi, 1)) leaveZone(); return true; }
-      if (cmd === 'accept') { ae.click(); return true; }
+      if (cmd === 'accept') { ae.click(); if (ae.closest('.tabs')) leaveZone(); return true; }   // Games, Store: into the section, as LB / RB do
       if (cmd === 'back') { leaveZone(); return true; }
       return false;
     }
