@@ -208,7 +208,7 @@ const confirmRemove = (name) => openSub([{ label: t('ask.cancel'), run: () => {}
 /** Status first, then the list of what to play next, then the collections: one list, one picker. */
 function statusAndCollections(g) {
   const st = statusItems(g), co = collectionItems(g);
-  if (!g.hidden) st.push({ label: t('nx.title'), sep: true, check: isNext(g), run: () => (isNext(g) ? removeNext(g.id) : addNext(g.id)) });
+  if (!g.hidden) st.push({ label: t('nx.mark'), sep: true, check: isNext(g), run: () => (isNext(g) ? removeNext(g.id) : addNext(g.id)) });
   if (co.length) co[0] = { ...co[0], sep: true };
   return [...st, ...co];
 }

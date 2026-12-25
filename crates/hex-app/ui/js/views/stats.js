@@ -45,7 +45,7 @@ export function mountStats(root) {
   const thisMonth = () => todayIso().slice(0, 7), keptOf = (m) => (m === thisMonth() ? kept : keptMonth);
   let histOld = false, far = false;   // the history shown is that of the last visit; days further back were asked for
   let data = null, loading = false, failed = false, page = 'overview', month = null;   // month: 'YYYY-MM' of the month view (null = the current one)
-  let again = 0;      // fi to go back to once the numbers are there
+  let again = 0;      // fi to go back to once the numbers are there, or the button that asks for them again
   const resume = () => { if (again && data && page !== 'history') { fi = again; again = 0; } };
   let fi = 0;         // 0..n-1: segment row buttons, then the game rows
   let segs = [], games = [];   // focusable elements: [{ el, run }]; games: the days, the ways to the year, the rows
@@ -104,7 +104,7 @@ export function mountStats(root) {
   }
   function backToDay() {
     ({ page, month, day } = jump);
-    jump = null; at = start = null;
+    jump = null; at = start = null; again = 0;
     render(true);
     if (chart) { fi = segs.length; paint(); } else { fi = PAGES.indexOf(page); paint(); }
   }
@@ -341,7 +341,7 @@ export function mountStats(root) {
     const row = on && on.key ? games.findIndex((x) => x.key === on.key) : -1;
     if (row >= 0) fi = segs.length + row;
     if (into && games.length) { fi = segs.length; into = false; }
-    if (games[0] && games[0].only && !moved) fi = segs.length;
+    if (games[0] && games[0].only && (!moved || again >= segs.length)) fi = segs.length;
     else if (!games.length && fi >= segs.length) fi = PAGES.indexOf(page);
     fi = Math.max(0, Math.min(fi, segs.length + games.length - 1));
     const landed = days && at;   // not before the days are really there
@@ -383,7 +383,7 @@ export function mountStats(root) {
   let into = false;   // LB / RB: the focus goes to the first row, which may still be loading
   function switchTo(p) {
     if (page === p) return;
-    page = p; fi = PAGES.indexOf(p); jump = at = start = null;
+    page = p; fi = PAGES.indexOf(p); again = 0; jump = at = start = null;
     scroller.scrollTop = 0;
     if (p === 'history' && (!hist || histOld)) loadHistory();
     if (p === 'months' && data && month == null) month = data.monthly.month;
@@ -399,7 +399,7 @@ export function mountStats(root) {
     root.hidden = !on;
     if (on) {
       const was = takeOverlayAt();   // back from a game: the same section, month and row
-      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was && was.page !== 'history' ? was.fi : 0; data = keptOf(month || thisMonth()).take(); hist = keptHist.take(); histOld = !!hist; far = false; histFailed = false; moved = !!was;
+      page = was ? was.page : 'overview'; month = was ? was.month : null; fi = 0; again = was ? was.fi : 0; data = keptOf(month || thisMonth()).take(); hist = keptHist.take(); histOld = !!hist; far = false; histFailed = false; moved = !!was;
       day = was ? was.day : null; jump = was ? was.jump : null; at = was && page === 'history' ? was.row || null : null; start = null; stepped = !!was;
       if (page === 'history') {
         fi = 1;
@@ -434,7 +434,7 @@ export function mountStats(root) {
     command(cmd) {
       if (story) return story.command(cmd);
       into = false;
-      if (['up', 'down', 'left', 'right'].includes(cmd)) moved = true;
+      if (['up', 'down', 'left', 'right'].includes(cmd)) { moved = true; again = 0; }
       const here = games[fi - segs.length];
       const dim = (i) => segs[i] && segs[i].el.classList.contains('dim');
       switch (cmd) {
