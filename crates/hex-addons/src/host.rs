@@ -1557,20 +1557,27 @@ impl AddonHost {
             .and_then(|m| m.get(key))
             .or_else(|| all.get("en").and_then(|m| m.get(key)))
             .or_else(|| all.values().find_map(|m| m.get(key)));
-        let mut out = text.cloned().unwrap_or_else(|| key.chars().take(80).collect());
-        if let Some(v) = vars {
-            for (k, val) in v.iter().take(8) {
-                let s = match val {
-                    Value::String(s) => s.clone(),
-                    Value::Number(n) => n.to_string(),
-                    Value::Bool(b) => b.to_string(),
-                    _ => continue,
-                };
-                let s: String = s.chars().filter(|c| !c.is_control()).take(80).collect();
-                out = out.replace(&format!("{{{k}}}"), &s);
-            }
+        let text = text.cloned().unwrap_or_else(|| key.chars().take(80).collect());
+        let value = |k: &str| {
+            let s = match vars?.iter().take(8).find(|(n, _)| *n == k)?.1 {
+                Value::String(s) => s.clone(),
+                Value::Number(n) => n.to_string(),
+                Value::Bool(b) => b.to_string(),
+                _ => return None,
+            };
+            Some(s.chars().filter(|c| !c.is_control()).take(80).collect::<String>())
+        };
+        // one pass: what a value holds is never filled in again
+        let (mut out, mut rest) = (String::new(), text.as_str());
+        while let Some(at) = rest.find('{') {
+            out.push_str(&rest[..at]);
+            rest = &rest[at..];
+            let filled = rest.find('}').and_then(|end| Some((value(&rest[1..end])?, end + 1)));
+            let (piece, used) = filled.unwrap_or_else(|| ("{".into(), 1));
+            out.push_str(&piece);
+            rest = &rest[used..];
         }
-        out
+        out + rest
     }
 }
 
@@ -2367,6 +2374,10 @@ mod tests {
         assert_eq!(t("only_ru", "en"), "только ru", "then to any language that has the key");
         assert_eq!(t("missing", "ru"), "missing", "an unknown key shows the key");
         assert_eq!(err_code(e.host.call(id, "i18n.t", &json!({}), 0)), "bad_params");
+        // a value is text, not another template: eight of them that name each other would fill the memory of the PC
+        let vars = json!({ "a": "{b}".repeat(26), "b": "{c}".repeat(26), "c": "x".repeat(80) });
+        let Ok(Outcome::Value(Value::String(t))) = e.host.call(id, "i18n.t", &json!({ "key": "{a}{a} {no}", "vars": vars }), 0) else { panic!() };
+        assert!(t.len() < 200 && t.ends_with("{b} {no}"), "{} characters", t.len());
     }
 
     #[test]

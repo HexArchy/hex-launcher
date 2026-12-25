@@ -14,7 +14,7 @@ Supported: the latest release (the in-app updater moves everyone there).
 
 - Keys and tokens are encrypted with the system's secret store (DPAPI, Keychain, Secret Service). One exception, accepted by the owner: butler, itch.io's own
   tool, keeps its access key unencrypted in the data folder; Hex closes that folder to other users of the computer and wipes the key at sign-out. The itch.io sign-in is optional.
-- Nothing touches game processes.
+- Nothing reads, changes or hooks into game processes. A game is closed only when the user presses "Quit game", and ended by force only after a second yes.
 - The network is limited to the hosts listed in [docs/privacy.md](docs/privacy.md), which also lists the files of other launchers Hex changes, and when.
 - The MCP server is off by default and cannot start a game without the user's yes in the app.
 
