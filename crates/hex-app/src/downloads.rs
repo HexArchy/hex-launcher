@@ -126,9 +126,10 @@ fn runs_in(os: Os, images: &[PathBuf], dirs: &[PathBuf]) -> bool {
 
 fn client_names(s: Source) -> &'static [&'static str] {
     match s {
-        Source::Epic => &["epicgameslauncher.exe", "epicgameslauncher"],
-        Source::Riot => &["riotclientservices.exe"],
-        Source::BattleNet => &["battle.net.exe"],
+        // the last ones as they are called on macOS
+        Source::Epic => &["epicgameslauncher.exe", "epicgameslauncher", "epicgameslauncher-mac-shipping"],
+        Source::Riot => &["riotclientservices.exe", "riotclientservices"],
+        Source::BattleNet => &["battle.net.exe", "battle.net"],
         // only opened, never watched. No catch-all: a new store has to be decided on here and in `backend_for`
         Source::Steam | Source::Gog | Source::Ea | Source::Ubisoft | Source::Xbox | Source::Itch | Source::Amazon | Source::Rockstar => &[],
         // no link that installs a game, or none Hex offers: they are only opened
@@ -454,7 +455,12 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + '
 
 #[tauri::command]
 pub async fn downloads_view(app: AppHandle) -> CmdResult<DownloadsView> {
-    blocking(move || Ok(service(&app).view())).await
+    blocking(move || {
+        let s = service(&app);
+        s.first_look();
+        Ok(s.view())
+    })
+    .await
 }
 
 /// What each store supports on this PC.

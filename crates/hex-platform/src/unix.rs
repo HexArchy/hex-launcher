@@ -24,12 +24,14 @@ pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<(
 /// Gives a link to the system's opener and stays long enough to hear that no program takes such links: `open` and `xdg-open` say so
 /// within moments. `no_program`: the exit codes that mean it; others are ignored, for some desktops pass on whatever the program returned.
 /// A web page does not wait: there is no launcher to miss, and `xdg-open` stays for as long as a browser it had to start.
-pub(crate) fn open_link(opener: &str, uri: &str, no_program: &[i32]) -> Result<()> {
+pub(crate) fn open_link(opener: &[&str], uri: &str, no_program: &[i32]) -> Result<()> {
     open_link_in(opener, uri, no_program, Duration::from_millis(700))
 }
 
-fn open_link_in(opener: &str, uri: &str, no_program: &[i32], listen: Duration) -> Result<()> {
-    let mut child = host_command(opener).arg(uri).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+/// `opener`: the program and what it is told before the link.
+fn open_link_in(opener: &[&str], uri: &str, no_program: &[i32], listen: Duration) -> Result<()> {
+    let (program, first) = opener.split_first().ok_or_else(|| PlatformError::Invalid("no opener".into()))?;
+    let mut child = host_command(program).args(first).arg(uri).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     let web = uri.split_once(':').is_some_and(|s| s.0.eq_ignore_ascii_case("https") || s.0.eq_ignore_ascii_case("http"));
     let end = Instant::now() + if web { Duration::ZERO } else { listen };
     while Instant::now() < end {
@@ -243,12 +245,15 @@ mod tests {
         };
         // time enough for a busy PC to start a program
         let long = Duration::from_secs(60);
-        let e = open_link_in(&opener("none", "exit 3"), "heroic://x", &[3, 4], long).unwrap_err().to_string();
+        let e = open_link_in(&[&opener("none", "exit 3")], "heroic://x", &[3, 4], long).unwrap_err().to_string();
         assert!(e.contains("launcher") && e.contains("not installed") && e.contains("heroic"), "the page knows these words (actions.js): {e}");
-        assert!(open_link_in(&opener("odd", "exit 77"), "heroic://x", &[3, 4], long).is_ok());
-        assert!(open_link(&opener("slow", "sleep 2; exit 3"), "heroic://x", &[3, 4]).is_ok());
-        assert!(open_link_in(&opener("browser", "sleep 2; exit 3"), "https://example.org", &[3, 4], long).is_ok(), "pages are opened from the main thread too");
-        assert!(open_link("/nowhere/opener", "heroic://x", &[1]).is_err());
+        assert!(open_link_in(&[&opener("odd", "exit 77")], "heroic://x", &[3, 4], long).is_ok());
+        assert!(open_link(&[&opener("slow", "sleep 2; exit 3")], "heroic://x", &[3, 4]).is_ok());
+        assert!(
+            open_link_in(&[&opener("browser", "sleep 2; exit 3")], "https://example.org", &[3, 4], long).is_ok(),
+            "pages are opened from the main thread too"
+        );
+        assert!(open_link(&["/nowhere/opener"], "heroic://x", &[1]).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

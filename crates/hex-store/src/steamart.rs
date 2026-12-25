@@ -1307,7 +1307,17 @@ pub fn spawn_pass(
 /// Steam folder from the detected launcher (`steam.exe` parent), for callers that have no better source.
 pub fn steam_root_from(sources: &[Box<dyn hex_core::LibrarySource>]) -> Option<PathBuf> {
     let s = sources.iter().find(|s| s.id() == Source::Steam)?;
-    s.detect().exe?.parent().map(Path::to_path_buf)
+    steam_root_of(s.detect(), || hex_sources::util::unix_store_root(hex_platform::StoreId::Steam))
+}
+
+/// On Windows `steam.exe` lies in the folder with `steamapps`, `logs` and `appcache`. Elsewhere the program lives apart from it
+/// (`/Applications/Steam.app`, `/usr/bin/steam`), so its place says nothing about the data.
+fn steam_root_of(found: hex_core::LauncherInfo, data: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
+    match found.exe {
+        Some(exe) if exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("steam.exe")) => exe.parent().map(Path::to_path_buf),
+        _ if found.installed => data(),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -1317,6 +1327,16 @@ mod tests {
     use crate::{Paths, Store};
     use hex_core::ScannedGame;
     use std::sync::Mutex;
+
+    #[test]
+    fn steams_folder_is_the_one_with_its_data_not_the_one_with_its_program() {
+        let found = |exe: &str| hex_core::LauncherInfo { installed: true, exe: Some(exe.into()) };
+        let data = || Some(PathBuf::from("/Users/x/Library/Application Support/Steam"));
+        assert_eq!(steam_root_of(found("/Applications/Steam.app"), data), data());
+        assert_eq!(steam_root_of(hex_core::LauncherInfo { installed: true, exe: None }, data), data(), "only the data was found");
+        assert_eq!(steam_root_of(hex_core::LauncherInfo::default(), data), None);
+        assert_eq!(steam_root_of(found("/games/Steam/steam.exe"), || None), Some("/games/Steam".into()));
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hex-test-art-{}-{}", name, std::process::id()));

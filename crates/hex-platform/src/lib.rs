@@ -24,7 +24,7 @@ pub mod clientwin;
 #[cfg(target_os = "linux")]
 mod clientwin_linux;
 #[cfg(target_os = "macos")]
-mod clientwin_macos;
+pub mod clientwin_macos;
 pub mod clouds;
 #[cfg(target_os = "macos")]
 mod coreaudio;

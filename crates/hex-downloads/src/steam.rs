@@ -207,6 +207,14 @@ impl SteamBackend {
         Some(vec![FileEdit { path, before: None, after: Some(text.into_bytes()) }])
     }
 
+    /// Half downloaded and at rest: "install" means going on with it. Steam's own dialog would only say that it is on the list already.
+    fn go_on(&self, id: u32) -> Option<Vec<FileEdit>> {
+        let at_work = self.log.lock().unwrap_or_else(PoisonError::into_inner).apps.get(&id).is_some_and(|l| l.phase.is_some());
+        let (f, _) = self.one(id).ok()?;
+        let begun = f.m.state_flags & flag::UPDATE_STARTED != 0 && f.m.state_flags & flag::FULLY_INSTALLED == 0;
+        (begun && !at_work && !self.keep_running).then(|| self.resume(id).ok())?
+    }
+
     fn resume(&self, id: u32) -> Result<Vec<FileEdit>, DownloadIssue> {
         let (f, text) = self.one(id)?;
         if f.m.state_flags & flag::UNINSTALLING != 0 {
@@ -398,7 +406,7 @@ impl DownloadBackend for SteamBackend {
         Ok(match req.action {
             DownloadAction::Move | DownloadAction::Pause if self.keep_running => return Err(DownloadIssue::StartFailed),
             DownloadAction::Update | DownloadAction::Resume if self.keep_running => ActionRoute::ClientWindow,
-            DownloadAction::Install if self.quiet_install(req).is_some() => ActionRoute::ClientRestart,
+            DownloadAction::Install if self.quiet_install(req).or_else(|| self.go_on(id)).is_some() => ActionRoute::ClientRestart,
             DownloadAction::Update | DownloadAction::Resume => self.resume(id).map(|_| ActionRoute::ClientRestart)?,
             DownloadAction::Move if req.target.is_some() => self.relocate(id, req.target.as_deref()).map(|_| ActionRoute::ClientRestart)?,
             // the folder is not chosen yet
@@ -430,7 +438,7 @@ impl DownloadBackend for SteamBackend {
         match req.action {
             DownloadAction::Move | DownloadAction::Pause if self.keep_running => Err(DownloadIssue::StartFailed),
             DownloadAction::Update | DownloadAction::Resume if self.keep_running => window(),
-            DownloadAction::Install => Ok(self.quiet_install(req).map_or_else(|| uri("install", id), BackendStep::Edit)),
+            DownloadAction::Install => Ok(self.quiet_install(req).or_else(|| self.go_on(id)).map_or_else(|| uri("install", id), BackendStep::Edit)),
             DownloadAction::Update | DownloadAction::Resume => self.resume(id).map(BackendStep::Edit),
             DownloadAction::Move => self.relocate(id, req.target.as_deref()),
             // Steam asks before it deletes
@@ -634,6 +642,26 @@ pub(crate) mod tests {
         std::fs::write(&info, appinfo(77, false, "released")).unwrap();
         d.put("lib2/steamapps/common/NewGame/something", "x");
         window(&r);
+    }
+
+    #[test]
+    fn to_install_what_is_half_there_is_to_go_on() {
+        let d = Dir::new("steam-goon");
+        let b = setup(&d);
+        let r = req(2, DownloadAction::Install, Some(d.0.join("lib2")));
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1538, "Two"));
+        assert_eq!(b.route(&r), Ok(ActionRoute::ClientRestart));
+        let BackendStep::Edit(e) = b.step(&r).unwrap() else { panic!() };
+        assert_eq!(e[0].path, d.0.join("steam/steamapps/appmanifest_2.acf"), "in the library where it began");
+        assert!(String::from_utf8(e[0].after.clone().unwrap()).unwrap().contains("\"1026\""));
+        // Steam works on it: nothing to do but to show it
+        d.put("steam/logs/content_log.txt", "[2026-12-23 04:00:01] AppID 2 update started : download 250/1000, store 0/0, stage 0/3\n[2026-12-23 04:00:01] AppID 2 App update changed : Running Update,Downloading,\n");
+        b.watch(true).unwrap();
+        assert_eq!(b.step(&r), Ok(uri("install", 2)));
+        // an update of an installed game is no install
+        d.put("steam/steamapps/appmanifest_3.acf", &manifest(3, 1030, "Three"));
+        assert_eq!(b.step(&req(3, DownloadAction::Install, None)), Ok(uri("install", 3)));
+        assert_eq!(setup(&d).keep_running(true).step(&r), Ok(uri("install", 2)));
     }
 
     #[test]

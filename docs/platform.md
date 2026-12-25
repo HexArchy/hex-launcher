@@ -97,7 +97,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Xbox app, PC Game Pass, Microsoft Store games | ✓ | — | — | — |
 | itch.io app | ✓ `butler.db` | ✓ native / Flatpak | ✓ (Desktop Mode) | ✓ |
 | itch.io without the app (sign-in, installs through butler) | ✓ | ✓ x86_64, aarch64 | ✓ | ✓ Intel, Apple Silicon |
-| Riot | ✓ | — (Vanguard does not run on Linux) | — | — |
+| Riot | ✓ | — (Vanguard does not run on Linux) | — | ◐ League of Legends: the files of `/Users/Shared/Riot Games`, started through the client; never tried with a real one |
 | Hydra | ✓ | ◐ the library below `~/.config` is read, games start through Hydra's own link (`hydralauncher://run`), which knows their Wine or Proton; never tried on a real one | ◐ same | — (Hydra publishes no macOS version; a self-built one is read like on Linux) |
 | Playnite import | ✓ | — | — | — |
 | CrossOver / Whisky bottles | — | — | — | ✓ |
@@ -110,7 +110,7 @@ What `support()` answers (Windows: `Full` for all of them):
 |---|---|---|---|---|
 | Web session of a store after signing out | ✓ the store's own WebView2 folder is deleted | ✓ the store's own WebKitGTK folder is deleted | ✓ same | ✓ macOS 14+: a data store per shop, removed by its id; macOS 11 to 13 has one for all, there the cookies of the store's own sites go (`webprofile.rs`, compiled only) |
 | Store sign-ins (secrets) | DPAPI ✓ | ◐ needs a Secret Service (GNOME Keyring, KWallet 6, KeePassXC) | ◐ KWallet in Desktop Mode; Game Mode may have no unlocked wallet, then sign-in asks again | Keychain ✓ |
-| Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open`; a link no program takes is an error at once, not a start that never comes (web pages are not waited for) | ✓ | ✓ `open`, same |
+| Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open`; a link no program takes is an error at once, not a start that never comes (web pages are not waited for) | ✓ | ✓ `open`, same; a link that asks a client for work goes with `-g`, so the client does not take the screen from Hex (`stays_behind`) |
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
 | Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
 | "Will it run here": processor, memory, cards, own video memory (`SystemInfo::hardware`) | ✓ connected display devices (SetupAPI) and their driver keys | ◐ `/proc`, `/sys`, `pci.ids`, checked against the documentation and the full `pci.ids`, not on a real machine; an integrated AMD chip has no name of its own there | ◐ Valve's rating counts instead | ◐ `sysctl`, `system_profiler` |
@@ -123,7 +123,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Haptics, DualSense / DS4 | ✓ HID | ◐ `/dev/hidraw` (needs Steam's udev rules) | ◐ external pads only; built-in controls go through Steam Input | ✓ hidapi (IOKit) |
 | Haptics, Xbox pads | ✓ XInput | Gamepad API fallback | — | — |
 | Big screen when a controller connects | ✓ XInput; DualSense, DualShock 4 and Switch Pro by the list of HID devices | ✓ `/dev/input/js*` | — Game Mode | — |
-| Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward |
+| Store windows brought forward, return to Hex | ✓ | ◐ X11 only, not on Wayland | — Game Mode | ◐ the whole app comes forward; a window its program never showed or has closed is told apart by its Spaces (`CGSCopySpacesForWindows`, not documented, looked up at run time) |
 | The pad as a mouse in a store's window | ✓ `SendInput`, touch keyboard; not in windows with administrator rights. XInput pads, DualSense, DualShock 4, Switch Pro | ◐ X11 only | — Game Mode (Steam Input does it) | ◐ after the Accessibility permission |
 | Gallery: where captures are looked for (`UserFolders::captures`) | ✓ Steam, Game Bar, NVIDIA, AMD, GOG, Ubisoft, Medal, OBS, emulators, `Pictures\Screenshots` | ◐ Steam, emulators, `Pictures/Screenshots` | ◐ same | ◐ Steam, emulators, the folder set for screenshots unless it is one macOS asks about (Desktop, Documents, Downloads) |
 | Gallery: delete into the bin | ✓ never for good: what the bin does not take stays | ◐ `gio trash` | ◐ same | ◐ |

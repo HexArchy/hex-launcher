@@ -228,6 +228,25 @@ fn quit_app(pid: u32) -> bool {
     i32::try_from(pid).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier).is_some_and(|a| a.terminate())
 }
 
+/// Links that ask a client for work: a start, an install, a check. `open` alone brings the client forward, and with it the Space its
+/// window is on, so Hex in full screen is swept away before the client has anything to say. `-g` leaves the front as it is; a question
+/// of the client is then brought forward by whoever waits for it, and a game comes forward by itself. Links that show something
+/// (a page of the client, a web page, a chat) are opened as ever.
+fn stays_behind(uri: &str) -> bool {
+    let low = uri.to_ascii_lowercase();
+    let (path, query) = low.split_once('?').unwrap_or((&low, ""));
+    let asks = |what: &[&str]| query.split('&').filter_map(|p| p.strip_prefix("action=")).any(|a| what.contains(&a));
+    match path.split_once("://") {
+        Some(("steam", rest)) => {
+            ["rungameid/", "run/", "runsafe/", "launch/", "joinlobby/", "install/", "validate/", "uninstall/"].iter().any(|v| rest.starts_with(v))
+        }
+        Some(("com.epicgames.launcher", rest)) => rest.starts_with("apps/") && asks(&["launch", "install", "verify"]),
+        Some(("heroic", rest)) => rest.starts_with("launch"),
+        Some(("itch", rest)) => rest.starts_with("caves/") && rest.ends_with("/launch"),
+        _ => false,
+    }
+}
+
 /// `open` shows a plain folder, but starts an app, runs a script and hands a package to its program. Those are only shown in
 /// their folder: "Open folder" of a game must never start it.
 fn is_plain_folder(path: &Path) -> bool {
@@ -273,7 +292,8 @@ fn in_a_bottle(win: &str) -> Option<PathBuf> {
 impl ProcessLauncher for OpenLauncher {
     fn open_uri(&self, uri: &str) -> Result<()> {
         check_uri(uri)?;
-        unix::open_link("/usr/bin/open", uri, &[1])
+        let opener: &[&str] = if stays_behind(uri) { &["/usr/bin/open", "-g"] } else { &["/usr/bin/open"] };
+        unix::open_link(opener, uri, &[1])
     }
     fn open_path(&self, path: &Path) -> Result<()> {
         if !is_plain_folder(path) {
@@ -535,6 +555,33 @@ mod tests {
             assert!(!ok(bad), "{bad}");
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_client_that_is_asked_for_work_stays_behind_hex() {
+        for uri in [
+            "steam://rungameid/570",
+            "steam://run/570//-novid/",
+            "steam://install/570",
+            "com.epicgames.launcher://apps/Sugar?action=launch&silent=true",
+            "com.epicgames.launcher://apps/a%3Ab%3ASugar?silent=true&action=launch",
+            "heroic://launch?appName=x&runner=gog",
+            "heroic://launch/gog/1",
+        ] {
+            assert!(stays_behind(uri), "{uri}");
+        }
+        for uri in [
+            "steam://open/games",
+            "steam://friends/message/1",
+            "steam://store/570",
+            "com.epicgames.launcher://store/library",
+            "com.epicgames.launcher://apps/Sugar?action=show",
+            "https://example.org/?action=launch",
+            "itch://library",
+            "roblox://placeId=1",
+        ] {
+            assert!(!stays_behind(uri), "{uri}");
+        }
     }
 
     #[test]

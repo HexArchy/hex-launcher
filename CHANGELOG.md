@@ -25,6 +25,8 @@ Hex Launcher now installs, updates and moves games instead of only starting them
 
 Not tried for real: installs and uninstalls through other stores, running the setup of a launcher, redeeming a key, GOG games through Galaxy, returning to a running game or from a store's window, two PCs together (sync, saves, streaming), GeForce NOW, the phone page, emulators, most of the new launchers, mods, the screen and sound of a game, screen readers, the sleep timer and sleep after downloads, the new friends and trophies pages with real accounts, joining a friend, the line about stutters with real games, the notices of Windows, the messages about the controller, short presses and the vibration at each step with a real controller, a disk that is really full, the first start after 0.4.9, and a bug report sent all the way. The speed was measured with stand-ins too. Ten of the twelve languages have not been read by a native speaker.
 
+**macOS, second build.** The macOS files of 0.5.0 were replaced on 25 December 2026; Windows and Linux are unchanged. In the first ones Hex looked for Steam's data beside its program and did not find it, so installs, pausing, progress and Steam's questions did not work as described below. The version is the same, so Hex does not offer this build by itself: download it once more ([what changed](#050-macos-second-build)).
+
 ### Added
 
 #### Installing and disk space
@@ -138,6 +140,14 @@ Not tried for real: installs and uninstalls through other stores, running the se
 - **Add-ons** could start or install games in some stores without the permission to start programs. Now they need your yes to the exact command. An add-on also no longer disappears when Hex is closed during its update.
 - **Small things.** "Quit game" reaches games installed right in the root of a drive, rows on Home from add-ons and recommendations open, a shortcut with launch arguments can be added, "Start with Windows" respects Task Manager, a failed Xbox sign-in no longer blocks the next one, and scans no longer read whole Riot folders.
 - **macOS and Linux.** Other users of the computer could read the library, history and logs. On Linux stores asked to sign in again when the keyring was locked at start, and Hydra games now start through Hydra. On a Mac Battle.net games are listed and start, and signing out of a store also ends its web session, so the next sign-in asks for the account again.
+
+### 0.5.0, macOS, second build
+- **Steam installs, pauses and resumes from Hex.** The game page shows the progress, and a game that is half downloaded goes on instead of being offered for install again. Tried with a real game on a Mac with Apple Silicon.
+- **Steam stays behind Hex.** Starting, installing or checking a game no longer throws you out of full screen into Steam's window. It comes forward only when it asks something. When Steam comes up by itself while it prepares a game, Hex takes the screen back, and after the game you are in Hex again, not on the desktop.
+- **No more questions that are not there.** Hex took windows that Steam keeps but never shows for a question and brought Steam to the front.
+- **The launch screen sees the game's window** and gives way to it, also when it opens under Hex or on another Space, and it knows a game's own launcher from the game.
+- **A Steam that hangs while it quits** no longer blocks Hex: Steam on a Mac sometimes stays in the list of programs after it has closed.
+- **League of Legends** appears and starts through the Riot Client. Written from the client's known files, not tried with a real one.
 
 ## [0.4.9] - 2026-12-15
 

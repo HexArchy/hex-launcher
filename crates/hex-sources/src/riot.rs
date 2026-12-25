@@ -4,10 +4,13 @@
 //! That command only starts the game when it also starts the client: an already running client takes it as "show this
 //! game's page" (its log: "Client is already running. Explicitly request focus instead of launching"). The running
 //! client is then asked through its own local API (`launch_via_client`), the same request its Play button sends.
+//! macOS (League of Legends and Teamfight Tactics; VALORANT has no Mac version): the same files below `/Users/Shared/Riot Games`, the
+//! client is a program inside `Riot Client.app` that takes the same arguments. Written from the client's known layout, not tried with a
+//! real one.
 
 use crate::reg;
 use crate::report;
-use crate::util::{in_reach, is_away, kept, program_data, read_text, there, win_path};
+use crate::util::{in_reach, is_away, kept, program_data, read_text, there, unix_store_root, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
 use std::path::{Path, PathBuf};
 
@@ -28,7 +31,8 @@ impl RiotSource {
         self.dir().map(|d| d.join("Metadata")).filter(|p| p.is_dir())
     }
     fn dir(&self) -> Option<PathBuf> {
-        self.program_data.clone().or_else(program_data).map(|p| p.join("Riot Games"))
+        let shared = self.program_data.clone().or_else(program_data).map(|p| p.join("Riot Games"));
+        shared.or_else(|| unix_store_root(hex_platform::StoreId::Riot))
     }
     pub fn client_exe(&self) -> Option<PathBuf> {
         let json = self.dir().and_then(|d| read_text(&d.join("RiotClientInstalls.json")).ok());
@@ -47,8 +51,17 @@ impl RiotSource {
             .filter_map(|u| u.uninstall.as_deref().and_then(crate::util::exe_from_command))
             .filter(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("RiotClientServices.exe")));
         let from_link = reg::protocol_command("riotclient").as_deref().and_then(crate::util::exe_from_command);
-        from_json.into_iter().chain(from_reg).chain(from_games).chain(from_link).find(|p| p.is_file())
+        let from_app = self.dir().map(|d| d.join(MAC_CLIENT));
+        from_json.into_iter().chain(from_reg).chain(from_games).chain(from_link).chain(from_app).find(|p| p.is_file())
     }
+}
+
+/// The client's program below `Riot Games` on a Mac.
+const MAC_CLIENT: &str = "Riot Client.app/Contents/MacOS/RiotClientServices";
+
+/// The client's settings, logs and lockfile are below it: `%LOCALAPPDATA%`, on a Mac `~/Library/Application Support`.
+fn local_data() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(crate::util::unix_config_dir)
 }
 
 /// `rc_live` / `rc_default` / first patchline of `RiotClientInstalls.json`.
@@ -268,7 +281,7 @@ pub fn last_played(product: &str, install: Option<&Path>, local_app_data: Option
 
 /// `%LOCALAPPDATA%\Riot Games\Riot Client\Config\lockfile`: `name:pid:port:password:protocol`, written by a running client.
 fn client_lockfile() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Riot Games").join("Riot Client").join("Config").join("lockfile"))
+    local_data().map(|l| l.join("Riot Games").join("Riot Client").join("Config").join("lockfile"))
 }
 
 /// Port and password of the running client's local API (the password is only ever sent back to 127.0.0.1, never logged).
@@ -295,7 +308,7 @@ pub fn launch_via_client(native: &str) -> Result<(), String> {
     if !is_id_part(product) || !is_id_part(patchline) {
         return Err(format!("bad riot id: {native}"));
     }
-    let lock = client_lockfile().ok_or("no LOCALAPPDATA")?;
+    let lock = client_lockfile().ok_or("no folder of the user's")?;
     let text = std::fs::read_to_string(&lock).map_err(|_| "Riot Client is not running".to_string())?;
     let (port, pw) = parse_lockfile(&text).ok_or("Riot Client lockfile not understood")?;
     // the client serves its API on loopback with a self-signed certificate: accepted for 127.0.0.1 only
@@ -372,7 +385,7 @@ impl LibrarySource for RiotSource {
             games.push(g);
         }
         games.sort_by(|a, b| a.native_id.cmp(&b.native_id));
-        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        let local = local_data();
         for g in &mut games {
             let product = g.native_id.split('.').next().unwrap_or("");
             g.last_played = last_played(product, g.install_dir.as_deref().filter(|d| !is_away(d)), local.as_deref());
@@ -492,6 +505,31 @@ mod tests {
         assert_eq!(g[0].id(), "riot:valorant.live");
         assert_eq!(g[0].title, "VALORANT");
         assert!(g[0].installed && g[0].icon.is_some());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn league_on_a_mac() {
+        let base = std::env::temp_dir().join(format!("hex-riot-mac-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (riot, app) = (base.join("Riot Games"), base.join("League of Legends.app"));
+        let meta = riot.join("Metadata/league_of_legends.live");
+        for d in [&meta, &app, &riot.join("Riot Client.app/Contents/MacOS")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let src = RiotSource::with_program_data(&base);
+        assert!(!src.detect().installed);
+        let exe = riot.join(MAC_CLIENT);
+        std::fs::write(&exe, "").unwrap();
+        std::fs::write(
+            meta.join("league_of_legends.live.product_settings.yaml"),
+            format!("product_install_full_path: \"{}\"\n", app.display().to_string().replace('\\', "/")),
+        )
+        .unwrap();
+        assert_eq!(src.detect(), LauncherInfo { installed: true, exe: Some(exe.clone()) });
+        let g = src.scan().unwrap();
+        assert_eq!((g.len(), g[0].id().as_str(), g[0].install_dir.as_deref()), (1, "riot:league_of_legends.live", Some(app.as_path())));
+        assert!(client_lockfile().unwrap().ends_with("Riot Games/Riot Client/Config/lockfile"));
         let _ = std::fs::remove_dir_all(&base);
     }
 

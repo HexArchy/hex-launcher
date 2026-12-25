@@ -212,7 +212,7 @@ pub type Geometry = (i32, i32, f32);
 
 /// How a window of the game's processes counts: a game window must be big (half the monitor or more: full screen,
 /// borderless, a large window); a mid-sized one may be a windowed game; small ones (launcher boxes, splashes) and helpers
-/// never are. `geometry` `None`: unknown (macOS, Linux), the window counts as big.
+/// never are. `geometry` `None`: unknown (Linux), the window counts as big.
 pub fn game_window_class(helper: bool, geometry: Option<Geometry>) -> Fg {
     if helper {
         return Fg::Helper;
@@ -301,7 +301,7 @@ impl PreKind {
 /// Is this window a game's pre-launcher (or another window of the game that wants the user)? `in_game`: its process is
 /// one of the game's. `dialog`: a fixed dialog (title bar, no minimise / maximise box, no sizing border). Anti-cheat
 /// boxes, crash reporters, splashes, small windowed games, tiny boxes and big windows (the game) never are, and neither
-/// is a window of unknown size (macOS, Linux).
+/// is a window of unknown size (Linux).
 pub fn prelauncher_kind(in_game: bool, name: Option<&str>, geometry: Option<Geometry>, dialog: bool) -> Option<PreKind> {
     let name = name?;
     let (w, h, cover) = geometry?;
@@ -332,7 +332,7 @@ pub fn prelauncher_kind(in_game: bool, name: Option<&str>, geometry: Option<Geom
 pub fn steam_asks(name: Option<&str>, geometry: Option<Geometry>, with_args: bool, steam_running: bool) -> bool {
     with_args
         && !steam_running
-        && name.is_some_and(|n| n.eq_ignore_ascii_case("steamwebhelper.exe") || n.eq_ignore_ascii_case("steam.exe"))
+        && name.is_some_and(|n| ["steamwebhelper.exe", "steam.exe", "steam_osx", "steam helper"].iter().any(|s| n.eq_ignore_ascii_case(s)))
         && geometry.is_some_and(|(w, h, cover)| cover < 0.5 && w >= 300 && h >= 150)
 }
 
@@ -479,6 +479,36 @@ impl Behind {
         }
         let since = |t: Option<Instant>, hold| t.is_some_and(|t| now.duration_since(t) >= hold);
         since(self.ours, BEHIND_OURS) || since(self.seen.map(|s| s.1), BEHIND_STORE)
+    }
+}
+
+/// A store that comes forward by itself while it prepares a game, where that takes the whole screen from us (`win::SWEPT_AWAY`). Hex takes
+/// it back, a few times and not at once: a store that insists has something to show, and then its window stays.
+#[derive(Debug, Default)]
+pub struct Retake {
+    since: Option<Instant>,
+    last: Option<Instant>,
+    tries: u8,
+}
+
+const RETAKES: u8 = 3;
+const RETAKE_AFTER: Duration = Duration::from_millis(300);
+const RETAKE_GAP: Duration = Duration::from_millis(1500);
+
+impl Retake {
+    /// `idle_store`: a store's window is in front and nothing is known that it asks.
+    pub fn step(&mut self, now: Instant, idle_store: bool) -> bool {
+        if !idle_store {
+            self.since = None;
+            return false;
+        }
+        let held = now.duration_since(*self.since.get_or_insert(now)) >= RETAKE_AFTER;
+        let ok = held && self.tries < RETAKES && self.last.is_none_or(|l| now.duration_since(l) >= RETAKE_GAP);
+        if ok {
+            self.tries += 1;
+            self.last = Some(now);
+        }
+        ok
     }
 }
 
@@ -642,8 +672,23 @@ const NOT_GAMES: &[&str] = &[
     "steam",
     "steam_osx",
     "steamwebhelper",
+    "steam helper",
+    "epicgameslauncher",
+    "epicgameslauncher-mac-shipping",
     "epic games launcher",
+    "epicwebhelper",
+    "gog galaxy",
+    "gog galaxy helper",
+    "battle.net",
+    "battle.net helper",
+    "riotclientservices",
+    "riot client",
+    "riotclientux",
+    "ea app",
+    "itch",
+    "crossover",
     "heroic",
+    "heroic helper",
     "lutris",
     "finder",
     "dock",
@@ -655,7 +700,7 @@ const NOT_GAMES: &[&str] = &[
     "plasmashell",
 ];
 
-/// The store clients among them (Windows).
+/// The store clients among them (Windows, then macOS).
 const STORE_CLIENTS: &[&str] = &[
     "steam.exe",
     "steamwebhelper.exe",
@@ -684,6 +729,22 @@ const STORE_CLIENTS: &[&str] = &[
     "amazon games.exe",
     "amazon games ui.exe",
     "socialclubhelper.exe",
+    "steam_osx",
+    "steam helper",
+    "epicgameslauncher",
+    "epicgameslauncher-mac-shipping",
+    "epicwebhelper",
+    "gog galaxy",
+    "gog galaxy helper",
+    "battle.net",
+    "battle.net helper",
+    "riotclientservices",
+    "riot client",
+    "riotclientux",
+    "ea app",
+    "itch",
+    "heroic",
+    "heroic helper",
 ];
 
 pub fn is_store_client(name: &str) -> bool {
@@ -923,6 +984,33 @@ impl Drop for PageRest<'_> {
     }
 }
 
+/// A game in full screen takes its Space with it, and the system then shows the desktop, though Hex is the active program already. It
+/// listens only when it is done with that, so our window is asked for until it is seen. Ends when the user turns to another program.
+fn come_home(app: &AppHandle, my: u64) {
+    if !win::SWEPT_AWAY || !window_ops_allowed() {
+        return;
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("hex-home".into()).spawn(move || {
+        let (from, mut seen, mut asked) = (Instant::now(), 0, 0);
+        while from.elapsed() < Duration::from_secs(6) && GEN.load(Ordering::SeqCst) == my {
+            seen = if win::ours_seen() { seen + 1 } else { 0 };
+            if seen == 4 {
+                break;
+            }
+            // the first moments belong to the animation
+            if seen == 0 && from.elapsed() > Duration::from_millis(600) && win::foreground(&app).0 == 0 {
+                asked += 1;
+                let _ = app.run_on_main_thread(win::show_ours);
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        if asked > 0 {
+            crate::diag::note(&format!("stage: our Space asked for {asked} times, seen: {} after {} ms", seen > 0, from.elapsed().as_millis()));
+        }
+    });
+}
+
 /// The game is over: its screen mode goes back while the picture is black. The `front` event keeps the page from starting its return by itself.
 fn display_back(app: &AppHandle, id: &str, launch: &hex_store::launch::LaunchService) {
     let from = Instant::now();
@@ -1040,6 +1128,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
     // the store whose window that is, when it is a client's
     let mut up_client = None;
     let mut unmin = Unminimize::default();
+    let mut retake = Retake::default();
     let mut woken = None;
     loop {
         // ---- covering: wait for a window of the game to take the foreground
@@ -1228,6 +1317,13 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     emit(&app, &id, "launcher", "gone");
                 }
             }
+            let idle_store = win::SWEPT_AWAY && kind == Fg::Foreign && !pre.is_up() && seen.window.is_none() && behind.is_none();
+            if retake.step(Instant::now(), idle_store && name_of(owner).is_some_and(|n| is_store_client(&n))) && window_ops_allowed() {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.set_focus();
+                }
+                crate::diag::note(&format!("stage {id}: the store came forward with nothing to ask: Hex takes the screen back"));
+            }
             // the game's window came up minimised: restore it and give it the foreground (twice at most)
             if let Some(w) = iconic_last.filter(|_| behind.is_none() && kind != Fg::Game) {
                 if unmin.should(Instant::now(), true) {
@@ -1409,6 +1505,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                             let _ = w.set_focus();
                         }
                     }
+                    come_home(&app, my);
                     step_down(&app, None);
                     // not within the time in which a game swaps its processes: it would play on without its screen mode
                     if reason == "exit"
@@ -1456,6 +1553,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                 win::topmost(&w, true);
             }
         }
+        come_home(&app, my);
         emit(&app, &id, "cover", "");
     }
 }
@@ -1511,6 +1609,15 @@ pub fn classify_window(in_game: bool, name: Option<&str>, geometry: Option<Geome
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Win32: our own window's z-order; read-only foreground facts; the game window's activation and restore; Steam's registry value")]
 mod win {
+    /// Our window lies on top of a store that takes the foreground.
+    pub const SWEPT_AWAY: bool = false;
+
+    pub fn ours_seen() -> bool {
+        true
+    }
+
+    pub fn show_ours() {}
+
     use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
@@ -1784,12 +1891,133 @@ mod win {
     }
 }
 
-/// Linux and macOS: the window is put on top through Tauri (always on top, full screen); which program is in front comes
-/// from NSWorkspace on macOS (frontmost application's pid) and, on Linux, only from our own window's focus (X11 and Wayland
-/// do not tell a sandboxed app reliably); Steam's running game from its `registry.vdf`.
-#[cfg(not(windows))]
+/// macOS: our window goes on top through Tauri; the windows of others are read from the system's list (owner, size and place, which
+/// needs no permission) and brought forward as a click on their Dock icon does it. A window on another Space cannot be told from a
+/// minimised or a hidden one, so none is called minimised, and a game's window counts wherever it is: Hex in full screen has a Space of
+/// its own, on which no other window ever shows.
+#[cfg(target_os = "macos")]
+mod win {
+    use hex_platform::clientwin_macos as desk;
+    use tauri::Manager;
+
+    /// The Space of whoever comes forward is shown, and ours with the launch screen is gone.
+    pub const SWEPT_AWAY: bool = true;
+    /// Another program is in front and shows no window (yet).
+    const NO_WINDOW: isize = -2;
+
+    pub fn hwnd(_: &tauri::WebviewWindow) -> isize {
+        0
+    }
+
+    pub fn topmost(w: &tauri::WebviewWindow, on: bool) {
+        let _ = w.set_always_on_top(on);
+    }
+
+    /// Our window cannot be ordered below another program's: it just stops being on top.
+    pub fn place_below(w: &tauri::WebviewWindow, _: isize) {
+        let _ = w.set_always_on_top(false);
+    }
+
+    /// `(0, 0)`: our window is in front, or nothing is.
+    pub fn foreground(app: &tauri::AppHandle) -> (isize, u32) {
+        if app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false) {
+            return (0, 0);
+        }
+        match desk::game_front() {
+            None => (0, 0),
+            Some(f) if f.pid == std::process::id() => (0, 0),
+            Some(f) if f.id == 0 => (NO_WINDOW, f.pid),
+            Some(f) => (f.id as isize, f.pid),
+        }
+    }
+
+    fn window(w: isize) -> Option<desk::GameWindow> {
+        u64::try_from(w).ok().filter(|w| *w != 0).and_then(desk::game_window)
+    }
+
+    /// Of a program without a window: nothing. It is no game yet, whatever it is.
+    pub fn geometry(w: isize) -> Option<super::Geometry> {
+        if w == NO_WINDOW {
+            return Some((0, 0, 0.0));
+        }
+        window(w).map(|w| (w.width, w.height, w.cover))
+    }
+
+    pub fn game_window(pids: &[u32]) -> Option<(isize, u32)> {
+        desk::game_windows(pids).iter().find(|w| w.cover >= 0.5).map(|w| (w.id as isize, w.pid))
+    }
+
+    pub fn window_alive(w: isize) -> Option<bool> {
+        (w > 0).then(|| window(w).is_some())
+    }
+
+    pub fn any_window(pids: &[u32]) -> Option<bool> {
+        (!pids.is_empty()).then(|| !desk::game_windows(pids).is_empty())
+    }
+
+    pub fn shown(w: isize) -> bool {
+        window(w).is_some()
+    }
+
+    pub fn owner(w: isize) -> u32 {
+        window(w).map_or(0, |w| w.pid)
+    }
+
+    /// Our big window is on the Space the user looks at.
+    pub fn ours_seen() -> bool {
+        desk::seen_big(std::process::id())
+    }
+
+    /// Main thread.
+    pub fn show_ours() {
+        desk::show_own_space();
+    }
+
+    /// The buttons of another program's window are not told.
+    pub fn dialog(_: isize) -> bool {
+        false
+    }
+
+    pub fn windows_of(pids: &[u32]) -> Vec<(isize, u32)> {
+        desk::game_windows(pids).iter().map(|w| (w.id as isize, w.pid)).collect()
+    }
+
+    pub fn iconic_game_window(_: &[u32]) -> Option<(isize, u32)> {
+        None
+    }
+
+    pub fn iconic(_: isize) -> bool {
+        false
+    }
+
+    pub fn restore(_: isize) {}
+
+    pub fn activate(w: isize) {
+        if let Ok(id) = u64::try_from(w) {
+            desk::ask_forward(id);
+        }
+    }
+
+    /// The whole program comes forward, so any window of it will do.
+    pub fn is_foreground(w: isize) -> bool {
+        let pid = owner(w);
+        pid != 0 && desk::game_front().is_some_and(|f| f.pid == pid)
+    }
+}
+
+/// Linux: the window is put on top through Tauri (always on top, full screen); which program is in front shows only from our own
+/// window's focus (X11 and Wayland do not tell a sandboxed app reliably); Steam's running game from its `registry.vdf`.
+#[cfg(not(any(windows, target_os = "macos")))]
 mod win {
     use tauri::Manager;
+
+    pub const SWEPT_AWAY: bool = false;
+
+    pub fn ours_seen() -> bool {
+        true
+    }
+
+    pub fn show_ours() {}
 
     pub fn hwnd(_: &tauri::WebviewWindow) -> isize {
         0
@@ -1804,24 +2032,17 @@ mod win {
         let _ = w.set_always_on_top(false);
     }
 
-    /// `(0, 0)`: our window is in front. macOS: `(pid, pid)` of the frontmost application. Linux: `(-1, 0)`, another program
-    /// (unknown which) has the focus.
+    /// `(0, 0)`: our window is in front. `(-1, 0)`: another program (unknown which) has the focus.
     pub fn foreground(app: &tauri::AppHandle) -> (isize, u32) {
         let ours = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
         if ours {
-            return (0, 0);
-        }
-        #[cfg(target_os = "macos")]
-        let front = mac::frontmost_pid();
-        #[cfg(not(target_os = "macos"))]
-        let front: Option<u32> = None;
-        match front {
-            Some(pid) => (pid as isize, pid),
-            None => (-1, 0),
+            (0, 0)
+        } else {
+            (-1, 0)
         }
     }
 
-    /// No way to measure another app's window here: unknown (a frontmost app that is not a store or the shell counts as big).
+    /// No way to measure another app's window here: unknown.
     pub fn geometry(_: isize) -> Option<super::Geometry> {
         None
     }
@@ -1869,16 +2090,6 @@ mod win {
     pub fn is_foreground(_: isize) -> bool {
         false
     }
-
-    #[cfg(target_os = "macos")]
-    mod mac {
-        /// pid of the frontmost application (NSWorkspace; read-only).
-        pub fn frontmost_pid() -> Option<u32> {
-            let ws = objc2_app_kit::NSWorkspace::sharedWorkspace();
-            let app = ws.frontmostApplication()?;
-            u32::try_from(app.processIdentifier()).ok()
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1890,6 +2101,17 @@ mod tests {
 
     fn at(t0: Instant, ms: u64) -> Instant {
         t0 + Duration::from_millis(ms)
+    }
+
+    #[test]
+    fn a_store_without_a_question_gives_the_screen_back_and_one_that_insists_keeps_it() {
+        let (t0, mut r) = (Instant::now(), Retake::default());
+        let at = |ms| t0 + Duration::from_millis(ms);
+        assert!(!r.step(at(0), true) && !r.step(at(200), true), "a moment is no matter");
+        assert!(r.step(at(300), true) && !r.step(at(400), true));
+        assert!(!r.step(at(500), false) && !r.step(at(1900), true));
+        assert!(r.step(at(2200), true) && r.step(at(3700), true));
+        assert!(!r.step(at(20_000), true), "then its window stays");
     }
 
     #[test]

@@ -127,6 +127,7 @@ pub struct DownloadService {
     state: Mutex<State>,
     /// Held during a look at the stores; taken before `state`.
     looks: Mutex<()>,
+    begun: std::sync::Once,
     cancel: AtomicBool,
     wake: (Mutex<bool>, Condvar),
 }
@@ -184,9 +185,19 @@ impl DownloadService {
             dir,
             state,
             looks: Mutex::new(()),
+            begun: std::sync::Once::new(),
             cancel: AtomicBool::new(false),
             wake: (Mutex::new(false), Condvar::new()),
         }
+    }
+
+    /// Puts right what a crash left and looks at the stores, once; whoever comes meanwhile waits for it. The page asks for the list before
+    /// the polling begins, and without this a game that is half downloaded would offer to be installed until then.
+    pub fn first_look(&self) {
+        self.begun.call_once(|| {
+            self.recover();
+            self.tick();
+        });
     }
 
     /// Starts the polling thread. `background`: the window is hidden or a game is in front. `aligned` moves a wait to the moment at which the
@@ -194,7 +205,7 @@ impl DownloadService {
     pub fn start(self: &Arc<Self>, background: fn() -> bool, aligned: fn(Duration) -> Duration) {
         let me = self.clone();
         let _ = std::thread::Builder::new().name("hex-downloads".into()).spawn(move || {
-            me.recover();
+            me.first_look();
             loop {
                 me.tick();
                 if me.ready() {
@@ -299,6 +310,13 @@ impl DownloadService {
         };
         if req.action == DownloadAction::Move {
             targets.retain(|t| !req.install_dir.as_ref().is_some_and(|d| d.starts_with(&t.path)));
+        }
+        if req.action == DownloadAction::Install {
+            // what is half there goes on where it began
+            let begun = self.lock().saved.known.get(&req.id).filter(|k| k.item.kind == DownloadKind::Install).and_then(|k| k.item.folder.clone());
+            if let Some(f) = begun.filter(|f| targets.iter().any(|t| t.path == *f)) {
+                targets.retain(|t| t.path == f);
+            }
         }
         for t in &mut targets {
             t.free_bytes = self.host.free_bytes(&t.path);
@@ -1270,6 +1288,20 @@ mod tests {
         let (_, s) = service(&d, Fake::new());
         assert!(hex_store::persist::write_json_atomic(&p, &s.lock().saved).is_err());
         assert_eq!(std::fs::read_to_string(&p).unwrap(), newer);
+    }
+
+    #[test]
+    fn a_download_from_before_the_start_is_there_at_the_first_look() {
+        let d = Dir::new("svc-first");
+        let (_, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        assert!(s.view().active.is_empty());
+        s.first_look();
+        assert_eq!(s.view().active.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["steam:2"]);
+        // only once: afterwards the polling looks
+        std::fs::remove_file(d.0.join("steam/steamapps/appmanifest_2.acf")).unwrap();
+        s.first_look();
+        assert_eq!(s.view().active.len(), 1);
     }
 
     #[test]

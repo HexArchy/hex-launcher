@@ -71,6 +71,41 @@ fn rows(only_on_screen: bool) -> Vec<Row> {
         .collect()
 }
 
+type Connection = unsafe extern "C" fn() -> i32;
+type SpacesOf = unsafe extern "C" fn(i32, i32, *const CFArray<CFNumber>) -> *mut CFArray;
+
+/// Whether a window lies on any Space. Programs keep windows they never show or have closed (Steam three of them, AppKit one of its
+/// own), and the public list describes those exactly like a window on another Space. The window server knows the difference; its call
+/// is not documented, so it is looked up while Hex runs, and without it (`None`) every window counts, as if it were only elsewhere.
+fn on_a_space(id: u64) -> Option<bool> {
+    static CALLS: std::sync::OnceLock<Option<(Connection, SpacesOf)>> = std::sync::OnceLock::new();
+    let (connection, spaces_of) = (*CALLS.get_or_init(|| {
+        // SAFETY: names that end in a zero; both functions have kept these signatures since Mac OS X 10.6.
+        unsafe {
+            let find = |name: &std::ffi::CStr| Some(libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr())).filter(|p| !p.is_null());
+            let (a, b) = (find(c"CGSMainConnectionID")?, find(c"CGSCopySpacesForWindows")?);
+            Some((std::mem::transmute::<*mut libc::c_void, Connection>(a), std::mem::transmute::<*mut libc::c_void, SpacesOf>(b)))
+        }
+    }))?;
+    const ALL: i32 = 7;
+    let ids = CFArray::from_retained_objects(&[CFNumber::new_i64(i64::try_from(id).ok()?)]);
+    // SAFETY: an array of numbers that outlives the call; the answer is ours to release (a "Copy" function), or null.
+    let spaces = unsafe { CFRetained::from_raw(std::ptr::NonNull::new(spaces_of(connection(), ALL, &*ids))?) };
+    Some(!spaces.is_empty())
+}
+
+/// The windows of these processes that a user sees, or would see on another Space or after a click on the Dock.
+fn real_rows(pids: &[u32], there: impl Fn(u64) -> Option<bool>) -> Vec<Row> {
+    let mut all = rows(false);
+    all.retain(|r| pids.contains(&r.pid));
+    keep_real(&mut all, there);
+    all
+}
+
+fn keep_real(rows: &mut Vec<Row>, there: impl Fn(u64) -> Option<bool>) {
+    rows.retain(|r| r.on_screen || there(r.id) != Some(false));
+}
+
 fn displays() -> Vec<[f64; 4]> {
     let (mut ids, mut n) = ([0u32; 16], 0u32);
     // SAFETY: room for 16 ids, and the call is told so.
@@ -115,6 +150,85 @@ pub(crate) fn row_at(x: f64, y: f64) -> Option<Front> {
 fn hit(rows: &[Row], displays: &[[f64; 4]], x: f64, y: f64) -> Option<Front> {
     let veil = |r: &Row| r.layer > 0 && displays.iter().any(|d| r.rect[2] >= d[2] && r.rect[3] >= d[3]);
     rows.iter().find(|r| r.on_screen && r.alpha > 0.0 && inside(&r.rect, x, y) && !veil(r)).map(|r| Front { id: r.id, pid: r.pid })
+}
+
+/// A window of a game as the launch screen sees it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GameWindow {
+    pub id: u64,
+    pub pid: u32,
+    pub width: i32,
+    pub height: i32,
+    pub cover: f32,
+}
+
+/// Front to back; also those on another Space, for a full-screen Hex has one of its own and a game opens on the desktop. A game that
+/// takes the whole display puts its window on a layer above the ordinary ones, so every layer from there up counts; what lies below
+/// (the desktop) does not.
+fn game_windows_in(rows: &[Row], pids: &[u32], displays: &[[f64; 4]]) -> Vec<GameWindow> {
+    let mine = rows.iter().filter(|r| pids.contains(&r.pid) && r.alpha > 0.0 && r.layer >= 0 && r.rect[2] >= 80.0 && r.rect[3] >= 40.0);
+    let size = |x: f64| x.round() as i32;
+    mine.map(|r| GameWindow { id: r.id, pid: r.pid, width: size(r.rect[2]), height: size(r.rect[3]), cover: cover(r.rect, displays) }).collect()
+}
+
+/// Every window of these processes that may be seen.
+pub fn game_windows(pids: &[u32]) -> Vec<GameWindow> {
+    if pids.is_empty() {
+        return Vec::new();
+    }
+    game_windows_in(&real_rows(pids, on_a_space), pids, &displays())
+}
+
+/// One window, while its program has it.
+pub fn game_window(id: u64) -> Option<GameWindow> {
+    let mut one = rows(false);
+    one.retain(|r| r.id == id);
+    keep_real(&mut one, on_a_space);
+    let pid = one.first()?.pid;
+    game_windows_in(&one, &[pid], &displays()).pop()
+}
+
+/// This process has a window that fills most of a display, and the user sees that Space.
+pub fn seen_big(pid: u32) -> bool {
+    let shown: Vec<Row> = rows(true).into_iter().filter(|r| r.on_screen).collect();
+    game_windows_in(&shown, &[pid], &displays()).iter().any(|w| w.cover >= 0.5)
+}
+
+/// The Space with our own largest window, as a click on our Dock icon shows it. An active program is not listened to when it asks to
+/// become active, so it steps back first. Main thread.
+pub fn show_own_space() {
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+    let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+    let area = |w: &objc2_app_kit::NSWindow| w.frame().size.width * w.frame().size.height;
+    let Some(own) = app.windows().iter().filter(|w| w.isVisible()).max_by(|a, b| area(a).total_cmp(&area(b))) else { return };
+    app.deactivate();
+    own.makeKeyAndOrderFront(None);
+    #[allow(deprecated, reason = "the new call is only a wish, and nobody is in front whom it could be put to")]
+    app.activateIgnoringOtherApps(true);
+}
+
+/// The active app and its largest window, on whatever layer. `id` 0: it shows none (yet).
+pub fn game_front() -> Option<Front> {
+    let pid = active_app()?;
+    let area = |w: &GameWindow| i64::from(w.width) * i64::from(w.height);
+    let shown: Vec<Row> = rows(true).into_iter().filter(|r| r.on_screen).collect();
+    let best = game_windows_in(&shown, &[pid], &displays()).into_iter().max_by_key(area);
+    Some(Front { id: best.map_or(0, |w| w.id), pid })
+}
+
+/// Asks the program of this window to the front and returns at once. For the main thread, where nobody may wait.
+pub fn ask_forward(id: u64) -> bool {
+    rows(false).iter().find(|r| r.id == id).and_then(|r| ask_app(r.pid)).unwrap_or(false)
+}
+
+/// `None`: no such app.
+fn ask_app(pid: u32) -> Option<bool> {
+    let app = i32::try_from(pid).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier)?;
+    if app.isHidden() {
+        app.unhide();
+    }
+    let_go_to(&app);
+    Some(app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows))
 }
 
 fn windows_of(rows: &[Row], pids: &[u32], displays: &[[f64; 4]]) -> Vec<ClientWindow> {
@@ -202,23 +316,17 @@ impl ClientWindows for MacWindows {
         front_of(&rows(true), active_app())
     }
     /// `minimised` also means "on another Space" here: a full-screen Hex has a Space of its own, and leaving those windows out
-    /// would hide every question asked behind it. A window the client closed but keeps looks the same, so the caller should
-    /// count one that is not on the screen only when it is new.
+    /// would hide every question asked behind it. One the client closed or never showed is left out ([`on_a_space`]); where that
+    /// cannot be told it looks the same, so the caller should count one that is not on the screen only when it is new.
     fn windows(&self, pids: &[u32]) -> Vec<ClientWindow> {
         if pids.is_empty() {
             return Vec::new();
         }
-        windows_of(&rows(false), pids, &displays())
+        windows_of(&real_rows(pids, on_a_space), pids, &displays())
     }
     fn raise(&self, id: u64) -> Raised {
         let Some(pid) = rows(false).iter().find(|r| r.id == id).map(|r| r.pid) else { return Raised::Gone };
-        let app = i32::try_from(pid).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
-        let Some(app) = app else { return Raised::Refused };
-        if app.isHidden() {
-            app.unhide();
-        }
-        let_go_to(&app);
-        if !app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows) {
+        if ask_app(pid) != Some(true) {
             return Raised::Refused;
         }
         // the change of Space is animated
@@ -263,6 +371,31 @@ mod tests {
         assert_eq!(front_of(&all, Some(7)), Some(Front { id: 6, pid: 7 }), "the active app, though another window is above");
         assert_eq!(front_of(&[menu, away, row(4, 8)], Some(7)), Some(Front { id: 0, pid: 7 }), "its last window was closed");
         assert_eq!(front_of(&[menu, away], None), None);
+    }
+
+    #[test]
+    fn a_window_that_was_never_shown_is_no_window() {
+        let away = |id| Row { on_screen: false, ..row(id, 7) };
+        let left = |there: fn(u64) -> Option<bool>| {
+            let mut all = vec![row(1, 7), away(2), away(3)];
+            keep_real(&mut all, there);
+            all.iter().map(|r| r.id).collect::<Vec<_>>()
+        };
+        assert_eq!(left(|id| Some(id == 2)), [1, 2], "on another Space, and one its program keeps to itself");
+        assert_eq!(left(|_| None), [1, 2, 3], "it cannot be told");
+        assert_ne!(on_a_space(u64::from(u32::MAX)), Some(true));
+    }
+
+    #[test]
+    fn a_game_is_seen_on_another_space_and_above_the_ordinary_windows() {
+        let elsewhere = Row { on_screen: false, rect: [0.0, 33.0, 1000.0, 967.0], ..row(1, 7) };
+        let shielded = Row { layer: 2_147_483_628, rect: DESK, ..row(2, 7) };
+        let wallpaper = Row { layer: -2_147_483_623, rect: DESK, ..row(3, 7) };
+        let unseen = Row { alpha: 0.0, rect: DESK, ..row(4, 7) };
+        let w = game_windows_in(&[elsewhere, shielded, wallpaper, unseen, row(5, 8)], &[7], &[DESK]);
+        assert_eq!(w.iter().map(|w| w.id).collect::<Vec<_>>(), [1, 2]);
+        assert!(w[0].cover > 0.9 && w[1].cover == 1.0);
+        assert!(game_windows(&[]).is_empty() && game_window(u64::MAX).is_none() && !ask_forward(u64::MAX));
     }
 
     #[test]

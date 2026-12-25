@@ -251,7 +251,7 @@ impl ProcessLauncher for XdgLauncher {
             }
         }
         // 3: a tool is missing, 4: the action failed
-        unix::open_link("xdg-open", uri, &[3, 4])
+        unix::open_link(&["xdg-open"], uri, &[3, 4])
     }
     fn open_path(&self, path: &Path) -> Result<()> {
         unix::run_detached("xdg-open", &[path.as_os_str()])

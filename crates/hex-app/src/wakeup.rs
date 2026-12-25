@@ -139,7 +139,7 @@ fn client_of(cmd: &LaunchCmd) -> Option<Source> {
             let name = exe.rsplit(['\\', '/']).next().unwrap_or("").to_ascii_lowercase();
             match name.as_str() {
                 "steam.exe" => Some(Source::Steam),
-                "riotclientservices.exe" => Some(Source::Riot),
+                "riotclientservices.exe" | "riotclientservices" => Some(Source::Riot),
                 _ => None,
             }
         }

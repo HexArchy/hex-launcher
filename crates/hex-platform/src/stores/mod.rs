@@ -219,6 +219,8 @@ pub fn candidates(store: StoreId, os: Os, home: &Path, xdg_config: Option<&Path>
         (StoreId::Epic, Os::Macos) => vec![(app_support.join("Epic/EpicGamesLauncher/Data"), AppBundle)],
         (StoreId::Gog, Os::Macos) => vec![(PathBuf::from("/Users/Shared/GOG.com/Galaxy"), AppBundle)],
         (StoreId::BattleNet, Os::Macos) => vec![(PathBuf::from("/Users/Shared/Battle.net"), AppBundle)],
+        // the same files as in %ProgramData%\Riot Games
+        (StoreId::Riot, Os::Macos) => vec![(PathBuf::from("/Users/Shared/Riot Games"), AppBundle)],
         _ => Vec::new(),
     }
 }
@@ -232,6 +234,7 @@ pub fn marker(store: StoreId) -> &'static [&'static str] {
         StoreId::Epic => &["Manifests"],
         StoreId::Gog => &["Storage"],
         StoreId::BattleNet => &["Agent"],
+        StoreId::Riot => &["RiotClientInstalls.json", "Metadata"],
         _ => &[],
     }
 }
