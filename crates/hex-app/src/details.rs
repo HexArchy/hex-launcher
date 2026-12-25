@@ -441,6 +441,12 @@ pub(crate) fn cached_json(path: PathBuf, ttl: i64, url: &str) -> Result<Value, S
     cached_with(path, ttl, || get_url(url).map_err(|e| format!("{e:?}")))
 }
 
+/// The object of an answer. Every one asked for here is one: a web page (a proxy, a hotel) or the bare `null` Steam sends when it has had
+/// enough is no answer, and never takes the place of one on the disk.
+fn object(b: &[u8]) -> Result<Value, String> {
+    serde_json::from_slice::<Value>(b).ok().filter(Value::is_object).ok_or_else(|| "no answer in it".into())
+}
+
 fn cached_with(path: PathBuf, ttl: i64, get: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<Value, String> {
     if let Some(v) = read_cache(&path, ttl, false) {
         return Ok(v);
@@ -451,7 +457,7 @@ fn cached_with(path: PathBuf, ttl: i64, get: impl FnOnce() -> Result<Vec<u8>, St
     if let Some(v) = read_cache(&path, ttl, false) {
         return Ok(v);
     }
-    match get().and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string())) {
+    match get().and_then(|b| object(&b)) {
         Ok(v) => {
             write_cache(&path, &v);
             Ok(v)
@@ -485,7 +491,7 @@ fn shown_json<T: PartialEq + Send + 'static>(
             // somebody who needs the real answer may have fetched it meanwhile
             let new = match read_cache(&path, ttl, false) {
                 Some(v) => v,
-                None => match get().and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| e.to_string())) {
+                None => match get().and_then(|b| object(&b)) {
                     Ok(v) if read(&v).is_some() => {
                         write_cache(&path, &v);
                         v
@@ -898,9 +904,8 @@ pub(crate) fn proton_tier(dir: &Path, appid: u32, network: bool) -> Option<Strin
         return None;
     }
     let url = format!("https://www.protondb.com/api/v1/reports/summaries/{appid}.json");
-    match get_url(&url) {
-        Ok(b) => {
-            let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+    match get_url(&url).and_then(|b| object(&b).map_err(FetchError::Net)) {
+        Ok(v) => {
             write_cache(&path, &v);
             parse_tier(&v)
         }
@@ -995,11 +1000,14 @@ fn prune_cache(dir: &Path, library: &std::collections::HashSet<u32>, now: i64) {
 }
 
 /// The facts of the filters for every game without a page, before the pages: a few questions for the whole library. After an error not
-/// again until the next start.
+/// again until the network has come back or an hour is over.
 fn warm_facts(app: &AppHandle, dir: &Path, lib: &[LibApp], library: &std::collections::HashSet<u32>, lang: &str, hidden_now: impl Fn(&str) -> bool) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static FAILED: AtomicBool = AtomicBool::new(false);
-    let Some(http) = crate::extras::http().filter(|_| !FAILED.load(Ordering::SeqCst)) else { return };
+    /// When it failed, and how often the network had come back by then.
+    static FAILED: std::sync::Mutex<Option<(std::time::Instant, u32)>> = std::sync::Mutex::new(None);
+    let failed = || FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let back = crate::online::times_back();
+    let rests = failed().is_some_and(|(at, b)| b == back && at.elapsed() < std::time::Duration::from_secs(3600));
+    let Some(http) = crate::extras::http().filter(|_| !rests) else { return };
     let want: Vec<u32> = lib.iter().filter(|t| !dir.join(format!("{}-{lang}.json", t.appid)).exists() && !hidden_now(&t.id)).map(|t| t.appid).collect();
     let country = hex_shop::offers::country(&crate::shop::shop(app).settings().region);
     let wait = || {
@@ -1009,7 +1017,7 @@ fn warm_facts(app: &AppHandle, dir: &Path, lib: &[LibApp], library: &std::collec
     };
     let before = crate::libfacts::kept(dir);
     if hex_shop::net::as_background(|| crate::libfacts::fill(http, dir, &want, library, &country, now(), wait)).is_err() {
-        FAILED.store(true, Ordering::SeqCst);
+        *failed() = Some((std::time::Instant::now(), back));
     }
     if crate::libfacts::kept(dir) != before {
         let _ = app.emit("genres-updated", 0);
@@ -1173,6 +1181,21 @@ mod tests {
         // what trophies and accounts ask goes on knowing nothing
         assert_eq!(appid_for("battlenet:fen_enus", "Diablo IV", &steam_titles(&st)), None);
         assert_eq!((battlenet_appid("epic:fen"), battlenet_appid("battlenet:wow")), (None, None));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_web_page_or_a_bare_null_never_replaces_a_kept_answer() {
+        let d = std::env::temp_dir().join(format!("hex-noanswer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (kept, new) = (d.join("kept.json"), d.join("new.json"));
+        let good = json!({ "9": { "success": true } });
+        write_cache(&kept, &good);
+        for body in ["<!DOCTYPE html><title>Hotel Wi-Fi</title>", "null", ""] {
+            assert_eq!(cached_with(kept.clone(), 0, || Ok(body.into())).as_ref(), Ok(&good), "{body}");
+            assert!(cached_with(new.clone(), 0, || Ok(body.into())).is_err() && !new.exists(), "{body}");
+        }
+        assert_eq!(read_cache(&kept, 0, true), Some(good));
         let _ = std::fs::remove_dir_all(&d);
     }
 

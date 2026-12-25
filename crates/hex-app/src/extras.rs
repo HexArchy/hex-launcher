@@ -535,7 +535,11 @@ pub(crate) fn fetch_pcgw(http: &dyn Http, appid: u32) -> Result<Option<Pcgw>, ()
         Err(NetError::NotFound) => return Ok(None),
         Err(_) => return Err(()),
     };
-    // an unknown id lands on a list page, which has no article marker
+    // every page of the wiki says whether it is an article; one that does not is the page of somebody else (a proxy, a hotel, the guard of the site)
+    if !html.contains("\"wgIsArticle\":") {
+        return Err(());
+    }
+    // an unknown id lands on a list page, which is none
     if !html.contains("\"wgIsArticle\":true") || !html.contains("\"wgNamespaceNumber\":0,") {
         return Ok(None);
     }
@@ -933,6 +937,10 @@ mod tests {
         assert_eq!(fetch_pcgw(&other, 1245620).unwrap(), None, "a page that lists another appid is not used");
         let down = FakeHttp::new();
         assert_eq!(fetch_pcgw(&down, 1), Ok(None), "NotFound is no page, not an outage");
+        let list = r#"<script>RLCONF={"wgNamespaceNumber":-1,"wgPageName":"Special:Search","wgIsArticle":false};</script>"#;
+        assert_eq!(fetch_pcgw(&FakeHttp::new().with_contains("appid.php", list), 1), Ok(None), "the wiki does not have it");
+        let hotel = FakeHttp::new().with_contains("appid.php", "<!DOCTYPE html><title>Hotel Wi-Fi</title>");
+        assert_eq!(fetch_pcgw(&hotel, 1), Err(()), "says nothing about the game: what is known stays");
     }
 
     #[test]
