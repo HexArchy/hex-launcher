@@ -93,10 +93,10 @@ impl Wishlist {
     /// Load the file. When it exists but cannot be read (newer schema, locked by an antivirus...) the list starts empty and
     /// `read_only` is set: it is never saved over the real file in this session.
     pub fn load(path: &Path) -> Wishlist {
-        let mut res = persist::read_json_lenient::<Wishlist>(path);
+        let mut res = persist::read_json_mended::<Wishlist>(path);
         if res.is_err() {
             std::thread::sleep(std::time::Duration::from_millis(200));
-            res = persist::read_json_lenient::<Wishlist>(path);
+            res = persist::read_json_mended::<Wishlist>(path);
         }
         match res {
             Ok((v, warning)) => {

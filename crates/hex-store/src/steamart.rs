@@ -1197,25 +1197,17 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         let at_start = finished.load(Ordering::SeqCst);
-        // the jobs at hand are finished, with the lowest priority: on a busy computer that takes its time
-        let end = std::time::Instant::now() + Duration::from_secs(20);
+        // until nobody asks any more: on a busy PC a worker may still be on its way to its last request
         let mut asked = 0;
-        while asked != fetcher.1.load(Ordering::SeqCst) {
-            assert!(std::time::Instant::now() < end, "it goes on asking");
-            asked = fetcher.1.load(Ordering::SeqCst);
-            std::thread::sleep(Duration::from_millis(400));
+        while std::mem::replace(&mut asked, fetcher.1.load(Ordering::SeqCst)) != asked {
+            std::thread::sleep(Duration::from_millis(200));
         }
         let held = finished.load(Ordering::SeqCst);
         assert!(held <= at_start + 3, "at most the job each worker was at: {at_start} -> {held}");
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(fetcher.1.load(Ordering::SeqCst), asked, "no request while the game runs");
-        // the disk of a busy computer takes its time
-        let saved = || Store::open(Paths::new(d.join("data"))).unwrap().art_failed_at("1:hero").is_some();
-        let end = std::time::Instant::now() + Duration::from_secs(20);
-        while !saved() {
-            assert!(std::time::Instant::now() < end, "what was found is saved before the wait");
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        let on_disk = Store::open(Paths::new(d.join("data"))).unwrap();
+        assert!(on_disk.art_failed_at("1:hero").is_some(), "what was found is saved before the wait");
         playing.store(false, Ordering::SeqCst);
         assert_eq!(pass.join().unwrap().apps, 40);
         assert_eq!(finished.load(Ordering::SeqCst), 40, "goes on after the game");

@@ -195,43 +195,130 @@ fn read_versioned<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreEr
 /// and treated as missing, so a damaged file never bricks the launcher. A newer schema is still an error.
 /// Returns the data and an optional warning.
 pub fn read_json_lenient<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>, Option<String>), StoreError> {
-    match read_json::<T>(path) {
-        Ok(v) => Ok((v, None)),
-        Err(StoreError::Json(e)) => {
-            let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let mut name = path.file_name().unwrap_or_default().to_os_string();
-            name.push(format!(".corrupt-{stamp}"));
-            let aside = path.with_file_name(name);
-            // keep the damaged file for manual recovery; if it cannot be moved, copy it and drop the original
-            if fs::rename(path, &aside).is_err() {
-                fs::copy(path, &aside)?;
-                fs::remove_file(path)?;
-            }
-            let bak = backup_path(path);
-            if let Ok(Some(v)) = read_json::<T>(&bak) {
-                // no room to write it back: go on with the data in memory, the next save writes it. A part of a copy must not stay.
-                if fs::copy(&bak, path).is_err() {
-                    let _ = fs::remove_file(path);
-                }
-                return Ok((
-                    Some(v),
-                    Some(format!(
-                        "restored-from-backup: {} was unreadable ({e}); the previous version was restored, the damaged file is kept as {}",
-                        path.display(),
-                        aside.display()
-                    )),
-                ));
-            }
-            Ok((None, Some(format!("reset: {} was unreadable ({e}); moved to {}", path.display(), aside.display()))))
-        }
-        Err(e) => Err(e),
+    read_or(path, || None)
+}
+
+/// [`read_json_lenient`] for lists of what the user has. When one value in them has a wrong shape (another build, an edit by hand) and no
+/// older version of the file is good, only that value is left out: the rest is not given up for it.
+pub fn read_json_mended<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>, Option<String>), StoreError> {
+    read_or(path, || [path.to_path_buf(), backup_path(path)].iter().find_map(|p| mended(&read_patient(p).ok()?)))
+}
+
+/// The JSON text without the parts that `T` cannot take. None: it is no JSON object, or nothing of it can be read.
+fn mended<T: DeserializeOwned>(bytes: &[u8]) -> Option<(T, Vec<u8>)> {
+    let mut v: Value = serde_json::from_slice(bytes).ok()?;
+    let ok = |v: &Value| T::deserialize(v).is_ok();
+    if !v.is_object() || !prune(&mut v, &ok, 0) || !v.as_object()?.keys().any(|k| k != "schemaVersion") {
+        return None;
     }
+    let text = serde_json::to_vec(&v).ok()?;
+    Some((serde_json::from_value(v).ok()?, text))
+}
+
+/// Leaves out what does not fit, as deep in as it can. `ok`: does the whole take this value in its place, with nothing beside it? False:
+/// it does not fit even so.
+fn prune(v: &mut Value, ok: &dyn Fn(&Value) -> bool, depth: usize) -> bool {
+    if ok(v) {
+        return true;
+    }
+    if depth < 6 {
+        match v {
+            Value::Object(o) => {
+                let all = std::mem::take(o);
+                // a record whose fields need each other: without the one that is wrong. Not where every field may be missing (the whole
+                // library): each is judged alone below, else each of thousands of games would be tried together with all the others
+                if all.len() <= 24 && !ok(&Value::Object(serde_json::Map::new())) {
+                    for k in all.keys() {
+                        let mut rest = all.clone();
+                        rest.remove(k);
+                        let rest = Value::Object(rest);
+                        if ok(&rest) {
+                            *v = rest;
+                            return prune_one(v, k, &all[k], ok, depth);
+                        }
+                    }
+                }
+                let alone = |k: &str, x: &Value| Value::Object([(k.to_string(), x.clone())].into_iter().collect());
+                *o = all.into_iter().filter_map(|(k, mut x)| prune(&mut x, &|x| ok(&alone(&k, x)), depth + 1).then_some((k, x))).collect();
+            }
+            Value::Array(a) => a.retain_mut(|x| prune(x, &|x| ok(&Value::Array(vec![x.clone()])), depth + 1)),
+            _ => {}
+        }
+    }
+    ok(v)
+}
+
+/// Puts back what can be kept of the one field that was wrong.
+fn prune_one(v: &mut Value, k: &str, x: &Value, ok: &dyn Fn(&Value) -> bool, depth: usize) -> bool {
+    let (rest, mut x) = (v.clone(), x.clone());
+    let with = |x: &Value| {
+        let mut all = rest.clone();
+        all[k] = x.clone();
+        all
+    };
+    if prune(&mut x, &|x| ok(&with(x)), depth + 1) {
+        *v = with(&x);
+    }
+    true
+}
+
+fn read_or<T: DeserializeOwned>(path: &Path, mend: impl Fn() -> Option<(T, Vec<u8>)>) -> Result<(Option<T>, Option<String>), StoreError> {
+    let e = match read_json::<T>(path) {
+        Ok(v) => return Ok((v, None)),
+        Err(StoreError::Json(e)) => e,
+        Err(e) => return Err(e),
+    };
+    let bak = backup_path(path);
+    let (good, mended) = match read_json::<T>(&bak) {
+        Ok(Some(v)) => (Some((v, fs::read(&bak).unwrap_or_default())), false),
+        _ => (mend(), true),
+    };
+    // What takes the place of the damaged file is ready before that one goes: a file that is only mended in memory would be missing at
+    // the next start, or at the next read, and everything in it with it
+    let tmp = path.with_extension(format!("json.{}.{}.tmp", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
+    let ready = good.as_ref().is_some_and(|(_, text)| !text.is_empty() && write_synced(&tmp, text).inspect_err(|_| drop(fs::remove_file(&tmp))).is_ok());
+    if let (Some(_), true, false) = (&good, mended, ready) {
+        // no room: the file stays as it is and is mended again next time
+        return Ok((good.map(|g| g.0), Some(format!("mended: {} was unreadable in part ({e})", path.display()))));
+    }
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".corrupt-{stamp}"));
+    let aside = path.with_file_name(name);
+    // keep the damaged file for manual recovery; if it cannot be moved, copy it and drop the original
+    if fs::rename(path, &aside).is_err() {
+        if let Err(e) = fs::copy(path, &aside).and_then(|_| fs::remove_file(path)) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.into());
+        }
+    }
+    // when the copy could not be written: go on with the data in memory, the next save writes it
+    if ready && fs::rename(&tmp, path).is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    let (path, aside) = (path.display(), aside.display());
+    let what = match (&good, mended) {
+        (Some(_), false) => {
+            format!("restored-from-backup: {path} was unreadable ({e}); the previous version was restored, the damaged file is kept as {aside}")
+        }
+        (Some(_), true) => format!("mended: {path} was unreadable in part ({e}); the whole file is kept as {aside}"),
+        (None, _) => format!("reset: {path} was unreadable ({e}); moved to {aside}"),
+    };
+    Ok((good.map(|g| g.0), Some(what)))
 }
 
 /// [`read_json_lenient`] for files that nothing ever deletes on purpose: a missing file whose backup is there was lost (a restore
 /// cut short by a crash or a full disk), so the backup is used instead of starting empty.
 pub fn read_json_or_backup<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>, Option<String>), StoreError> {
-    let r = read_json_lenient::<T>(path)?;
+    or_backup(path, read_json_lenient::<T>(path)?)
+}
+
+/// Both of [`read_json_mended`] and [`read_json_or_backup`].
+pub fn read_json_all_ways<T: DeserializeOwned>(path: &Path) -> Result<(Option<T>, Option<String>), StoreError> {
+    or_backup(path, read_json_mended::<T>(path)?)
+}
+
+fn or_backup<T: DeserializeOwned>(path: &Path, r: (Option<T>, Option<String>)) -> Result<(Option<T>, Option<String>), StoreError> {
     if r.0.is_some() || r.1.is_some() {
         return Ok(r);
     }
@@ -394,6 +481,56 @@ mod tests {
         fs::write(&q, b"nope").unwrap();
         let (v, w) = read_json_lenient::<T>(&q).unwrap();
         assert!(v.is_none() && w.unwrap().starts_with("reset"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn one_wrong_value_does_not_cost_the_others() {
+        #[derive(Serialize, Deserialize, PartialEq, Debug, Default)]
+        #[serde(default)]
+        struct Lists {
+            games: std::collections::BTreeMap<String, Game>,
+            names: Vec<String>,
+        }
+        #[derive(Serialize, Deserialize, PartialEq, Debug)]
+        struct Game {
+            at: u32,
+            #[serde(default)]
+            log: Vec<T>,
+            #[serde(default)]
+            note: String,
+        }
+        let d = tmp("mended-lists");
+        fs::create_dir_all(&d).unwrap();
+        let p = d.join("lists.json");
+        let text = r#"{"schemaVersion":1,"games":{"a":{"at":1,"log":[{"a":1},{"a":"x"},{"a":3}],"note":"n"},"b":{"at":2,"note":7},"c":{"at":-1},"d":{"at":4}},"names":["x",5,"y"]}"#;
+        fs::write(&p, text).unwrap();
+        let (v, w) = read_json_mended::<Lists>(&p).unwrap();
+        let v = v.unwrap();
+        assert!(w.unwrap().starts_with("mended: "));
+        assert_eq!(v.names, ["x", "y"]);
+        assert_eq!(v.games.keys().collect::<Vec<_>>(), ["a", "b", "d"]);
+        assert_eq!(v.games["a"], Game { at: 1, log: vec![T { a: 1 }, T { a: 3 }], note: "n".into() });
+        let kept = fs::read_dir(&d).unwrap().flatten().find(|e| e.file_name().to_string_lossy().contains(".corrupt-")).unwrap();
+        assert_eq!(fs::read_to_string(kept.path()).unwrap(), text, "the whole file stays");
+        // the next start (or the next look in the same one) finds the same
+        let (again, w) = read_json_mended::<Lists>(&p).unwrap();
+        assert!(w.is_none());
+        assert_eq!(again.unwrap(), v);
+        // no room for it: the damaged file is not given up
+        fs::write(&p, text).unwrap();
+        DISK_FULL.set(true);
+        let full = read_json_mended::<Lists>(&p);
+        DISK_FULL.set(false);
+        assert_eq!(full.unwrap().0.unwrap(), v);
+        assert_eq!(fs::read_to_string(&p).unwrap(), text);
+        // an older version that is good comes first, and nothing is made up from a file that says nothing
+        fs::write(&p, text).unwrap();
+        fs::write(backup_path(&p), r#"{"names":["old"]}"#).unwrap();
+        assert_eq!(read_json_mended::<Lists>(&p).unwrap().0.unwrap().names, ["old"]);
+        fs::remove_file(backup_path(&p)).unwrap();
+        fs::write(&p, r#"{"schemaVersion":1,"names":5}"#).unwrap();
+        assert!(read_json_mended::<Lists>(&p).unwrap().0.is_none());
         let _ = fs::remove_dir_all(&d);
     }
 

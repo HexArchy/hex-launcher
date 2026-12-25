@@ -131,6 +131,8 @@ pub enum Step {
 pub struct Env<'a> {
     pub free: &'a dyn Fn(&Path) -> Option<u64>,
     pub may_write: &'a dyn Fn() -> bool,
+    /// Is this place on a drive that is not connected?
+    pub away: &'a dyn Fn(&Path) -> bool,
     pub fault: &'a dyn Fn(Step, &Path) -> io::Result<()>,
 }
 
@@ -827,7 +829,7 @@ impl SaveStore {
             return Ok(());
         }
         let stuck = || SaveError::Unfinished(path.clone());
-        let j: Journal = persist::read_json(&path).ok().flatten().ok_or_else(stuck)?;
+        let mut j: Journal = persist::read_json(&path).ok().flatten().ok_or_else(stuck)?;
         for w in &j.works {
             let ours = w.dir.parent() == Some(w.loc.dir.as_path()) && w.dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with(WORK_PREFIX));
             let names = w.new.iter().map(|f| &f.path).chain(&w.old).all(|r| safe_rel(r));
@@ -842,6 +844,11 @@ impl SaveStore {
         if !now && !(env.may_write)() {
             return Err(SaveError::Running);
         }
+        // Where a disk is mounted in a folder that stays, its files look deleted while it is away: there is nothing to undo then, but there
+        // will be when it is back
+        if j.works.iter().any(|w| (env.away)(&w.loc.dir)) {
+            return Err(stuck());
+        }
         // After a crash the game may have been played on the mixed files. Those are newer than both sides, so they stay;
         // the files from before are in the safety copy.
         if j.works.iter().any(played_since) {
@@ -854,7 +861,7 @@ impl SaveStore {
         }
         for w in &j.works {
             let back = || -> Result<()> {
-                for f in &w.new {
+                for f in w.new.iter().filter(|f| !w.old_is_back(&f.path)) {
                     let (staged, placed) = (join(&w.dir.join("new"), &f.path), join(&w.loc.dir, &f.path));
                     if !exists(&staged) && exists(&placed) {
                         move_file(&placed, &staged, env)?;
@@ -870,6 +877,10 @@ impl SaveStore {
             };
             back().map_err(|_| SaveError::Unfinished(w.dir.clone()))?;
         }
+        // Only the work folders are left. When they cannot go now, the next try must not take the files that are back for those of the
+        // backup, whose prepared copies may be gone by then
+        j.phase = Phase::Stage;
+        let _ = self.save_journal(&j);
         self.finish(&j);
         Ok(())
     }

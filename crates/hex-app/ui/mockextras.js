@@ -1,5 +1,5 @@
 // Mock of the game-page extras (see crates/hex-app/src/{launchopts,stats,extras}.rs).
-// Design-time: #...&extras (achievements and friends set up), #...&hltb (HowLongToBeat on), #...&nopcgw,
+// Design-time: #...&extras (achievements set up), #...&hltb (HowLongToBeat on), #...&nopcgw,
 // #...&noshots, #...&nostats (empty play log), #...&nolaunchinfo.
 
 const H = location.hash;
@@ -124,12 +124,6 @@ export function makeExtraCommands({ games, find, NOW, emit }) {
       if (!name) return null;
       const n = 8 + (name.length * 7) % 40;
       return { name, main: n, plus: Math.round(n * 1.6 * 2) / 2, full: Math.round(n * 2.7 * 2) / 2 };
-    },
-    get_friends: async ({ id }) => {
-      await sleep(500);
-      if (!cfg.enabled || !cfg.hasKey || !(STEAMISH(id) || (find(id) && find(id).source === 'steam'))) return null;
-      const g = find(id);
-      return { total: 38, online: 9, playing: [{ name: 'Артём', game: g ? g.title : 'Эта игра', sameGame: true, avatar: null }, { name: 'Maria', game: 'Counter-Strike 2', sameGame: false, avatar: null }, { name: 'neon_fox', game: "Baldur's Gate 3", sameGame: false, avatar: null }] };
     },
     get_extras_settings: async () => ({ ...cfg }),
     set_extras_settings: async ({ enabled, key, profile, hltb }) => {
