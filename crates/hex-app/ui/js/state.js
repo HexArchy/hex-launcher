@@ -219,6 +219,9 @@ let indexed = null, byId = new Map();
 export const isAway = (g) => !!g.away || (!!g.system && !g.installed);
 export const isReady = (g) => !!g.installed && !g.away;
 
+/** May a title go to the search of Steam, Microsoft and PlayStation for a picture ("Covers from the internet")? */
+export const artByTitle = () => !state.settings || (state.settings.downloadArt !== false && state.settings.artByTitle !== false);
+
 export const gameById = (id) => {
   if (indexed !== state.games) { indexed = state.games; byId = new Map(); for (const g of indexed) if (!byId.has(g.id)) byId.set(g.id, g); }
   return byId.get(id) || tileOfCopy(indexed, id);

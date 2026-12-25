@@ -424,6 +424,25 @@ impl Friends {
         self.drop_copy("friends-art.json");
     }
 
+    /// The titles to look up now, a few at a time: played on a platform that says no Steam number, not found yet and not missed lately.
+    /// `may`: titles may go to the search.
+    fn art_todo(&self, may: bool) -> Vec<String> {
+        if !may {
+            return vec![];
+        }
+        let (c, art, miss) = (lock(&self.cache), lock(&self.art), lock(&self.art_miss));
+        let new = |title: &str| {
+            let k = hex_sources::normalize_title(title);
+            !art.contains_key(&k) && !miss.get(&k).is_some_and(|at| at.elapsed() < Duration::from_secs(6 * 3600))
+        };
+        let games = c.friends.iter().filter_map(|x| x.game.as_ref()).filter(|g| g.appid.is_none() && new(&g.title));
+        let mut v: Vec<String> = games.map(|g| g.title.clone()).collect();
+        v.sort();
+        v.dedup();
+        v.truncate(6);
+        v
+    }
+
     pub fn has_friends_of(&self, p: &str) -> bool {
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).friends.iter().any(|f| f.platform == p)
     }
@@ -699,31 +718,12 @@ fn ask(app: &AppHandle, interactive: bool, reread: bool) {
 }
 
 /// Games of other platforms have no Steam appid, so the title is looked up in the public store search to get real art.
-/// Only the title is sent. Runs in its own thread, at most a few lookups per run. Hits are cached on disk; a title the
+/// Only the title is sent, and only while "Covers from the internet" goes by title. Runs in its own thread, at most a few lookups per run. Hits are cached on disk; a title the
 /// search did not match is asked again after a few hours.
 fn resolve_art(app: &AppHandle) {
     let st = app.state::<AppState>();
     let f = &st.friends;
-    let todo: Vec<String> = {
-        let c = f.cache.lock().unwrap_or_else(|e| e.into_inner());
-        let art = f.art.lock().unwrap_or_else(|e| e.into_inner());
-        let miss = f.art_miss.lock().unwrap_or_else(|e| e.into_inner());
-        let mut v: Vec<String> = c
-            .friends
-            .iter()
-            .filter_map(|x| x.game.as_ref())
-            .filter(|g| g.appid.is_none())
-            .filter(|g| {
-                let k = hex_sources::normalize_title(&g.title);
-                !art.contains_key(&k) && !miss.get(&k).is_some_and(|at| at.elapsed() < Duration::from_secs(6 * 3600))
-            })
-            .map(|g| g.title.clone())
-            .collect();
-        v.sort();
-        v.dedup();
-        v.truncate(6);
-        v
-    };
+    let todo = f.art_todo(st.store.lock().is_ok_and(|s| s.may_search_art()));
     if todo.is_empty() || f.art_busy.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -1177,6 +1177,18 @@ mod tests {
         assert_eq!(f.count(), Count { enabled: true, in_game: 1, online: 1 });
         f.cfg.lock().unwrap().off.push("steam".into());
         assert!(f.view().people.is_empty() && f.view().platforms.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn titles_are_looked_up_only_while_covers_go_by_title() {
+        let d = tmp("titles");
+        let f = on(&d);
+        f.apply("epic", Ok(vec![fx("epic", "e1", "Ded", Presence::Online, Some("Alan Wake 2")), fx("epic", "e2", "Bo", Presence::Online, None)]), None);
+        assert_eq!(f.art_todo(true), ["Alan Wake 2"]);
+        assert!(f.art_todo(false).is_empty());
+        lock(&f.art).insert(hex_sources::normalize_title("Alan Wake 2"), 1);
+        assert!(f.art_todo(true).is_empty(), "known already");
         let _ = std::fs::remove_dir_all(&d);
     }
 

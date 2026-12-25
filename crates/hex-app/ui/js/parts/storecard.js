@@ -6,7 +6,7 @@ import { priceLine } from './priceline.js';
 import { soonText } from './release.js';
 import { trimTile } from '../views/grid.js';
 import { isDead, markDead, clearDead, isReady } from './artcache.js';
-import { gameById } from '../state.js';
+import { artByTitle, gameById } from '../state.js';
 import { sourceName } from '../util.js';
 
 const STEAM_ASSET = /^(https:\/\/[^/]+\/store_item_assets\/steam\/apps\/(\d+)\/)([^/?]+)/;
@@ -176,7 +176,7 @@ const LOOKED = new Map();   // normalized title -> Promise<[image, hero] | null>
 let lookups = 0, lookChain = Promise.resolve();
 function lookupArt(title) {
   const k = norm(title);
-  if (!k || k.length < 3) return Promise.resolve(null);
+  if (!k || k.length < 3 || !artByTitle()) return Promise.resolve(null);
   if (LOOKED.has(k)) return LOOKED.get(k);
   if (lookups >= 60 || navigator.onLine === false) return Promise.resolve(null);   // capped per session, one request at a time
   lookups++;

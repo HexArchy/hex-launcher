@@ -162,7 +162,6 @@ pub async fn shop_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreIte
     blocking(move || shop(&app).search(&term, &owned_snapshot(&app))).await
 }
 
-/// A page that says `cached` at all asks for the other regions by itself (`shop_page_regions`); one that does not gets them in the answer.
 fn page_ask(cached: Option<bool>) -> PageAsk {
     match cached {
         None => PageAsk::Whole,
@@ -176,12 +175,6 @@ pub async fn shop_page(app: AppHandle, key: String, title: Option<String>, lang:
     let ask = page_ask(cached);
     let lang = lang.unwrap_or_else(|| "ru".into());
     blocking(move || shop(&app).game_page_as(ask, &key, title.as_deref(), &lang, &owned_snapshot(&app))).await?
-}
-
-/// What the game costs in other regions, for the folded row of its store page.
-#[tauri::command]
-pub async fn shop_page_regions(app: AppHandle, key: String) -> CmdResult<Vec<hex_shop::RegionPrice>> {
-    blocking(move || shop(&app).regions(&key)).await?
 }
 
 /// One page of the catalogue (filters, sort, paging by `start`). The filters are validated: bad values are an `Err`.
@@ -447,13 +440,18 @@ pub fn start_background(app: &AppHandle) {
     });
 }
 
+/// "Covers from the internet" goes by title: without that no title leaves the PC for the sake of a picture, not even one of the Store.
+fn may_search_art(app: &AppHandle) -> bool {
+    app.state::<AppState>().store.lock().is_ok_and(|s| s.may_search_art())
+}
+
 /// Art for a title from the Xbox / PlayStation stores as a `data:` address (the last fallback of a store tile); `None` = nothing found.
 #[tauri::command]
 pub async fn shop_title_art(app: AppHandle, title: String) -> CmdResult<Option<String>> {
     if title.len() > 200 {
         return Err("title too long".into());
     }
-    if switched_off() {
+    if switched_off() || !may_search_art(&app) {
         return Ok(None);
     }
     blocking(move || shop(&app).title_art(&title)).await
@@ -465,6 +463,9 @@ pub async fn shop_title_art(app: AppHandle, title: String) -> CmdResult<Option<S
 pub async fn shop_art_search(app: AppHandle, term: String) -> CmdResult<Vec<StoreItem>> {
     if term.len() > 200 {
         return Err("search text too long".into());
+    }
+    if !may_search_art(&app) {
+        return Ok(vec![]);
     }
     blocking(move || hex_shop::net::as_background(|| shop(&app).search(&term, &owned_snapshot(&app)))).await
 }

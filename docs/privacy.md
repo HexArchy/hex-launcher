@@ -18,6 +18,7 @@ is "By number and title"; and when you open the game's page.
 | Update check, 10 s after the start and every 6 hours | `github.com`, and where it redirects | nothing about you |
 | Covers and backgrounds in the background, while "Covers from the internet" is on (default) | `store.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com` | Steam app number; to `api.steampowered.com` up to 100 of them in one request |
 | The Steam app of a game from another store, while "Covers from the internet" is "By number and title" (default) | `store.steampowered.com` | title |
+| The same for what friends on other platforms play, with friends switched on, and for a tile of the Store whose own picture is gone (then also the Microsoft and PlayStation addresses of the next line); with "Only by number" or "None" no title is sent | `store.steampowered.com` | title |
 | Square and wide pictures of all games, Steam games too, same choice | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title, for installed Xbox games the name of their package too (to Microsoft) |
 | Covers of itch.io games, while "Covers from the internet" is on | `img.itch.zone` | address of the picture |
 | Genres and facts of the library, in the background | `store.steampowered.com`, `api.steampowered.com` | app numbers, store country |
