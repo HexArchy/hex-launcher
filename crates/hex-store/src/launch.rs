@@ -644,9 +644,9 @@ fn package_of_family(family: &str) -> Option<(String, String)> {
     Some((format!("{}_", name.to_lowercase()), format!("_{}", publisher.to_lowercase())))
 }
 
-/// The Java that shows windows. On Windows `java.exe` is the one of consoles and servers.
+/// The Java that shows windows: `java` is that of macOS and Linux, on Windows `java.exe` is the one of consoles and servers.
 pub fn is_java(name: &str) -> bool {
-    name.eq_ignore_ascii_case("javaw.exe") || !cfg!(windows) && name == "java"
+    name.eq_ignore_ascii_case("javaw.exe") || name == "java"
 }
 
 /// Path separator of the process image paths on this OS.

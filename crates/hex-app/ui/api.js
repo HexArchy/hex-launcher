@@ -44,7 +44,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 // design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock, the library and settings stay real.
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
-  friends: (c) => c.startsWith('friends_') || c.startsWith('social_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview' || c === 'get_trophy_pins' || c === 'set_trophy_pins',
+  friends: (c) => c.startsWith('friends_') || c.startsWith('social_'), trophies: (c) => c === 'get_trophies' || c === 'trophies_overview' || c === 'get_trophy_pins' || c === 'set_trophy_pins',
   media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), phone: (c) => c.startsWith('phone_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
@@ -401,7 +401,6 @@ export const api = {
   retroAccount: () => call('retro_account'),
   setRetroAccount: (user, key) => call('set_retro_account', { user, key }),
   trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
-  getFriends: (id) => call('get_friends', { id }),
   friendsGet: (refresh) => call('friends_get', { refreshNow: !!refresh }),
   friendsCount: () => call('friends_count'),
   friendsGetConfig: () => call('friends_get_config'),

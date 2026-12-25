@@ -239,7 +239,6 @@ mod tests {
         "shop_hardware",
         "shop_wont_run",
         // people
-        "get_friends",
         "friends_get",
         "friends_count",
         "friends_get_config",

@@ -13,7 +13,7 @@ const READS = new Map([
     'sync_status', 'signin_share_status', 'mcp_get', 'mcp_audit', 'phone_status', 'addons_list', 'addons_broken', 'addons_themes', 'addons_active_theme', 'addons_providers', 'addons_dev_get', 'addons_dev_log']],
   // these walk through folders, on a slow disk for a while
   [NET, ['saves_info', 'mods_info', 'mods_names', 'media_list',
-    'get_game_details', 'get_game_reviews', 'get_game_news', 'help_places', 'get_store_size', 'get_pcgw', 'get_hltb', 'get_trophies', 'trophies_overview', 'get_friends', 'friends_get',
+    'get_game_details', 'get_game_reviews', 'get_game_news', 'help_places', 'get_store_size', 'get_pcgw', 'get_hltb', 'get_trophies', 'trophies_overview', 'friends_get',
     'itch_games', 'art_candidates', 'shop_home', 'shop_search', 'shop_title_art', 'shop_art_search', 'shop_page', 'shop_page_regions', 'shop_catalog', 'shop_catalog_meta',
     'shop_front', 'shop_related', 'shop_rates', 'shop_catalog_extra', 'shop_sales', 'shop_hardware', 'shop_wont_run']],
 ].flatMap(([ms, names]) => names.map((n) => [n, ms])));

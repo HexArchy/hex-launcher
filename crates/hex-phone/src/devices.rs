@@ -64,8 +64,7 @@ impl Devices {
     fn save(&self, list: &[Device]) -> bool {
         let Ok(plain) = serde_json::to_vec(&File { devices: list.to_vec() }) else { return false };
         let Ok(sealed) = self.sealer.seal(&plain) else { return false };
-        let tmp = self.path.with_extension("bin.tmp");
-        std::fs::write(&tmp, sealed).and_then(|()| std::fs::rename(&tmp, &self.path)).is_ok()
+        hex_platform::files::replace(&self.path, &sealed).is_ok()
     }
 
     pub fn list(&self) -> &[Device] {

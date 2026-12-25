@@ -197,7 +197,17 @@ pub fn settle(to: &Path) -> io::Result<()> {
     if to.is_dir() {
         fs::remove_dir(to)?; // only an empty one goes
     }
-    fs::rename(temp_name(to), to)
+    // a scanner looking at the fresh files holds the folder's name; hours of copying must not end over that
+    let mut tries = 0;
+    loop {
+        match fs::rename(temp_name(to), to) {
+            Err(e) if tries < 6 && e.kind() == io::ErrorKind::PermissionDenied => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(100 << tries));
+            }
+            r => return r,
+        }
+    }
 }
 
 /// Deletes a folder made of plain files and folders; refuses when a link is inside (Windows), removes the link itself (Unix). Missing is fine.
@@ -444,6 +454,22 @@ mod tests {
         copy(&from, &to, &list(&from).unwrap(), &mut |_| true).unwrap();
         settle(&to).unwrap();
         assert!(to.join("saves/slot1").is_dir());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_look_at_the_fresh_copy_does_not_end_the_move() {
+        let d = Dir::new("rel");
+        let (from, to) = game(&d);
+        copy(&from, &to, &list(&from).unwrap(), &mut |_| true).unwrap();
+        let hold = std::fs::File::open(temp_name(&to).join("game.exe")).unwrap();
+        let scan = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(hold);
+        });
+        settle(&to).unwrap();
+        scan.join().unwrap();
+        assert!(to.join("game.exe").exists());
     }
 
     #[cfg(windows)]
