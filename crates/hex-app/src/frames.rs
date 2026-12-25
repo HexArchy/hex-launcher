@@ -226,8 +226,8 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<Wo
     let state = app.try_state::<AppState>()?;
     let game = state.store.lock().ok()?.game(id)?;
     let given = stats && crate::platform::get().frames().access() == FrameAccess::Given;
-    let mut setup = crate::overlay::ingame::setup(app, id, given);
-    if !given && !setup.open {
+    let ask = || crate::overlay::ingame::setup(app, id, given);
+    if !given && !ask().open {
         return Some(Summary::unknown(Why::NoRight, 0));
     }
     let end = std::cell::Cell::new(None);
@@ -237,12 +237,21 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<Wo
         }
         end.get().is_some()
     };
-    let files = || game.install_dir.as_deref().is_some_and(|d| hex_store::mods::anticheat_in(d, &over).is_some());
-    if game.source == Source::Riot || guard_runs() || files() {
+    if game.source == Source::Riot || guard_runs() {
+        return Some(Summary::unknown(Why::Guarded, 0));
+    }
+    let found = game.install_dir.as_deref().and_then(|d| hex_store::mods::is_guarded(d, &over));
+    if found == Some(true) {
         return Some(Summary::unknown(Why::Guarded, 0));
     }
     if over() {
         return end.get()?.then(|| Summary::unknown(Why::Short, 0));
+    }
+    let ask = || if_free(ask(), found);
+    let mut setup = ask();
+    if !given && !setup.open {
+        crate::diag::note(&format!("no overlay over {id}: its folder was not looked through to the end"));
+        return Some(Summary::unknown(Why::NoRight, 0));
     }
     let _alone = HELPER.lock().unwrap_or_else(|e| e.into_inner());
     let mut helper = match Helper::start(app, id, since) {
@@ -256,7 +265,7 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<Wo
     helper.page(&setup);
     let (mut told, from) = (Vec::new(), std::time::Instant::now());
     loop {
-        let new = crate::overlay::ingame::setup(app, id, given);
+        let new = ask();
         if new != setup {
             if !given && !new.open {
                 helper.kill();
@@ -291,6 +300,14 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<Wo
             }
         }
     }
+}
+
+/// The overlay opens only where the folder of the game was looked through and nothing was found; frames are read as before.
+fn if_free(s: Setup, guarded: Option<bool>) -> Setup {
+    if s.open && guarded != Some(false) {
+        return Setup { stats: s.stats, ..Setup::default() };
+    }
+    s
 }
 
 /// Riot's Vanguard is there from the start of Windows on, whatever is played: it counts for Riot's own games only.
@@ -748,5 +765,17 @@ mod tests {
     fn a_guard_of_the_game_counts_one_that_is_always_there_does_not() {
         let names = ["EasyAntiCheat_EOS.exe", "BEService.exe", "EAAntiCheat.GameService.exe", "vgc.exe", "game.exe"];
         assert_eq!(names.map(is_guard), [true, true, true, false, false]);
+        let names = ["FACEITService.exe", "PnkBstrA.exe", "GameMon.des", "xigncode.exe", "nProtect.exe"];
+        assert_eq!(names.map(is_guard), [true; 5]);
+    }
+
+    #[test]
+    fn a_look_that_did_not_finish_opens_nothing() {
+        let s = Setup { stats: true, open: true, counter: Some(Default::default()), ..Setup::default() };
+        assert_eq!(if_free(s.clone(), Some(false)), s);
+        for found in [None, Some(true)] {
+            let got = if_free(s.clone(), found);
+            assert!(got.stats && !got.open && got.counter.is_none(), "the frames are read all the same");
+        }
     }
 }

@@ -19,9 +19,9 @@ pub fn anticheat_in(dir: &Path, stop: &dyn Fn() -> bool) -> Option<&'static str>
     files::survey(dir, stop).anticheat
 }
 
-/// Whether there is one. None: the folder is not there, or too large to be looked through.
-pub fn is_guarded(dir: &Path) -> Option<bool> {
-    let s = files::survey(dir, &|| false);
+/// Whether there is one. None: not known, because the folder is not there or too large to be looked through, or `stop` came first.
+pub fn is_guarded(dir: &Path, stop: &dyn Fn() -> bool) -> Option<bool> {
+    let s = files::survey(dir, stop);
     (s.anticheat.is_some() || !s.cut && dir.is_dir()).then_some(s.anticheat.is_some())
 }
 use files::stamp;

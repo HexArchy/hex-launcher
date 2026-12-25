@@ -73,9 +73,25 @@ pub fn client_of(p: &ClientProc) -> Option<Source> {
 /// Anti-cheat programs and services, their installers too: Hex never touches their windows.
 pub fn is_anticheat(name: &str) -> bool {
     let n = name.to_lowercase();
-    ["anticheat", "battleye", "beservice", "_be.exe", "_eac", "vanguard"].iter().any(|w| n.contains(w))
-        || n.starts_with("eac")
-        || matches!(n.as_str(), "vgc.exe" | "vgtray.exe" | "start_protected_game.exe")
+    const WORDS: [&str; 16] = [
+        "anticheat",
+        "anti-cheat",
+        "battleye",
+        "beservice",
+        "_be.exe",
+        "_eac",
+        "vanguard",
+        "faceit",
+        "ricochet",
+        "randgrid",
+        "punkbuster",
+        "pnkbstr",
+        "gameguard",
+        "gamemon",
+        "xigncode",
+        "nprotect",
+    ];
+    WORDS.iter().any(|w| n.contains(w)) || n.starts_with("eac") || matches!(n.as_str(), "vgc.exe" | "vgtray.exe" | "start_protected_game.exe")
 }
 
 pub fn is_installer(name: &str) -> bool {

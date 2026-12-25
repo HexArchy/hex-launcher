@@ -2713,7 +2713,7 @@ ui:ov.err.other 7bffa1
 ui:set.cat.ingame 401c87
 ui:ing.pageHint 4ff848
 ui:ing.on 3b8354
-ui:ing.onHint 5184fe
+ui:ing.onHint 06bbdc
 ui:ing.call 36ba01
 ui:ing.callHint be662c
 ui:ing.callMiddle ce837e
@@ -2731,7 +2731,7 @@ ui:ing.allYes a91367
 ui:ing.allNo 611a34
 ui:ing.yes 85a39a
 ui:ing.no 1ea442
-ui:ing.guarded 948c38
+ui:ing.guarded c25638
 ui:ing.guardedWhy 41074b
 ui:set.cat.stream 12f808
 ui:set.cat.streamHint 4e9036
