@@ -141,7 +141,7 @@ swiftc -O tools/mac/shots.swift -o /tmp/shots
 ```
 
 It writes a picture and a `.json` of every page (console errors, blocked content, failed loads, the checks of `hex-e2e`, the place of every
-element) and serves the files with the app's own rules (CSP). 222 pages take a minute. `--live` leaves the animations on, `--js=<file>` runs a script
+element) and serves the files with the app's own rules (CSP). All pages (about 270) take a minute or two. `--live` leaves the animations on, `--js=<file>` runs a script
 of yours in every page. Copy the folder to a computer with Edge and compare:
 
 ```

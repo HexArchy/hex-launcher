@@ -120,8 +120,10 @@ function tell(el, layer = shown) {
 // picture of the key. A held arrow moves it ten times a second: a reader breaks off its sentence each time anyway, and hears the last one whole.
 const HELD_MS = 100;
 let due = false, movedAt = 0;
+let tabbed = false;   // Tab moved the focus on a screen: it stays there until an arrow is pressed, or Tab would never get past the marked tile
 const now = () => { if (!due) return; due = false; movedAt = performance.now(); follow(); };
 export function followSoon() {
+  tabbed = false;
   if (due) return;
   due = true;
   const wait = movedAt + HELD_MS - performance.now();
@@ -141,7 +143,7 @@ export function strayFocus() {
 export function tabInside(back) {
   now();
   const layer = top();
-  if (!layer || layer.matches('.screen')) return false;
+  if (!layer || layer.matches('.screen')) { tabbed = true; return false; }
   const all = [...layer.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]')].filter((e) => e.tabIndex >= 0 && reachable(e));
   if (!all.length) return false;
   const i = all.indexOf(document.activeElement);
@@ -193,6 +195,7 @@ export function mountA11y(app) {
   const check = () => {
     timer = 0;
     if (document.hidden || due) return;   // due: a key is on its way to do the same
+    if (window.parent !== window && !document.hasFocus()) return;   // the demo on the site: the focus went on to the page around it
     const was = shown, layer = top();
     if (!layer) return;
     if (layer !== was || state.input === 'mouse') enterLayer(layer);
@@ -201,6 +204,8 @@ export function mountA11y(app) {
       if (m) tell(m, layer);
       return;
     }
+    const own = document.activeElement;
+    if (tabbed && layer === was && own && own !== document.body && (layer.contains(own) || own.closest(ZONES)) && reachable(own)) { tell(own); return; }
     follow();
   };
   const later = () => { if (!timer) timer = setTimeout(check, 60); };
