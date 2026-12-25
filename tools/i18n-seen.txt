@@ -563,7 +563,7 @@ ui:set.shop.region 56b156
 ui:set.shop.currency 35cdd0
 ui:set.shop.currencyHint 3bb59d
 ui:set.shop.curAuto ceae46
-ui:set.shop.curOffline dd280d
+ui:set.shop.curOffline d4ea51
 ui:set.shop.find 49c266
 ui:set.shop.findHint 5f1ae3
 ui:set.shop.findNone 32ac33
@@ -1057,7 +1057,7 @@ ui:cg.err.kind fbc6f0
 ui:cg.err.lnk 1bc038
 ui:cg.err.other c340dc
 ui:cg.dropRejected d495ef
-ui:cg.artOffline 1698b3
+ui:cg.artOffline 3d1de6
 ui:cg.artNone 8bccb7
 ui:cg.saved b5c120
 ui:cg.removed 18fe07
@@ -2368,7 +2368,7 @@ ui:ed.e.too-small a19a95
 ui:ed.e.network 7fcfba
 ui:ed.e.full ac4554
 ui:ed.e.none 64c673
-ui:ed.e.offline 8c39ee
+ui:ed.e.offline d08537
 ui:a11y.app 3e5936
 ui:a11y.of 2eb6f9
 ui:a11y.notInstalled e9363f
@@ -2596,7 +2596,7 @@ ui:upd.check f26f32
 ui:upd.checking ec963f
 ui:upd.to 6d6ae7
 ui:upd.is.newest 877c0b
-ui:upd.is.offline bd108b
+ui:upd.is.offline e9cb7c
 ui:upd.is.failed 1d5f99
 ui:upd.afterGame 15cecc
 ui:upd.none 35adb7
