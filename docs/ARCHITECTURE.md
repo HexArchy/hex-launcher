@@ -656,6 +656,8 @@ Steam gives no live byte count, so progress is its logged rate multiplied by tim
 What its scheduler gave up with (`content_log.txt`) is judged by `steam::verdict`: no connection is a wait (`noConnection`, Steam goes on by itself), a running game another one, and only what stays until somebody acts is
 `failed` with an issue of its own (`noSpace`, `diskError`, `noAccess`, `fileLocked`, `notAvailable`, else `storeError`). Results of a run that touched only workshop items are not the game's; a new start of Steam clears them all.
 `dueAt` (Unix seconds, only on a queued update in the store's queue while its client runs): when Steam will start it, from "Update delayed for N secs" in the same log. More than 15 minutes away it does not hold up "sleep when done".
+What Steam installs or removes by itself is noticed by `installed_mark()`: the installed ids per library folder, from the manifests of the same look. A difference inside a folder that was there both times, and that no finished
+download explains, calls `Host::library_changed`, which reads the libraries again, at most once in 30 s. Hex coming to the front looks at once (at most every 10 s).
 
 ### itch.io through butler (`hex-downloads/src/butler`, `hex-app/src/itch.rs`)
 

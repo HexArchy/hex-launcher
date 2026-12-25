@@ -6,7 +6,7 @@ use crate::safe::{self, Journal, Stage};
 use crate::{place, relocate};
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadKind, DownloadPlan,
-    DownloadRequest, DownloadState, DownloadTarget, DownloadWait, DownloadsView, FileEdit, LaunchCmd, ObservedDownload, Source,
+    DownloadRequest, DownloadState, DownloadTarget, DownloadWait, DownloadsView, FileEdit, InstalledMark, LaunchCmd, ObservedDownload, Source,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -56,6 +56,8 @@ pub trait Host: Send + Sync {
     fn wait(&self, d: Duration);
     fn changed(&self, view: &DownloadsView);
     fn finished(&self, item: &DownloadItem);
+    /// The store installed or removed a game without a download that was seen here.
+    fn library_changed(&self, _: Source) {}
     fn now(&self) -> i64;
 }
 
@@ -92,6 +94,20 @@ struct State {
     asked: HashMap<Source, i64>,
     /// Downloads given to a client that Hex just started: id -> until when it may take, and whether the client is up.
     starting: HashMap<String, (i64, bool)>,
+    /// What each store had installed at the last look that could read everything.
+    marks: HashMap<Source, InstalledMark>,
+    /// Stores with a download that ended since then: the libraries are being read again already.
+    ended: HashSet<Source>,
+}
+
+impl State {
+    /// A store's own installs and removals since the last look. A folder that came or went is a drive, and other code's business.
+    fn moved_by_itself(&mut self, source: Source, now: InstalledMark) -> bool {
+        let known = self.ended.remove(&source);
+        let old = self.marks.insert(source, now);
+        let (Some(old), Some(new)) = (old, self.marks.get(&source)) else { return false };
+        !known && old.iter().any(|(dir, ids)| new.get(dir).is_some_and(|n| n != ids))
+    }
 }
 
 pub struct DownloadService {
@@ -505,7 +521,7 @@ impl DownloadService {
         if quiet && self.host.game_running() {
             return;
         }
-        let (mut seen, mut up) = (Vec::new(), HashSet::new());
+        let (mut seen, mut up, mut marks) = (Vec::new(), HashSet::new(), Vec::new());
         // a store whose client was removed shows nothing any more: its last row would stay on the list for ever
         seen.extend(self.backends().iter().filter(|b| b.info().watches && !b.info().installed).map(|b| (b.source(), Vec::new())));
         for b in self.backends().iter().filter(|b| b.info().watches && b.info().installed) {
@@ -515,6 +531,7 @@ impl DownloadService {
             }
             if let Ok(v) = b.watch(running) {
                 seen.push((b.source(), v));
+                marks.extend(b.installed_mark().map(|m| (b.source(), m)));
             }
         }
         let sources: HashSet<Source> = self.lock().saved.queue.iter().map(|q| q.source).collect();
@@ -530,6 +547,15 @@ impl DownloadService {
         }
         s.starting.retain(|_, (until, _)| (0..=COMES_UP).contains(&(*until - now)));
         self.publish(&mut s, Some(seen));
+        // while Hex itself moves a game the old picture stays and is compared afterwards
+        if s.op.is_some() {
+            return;
+        }
+        let changed: Vec<Source> = marks.into_iter().filter_map(|(source, m)| s.moved_by_itself(source, m).then_some(source)).collect();
+        drop(s);
+        for source in changed {
+            self.host.library_changed(source);
+        }
     }
 
     fn store_item(&self, s: &mut State, source: Source, mut o: ObservedDownload) -> DownloadItem {
@@ -648,6 +674,7 @@ impl DownloadService {
                 if there && (k.busy || k.item.kind == DownloadKind::Install) {
                     let item = DownloadItem { state: DownloadState::Done, issue: None, bytes_done: k.item.bytes_total, ..k.item };
                     self.host.finished(&item);
+                    s.ended.insert(item.source);
                     self.remember(s, item);
                 }
             }
@@ -773,6 +800,7 @@ impl DownloadService {
                 Ok(()) if is_move => {
                     item.state = DownloadState::Done;
                     self.host.finished(&item);
+                    s.ended.insert(item.source);
                     self.remember(&mut s, item);
                 }
                 // the store has it now and shows up in the next look
@@ -1128,6 +1156,9 @@ mod tests {
         fn finished(&self, i: &DownloadItem) {
             self.log(&format!("finished {}", i.id));
         }
+        fn library_changed(&self, s: Source) {
+            self.log(&format!("changed {}", s.as_str()));
+        }
         fn now(&self) -> i64 {
             self.clock.load(Ordering::SeqCst)
         }
@@ -1164,6 +1195,58 @@ mod tests {
         let (_, s) = service(&d, Fake::new());
         assert!(hex_store::persist::write_json_atomic(&p, &s.lock().saved).is_err());
         assert_eq!(std::fs::read_to_string(&p).unwrap(), newer);
+    }
+
+    #[test]
+    fn what_steam_installs_or_removes_by_itself_is_noticed_once() {
+        let d = Dir::new("svc-mark");
+        let (f, s) = service(&d, Fake::new());
+        let put = |id: u32, flags: u32| d.put(&format!("steam/steamapps/appmanifest_{id}.acf"), &manifest(id, flags, "G"));
+        let look = || {
+            s.tick();
+            std::mem::take(&mut *f.calls.lock().unwrap()).join(",")
+        };
+        let one = put(1, 4);
+        put(2, 4);
+        d.put("lib2/steamapps/appmanifest_3.acf", &manifest(3, 4, "Three"));
+        assert_eq!(look(), "", "the first look only remembers");
+        d.put("steam/steamapps/appmanifest_1.acf", &(manifest(1, 4, "G") + "\n"));
+        assert_eq!(look(), "", "another size and time");
+        std::fs::remove_file(&one).unwrap();
+        assert_eq!((look().as_str(), look().as_str()), ("changed steam", ""), "a removal");
+        for flags in [6, 4] {
+            put(2, flags);
+            assert_eq!(look(), "", "an update of an installed game");
+        }
+        put(2, 2052);
+        assert_eq!(look(), "changed steam", "on its way out");
+        put(2, 4);
+        look();
+        // a manifest in the middle of being written
+        put(5, 4);
+        d.put("steam/steamapps/appmanifest_6.acf", "\"AppState\" {");
+        assert_eq!(look(), "");
+        put(6, 4);
+        assert_eq!((look().as_str(), look().as_str()), ("changed steam", ""));
+        // a drive goes and comes back
+        std::fs::rename(d.0.join("lib2"), d.0.join("away")).unwrap();
+        assert_eq!(look(), "");
+        std::fs::rename(d.0.join("away"), d.0.join("lib2")).unwrap();
+        assert_eq!(look(), "");
+        // the last game of a library
+        std::fs::remove_file(d.0.join("lib2/steamapps/appmanifest_3.acf")).unwrap();
+        assert_eq!(look(), "changed steam");
+        // a download that ends is told once, by itself
+        put(7, 1026);
+        assert_eq!(look(), "");
+        put(7, 4);
+        assert_eq!((look().as_str(), look().as_str()), ("finished steam:7", ""));
+        // while a game runs nothing is read; the look after it finds the difference
+        f.game.store(true, Ordering::SeqCst);
+        put(8, 4);
+        assert_eq!(look(), "");
+        f.game.store(false, Ordering::SeqCst);
+        assert_eq!(look(), "changed steam");
     }
 
     #[test]
@@ -1598,7 +1681,7 @@ mod tests {
         d.put("steam/logs/content_log.txt", LOG);
         let refused = |why: &str| {
             assert_eq!(s.request(req(2, DownloadAction::Pause, None)), Err(DownloadIssue::NotNow), "{why}");
-            assert_eq!(f.calls(), "", "{why}");
+            assert!(!f.calls().contains("exit"), "{why}");
             assert!(s.view().active.iter().all(|i| i.wait != Some(DownloadWait::ClosingClient)));
         };
         assert!(can_pause(&s));

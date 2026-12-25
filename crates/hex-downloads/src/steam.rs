@@ -8,12 +8,12 @@ use crate::place::same;
 use crate::steamlog::Log;
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadKind, DownloadRequest,
-    DownloadState, DownloadTarget, DownloadWait, FileEdit, LaunchCmd, ObservedDownload, Source, SourceError,
+    DownloadState, DownloadTarget, DownloadWait, FileEdit, InstalledMark, LaunchCmd, ObservedDownload, Source, SourceError,
 };
 use hex_platform::steam::app_info;
 use hex_sources::steam::{libraries, parse_manifest, Manifest};
 use hex_sources::vdf;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
@@ -73,6 +73,8 @@ pub struct SteamBackend {
     log: Mutex<Log>,
     /// When Steam starts the updates that wait in its queue, as of the last look.
     due: Mutex<HashMap<u32, i64>>,
+    /// The installed games of the last reading of the manifests; `None`: one of them could not be read.
+    mark: Mutex<Option<InstalledMark>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -91,7 +93,7 @@ struct Found {
 impl SteamBackend {
     pub fn new(root: Option<PathBuf>) -> SteamBackend {
         let log = Log::new(root.as_ref().map(|r| r.join("logs").join("content_log.txt")).unwrap_or_default());
-        SteamBackend { root, keep_running: false, cache: Mutex::default(), log: Mutex::new(log), due: Mutex::default() }
+        SteamBackend { root, keep_running: false, cache: Mutex::default(), log: Mutex::new(log), due: Mutex::default(), mark: Mutex::default() }
     }
 
     pub fn keep_running(mut self, on: bool) -> SteamBackend {
@@ -109,8 +111,11 @@ impl SteamBackend {
     fn manifests(&self) -> Vec<Found> {
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         let (mut out, mut fresh) = (Vec::new(), HashMap::new());
+        let mut mark = self.root.as_ref().map(|_| InstalledMark::new());
         for lib in self.libraries() {
             let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
+            // an empty library is one, too: its last game may have just been removed
+            let mut here = BTreeSet::new();
             for e in rd.flatten() {
                 let n = e.file_name();
                 let n = n.to_string_lossy();
@@ -123,13 +128,24 @@ impl SteamBackend {
                     Some((s, v)) if s == stamp => v,
                     _ => std::fs::read_to_string(&path).ok().and_then(|t| read_manifest(&t)),
                 };
+                match &got {
+                    Some((m, _)) if m.state_flags & (flag::FULLY_INSTALLED | flag::UNINSTALLING) == flag::FULLY_INSTALLED && m.appid != REDIST => {
+                        here.insert(m.appid.to_string());
+                    }
+                    Some(_) => {}
+                    None => mark = None,
+                }
                 if let Some((m, p)) = &got {
                     out.push(Found { library: lib.clone(), path: path.clone(), m: m.clone(), p: p.clone() });
                 }
                 fresh.insert(path, (stamp, got));
             }
+            if let Some(m) = &mut mark {
+                m.insert(lib, here);
+            }
         }
         *cache = fresh;
+        *self.mark.lock().unwrap_or_else(PoisonError::into_inner) = mark;
         out
     }
 
@@ -346,6 +362,10 @@ impl DownloadBackend for SteamBackend {
         }
         *self.due.lock().unwrap_or_else(PoisonError::into_inner) = due;
         Ok(out)
+    }
+
+    fn installed_mark(&self) -> Option<InstalledMark> {
+        self.mark.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     fn due_at(&self, native_id: &str) -> Option<i64> {

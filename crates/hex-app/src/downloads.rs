@@ -56,6 +56,34 @@ impl RealHost {
     }
 }
 
+fn reread(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::commands::refresh(app).await;
+    });
+}
+
+/// Somebody who tidies up in Steam removes one game after the other: the libraries are read at most this often because of that.
+const REREAD_GAP: Duration = Duration::from_secs(30);
+static REREAD: Mutex<Seldom> = Mutex::new(Seldom { last: None, planned: false });
+
+struct Seldom {
+    last: Option<Instant>,
+    planned: bool,
+}
+
+impl Seldom {
+    /// How long to wait before the next one; `None`: one that is planned covers this change, too.
+    fn ask(&mut self, now: Instant) -> Option<Duration> {
+        if std::mem::replace(&mut self.planned, true) {
+            return None;
+        }
+        let wait = self.last.map_or(Duration::ZERO, |l| REREAD_GAP.saturating_sub(now.saturating_duration_since(l)));
+        self.last = Some(now + wait);
+        Some(wait)
+    }
+}
+
 /// Does one of these programs run from one of these folders? Paths only: no process is opened.
 fn runs_in(os: Os, images: &[PathBuf], dirs: &[PathBuf]) -> bool {
     // counted in the key, not by `Path`: that one splits by the rules of the system Hex runs on. A share is `//server/name`
@@ -179,9 +207,16 @@ impl Host for RealHost {
         crate::diag::note(&format!("download finished: {}", item.id));
         crate::dldone::ended(&self.app, item);
         // the game is installed or lives elsewhere now: read the libraries again
+        reread(&self.app);
+    }
+    fn library_changed(&self, s: Source) {
+        let Some(wait) = REREAD.lock().unwrap_or_else(PoisonError::into_inner).ask(Instant::now()) else { return };
+        crate::diag::note(&format!("{} changed its games by itself: the libraries are read again", s.as_str()));
         let app = self.app.clone();
-        tauri::async_runtime::spawn(async move {
-            let _ = crate::commands::refresh(app).await;
+        let _ = std::thread::Builder::new().name("hex-library-changed".into()).spawn(move || {
+            std::thread::sleep(wait);
+            REREAD.lock().unwrap_or_else(PoisonError::into_inner).planned = false;
+            reread(&app);
         });
     }
     fn now(&self) -> i64 {
@@ -317,6 +352,17 @@ pub(crate) fn look_soon() {
     }
 }
 
+/// Our window came to the front, perhaps from the store's own: what changed there is seen now, not in up to a minute.
+pub(crate) fn came_forward() {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    if last.is_some_and(|l| l.elapsed() < Duration::from_secs(10)) || crate::devenv::is_set("HEX_DRY_RUN") {
+        return;
+    }
+    *last = Some(Instant::now());
+    look_soon();
+}
+
 pub fn start_background(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("hex-downloads-start".into()).spawn(move || {
@@ -432,6 +478,18 @@ mod tests {
     fn issues_are_codes_and_tests_touch_no_client() {
         assert_eq!(code(DownloadIssue::ClientDidNotClose), "clientDidNotClose");
         assert!(hands_off().is_err());
+    }
+
+    #[test]
+    fn many_changes_read_the_libraries_seldom() {
+        let (mut r, t, s) = (Seldom { last: None, planned: false }, Instant::now(), Duration::from_secs);
+        assert_eq!(r.ask(t), Some(s(0)));
+        assert_eq!(r.ask(t), None, "that one has not begun yet");
+        r.planned = false;
+        assert_eq!(r.ask(t + s(10)), Some(s(20)), "done when the time is over, not dropped");
+        assert_eq!(r.ask(t + s(12)), None);
+        r.planned = false;
+        assert_eq!(r.ask(t + s(100)), Some(s(0)));
     }
 
     #[test]

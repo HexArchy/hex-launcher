@@ -3,6 +3,7 @@
 
 use crate::{LaunchCmd, Source, SourceError};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -320,6 +321,9 @@ pub struct FileEdit {
     pub after: Option<Vec<u8>>,
 }
 
+/// Per library folder the native ids of the games that are completely installed there.
+pub type InstalledMark = BTreeMap<PathBuf, BTreeSet<String>>;
+
 /// One store. Reads the client's local files; never executes or writes anything itself: it answers with data
 /// (`BackendStep`) and the download service carries it out, with the same safety steps for every store.
 pub trait DownloadBackend: Send + Sync {
@@ -327,6 +331,11 @@ pub trait DownloadBackend: Send + Sync {
     fn info(&self) -> BackendInfo;
     /// Downloads in the store now. Called every few seconds, so it must be cheap. `client_running` tells a stopped download from a live one.
     fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError>;
+    /// What is installed, as of the last `watch` and without another look at the disk, to notice what the store installs or removes by
+    /// itself. `None`: this store does not tell, or something could not be read this time.
+    fn installed_mark(&self) -> Option<InstalledMark> {
+        None
+    }
     /// When the store will start this queued download by itself (Unix seconds), as of the last `watch`. Called under the service's lock.
     fn due_at(&self, _native_id: &str) -> Option<i64> {
         None
@@ -382,6 +391,9 @@ impl<T: DownloadBackend + ?Sized> DownloadBackend for std::sync::Arc<T> {
     }
     fn watch(&self, client_running: bool) -> Result<Vec<ObservedDownload>, SourceError> {
         (**self).watch(client_running)
+    }
+    fn installed_mark(&self) -> Option<InstalledMark> {
+        (**self).installed_mark()
     }
     fn due_at(&self, native_id: &str) -> Option<i64> {
         (**self).due_at(native_id)
