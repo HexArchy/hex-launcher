@@ -452,8 +452,8 @@ impl Accounts {
     }
 
     /// Second half: remove the store's WebView profile folder (that profile IS the session for Steam and EA). The folder may be
-    /// locked for a moment by a closing WebView2: a few retries. `Err` = still there; the next sign-in refuses to start on it
-    /// (`purge_stale_profile`), so the old session can never sign the old account back in.
+    /// locked for a moment by a closing WebView2: a few retries. `Err` = still there; the next sign-in without a key
+    /// tries again and refuses to start on it, so the old session can never sign the old account back in.
     pub fn remove_profile(&self, s: Source) -> Result<()> {
         let dir = self.profile_dir(s);
         let mut last = None;
@@ -468,15 +468,6 @@ impl Accounts {
             }
         }
         Err(AccError::Io(format!("profile folder not removed: {}", last.map(|e| e.kind().to_string()).unwrap_or_default())))
-    }
-
-    /// For a store that has no key: make sure no profile of an earlier account is left (a failed sign-out, a crash).
-    /// `true` = clean. Called before a sign-in window opens and at start.
-    pub fn purge_stale_profile(&self, s: Source) -> bool {
-        if self.credential(s).is_some() || !self.profile_dir(s).exists() {
-            return true;
-        }
-        self.remove_profile(s).is_ok()
     }
 
     /// "Выйти", both halves in one go (tests, simple callers).
@@ -733,24 +724,6 @@ mod tests {
         assert_eq!(AccError::Parse("ea-site-changed".into()).code(), "ea-site-changed");
         assert_eq!(AccError::Parse("ea-site-changed: graphql error".into()).code(), "ea-site-changed");
         assert_eq!(AccError::RateLimited.code(), "rate-limited");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn a_leftover_profile_is_purged_when_there_is_no_key() {
-        let d = tmp("purge");
-        let acc = Accounts::open(&d);
-        let p = acc.profile_dir(Source::Steam).join("EBWebView");
-        std::fs::create_dir_all(&p).unwrap();
-        std::fs::write(p.join("Cookies"), b"old session").unwrap();
-        assert!(acc.purge_stale_profile(Source::Steam));
-        assert!(!acc.profile_dir(Source::Steam).exists());
-        // with a key the profile IS the session: untouched
-        let c = steam::credential_from_cookie("76561198000000001%7C%7Ceyj.e30.sig").unwrap();
-        acc.store_credential(Source::Steam, c).unwrap();
-        std::fs::create_dir_all(&p).unwrap();
-        assert!(acc.purge_stale_profile(Source::Steam));
-        assert!(p.exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

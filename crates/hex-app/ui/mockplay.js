@@ -29,13 +29,19 @@ const removed = () => playLog().filter((r) => !r.secs).sort((a, b) => b.start - 
 /** "How games run" (src/frames.rs). */
 function makeFrames() {
   const kind = () => (/[&#]frames(?:=(\w+))?(?=&|$)/.exec(location.hash) || [])[1], asked = () => /[&#]frames(?=[=&]|$)/.test(location.hash);
-  let on = null;
+  let on = null, given = null;
   const isOn = () => on ?? asked();
-  const view = () => ({ available: true, on: isOn(), access: /[&#]framesask/.test(location.hash) ? 'missing' : 'given' });
+  const view = () => ({ available: true, on: isOn(), access: given ? 'afterSignIn' : given === false || /[&#]framesask/.test(location.hash) ? 'missing' : 'given', given: !!given });
   const RAN = { smooth: [60, 56, 1, 0.0002], slow: [22, 20, 0, 0], sometimes: [58.4, 41, 14, 0.0062], often: [47, 19, 163, 0.034] };
   return {
     frames_view: async () => view(),
     frames_set: async ({ on: to }) => { on = to; return view(); },
+    // #framesask=declined and =cannot: Windows says no
+    frames_allow: async ({ on: to }) => {
+      const no = /[&#]framesask=(\w+)/.exec(location.hash);
+      if (no) throw no[1];
+      on = given = to; return view();
+    },
     frames_last: async () => {
       if (!isOn()) return null;
       const k = kind() || 'sometimes', at = Math.floor(Date.now() / 1000) - 3600, r = RAN[k];

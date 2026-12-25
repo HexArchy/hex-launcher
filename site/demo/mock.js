@@ -274,6 +274,7 @@ export const own = {
   stage_handoff: async () => { host.reveal(); },
   library_heard: async () => {},
   game_end_now: async () => false,
+  launch_give_up: async () => {},
   stage_end: async () => { staged = null; if (now && !now.since) now = null; host.cancel(); },
   play: async ({ id }) => {
     const g = need(id);
@@ -299,7 +300,6 @@ export const own = {
   get_trophies: async () => null,
   get_trophy_pins: async () => [],
   retro_account: async () => ({ user: null, refused: false, possible: false }),
-  get_friends: async () => null,
   get_accounts: async () => [],
   signin_share_status: async () => ({ enabled: false, busy: false, folder: null, suggestions: [], offer: [], asks: [], pending: null, todo: [], links: [], note: null }),   // asked with the menu; its rows are not shown
   // asked by a page or the search for rows that are not shown here (demo/pc.js): switched off or empty, never an error

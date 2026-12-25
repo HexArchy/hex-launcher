@@ -44,7 +44,7 @@ const smock = () => typeof location !== 'undefined' && SMOCK_RE.test(location.ha
 // design-time / e2e: #...&mock=shop.accounts.friends (or &mock=all) answers those command groups from the mock, the library and settings stay real.
 const MOCK_GROUPS = {
   shop: (c) => c.startsWith('shop_'), accounts: (c) => c === 'get_accounts', steam: (c) => c.startsWith('steam_'),
-  friends: (c) => c.startsWith('friends_') || c.startsWith('social_') || c === 'get_friends', trophies: (c) => c === 'get_trophies' || c === 'trophies_overview' || c === 'get_trophy_pins' || c === 'set_trophy_pins',
+  friends: (c) => c.startsWith('friends_') || c.startsWith('social_'), trophies: (c) => c === 'get_trophies' || c === 'trophies_overview' || c === 'get_trophy_pins' || c === 'set_trophy_pins',
   media: (c) => c.startsWith('media_'), mcp: (c) => c.startsWith('mcp_'), phone: (c) => c.startsWith('phone_'), addons: (c) => c.startsWith('addons_'), thirdparty: (c) => c.startsWith('third_party_'),
 };
 const mockGroups = () => {
@@ -75,8 +75,10 @@ export const api = {
   getLibrary: () => call('get_library'),
   refresh: () => call('refresh'),
   play: (id) => call('play', { id }),
-  /** The last run of this game is only waited out: end it now. False when nothing was ended. */
-  gameEndNow: (id) => call('game_end_now', { id }),
+  /** The last run of this game is only waited out: end it now. False when nothing was ended. `waiting`: its game never came and nobody waits for it any more. */
+  gameEndNow: (id, waiting = false) => call('game_end_now', { id, waiting }),
+  /** Nobody waits for this start any more: its launcher is not asked for the game again. */
+  launchGiveUp: (id) => call('launch_give_up', { id }),
   /** "Start without Galaxy" (after the `stage` event `late`). */
   playDirect: (id) => call('play_direct', { id }),
   // launch screen (src/stage.rs)
@@ -340,6 +342,8 @@ export const api = {
   /** How games run (src/frames.rs): `{ available, on, access }`; the last time of one game, or null. */
   framesView: () => call('frames_view'),
   framesSet: (on) => call('frames_set', { on }),
+  /** The right of this Windows account to see frames: gives it and switches on, or takes back what Hex gave and switches off. Windows asks too. */
+  framesAllow: (on) => call('frames_allow', { on }),
   framesLast: (id) => call('frames_last', { id }),
   // game saves (src/saves.rs)
   savesInfo: (id) => call('saves_info', { id }),
@@ -396,11 +400,10 @@ export const api = {
   retroAccount: () => call('retro_account'),
   setRetroAccount: (user, key) => call('set_retro_account', { user, key }),
   trophiesOverview: (lang, mode) => call('trophies_overview', { lang, mode: mode || 'view' }),
-  getFriends: (id) => call('get_friends', { id }),
   friendsGet: (refresh) => call('friends_get', { refreshNow: !!refresh }),
   friendsCount: () => call('friends_count'),
   friendsGetConfig: () => call('friends_get_config'),
-  friendsSetConfig: (patch) => call('friends_set_config', { enabled: null, platform: null, on: null, ...patch }),
+  friendsSetConfig: (patch) => call('friends_set_config', { enabled: null, invites: null, platform: null, on: null, ...patch }),
   friendsLink: (key, other) => call('friends_link', { key, other }),
   friendsUnlink: (key) => call('friends_unlink', { key }),
   friendsOpen: (platform, id, action) => call('friends_open', { platform, id, action }),

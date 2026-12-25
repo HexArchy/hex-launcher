@@ -3,11 +3,13 @@
 // gone, console errors, raw text keys and holes in texts ("undefined", "{n}"), Russian in the English UI. About a minute.
 //   node tools/walk.mjs                               all routes, ru + en
 //   node tools/walk.mjs --routes=settings,downloads --langs=ru --jobs=2 --verbose
+//   node tools/walk.mjs --os=mac                      as on macOS; linux and deck too (system.mjs)
 // Node 22+. The browser profile goes to TEMP. It does not start games: rows named in SKIP are only passed over.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, launch } from './site/cdp.mjs';
 import { MORE } from './routes.mjs';
+import { system } from './system.mjs';
 import os from 'node:os';
 
 /** Browsers to run at once: a headless one takes about 1 GB, and other work needs room too. */
@@ -211,14 +213,14 @@ const BLUR = `(async () => {
 })()`;
 
 async function main() {
-  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), at = +arg('port', 0), t0 = Date.now();
+  const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), at = +arg('port', 0), sys = system(arg('os')), t0 = Date.now();
   const srv = await serve(arg('ui', path.join(ROOT, 'crates/hex-app/ui')), { port: at, base: '/' }), port = srv.address().port;
   // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
   const both = langs.length > 1, todo = routes.filter((r) => !r.includes('fakepad')).map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
   const report = new Map();
   let nr = 0, rows = 0;
   const worker = async (n) => {
-    const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: 1920, height: 1080 });
+    const b = await launch({ port: at && at + 1 + n, browser: 'edge', width: 1920, height: 1080, args: sys.args });
     try {
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})()` });
@@ -226,7 +228,7 @@ async function main() {
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;
-        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}&static&lang=${lang}`, /night|smsleep|keys=.*\.|manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 + 250 * route.split('keys=')[1]?.split('.').length || 1900 : 900);
+        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${sys.flags}&static&lang=${lang}`, /night|smsleep|keys=.*\.|manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 + 250 * route.split('keys=')[1]?.split('.').length || 1900 : 900);
         try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
         for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
       }

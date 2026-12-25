@@ -36,6 +36,7 @@ use crate::commands::CmdResult;
 use crate::prompts::watch::Kind;
 use crate::prompts::LaunchEyes;
 use crate::state::AppState;
+use hex_core::Source;
 use hex_platform::clientwin::ClientProc;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
@@ -67,11 +68,18 @@ const BEHIND_STORE: Duration = Duration::from_secs(3);
 const BEHIND_OURS: Duration = Duration::from_secs(1);
 /// So long another program has the foreground before the page behind the game stops drawing.
 const PAGE_REST: Duration = Duration::from_secs(1);
-/// A pause of the watcher beside the game, and the bell that ends it.
+/// A pause of the watcher beside the game while something may still move, and the bell that ends it.
 const PLAY_LOOK: Duration = Duration::from_millis(150);
+/// The same for the hours after that: the game's window is there, and our own tells when it comes to the front. Only the end of a game over
+/// another program's window waits for this.
+const PLAY_REST: Duration = Duration::from_millis(500);
 /// After the bell: Windows also gives us the focus for a moment between two windows of a game that starts.
 const SETTLE: Duration = Duration::from_millis(60);
-static CAME: (Mutex<bool>, std::sync::Condvar) = (Mutex::new(false), std::sync::Condvar::new());
+/// And after the window itself has told: it does so while the game plays too, where one that makes its window anew (another resolution) must not
+/// count as the user's return.
+const SETTLE_WINDOW: Duration = PLAY_LOOK;
+/// How long to settle, if it rang.
+static CAME: (Mutex<Option<Duration>>, std::sync::Condvar) = (Mutex::new(None), std::sync::Condvar::new());
 /// What the display may take of the black before the return: so long for the last process of the game, so long in all.
 const LAST_PROCESS: Duration = Duration::from_millis(700);
 const DISPLAY_BACK: Duration = Duration::from_millis(1500);
@@ -87,22 +95,41 @@ pub fn begun() -> u64 {
 
 /// Our window got the focus: the watcher beside a game looks at once.
 pub fn came_forward() {
-    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    came(SETTLE);
+}
+
+/// The same as the window tells it, perhaps in passing.
+pub fn window_came_forward() {
+    came(SETTLE_WINDOW);
+}
+
+fn came(settle: Duration) {
+    CAME.0.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(settle);
     CAME.1.notify_all();
 }
 
 /// What rang before the hand-off (the launch screen itself coming to the front) says nothing about the game.
 fn forget_bell() {
-    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    *CAME.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-fn play_pause() {
+/// `settled`: the last look saw the game's window and another program than Hex in front, `since` the hand-off. In the first minute a
+/// store's window may have to make way (`Front`), a minimised game be restored, a splash be followed by the game.
+fn play_look(settled: bool, since: Duration, told: bool) -> Duration {
+    if settled && told && since > FRONT_PERIOD {
+        PLAY_REST
+    } else {
+        PLAY_LOOK
+    }
+}
+
+fn play_pause(d: Duration) {
     let g = CAME.0.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut g, _) = CAME.1.wait_timeout_while(g, PLAY_LOOK, |came| !*came).unwrap_or_else(|e| e.into_inner());
-    let came = std::mem::take(&mut *g);
+    let (mut g, _) = CAME.1.wait_timeout_while(g, d, |came| came.is_none()).unwrap_or_else(|e| e.into_inner());
+    let came = g.take();
     drop(g);
-    if came {
-        std::thread::sleep(SETTLE);
+    if let Some(settle) = came {
+        std::thread::sleep(settle);
     }
 }
 
@@ -128,6 +155,9 @@ struct StageEvent {
     /// For `back`: `exit` (the game closed), `focus` (the user switched to the launcher), `stopped` (the launch ended without a
     /// game window), `timeout` / `foreign` (given up: a store window needs the user, or nothing came).
     reason: &'static str,
+    /// Whose window it is, when that is not the game's own store: EA's client for a game of Steam.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    store: Option<&'static str>,
 }
 
 /// Tunables of the watcher (tests use small ones).
@@ -210,8 +240,24 @@ pub enum PreKind {
     SteamAsk,
     /// A question of the store that `prompts::LaunchEyes` has recognised and waited for.
     Store(Kind),
-    /// A store client that stays in front and no game comes (its update, a sign-in, something Hex does not know).
-    StoreStays,
+    /// A store client that stays in front so long and no game comes (its update, a sign-in, something Hex does not know).
+    StoreStays(Duration),
+}
+
+/// How long a client stays in front of a launch without a game, and of one whose program is up already: a small starter that waits for the
+/// client looks like a game that loads.
+const CLIENT_STAYS: Duration = Duration::from_secs(10);
+const CLIENT_STAYS_LOADING: Duration = Duration::from_secs(20);
+/// The same for a window that opened under the launch screen, where Windows did not give it the foreground.
+const CLIENT_UNDER: Duration = Duration::from_secs(20);
+const CLIENT_UNDER_LOADING: Duration = Duration::from_secs(40);
+
+/// So long the window of this client stays in front before it is taken for a question. `None`: never. Steam says in its log what it asks,
+/// so its window in front of one of its own games is none; the client of a publisher has to start after Steam first. `game`: a program of
+/// the game runs.
+pub fn client_stays(client: Source, steam_game: bool, game: bool) -> Option<Duration> {
+    let own = steam_game && client == Source::Steam;
+    (!own).then_some(if game || steam_game { CLIENT_STAYS_LOADING } else { CLIENT_STAYS })
 }
 
 impl PreKind {
@@ -221,7 +267,7 @@ impl PreKind {
             PreKind::Known => Duration::from_millis(400),
             PreKind::Generic | PreKind::SteamAsk => Duration::from_secs(2),
             PreKind::Store(_) => Duration::ZERO,
-            PreKind::StoreStays => Duration::from_secs(10),
+            PreKind::StoreStays(hold) => hold,
         }
     }
     /// The `launcher` event's reason, which picks the hint under the logo.
@@ -229,7 +275,7 @@ impl PreKind {
         match self {
             PreKind::SteamAsk => "steam",
             PreKind::Store(k) => k.name(),
-            PreKind::StoreStays => "store",
+            PreKind::StoreStays(_) => "store",
             PreKind::Known | PreKind::Generic => "game",
         }
     }
@@ -673,7 +719,13 @@ pub fn is_store_or_shell(name: &str) -> bool {
 }
 
 pub(crate) fn emit(app: &AppHandle, id: &str, phase: &'static str, reason: &'static str) {
-    let _ = app.emit(EVENT_STAGE, StageEvent { id: id.to_string(), phase, reason });
+    emit_of(app, id, phase, reason, None);
+}
+
+/// `client`: whose window it is about.
+fn emit_of(app: &AppHandle, id: &str, phase: &'static str, reason: &'static str, client: Option<Source>) {
+    let store = client.filter(|s| crate::prompts::source_of(id) != Some(*s)).map(Source::as_str);
+    let _ = app.emit(EVENT_STAGE, StageEvent { id: id.to_string(), phase, reason, store });
 }
 
 /// The window is off screen (selftest, e2e): the stage runs its logic but never moves the window.
@@ -967,6 +1019,8 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
     // the window above the screen is a question of the store (`LaunchEyes` knows when it is over)
     let mut up_store = false;
     let mut up_label = "";
+    // the store whose window that is, when it is a client's
+    let mut up_client = None;
     let mut unmin = Unminimize::default();
     let mut woken = None;
     loop {
@@ -1070,7 +1124,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     if up.is_none() && behind.is_none() {
                         cover_again(&app);
                     }
-                    emit(&app, &id, "launcher", if up.is_some() { up_label } else { "gone" });
+                    emit_of(&app, &id, "launcher", if up.is_some() { up_label } else { "gone" }, up_client.filter(|_| up.is_some()));
                 }
             }
             if asks_admin {
@@ -1081,6 +1135,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             // a window that wants the user before the game starts (a pre-launcher with its Play button, Steam's question
             // about the launch arguments): the launch screen makes way and waits below it as a backdrop
             let mut cand = None;
+            let mut cand_client = None;
             if kind != Fg::Ours && kind != Fg::Game {
                 let name = name_of(owner);
                 let geo = win::geometry(fg);
@@ -1089,11 +1144,23 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     cand = Some((fg, PreKind::SteamAsk));
                 }
                 // what Steam asks is known from its log; the others say nothing, so a window that stays is taken for a question
-                if cand.is_none() && steam.is_none() && pids.is_empty() && name.as_deref().is_some_and(is_store_client) {
-                    cand = Some((fg, PreKind::StoreStays));
+                if cand.is_none() && !pids.contains(&owner) {
+                    let client = eyes.client(owner).or_else(|| crate::prompts::source_of(&id).filter(|_| name.as_deref().is_some_and(is_store_client)));
+                    if let Some((s, hold)) = client.and_then(|s| Some((s, client_stays(s, steam.is_some(), !pids.is_empty())?))) {
+                        cand = Some((fg, PreKind::StoreStays(hold)));
+                        cand_client = Some(s);
+                    }
                 }
             }
-            let cand = seen.window.map(|(w, k)| (w as isize, PreKind::Store(k))).or(cand).or(known_last);
+            let mut cand = seen.window.map(|(w, k)| (w as isize, PreKind::Store(k))).or(cand).or(known_last);
+            // a client's window that never got the foreground, up under the launch screen for long
+            if cand.is_none() && kind == Fg::Ours {
+                let hold = if pids.is_empty() { CLIENT_UNDER } else { CLIENT_UNDER_LOADING };
+                if let Some((w, s)) = eyes.stays(Instant::now(), hold) {
+                    cand = Some((w as isize, PreKind::StoreStays(Duration::ZERO)));
+                    cand_client = Some(s);
+                }
+            }
             let up_shown = pre.up().is_some_and(|w| if up_store { eyes.still(w as u64) } else { win::shown(w) });
             match pre.step(Instant::now(), cand, up_shown, kind == Fg::Game || behind.is_some()) {
                 PreStep::Wait => {}
@@ -1106,8 +1173,9 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     cover.rest(Instant::now());
                     up_store = matches!(k, PreKind::Store(_));
                     up_label = k.label();
+                    up_client = cand_client.filter(|_| matches!(k, PreKind::StoreStays(_)));
                     ABOVE.store(w, Ordering::SeqCst);
-                    emit(&app, &id, "launcher", k.label());
+                    emit_of(&app, &id, "launcher", k.label(), up_client);
                     // screen right below it, then the window to the top of the normal windows (over a store window that may
                     // sit above it), then the screen below it again, so nothing else ends up between
                     step_down(&app, Some(w));
@@ -1118,7 +1186,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     step_down(&app, Some(w));
                     // the store's own question can be answered with the pad; a pre-launcher belongs to the game and is left alone
                     if !matches!(k, PreKind::Known | PreKind::Generic) && win::is_foreground(w) {
-                        if let Some(s) = crate::prompts::source_of(&id) {
+                        if let Some(s) = up_client.or_else(|| crate::prompts::source_of(&id)) {
                             crate::padmouse::allow(&app, s);
                         }
                     }
@@ -1182,7 +1250,8 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     emit(&app, &id, "back", reason);
                     // the store still wants something: the wait goes on in the launcher
                     if reason != "stopped" {
-                        crate::prompts::after_launch(&app, &id);
+                        let client = eyes.client(owner).filter(|_| kind != Fg::Ours);
+                        crate::prompts::after_launch(&app, &id, client);
                     }
                     return;
                 }
@@ -1229,8 +1298,9 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
         let (mut pre_at, mut pre_runs) = (Instant::now(), unnamed && !launch.prelauncher_pids(&id).is_empty());
         let mut rest = PageRest { app: &app, away: None };
         forget_bell();
+        let mut settled = false;
         let recover = loop {
-            play_pause();
+            play_pause(play_look(settled, handed_at.elapsed(), crate::background::activation_is_told()));
             if !live() {
                 return;
             }
@@ -1266,6 +1336,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             let (fg, owner) = win::foreground(&app);
             let kind = if fg == ours || fg == 0 || owner == me { Fg::Ours } else { Fg::Foreign };
             rest.look(kind == Fg::Ours, live);
+            settled = there && alive && kind == Fg::Foreign;
             // right after the hand-off a store client's window (the Riot Client) may sit over the game's window: the game's
             // window is brought to the front, once or twice in the first minute (`Front`), and nothing else is done
             if kind == Fg::Foreign && owner != front_owner.0 {
@@ -1404,7 +1475,12 @@ fn classify(
 pub fn classify_window(in_game: bool, name: Option<&str>, geometry: Option<Geometry>) -> Fg {
     let helper = name.is_some_and(is_helper_exe);
     if in_game {
-        return game_window_class(helper, geometry);
+        // Minecraft begins in 854 x 480, whatever the screen
+        let small = geometry.is_some_and(|(w, h, _)| w >= 800 && h >= 450) && name.is_some_and(hex_store::launch::is_java);
+        return match game_window_class(helper, geometry) {
+            Fg::Helper if small => Fg::MaybeGame,
+            k => k,
+        };
     }
     let full = geometry.is_none_or(|(_, _, cover)| cover >= 0.9);
     if full && name.is_some_and(|n| !is_store_or_shell(n)) && game_window_class(helper, geometry) == Fg::Game {
@@ -1868,12 +1944,31 @@ mod tests {
         came_forward();
         forget_bell();
         let from = Instant::now();
-        play_pause();
+        play_pause(PLAY_LOOK);
         assert!(from.elapsed() >= PLAY_LOOK, "the focus of the launch screen itself: {:?}", from.elapsed());
         came_forward();
         let from = Instant::now();
-        play_pause();
+        play_pause(Duration::from_secs(60));
         assert!(from.elapsed() >= SETTLE, "one window of the game made way for the next: {:?}", from.elapsed());
+        assert!(from.elapsed() < Duration::from_secs(20), "however long the pause: {:?}", from.elapsed());
+        window_came_forward();
+        let from = Instant::now();
+        play_pause(Duration::from_secs(60));
+        assert!(from.elapsed() >= SETTLE_WINDOW, "a game that makes its window anew: {:?}", from.elapsed());
+    }
+
+    #[test]
+    fn beside_a_game_that_plays_there_is_little_to_look_at() {
+        let hour = Duration::from_secs(3600);
+        assert_eq!(play_look(true, hour, true), PLAY_REST);
+        for (settled, since, told, why) in [
+            (false, hour, true, "its window is gone or minimised, or Hex is in front: the end may be near"),
+            (true, FRONT_PERIOD, true, "a store's window may still sit over it"),
+            (true, hour, false, "nobody tells when Hex comes to the front"),
+        ] {
+            assert_eq!(play_look(settled, since, told), PLAY_LOOK, "{why}");
+        }
+        assert!(FRONT_PERIOD >= RECOVER_PERIOD && FRONT_PERIOD >= UNMIN_PERIOD, "all of the first minute's work is over then");
     }
 
     #[test]
@@ -2110,6 +2205,34 @@ mod tests {
         assert_eq!(prelauncher_kind(false, Some("GameLaunchHelper.exe"), boxed, true), None, "another game's");
         assert_eq!(prelauncher_kind(true, Some("EasyAntiCheat_EOS.exe"), boxed, true), None);
         assert_eq!(classify_window(true, Some("gamelaunchhelper.exe"), Some((1920, 1080, 1.0))), Fg::Helper, "never the game");
+    }
+
+    #[test]
+    fn minecrafts_small_window_is_a_game_that_stays() {
+        const JAVA: &str = if cfg!(windows) { "javaw.exe" } else { "java" };
+        assert_eq!(classify_window(true, Some(JAVA), Some((870, 519, 0.21))), Fg::MaybeGame);
+        assert_eq!(classify_window(true, Some(JAVA), Some((500, 300, 0.07))), Fg::Helper, "a loader's note");
+        assert_eq!(classify_window(true, Some("game.exe"), Some((870, 519, 0.21))), Fg::Helper);
+        assert_eq!(classify_window(false, Some(JAVA), Some((870, 519, 0.21))), Fg::Foreign);
+    }
+
+    /// Rockstar's, EA's and the smaller clients were not known here, and a Steam game that starts through one of them kept its question covered.
+    #[test]
+    fn any_client_that_stays_in_front_gets_the_screen() {
+        let secs = |s| Some(Duration::from_secs(s));
+        assert_eq!(client_stays(Source::Rockstar, false, false), secs(10));
+        assert_eq!(client_stays(Source::Ea, true, false), secs(20));
+        assert_eq!(client_stays(Source::Rockstar, true, true), secs(20), "GTA's starter runs and waits for the launcher");
+        assert_eq!(client_stays(Source::Steam, true, false), None, "its questions come from its log");
+        assert_eq!(client_stays(Source::Steam, false, false), secs(10));
+        let (t0, k) = (Instant::now(), PreKind::StoreStays(Duration::from_secs(20)));
+        let mut p = Pre::new();
+        assert_eq!(p.step(at(t0, 0), Some((5, k)), false, false), PreStep::Wait);
+        assert_eq!(p.step(at(t0, 19_000), Some((5, k)), false, false), PreStep::Wait);
+        assert_eq!(p.step(at(t0, 20_000), Some((5, k)), false, false), PreStep::Lift(5, k));
+        // before the launch screen gives up on it
+        assert!([10, 20].iter().all(|s| Duration::from_secs(*s) < LIMITS.foreign));
+        assert_eq!(p.step(at(t0, 25_000), None, true, true), PreStep::Drop, "the game is there");
     }
 
     #[test]

@@ -9,11 +9,11 @@ add-on, which has the switch and says what it does, who made it and what it may 
 
 ## Contents
 
-0. [From nothing to a published add-on in ten minutes](#from-nothing-to-a-published-add-on-in-ten-minutes)
-1. [Your first add-on in ten minutes](#your-first-add-on-in-ten-minutes)
-   ([when something does not work](#when-something-does-not-work), [versions and compatibility](#versions-and-compatibility),
+0. [Your first add-on in five minutes](#your-first-add-on-in-five-minutes)
+1. [The next steps](#the-next-steps) ([templates](#templates), [try every answer](#try-every-answer), [samples](#samples),
+   [when something does not work](#when-something-does-not-work), [versions and compatibility](#versions-and-compatibility),
    [events](#events), [a store of your own](#a-store-of-your-own))
-2. [Package and manifest](#package-and-manifest)
+2. [Publish it](#publish-it), then the reference: [package and manifest](#package-and-manifest)
 3. [Permissions](#permissions)
 4. [Extension points](#extension-points)
 5. [The `hex` API](#the-hex-api)
@@ -31,144 +31,25 @@ add-on, which has the switch and says what it does, who made it and what it may 
 17. [Testing](#testing)
 18. [Planned](#planned)
 
-## From nothing to a published add-on in ten minutes
-
-You need Hex Launcher, a text editor and a GitHub account (any web space with https does as well). The tool `hex-addon` is one command; it is
-built once, which takes a few minutes with [Rust](https://rustup.rs):
-
-```
-cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
-```
-
-Everything it does except `test` can also be done inside Hex, in Settings > Add-ons > For developers.
-
-1. **Your key, once in your life as an author.**
-
-   ```
-   hex-addon key new
-   ```
-
-   It prints where the key file is and its short form, five groups of four characters. **Copy the file to a second safe place now.** Whoever
-   has it can sign as you; without it nobody, you included, can update your add-ons.
-
-2. **The add-on.** One folder for the repository, in it one for the add-on:
-
-   ```
-   mkdir hello
-   cd hello
-   hex-addon new addon --name "Hello" --id io.github.yourname.hello --author "Your Name"
-   ```
-
-   Take your GitHub name for `yourname`, in small letters. The `id` is for ever: a new `id` is a new add-on.
-
-3. **See it.** In Hex: Settings > Add-ons > For developers, switch the developer mode on, "Run from a folder…", choose `hello/addon`, then
-   "Allow and turn on". The row is on Home under the last tile. Change a title in `addon/main.js` and save: the row changes at once.
-
-4. **Say where updates are.** Add two lines to `addon/hexaddon.json`, and make the version `1.0.0`:
-
-   ```json
-   "version": "1.0.0",
-   "updateUrl": "https://yourname.github.io/hello/update.json",
-   "whatsNew": "The first version",
-   ```
-
-5. **Look for mistakes and try every answer.**
-
-   ```
-   hex-addon check addon
-   hex-addon test addon
-   ```
-
-   `test` needs [Node.js](https://nodejs.org) 22 or newer. It runs your script in the sandbox script of Hex and asks for everything the
-   manifest promises. It is there for your own code: outside Hex nothing walls that code off from your computer.
-
-6. **Sign and pack.**
-
-   ```
-   hex-addon pack addon --out docs
-   ```
-
-   It is tested once more first, as above; if that fails, nothing is packed. In `docs` are now the package, its `.sha256` and `update.json`.
-
-7. **Publish.** Make a public repository called `hello` on GitHub, and then:
-
-   ```
-   git init -b main
-   git add .
-   git commit -m "Hello 1.0.0"
-   git remote add origin https://github.com/yourname/hello.git
-   git push -u origin main
-   ```
-
-   On GitHub: Settings > Pages > "Deploy from a branch", branch `main`, folder `/docs`. After a minute
-   `https://yourname.github.io/hello/update.json` opens in the browser. Give people the link to the `.hexaddon` file next to it: they install
-   it with Settings > Add-ons > "Install from a file…".
-
-**The next version:** change the code, raise `version`, write what is new into `whatsNew`, `hex-addon pack addon --out docs`, commit, push. Hex
-offers it to everybody who has the add-on within a day.
-
-Two things about GitHub: files under **Releases** cannot be the update address, because GitHub sends every download on to another host and Hex
-does not follow there. And with a domain of your own for Pages, write that domain into `updateUrl`, not `github.io`.
-
-### Let GitHub do it
-
-With this file as `.github/workflows/publish.yml` a pushed tag is checked, signed and published. Put the text of your key file into the
-repository secret `HEX_ADDON_KEY` (Settings > Secrets and variables > Actions), and set Settings > Pages > Source to "GitHub Actions".
-A key that lies with GitHub is as safe as your GitHub account; the way by hand above never gives it away.
-
-```yaml
-name: publish
-on:
-  push:
-    tags: ['v*']
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    environment: github-pages
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      # whoever can change this tool gets your key: add --rev <commit> to build exactly the one you looked at
-      - run: cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
-      # only this step sees the key, and nothing of the add-on has run before it. Beside this key pack does not test
-      - run: hex-addon pack addon --out site
-        env:
-          HEX_ADDON_KEY: ${{ secrets.HEX_ADDON_KEY }}
-      # runs the add-on's code: a mistake stops here, before anything is published
-      - run: hex-addon test addon
-      - run: hex-addon verify site/*.hexaddon
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - uses: actions/deploy-pages@v4
-```
-## Your first add-on in ten minutes
+## Your first add-on in five minutes
 
 You need Hex Launcher and a text editor. No build step, no packages, no account.
 
-1. **Switch developer mode on.** Settings > Add-ons > For developers > Developer mode. It is off by default, and switching it off again
-   also stops every add-on that runs from a folder.
-2. **Create the add-on.** "New add-on…" on the same page: type a name, then the full path of a new or empty folder, for example `D:\addons\hello`. Hex
-   writes a working example there and connects it.
-3. **Allow it.** The add-on's page opens. "Allow and turn on" grants what the manifest asks for, here one row on Home. Permissions work
-   in developer mode exactly as they do for everybody.
-4. **Look at it.** On Home go to the last tile (Library) and press Down, or click the arrow that opens the rows. For everybody else the row is
-   off until they turn it on in Settings > Look > Home.
-5. **Change it.** Open `main.js`, change a title, save. In under a second Hex says it restarted the add-on, and the row is new. No version
-   bump and no reinstall. If Hex refuses the new files (a mistake in the manifest, a file type that is not allowed), it says why and the last good
-   version keeps running. A mistake inside the script is not seen at that point: the script does not start, and the Log says where.
-   Files are not looked at while the window is hidden or a game is in front.
-6. **See what it does.** For developers > the add-on > Log shows `hex.log.*`, `console.*`, errors with the line in your file, and how
-   many rows, library games and store games Hex dropped from your answers.
-7. **Share it.** "Check" lists mistakes and how to fix them. "Make a .hexaddon file" writes `<id>-<version>.hexaddon` and its `.sha256` into
-   `<your folder>-release` next to your folder, signed when you have an author's signature (the row on the same page). Change `id` and `author` in the manifest first: `dev.example...` is a placeholder. With a new `id` it is another add-on for
-   Hex: use "Run from a folder…" again, and "Remove from Hex" for the old one.
+1. **Settings > Add-ons > For developers:** switch the developer mode on. (Off again, it stops every add-on that runs from a folder.)
+2. **"New add-on…":** a name, then the full path of a new or empty folder, for example `D:\addons\hello`. Hex writes a working example there and
+   connects it.
+3. **"Allow and turn on"** on the page that opens. Permissions work in developer mode exactly as they do for everybody.
+4. **Look at it.** On Home go to the last tile (Library) and press Down, or click the arrow that opens the rows.
+5. **Change it.** Open `main.js`, change a title, save. In under a second Hex says it restarted the add-on, and the row is new.
+
+That is the whole cycle: save and look. Two more rows on the add-on's page for developers help when the result is not what you meant:
+
+* **Log**: what the script writes with `hex.log.*` or `console.*`, every error with its line, every call Hex refused, and **every piece of your answers that Hex
+  did not take, with the reason**: `home.section: entry 2 (my game): id is "my game": use letters, digits, . _ : and -, up to 64 of them`.
+* **Check**: every mistake in the files, with the line and how to repair it.
+
+If Hex refuses the files you saved (a mistake in the manifest, a file type that is not allowed), it says why and the last good version keeps running.
+Files are not looked at while the window is hidden or a game is in front.
 
 What is in the folder:
 
@@ -177,11 +58,85 @@ What is in the folder:
 | `hexaddon.json` | the manifest: who you are, what you add, what you ask for |
 | `main.js` | your code; the one global is `hex` |
 | `hexaddon.d.ts`, `jsconfig.json`, `hexaddon.schema.json` | completion and checks in editors such as VS Code. Never packed. |
+| `hexaddon.test.json` | in some templates: what `hex-addon test` makes up. Never packed. |
 
-The same files are in [`sdk/`](../sdk). Samples to copy from, in [`examples/addons/`](../examples/addons):
+## The next steps
+
+`hex-addon` is a command line tool for the same things and a few more. It is built once, which takes a few minutes with [Rust](https://rustup.rs):
+
+```
+cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
+```
+
+### Templates
+
+```
+hex-addon new my-store --template store
+```
+
+| template | |
+|---|---|
+| **row** | a row on Home; also what "New add-on…" in Hex writes |
+| **panel** | a block with buttons in "Manage game", which remembers what you pressed |
+| **action** | an item in "Manage game" that opens a page, and a button in Settings that starts a game |
+| **store** | a store on a web service: library, install, progress, cancel, uninstall, a setting for the access key |
+| **task** | looks something up every hour and tells what is new |
+| **theme** | seven colours, no script |
+
+Each of them passes `check`, `test` and `pack` as it is. Connect the folder with "Run from a folder…" on the page For developers.
+
+### Try every answer
+
+```
+hex-addon test my-store
+```
+
+It needs [Node.js](https://nodejs.org) 22 or newer. Your script runs in the sandbox script of Hex, and the gate, the limits and the checks behind it are the code of
+Hex itself. `test` asks once for everything the manifest promises, presses your buttons, delivers your events, and shows **what Hex makes of each answer**:
+
+```
+  answered  store.library (main): 2 games: Stone Garden, River Run
+  answered  store.install (river): done, and no message
+              river: downloading 25 %
+  error     store.library: entry 3: it has no title; Hex does not know "name" here. Did you mean title?
+```
+
+A mistake is an `error` and the tool ends with 1; what may be meant is a `warning`.
+
+**The user, the library and the web are made up.** `hexaddon.test.json` next to the manifest says what they are; every part of it may be left out:
+
+```json
+{
+  "settings": { "token": "test" },
+  "games": [{ "id": "steam:620", "title": "Portal 2", "installed": true, "lastPlayed": 1790000000 }],
+  "web": {
+    "/games": { "games": [{ "id": "a", "name": "A" }] },
+    "POST /install": {},
+    "/games/b": { "status": 404, "body": "" },
+    "/down": null,
+    "/downloads": { "inTurn": [{ "state": "downloading" }, { "state": "done" }] }
+  }
+}
+```
+
+A key of `web` is a part of the address, and the longest one that fits wins; `GET ` or `POST ` in front takes only that method. The value is the answer, as JSON or
+as text. `{ "status", "body" }` is another status, `null` a site that does not answer, `{ "inTurn": [...] }` one answer after the other, the last one stays.
+Without `web` every page answers `{}`, which is what "nothing found" looks like.
+
+* `--set token=abc` sets a setting for one run, `--web <file.json>` adds pages from another file, `--lang de` asks in another language.
+* `--online` asks the real web, as Hex would. The actions of a store that change something (install, update, move, uninstall) are then left out: they would really
+  happen.
+* An add-on that asks the web is tried a second time without any network. If it fails then, that is a warning.
+
+The code runs on your computer, outside the walls of Hex: test your own add-ons with it, not somebody else's.
+
+### Samples
+
+In [`examples/addons/`](../examples/addons). To try one, copy it out of the repository and use "Run from a folder…".
 
 | sample | shows |
 |---|---|
+| `game-news` | **the one to read first**: a background task, notifications, an item in "Manage game", a command, a setting, two languages, a public web service, and what to do without a network |
 | `forgotten-games` | a Home row from the library, a setting, an event |
 | `short-games` | a Home row with two settings and its texts in three languages |
 | `game-facts` | facts about a game from the web (Wikidata) in a panel: a slow or silent site, a cache, few requests |
@@ -190,8 +145,6 @@ The same files are in [`sdk/`](../sdk). Samples to copy from, in [`examples/addo
 | `mock-store` | a store backend with simulated downloads: install, drive choice, pause, cancel, move, update, uninstall |
 | `random-game` | a Home row written for API 1 |
 | `ea-fix` | replacing a built-in integration |
-
-To try one, copy it out of the repository and use "Run from a folder…".
 
 ### When something does not work
 
@@ -202,10 +155,11 @@ To try one, copy it out of the repository and use "Run from a folder…".
 | `... is not granted by the user` | the user has not allowed it. `hex.permissions.has(name)` tells without failing. |
 | `needs "apiVersion": 2` | the manifest says 1 and asks for a permission that came with API 2 |
 | The row is not on Home | an installed add-on's row is off until the user turns it on in Settings > Look > Home |
-| A tile is missing | Log says how many entries were dropped and shows one. Usually an `id` with spaces or used twice, no `title`, or more than 30 tiles. A library game is also dropped when Hex does not open its `launch`; a tile stays and only loses it. |
+| A tile, a game, a picture or a part of a panel is missing | the Log says which one and why, once for each new mistake. Usually an `id` with spaces or used twice, no `title`, a picture from the web, or more than 30 tiles. A library game is also dropped when Hex does not open its `launch`; a tile stays and only loses it. |
 | "Hex did not open this link" (Hex не открыл эту ссылку) | the `launch` is a store link that does more than show a page, see [Links and programs](#links-and-programs) |
 | `api_version` | a call that came with API 2, and the manifest says 1. Write `"apiVersion": 2`. |
-| `rate_limited` | too many calls, see [Sandbox and limits](#sandbox-and-limits). Load a list once, not per game. |
+| `rate_limited` | too many calls; the message says how many are allowed, see [Sandbox and limits](#sandbox-and-limits). Load a list once, not per game. |
+| `there is no handler '...'` | a name Hex does not ask for; the message lists those it does |
 | `... is not listed in "contributes.events"` | declare the event in the manifest |
 | The add-on switched itself off | three crashes or timeouts in ten minutes. An error your handler throws is not one: that answer is missing and the reason is in the Log. Not in developer mode for a connected folder: there you only get the message. |
 
@@ -343,6 +297,106 @@ macOS and `~/.local/share/hex-launcher/addons` (or under `$XDG_DATA_HOME`) on Li
 program. Hex looks into it when it starts and when Settings > Add-ons is opened. A new add-on starts **off** with nothing granted: open it,
 review the permissions, "Allow and turn on".
 
+## Publish it
+
+You need the tool `hex-addon` ([above](#the-next-steps)) and a GitHub account; any web space with https does as well. All but `test` can also be done inside
+Hex, on the page of the add-on under For developers: "Make a .hexaddon file" writes the same files into `<your folder>-release`.
+
+1. **Your key, once in your life as an author.**
+
+   ```
+   hex-addon key new
+   ```
+
+   It prints where the key file is and its short form, five groups of four characters. **Copy the file to a second safe place now.** Whoever
+   has it can sign as you; without it nobody, you included, can update your add-ons.
+
+2. **The add-on.** One folder for the repository, in it one for the add-on. Yours, or a new one:
+
+   ```
+   mkdir hello
+   cd hello
+   hex-addon new addon --name "Hello" --id io.github.yourname.hello --author "Your Name"
+   ```
+
+   Take your GitHub name for `yourname`, in small letters. The `id` is for ever: a new `id` is a new add-on, and `dev.example...` from the template is a
+   placeholder. After you changed it, use "Run from a folder…" again, and "Remove from Hex" for the old one.
+
+3. **Say where updates are.** Add two lines to `addon/hexaddon.json`, and make the version `1.0.0`:
+
+   ```json
+   "version": "1.0.0",
+   "updateUrl": "https://yourname.github.io/hello/update.json",
+   "whatsNew": "The first version",
+   ```
+
+4. **Check, test, sign and pack**, all in one.
+
+   ```
+   hex-addon pack addon --out docs
+   ```
+
+   A mistake in the files or in an answer is shown, and then nothing is packed. In `docs` are now the package, its `.sha256` and `update.json`.
+
+5. **Publish.** Make a public repository called `hello` on GitHub, and then:
+
+   ```
+   git init -b main
+   git add .
+   git commit -m "Hello 1.0.0"
+   git remote add origin https://github.com/yourname/hello.git
+   git push -u origin main
+   ```
+
+   On GitHub: Settings > Pages > "Deploy from a branch", branch `main`, folder `/docs`. After a minute
+   `https://yourname.github.io/hello/update.json` opens in the browser. Give people the link to the `.hexaddon` file next to it: they install
+   it with Settings > Add-ons > "Install from a file…".
+
+**The next version:** change the code, raise `version`, write what is new into `whatsNew`, `hex-addon pack addon --out docs`, commit, push. Hex
+offers it to everybody who has the add-on within a day.
+
+Two things about GitHub: files under **Releases** cannot be the update address, because GitHub sends every download on to another host and Hex
+does not follow there. And with a domain of your own for Pages, write that domain into `updateUrl`, not `github.io`.
+
+### Let GitHub do it
+
+With this file as `.github/workflows/publish.yml` a pushed tag is checked, signed and published. Put the text of your key file into the
+repository secret `HEX_ADDON_KEY` (Settings > Secrets and variables > Actions), and set Settings > Pages > Source to "GitHub Actions".
+A key that lies with GitHub is as safe as your GitHub account; the way by hand above never gives it away.
+
+```yaml
+name: publish
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # whoever can change this tool gets your key: add --rev <commit> to build exactly the one you looked at
+      - run: cargo install --locked --git https://github.com/HexArchy/hex-launcher hex-addon-cli
+      # only this step sees the key, and nothing of the add-on has run before it. Beside this key pack does not test
+      - run: hex-addon pack addon --out site
+        env:
+          HEX_ADDON_KEY: ${{ secrets.HEX_ADDON_KEY }}
+      # runs the add-on's code: a mistake stops here, before anything is published
+      - run: hex-addon test addon
+      - run: hex-addon verify site/*.hexaddon
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+```
+
 ## Package and manifest
 
 A package is a **folder** or a **`.hexaddon` file** (a zip with `hexaddon.json` at the top; a single top-level folder is accepted).
@@ -448,7 +502,7 @@ Hex asks when it starts, after a change of the add-on, its settings or its permi
 * `launch`: what opens when the user presses the tile: `{ url }`, or with `launch.exe` `{ exe, args }`. See [Links and programs](#links-and-programs).
 * `game`: the id of a real library game (needs `games.read`). Hex then shows that game with its own art and behaviour.
   The rule for `id` applies here too, so a game whose Hex id has other characters (a game in a CrossOver bottle has `/`) cannot be named.
-* Without `launch` and `game`, activating the tile calls the handler `tile.activate` with `{ section, item }`. It may answer
+* Without `launch` and `game`, activating the tile calls the handler `tile.activate` with `{ section, item, lang }`. It may answer
   `{ toast: 'text' }`, `{ launch: { url } }` or `{ play: '<library game id>' }` (needs `games.read`).
 
 ### Links and programs
@@ -506,7 +560,7 @@ plain string is refused).
 
 `contributes.gameActions: [{ "id": "notes", "title": "..." }]`, permission `game.actions`, handler `game.action`.
 
-One row per action in "Manage game" > Add-ons, with the add-on's name under it. Input `{ action, game }`; `game` is `{ id, title, source,
+One row per action in "Manage game" > Add-ons, with the add-on's name under it. Input `{ action, game, lang }`; `game` is `{ id, title, source,
 installed }` with `games.read`, otherwise only `{ id }`. Answer: `{ toast }`, `{ launch }`, `{ play }` as above, or nothing.
 
 ### Library sources
@@ -715,6 +769,8 @@ Hex draws the tree with its own rows (text only, no markup, no CSS). `image` and
 `tone` is only less quiet than one without, and the `tone` of a badge changes nothing. A `button` calls the same handler again with `{
 action: id }` and the new tree replaces the old one.
 
+When the editor marks a list you built with `map`, say what it is: `/** @type {HexNode[]} */ const buttons = names.map((n) => ({ type: 'button', id: n, label: n }));`.
+
 ### Localisation
 
 `contributes.locales` maps a language to a JSON file of flat `"key": "text"` pairs (up to 8 languages, 300 keys, 400 characters per text, 64
@@ -786,6 +842,7 @@ in a translation, no English, a language Hex does not speak. These are warnings,
   damaged at start, the backup is taken and Hex says the previous copy is back. Without a usable backup Hex says that the choices are lost:
   every add-on is off and nothing is granted. The damaged file is kept in both cases, as `state.json.corrupt` (`.corrupt-2` and so on when there
   is one already). A file another program holds open is tried again, not taken for a damaged one. If saving fails, Hex says so.
+  The storage of each add-on is kept the same way, with its last good copy in `<file>.bak`; a `set` that cannot be saved fails and changes nothing.
 
 ## Installing and updating
 
@@ -962,16 +1019,16 @@ the entry out, raise `serial` and sign. Whoever takes over the key of the catalo
 
 ## The tool hex-addon
 
-The same rules as in Hex: it is the same code. `hex-addon --help` lists all of it.
+The same rules as in Hex: it is the same code. `hex-addon --help` lists all of it. In the folder of an add-on, `check`, `test` and `pack` need no `<folder>`.
 
 | command | |
 |---|---|
-| `new <folder> [--name] [--id] [--author] [--theme]` | an add-on from the template: a row, or a theme |
-| `check <folder>` | the mistakes Hex would find, and how to repair them |
-| `test <folder> [--lang <language>] [--web <answers.json>]` | runs it in the sandbox script of Hex (Node.js 22 or newer), see below |
+| `new <folder> [--template] [--name] [--id] [--author]` | an add-on that works at once, see [Templates](#templates) |
+| `check [<folder>]` | the mistakes Hex would find, as `file:line`, and how to repair them |
+| `test [<folder>] [--set <key>=<value>] [--lang <language>] [--web <answers.json>] [--online]` | see [Try every answer](#try-every-answer) |
 | `key new`, `key show` | your key; its public part and short form |
 | `key handover <folder> --to <public key>` | see [Another key](#another-key) |
-| `pack <folder> [--out <folder>] [--unsigned] [--web <answers.json>] [--no-test]` | tests it, then makes package, `.sha256` and update file, by default in `<folder>-release` |
+| `pack [<folder>] [--out <folder>] [--unsigned] [--no-test]` | tests it, then makes package, `.sha256` and update file, by default in `<folder>-release` |
 | `sign <file.hexaddon>` | signs a finished package |
 | `verify <file or folder>` | whose it is, and whether every file is as it was signed |
 | `catalog check`, `catalog stop`, `catalog sign` | for whoever runs a catalogue |
@@ -979,15 +1036,6 @@ The same rules as in Hex: it is the same code. `hex-addon --help` lists all of i
 The key is looked for in `--key <file>`, then in the variable `HEX_ADDON_KEY` (the text of the file), then in `.hex-addon/author.key` in your
 home folder. `pack` and `check` refuse a folder that holds a private key. It ends with 0 when all is well, 1 when it found something, 2 when it could not work.
 
-**What `test` does.** It asks once for everything the manifest promises, with a library of three games, prints what the script writes to
-`hex.log`, and refuses what Hex would refuse: a missing permission, a host that is not declared, too many calls. **The web is made up:** every
-page answers `{}`, so by itself it tries only "nothing found". Give it answers of your own, by a part of the address:
-
-```json
-{ "/search": { "hits": [1, 2] }, "/game/1": { "status": 404, "body": "" }, "/game/2": null }
-```
-
-`null` is a site that does not answer. An add-on with a `net:` permission is asked a second time without any network; if it fails then, that is a warning.
 `check` reads the script as text only: a mistake in the JavaScript itself is found by `test`, with its line. So `pack` runs `test` first when the add-on has
 a script, and packs nothing when it fails; `--no-test` leaves it out. Without Node.js it says so and packs. With the key in `HEX_ADDON_KEY` it runs
 nothing of the add-on, because that code could read the key: give `test` a step of its own, as in the workflow above.
@@ -1027,9 +1075,8 @@ Not available yet. A manifest that asks for one of the first three is refused, n
 * `cargo test -p hex-addons`: manifest validation, permission gating, the message API (storage, notify, fetch rules), quotas, rate limits,
   strikes, themes, settings schema, package safety (zip-slip, native code, sizes), signatures, updates and the catalogue, and that the bundled
   examples are valid. `src/attacks.rs` holds one test per attack: rollback, swapped keys, zip tricks, odd names, two packages with one id, a
-  catalogue or an update host taken over, a stolen key, a stop list that is old, forged or gone. `cargo test -p hex-addon-cli` runs the tool. `src/sync.rs` compares this guide, `hexaddon.d.ts` and the schema with the code: names, permissions, codes, limits.
-* `npm test`: every sample and the template run in the real sandbox script (`tests/js/addonruntime.test.mjs`, without a browser) and answer
-  what their manifest promises; the schema judges the same manifests as Hex (`tests/js/addonsdk.test.mjs`).
+  catalogue or an update host taken over, a stolen key, a stop list that is old, forged or gone. `cargo test -p hex-addon-cli` runs the tool, and with it every sample and every template: each has to answer all it promises without a warning (Node.js needed). `src/sync.rs` compares this guide, `hexaddon.d.ts` and the schema with the code: names, permissions, codes, limits.
+* `npm test`: the real sandbox script against scripts that misbehave (`tests/js/addonruntime.test.mjs`, without a browser); the schema judges the same manifests as Hex (`tests/js/addonsdk.test.mjs`).
 * UI (in `crates/hex-app`): `ui/mock.js` mirrors the `addons_*` commands (`ui/mockaddons.js`) with four sample
   add-ons; design flags `#noaddons` (empty list), `#addonslow` (an add-on that never answers), `#addondev` (developer mode with the practice
   store) and `#addonbroken` (a folder Hex cannot read), `&aupd` (updates wait), `&acat` / `&acat=lost` (a catalogue, one that does not open), `&aother` / `&aolder` (the

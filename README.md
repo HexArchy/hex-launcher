@@ -312,6 +312,7 @@ Free and open source under the [GNU GPL v3](LICENSE): use, study, change and sha
 **Addons** may use any license, commercial too ([ADDONS-EXCEPTION.md](ADDONS-EXCEPTION.md)).
 The name "Hex Launcher" and the logo are trademarks and not part of the GPL: forks are welcome under their own name ([TRADEMARKS.md](TRADEMARKS.md)).
 Third-party licenses and Real-ESRGAN: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Store logos are from [Simple Icons](https://simpleicons.org) (CC0).
+Facts about games are fetched on your computer and are not part of the program: Wikidata (CC0 1.0), Wikipedia (CC BY-SA 4.0), PCGamingWiki (CC BY-NC-SA 3.0).
 Game and store names, covers and backgrounds in screenshots belong to their owners; the program ships none of them, they come from your computer or the stores.
 CrossOver is a trademark of CodeWeavers; Hex Launcher is not affiliated with it, Whisky, Valve or any store.
 

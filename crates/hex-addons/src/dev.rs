@@ -5,6 +5,7 @@
 //! the new manifest still declares them; a new permission starts ungranted like anywhere else.
 
 use crate::author::{self, Packed};
+use crate::explain::Around;
 use crate::host::{AddonHost, InstallOutcome};
 use crate::lint::{self, Report};
 use crate::logs::Line;
@@ -74,6 +75,7 @@ impl AddonHost {
             }
             Self::prune_overrides(&mut g, None);
             g.logs.clear_all();
+            g.explained.clear();
         }
         self.save(&mut g);
     }
@@ -124,6 +126,7 @@ impl AddonHost {
         });
         let mut g = self.lock();
         g.strikes.remove(id);
+        Self::explain_again(&mut g, id);
         match done {
             Ok(o) => {
                 g.logs.push(id, "info", "hex", "reloaded");
@@ -184,7 +187,7 @@ impl AddonHost {
         if self.info(&id).is_some() {
             return Err(format!("{id} is already installed: choose another name"));
         }
-        author::create_project(dir, name, &id, None, false)?;
+        author::create_project(dir, name, &id, None, "row")?;
         self.dev_link(dir)
     }
 
@@ -198,12 +201,40 @@ impl AddonHost {
         }
     }
 
+    /// In developer mode: writes down what of an answer Hex drops, and why. The same notes twice in a row are written once.
+    pub(crate) fn explained(&self, id: &str, asked: &str, notes: impl FnOnce(&Around) -> Vec<String>) {
+        let (policy, games_read) = {
+            let g = self.lock();
+            if !g.state.dev_mode || !g.addons.contains_key(id) {
+                return;
+            }
+            (Self::policy(&g, id), Self::may_play(&g, id))
+        };
+        let dir = self.root().join(id);
+        let notes = notes(&Around { policy: &policy, games_read, has_file: &|p| package::file_in(&dir, p, package::MAX_FILE).is_some() });
+        let mut g = self.lock();
+        if g.explained.get(&format!("{id}/{asked}")).is_some_and(|old| *old == notes) {
+            return;
+        }
+        for n in &notes {
+            g.logs.push(id, "warn", "hex", &format!("{asked}: {n}"));
+        }
+        g.explained.insert(format!("{id}/{asked}"), notes);
+    }
+
+    /// The next notes about this add-on are new ones, whatever they say.
+    fn explain_again(g: &mut crate::host::Inner, id: &str) {
+        g.explained.retain(|k, _| k.split('/').next() != Some(id));
+    }
+
     pub fn dev_log(&self, id: &str, after: u64) -> Vec<Line> {
         self.lock().logs.since(id, after)
     }
 
     pub fn dev_log_clear(&self, id: &str) {
-        self.lock().logs.clear(id);
+        let mut g = self.lock();
+        g.logs.clear(id);
+        Self::explain_again(&mut g, id);
     }
 }
 
@@ -301,6 +332,32 @@ mod tests {
         // crashes of a linked addon are told, not punished
         assert!((0..5).all(|i| !e.host.strike(ID, "boom", i)));
         assert!(e.host.dev_log(ID, 0).iter().any(|l| l.level == "error" && l.text == "boom"));
+    }
+
+    #[test]
+    fn the_log_says_what_was_dropped_and_why_once() {
+        let e = env("dropped");
+        e.host.set_dev_mode(true);
+        let dir = write(&e, json!(["store.provider", "events.games"]), "1");
+        e.host.dev_link(&dir).unwrap();
+        e.host.grant_all(ID).unwrap();
+        e.host.set_enabled(ID, true).unwrap();
+        let notes = |e: &Env| e.host.dev_log(ID, 0).into_iter().filter(|l| l.text.contains("store.downloads")).map(|l| l.text).collect::<Vec<_>>();
+        let ask = |e: &Env, state: &str| e.host.store_answer(ID, "s", "downloads", &json!([{ "game": "a", "state": state }])).unwrap();
+        for _ in 0..5 {
+            assert_eq!(ask(&e, "running"), json!([]));
+        }
+        assert_eq!(notes(&e).len(), 1, "asked every second, said once");
+        assert!(notes(&e)[0].contains("state is \"running\": one of queued"), "{:?}", notes(&e));
+        ask(&e, "queued");
+        ask(&e, "running");
+        assert_eq!(notes(&e).len(), 2, "it was well in between");
+        e.host.dev_log_clear(ID);
+        ask(&e, "running");
+        assert_eq!(notes(&e).len(), 1, "an emptied log is told again");
+        // an ordinary user has no log, and no work is done for one
+        e.host.set_dev_mode(false);
+        assert!(e.host.dev_log(ID, 0).is_empty());
     }
 
     #[test]

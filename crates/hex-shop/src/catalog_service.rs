@@ -322,11 +322,7 @@ impl ShopService {
 
     pub fn set_ignored(&self, key: &str, on: bool) -> Result<(), String> {
         steam_app_id(key).ok_or("only steam:<appid> can be hidden")?;
-        let mut w = self.lock();
-        if w.set_ignored(key, on) {
-            self.save(&w);
-        }
-        Ok(())
+        self.change(|w| w.set_ignored(key, on)).map(drop)
     }
 
     pub fn ignored(&self) -> Vec<String> {

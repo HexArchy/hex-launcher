@@ -1,0 +1,20 @@
+{
+  "settings": { "token": "test" },
+  "web": {
+    "/games": {
+      "games": [
+        { "id": "stone", "name": "Stone Garden", "version": "1.2", "bytes": 2100000000, "installed": true },
+        { "id": "river", "name": "River Run", "version": "1.0", "bytes": 800000000, "installed": false }
+      ]
+    },
+    "/downloads": {
+      "inTurn": [
+        { "downloads": [{ "game": "river", "state": "downloading", "done": 200000000, "total": 800000000, "speed": 9000000 }] },
+        { "downloads": [] }
+      ]
+    },
+    "POST /install": {},
+    "POST /cancel": {},
+    "POST /uninstall": {}
+  }
+}

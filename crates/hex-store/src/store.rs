@@ -16,6 +16,9 @@ pub mod captures;
 /// A child module: it works on the store's private library file.
 #[path = "copies.rs"]
 pub mod copies;
+/// A child module: it works on the store's private library file.
+#[path = "installs.rs"]
+mod installs;
 #[path = "playrows.rs"]
 pub mod playrows;
 #[path = "useredits.rs"]
@@ -267,6 +270,8 @@ struct LibraryFile {
     smart_collections: serde_json::Value,
     /// Unix time a game id was first seen (0 = was there before tracking began or came with a new launcher/account: not "new").
     first_seen: BTreeMap<String, i64>,
+    /// When each installed game was installed (see `installs`).
+    installs: BTreeMap<String, installs::Install>,
     /// Launcher -> [`SCAN_RULES`] of its last good scan. Only about this PC, so neither synced nor in a backup.
     scan_rules: BTreeMap<String, u32>,
     /// How each game added by hand starts (`custom:<id>` -> file or link). The game record itself lives in `scanned`.
@@ -542,10 +547,16 @@ impl Store {
     }
 
     pub fn open(paths: Paths) -> Result<Store, StoreError> {
-        let (lib, w1) = persist::read_json_or_backup::<LibraryFile>(&paths.library())?;
+        persist::tidy_leftovers(&paths.root);
+        let (lib, w1) = persist::read_json_all_ways::<LibraryFile>(&paths.library())?;
         let (settings, w2) = persist::read_json_or_backup::<SettingsFile>(&paths.settings())?;
         let settings_doubtful = settings.is_none() || w2.is_some();
-        let lib = lib.unwrap_or_default().with_later();
+        let mut lib = lib.unwrap_or_default().with_later();
+        let mended = w1.as_ref().is_some_and(|w| w.starts_with("mended"));
+        if mended {
+            // what was left out was not taken back by the user: sync fills it in again from the other PCs
+            lib.extra.remove(crate::libsync::REV);
+        }
         let checks = persist::read_json::<CoverCheckFile>(&paths.cover_checks()).ok().flatten().unwrap_or_default();
         let had_setup_key = std::fs::read_to_string(paths.settings()).map(|t| t.contains("\"setupDone\"") || t.contains("\"onboarded\"")).unwrap_or(false);
         let mut settings = settings.map(|f| settings_from_disk(f.settings).clamped());
@@ -560,7 +571,7 @@ impl Store {
         let measured = crate::diskuse::SizeCache::load(&paths.disk_sizes()).games;
         let bell: Arc<Bell> = Arc::default();
         let out = LibraryOut { path: paths.library(), bell: bell.clone(), turn: Mutex::new(()), made: AtomicU64::new(0), saved: AtomicU64::new(0) };
-        Ok(Store {
+        let s = Store {
             paths,
             lib,
             images,
@@ -579,7 +590,12 @@ impl Store {
             changes: AtomicU64::new(0),
             view: View::All,
             last_batch: None,
-        })
+        };
+        if mended {
+            // without that number also at the next start, whatever happens in this one
+            let _ = s.write_library();
+        }
+        Ok(s)
     }
 
     pub fn paths(&self) -> &Paths {
@@ -937,6 +953,7 @@ impl Store {
         }
         g.square = self.lib.art.get(id).and_then(|a| a.square.clone());
         g.added_at = self.lib.first_seen.get(id).copied().filter(|t| *t > 0);
+        g.installed_at = self.installed_at(id).filter(|_| g.installed);
         Some(g)
     }
 
@@ -1206,6 +1223,7 @@ impl Store {
     /// Apply scan results. A source that failed keeps its previous games. Persists.
     pub fn apply_scan(&mut self, reports: Vec<ScanReport>) -> Result<(), StoreError> {
         self.rev += 1;
+        self.settle_installs();
         let mut fresh: Vec<String> = Vec::new();
         // most scans find what the last one found: then there is nothing to write
         let mut changed = false;
@@ -1247,6 +1265,7 @@ impl Store {
         self.drop_second_reports();
         let seen = self.lib.first_seen.len();
         self.note_seen(&fresh);
+        changed |= self.note_installs(&fresh);
         // the file is written for the first scan too, however little it found
         if changed || self.lib.first_seen.len() != seen || self.is_dirty() || !self.paths.library().is_file() {
             return self.save_library();
@@ -2108,6 +2127,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.hours = tile_hours(members);
     (t.playtime_secs, t.playtime_from) = t.hours.shown();
     t.last_played = members.iter().filter_map(|g| g.last_played).max();
+    t.installed_at = members.iter().filter_map(|g| g.installed_at).max();
     t.favorite = members.iter().any(|g| g.favorite);
     t.owned = members.iter().any(|g| g.owned);
     t.hidden = members.iter().all(|g| g.hidden);
@@ -2912,6 +2932,56 @@ mod tests {
     }
 
     #[test]
+    fn one_value_of_another_shape_does_not_cost_the_library() {
+        let d = tmp("mended");
+        std::fs::create_dir_all(&d).unwrap();
+        let game = |id: &str| ScannedGame::new(Source::Steam, id, "Doom", true);
+        let lib = serde_json::json!({
+            "schemaVersion": 1,
+            "syncRev": 9,
+            "scanned": { "steam:1": game("1"), "steam:2": game("2") },
+            "user": {
+                "steam:1": { "favorite": "yes", "playtimeSecs": 7200, "note": "my note", "sessions": [{ "start": 100, "secs": 3600 }, { "start": "?", "secs": 1 }], "newer": 5 },
+                "steam:2": { "hidden": true, "playtimeSecs": 60 },
+            },
+            "collections": ["Shooters", 7],
+            "firstSeen": { "steam:1": "today", "steam:2": 5 },
+        });
+        std::fs::write(d.join("library.json"), lib.to_string()).unwrap();
+        let s = Store::open(Paths::new(&d)).unwrap();
+        assert!(s.open_warnings()[0].starts_with("mended: "));
+        let (a, b) = (&s.lib.user["steam:1"], &s.lib.user["steam:2"]);
+        assert_eq!((a.favorite, a.playtime_secs, a.note.as_deref(), a.sessions.len()), (false, 7200, Some("my note"), 1));
+        assert!(!s.lib.extra.contains_key("syncRev"), "sync does not take what was left out for a removal");
+        assert!(a.extra.contains_key("newer") && b.hidden && b.playtime_secs == 60);
+        assert_eq!((s.lib.scanned.len(), s.lib.collections.len(), s.lib.first_seen.len()), (2, 1, 1));
+        // nothing was saved in that session
+        drop(s);
+        let s = Store::open(Paths::new(&d)).unwrap();
+        assert!(s.open_warnings().is_empty() && !s.lib.extra.contains_key("syncRev"));
+        assert_eq!((s.lib.scanned.len(), s.lib.user["steam:1"].playtime_secs), (2, 7200));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Each game must not be tried together with all the others.
+    #[test]
+    fn a_large_library_is_mended_in_time() {
+        let d = tmp("mendlarge");
+        std::fs::create_dir_all(&d).unwrap();
+        let games: serde_json::Map<_, _> =
+            (0..2000).map(|i| (format!("steam:{i}"), serde_json::to_value(ScannedGame::new(Source::Steam, i.to_string(), "Doom", true)).unwrap())).collect();
+        let mut user: serde_json::Map<_, _> = (0..2000).map(|i| (format!("steam:{i}"), serde_json::json!({ "playtimeSecs": i }))).collect();
+        user["steam:7"]["favorite"] = "yes".into();
+        std::fs::write(d.join("library.json"), serde_json::json!({ "schemaVersion": 1, "scanned": games, "user": user }).to_string()).unwrap();
+        let t = std::time::Instant::now();
+        let s = Store::open(Paths::new(&d)).unwrap();
+        let took = t.elapsed();
+        assert_eq!((s.lib.scanned.len(), s.lib.user.len(), s.lib.user["steam:7"].playtime_secs), (2000, 2000, 7));
+        assert!(took.as_secs() < 5, "{took:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn corrupt_files_are_moved_aside_and_newer_schema_refused() {
         let d = tmp("corrupt");
         std::fs::create_dir_all(&d).unwrap();
@@ -3158,6 +3228,51 @@ mod tests {
         read.unwrap();
         writer.unwrap().join().unwrap().unwrap();
         assert_eq!((on_disk(), store.lock().unwrap().copy_ids().len()), (5, 5));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The other half of the next test: a process of its own that saves until it is killed.
+    #[test]
+    fn saves_until_it_is_killed() {
+        let Some(d) = std::env::var_os("HEX_TEST_SAVES") else { return };
+        let store = Mutex::new(Store::open(Paths::new(PathBuf::from(d))).unwrap());
+        for n in 0..u32::MAX {
+            // the title says how much there is: a mixture of two states would be noticed
+            let title = format!("{n} {}", "x".repeat(200));
+            let games = (0..2000).map(|i| ScannedGame::new(Source::Steam, i.to_string(), title.as_str(), true)).collect();
+            let (r, save) = store.lock().unwrap().save_later(|s| s.apply_scan(vec![report(Source::Steam, Ok(games))]));
+            r.unwrap();
+            save.unwrap().write().unwrap();
+            println!("saved {n}");
+        }
+    }
+
+    #[test]
+    fn a_process_killed_while_it_saves_leaves_a_whole_library() {
+        use std::io::BufRead;
+        let d = tmp("killed");
+        for round in 0..8u64 {
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "store::tests::saves_until_it_is_killed", "--nocapture"])
+                .env("HEX_TEST_SAVES", &d)
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut lines = std::io::BufReader::new(c.stdout.take().unwrap()).lines();
+            let told = |l: Option<std::io::Result<String>>| l.and_then(|l| l.unwrap().rsplit_once("saved ").and_then(|(_, n)| n.parse::<u64>().ok()));
+            while told(Some(lines.next().expect("it goes on until it is killed"))) != Some(1) {}
+            // somewhere in the next save: its text, its bytes, the flush, the change of names
+            std::thread::sleep(std::time::Duration::from_millis(round * 7));
+            c.kill().unwrap();
+            let last = lines.filter_map(|l| told(Some(l))).last().unwrap_or(1);
+            c.wait().unwrap();
+            let st = Store::open(Paths::new(&d)).unwrap();
+            assert!(st.open_warnings().is_empty(), "{:?}", st.open_warnings());
+            let states: HashSet<u64> = st.lib.scanned.values().map(|g| g.title.split(' ').next().unwrap().parse().unwrap()).collect();
+            assert!(states.len() == 1 && st.lib.scanned.len() == 2000, "one state: {states:?}");
+            let n = *states.iter().next().unwrap();
+            assert!(n == last || n == last + 1, "what was said to be saved is there: {n}, told {last}");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -97,6 +97,7 @@ hex.on('game.panel', async ({ game, lang }) => {
   try {
     const { series, engine } = await inTime(facts(game, lang));
     if (!series && !engine) return null; // nothing to say about this game: no block
+    /** @type {HexNode[]} */
     const children = [];
     if (series) children.push({ type: 'row', label: await t('series'), value: series });
     if (engine) children.push({ type: 'row', label: await t('engine'), value: engine });

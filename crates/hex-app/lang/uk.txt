@@ -1,13 +1,13 @@
 # Tray, notifications, message boxes. Russian and English are in src/texts.rs; docs/languages.md
 tray_open = Відкрити Hex Launcher
 tray_quit = Вийти
-note_price = Ціна досягла цілі
+note_price = Ціна опустилася до бажаної
 note_free = Безкоштовна гра
 note_release = Гра зі списку бажаного вийшла
 note_found = Знайдено нові ігри
 note_folder = Нові ігри у вашій папці
 note_time = Залишилося {n} хв
-note_time_evening = Вечір майже закінчився. Саме час зберегтися.
+note_time_evening = Скоро час закінчувати. Саме час зберегтися.
 note_time_today = Час на сьогодні майже вийшов. Саме час зберегтися.
 note_time_over = Час на сьогодні вийшов
 note_time_over_line = Збережіться й закрийте гру. Hex рахує цей час, і батьки його побачать.

@@ -21,6 +21,32 @@ pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<(
     Ok(())
 }
 
+/// Gives a link to the system's opener and stays long enough to hear that no program takes such links: `open` and `xdg-open` say so
+/// within moments. `no_program`: the exit codes that mean it; others are ignored, for some desktops pass on whatever the program returned.
+/// A web page does not wait: there is no launcher to miss, and `xdg-open` stays for as long as a browser it had to start.
+pub(crate) fn open_link(opener: &str, uri: &str, no_program: &[i32]) -> Result<()> {
+    const LISTEN: Duration = Duration::from_millis(700);
+    let mut child = host_command(opener).arg(uri).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    let web = uri.split_once(':').is_some_and(|s| s.0.eq_ignore_ascii_case("https") || s.0.eq_ignore_ascii_case("http"));
+    let end = Instant::now() + if web { Duration::ZERO } else { LISTEN };
+    while Instant::now() < end {
+        if let Some(st) = child.try_wait()? {
+            return match st.code() {
+                Some(c) if no_program.contains(&c) => {
+                    let scheme = uri.split_once(':').map_or("", |s| s.0);
+                    Err(PlatformError::Other(format!("the launcher for {scheme}: links is not installed")))
+                }
+                _ => Ok(()),
+            };
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 /// Minutes the local clock is ahead of UTC now. `tzset` first: the zone may have changed since the program started.
 #[allow(unsafe_code)]
 pub(crate) fn utc_offset_min() -> Result<i32> {
@@ -157,9 +183,8 @@ pub(crate) fn writable(dir: &Path) -> bool {
     unsafe { libc::access(c.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
 }
 
-/// Total bytes, and those free for this user.
 #[allow(unsafe_code, reason = "libc syscalls")]
-pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
+fn volume(path: &Path) -> Result<libc::statvfs> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| PlatformError::Invalid("path with NUL".into()))?;
     // SAFETY: statvfs is plain data; all-zero is a valid initial value.
@@ -168,6 +193,17 @@ pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
         return Err(std::io::Error::last_os_error().into());
     }
+    Ok(st)
+}
+
+/// Is the volume of `path` mounted read-only (a disk image)?
+pub(crate) fn read_only(path: &Path) -> bool {
+    volume(path).is_ok_and(|v| v.f_flag & libc::ST_RDONLY != 0)
+}
+
+/// Total bytes, and those free for this user.
+pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
+    let st = volume(path)?;
     #[allow(clippy::unnecessary_cast)]
     Ok((st.f_blocks as u64 * st.f_frsize as u64, st.f_bavail as u64 * st.f_frsize as u64))
 }
@@ -189,6 +225,28 @@ pub(crate) fn language_from_env(get: impl Fn(&str) -> Option<String>) -> &'stati
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_nobody_takes_is_an_error_and_a_slow_or_odd_opener_is_not() {
+        let dir = std::env::temp_dir().join(format!("hex-openers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let opener = |name: &str, body: &str| {
+            use std::os::unix::fs::PermissionsExt;
+            let p = dir.join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            p.to_string_lossy().into_owned()
+        };
+        let e = open_link(&opener("none", "exit 3"), "heroic://x", &[3, 4]).unwrap_err().to_string();
+        assert!(e.contains("launcher") && e.contains("not installed") && e.contains("heroic"), "the page knows these words (actions.js): {e}");
+        assert!(open_link(&opener("odd", "exit 77"), "heroic://x", &[3, 4]).is_ok());
+        assert!(open_link(&opener("slow", "sleep 2; exit 3"), "heroic://x", &[3, 4]).is_ok());
+        let started = Instant::now();
+        assert!(open_link(&opener("browser", "sleep 2; exit 3"), "https://example.org", &[3, 4]).is_ok());
+        assert!(started.elapsed() < Duration::from_millis(600), "pages are opened from the main thread too");
+        assert!(open_link("/nowhere/opener", "heroic://x", &[1]).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn locale_names() {
