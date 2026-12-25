@@ -169,6 +169,22 @@ fn an_update_of_hex_overrules_nobody() {
 }
 
 #[test]
+fn the_name_of_a_game_only_the_steam_family_lends_stays_here() {
+    let mut f = Folder::new();
+    let mut a = Pc::new("a", &[("steam:1", "Installed and lent")]);
+    let lent = |t: &str| json!({ "title": t, "family": true });
+    a.lib["owned"] = json!({ "steam:1": lent("Installed and lent"), "steam:2": lent("Lent"), "steam:3": { "title": "Bought" } });
+    for id in ["steam:1", "steam:2", "steam:3"] {
+        a.user(id, "favorite", true.into());
+    }
+    a.sync(&mut f, T);
+    let text = serde_json::to_string(&f["a"]).unwrap();
+    assert!(text.contains("steam:2"), "the star travels");
+    assert!(!text.contains("\"Lent\"") && !text.contains("family"), "{text}");
+    assert!(text.contains("Bought") && text.contains("Installed and lent"), "what this PC has goes on as before");
+}
+
+#[test]
 fn a_setting_this_version_cannot_read_stays_and_is_not_taken_back() {
     let mut f = Folder::new();
     let mut pcs = [Pc::new("a", &[])];

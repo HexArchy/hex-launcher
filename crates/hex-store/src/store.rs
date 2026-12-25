@@ -315,7 +315,7 @@ const LATER: &str = "laterLaunchers";
 
 /// Raised when the adapters learn to find games they used to miss. What a launcher's first scan under new rules brings was there all
 /// along: it is not announced as new and does not push the played games off the home screen after an update of Hex.
-const SCAN_RULES: u32 = 1;
+const SCAN_RULES: u32 = 2;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -943,7 +943,10 @@ impl Store {
             g.away = hex_platform::drives::is_away(exe);
             g.installed = g.away || exe.is_file();
         }
-        g.owned = g.installed || self.lib.owned.contains_key(id);
+        // the account says whose it is; the scan of this PC cannot know
+        let bought = self.lib.owned.get(id);
+        g.family = bought.is_some_and(|o| o.family);
+        g.owned = g.installed || (bought.is_some() && !g.family);
         g.hours.imported = self.lib.imported.contains_key(id);
         (g.playtime_secs, g.playtime_from) = g.hours.shown();
         // backgrounds judged to be logos / wordmarks are not offered; the next real one (or the UI's cover backdrop) takes over
@@ -1340,15 +1343,23 @@ impl Store {
         let prefix = format!("{}:", source.as_str());
         let fresh = if self.lib.owned.keys().any(|id| id.starts_with(&prefix)) { vec![] } else { vec![prefix.clone()] };
         self.lib.owned.retain(|id, _| !id.starts_with(&prefix));
+        let mut lent = Vec::new();
         for mut g in games {
             if g.source != source {
                 continue;
+            }
+            if g.family && !self.lib.first_seen.contains_key(&g.id()) {
+                lent.push(g.id());
             }
             g.installed = false;
             g.install_dir = None;
             self.lib.owned.insert(g.id(), g);
         }
         self.note_seen(&fresh);
+        // Steam names a game of the family once it was played: that is not new
+        for id in lent {
+            self.lib.first_seen.insert(id, 0);
+        }
         self.save_library()
     }
 
@@ -1367,6 +1378,7 @@ impl Store {
             if let Some(old) = self.lib.owned.get(&g.id()) {
                 g.playtime_secs = g.playtime_secs.max(old.playtime_secs);
                 g.last_played = g.last_played.max(old.last_played);
+                g.family &= old.family;
             }
             self.lib.owned.insert(g.id(), g);
         }
@@ -2147,6 +2159,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.installed_at = members.iter().filter_map(|g| g.installed_at).max();
     t.favorite = members.iter().any(|g| g.favorite);
     t.owned = members.iter().any(|g| g.owned);
+    t.family = members.iter().any(|g| g.family) && !members.iter().any(Game::is_bought);
     t.hidden = members.iter().all(|g| g.hidden);
     t.status = members.iter().find_map(|g| g.status.clone());
     t.rating = members.iter().find_map(|g| g.rating);
@@ -3069,6 +3082,39 @@ mod tests {
         assert_eq!(st.owned_count(Source::Steam), 3);
         st.apply_scan(vec![report(Source::Steam, Ok(vec![]))]).unwrap();
         assert_eq!(st.games().into_iter().find(|g| g.id == "steam:570").unwrap().playtime_secs, 500 * 3600);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_of_the_steam_family_stays_and_is_not_bought() {
+        let d = tmp("family");
+        let mut st = Store::open(Paths::new(&d)).unwrap();
+        let lent = |id: &str, title: &str| ScannedGame { family: true, playtime_secs: 60, ..ScannedGame::new(Source::Steam, id, title, false) };
+        let bought = || ScannedGame::new(Source::Steam, "1", "Bought", false);
+        // the scan saw both, played on this PC once
+        let here = vec![bought(), ScannedGame::new(Source::Steam, "2", "Lent", false), ScannedGame::new(Source::Steam, "3", "Gone", false)];
+        st.apply_scan(vec![report(Source::Steam, Ok(here))]).unwrap();
+        st.set_owned(Source::Steam, vec![bought(), lent("2", "Lent"), lent("4", "Other")]).unwrap();
+        let seen = |st: &Store| st.games().into_iter().map(|g| (g.id, g.owned, g.family)).collect::<Vec<_>>();
+        let id = |n: &str| format!("steam:{n}");
+        assert_eq!(seen(&st), [(id("1"), true, false), (id("2"), false, true), (id("4"), false, true)]);
+        assert_eq!(st.game("steam:4").unwrap().added_at, None, "played before, so it is not new");
+        let wire = serde_json::to_string(&st.game("steam:1").unwrap()).unwrap();
+        assert!(!wire.contains("family"), "a bought game reads as ever");
+        // installed: playable, and still not bought, whatever the scan says
+        st.apply_scan(vec![report(Source::Steam, Ok(vec![ScannedGame::new(Source::Steam, "2", "Lent", true)]))]).unwrap();
+        let g = st.game("steam:2").unwrap();
+        assert!(g.owned && g.family && !g.is_bought());
+        // a copy bought elsewhere makes the tile a bought one
+        st.set_owned(Source::Epic, vec![ScannedGame::new(Source::Epic, "x", "Lent", false)]).unwrap();
+        let t = st.tile("steam:2").unwrap();
+        assert!(t.is_bought() && st.game("steam:2").unwrap().family);
+        // an incomplete answer takes nothing away and turns nothing bought into a lent one
+        st.merge_owned(Source::Steam, vec![lent("1", "Bought")]).unwrap();
+        assert!(st.game("steam:1").unwrap().is_bought() && st.any_game("steam:4").is_some());
+        // the whole answer: 2 was bought meanwhile, 4 left the family
+        st.set_owned(Source::Steam, vec![bought(), ScannedGame::new(Source::Steam, "2", "Lent", false)]).unwrap();
+        assert!(st.game("steam:2").unwrap().is_bought() && st.game("steam:4").is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 

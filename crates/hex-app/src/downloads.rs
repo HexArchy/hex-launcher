@@ -353,7 +353,7 @@ fn request_for(
         title: title.unwrap_or_else(|| native.to_string()),
         action,
         target,
-        owned: game.as_ref().is_some_and(|g| g.owned || g.installed),
+        owned: game.as_ref().is_some_and(|g| g.owned || g.installed || g.family),
         install_dir: game.as_ref().and_then(|g| g.install_dir.clone()),
         size_bytes: game.and_then(|g| g.size_bytes).or(size),
         variant,

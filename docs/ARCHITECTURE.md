@@ -262,7 +262,7 @@ Hex on the phone (`src/phone.rs`, `docs/phone.md`): `phone_status`, `phone_set_e
 type Source = "steam"|"epic"|"ea"|"riot"|"gog"|"battlenet"|"ubisoft"|"xbox"|"itch"|"amazon"|"rockstar"|"vkplay"|"wargaming"|"lesta"|"hoyoplay"|"humble"|"indiegala"|"gamejolt"|"legacy"|"prism"|"hydra"|"heroic"|"lutris"|"crossover"|"thirdparty"|"emulators"|"custom";
 interface HeroArt { path:string; width:number; height:number; kind:"hero"|"upscaled"|"lanczos"|"background"|"playnite"|"screenshot"|"storehero"|"user" }
 interface ComponentInfo { id:string; version:string; state:"absent"|"downloading"|"ready"|"failed"; progress:number /*0..1*/; error:string|null; sizeBytes:number|null }
-interface Game { id:string; source:Source; system?:string /*console of an emulated game*/; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; installDir:string|null; sizeBytes:number|null;
+interface Game { id:string; source:Source; system?:string /*console of an emulated game*/; title:string; installed:boolean; owned:boolean /*installed or bought on a signed-in account*/; family?:true /*played through the Steam family, no copy bought*/; installDir:string|null; sizeBytes:number|null;
   playtimeSecs:number; playtimeFrom:'store'|'playnite'|'hex'; lastPlayed:number|null; cover:string|null; hero:string|null; heroes:HeroArt[]; logo:string|null; icon:string|null;
   square:string|null /*square tile art*/; favorite:boolean; hidden:boolean; exeHint:string|null; status:string|null; collections:string[]; rating:number|null; addedAt:number|null; installedAt?:number /*installed on this PC while Hex looked*/;
   originalTitle?:string /*only when the user renamed the game*/; edited?:("title"|"cover"|"hero"|"logo"|"icon")[] /*what the user changed*/;
@@ -791,6 +791,8 @@ interface AccountInfo {
 (files on this PC). An owned-only game has `installed:false, owned:true`; a local scan and an account entry for the same game are ONE entry through the existing
 merge (same `id` = `<source>:<nativeId>`, then the title fold). `LauncherSummary.gameCount` counts tiles incl. owned-only; `installedCount` stays installed only.
 UI filter "Только установленные / Все купленные" = `Settings.segment` `installed|all`; owned-only games appear in `all`.
+A game the account played through its Steam family (`family_shared`) has `family:true` and stays while Steam names it: not installed `owned:false`, installed `owned:true`, and never
+"in the library" for the store (`Game::is_bought`). Neither the flag nor a name known only from the family is synced or backed up.
 Owned-only games have no `installDir`; the UI shows "Установить" -> `install` instead of "Играть".
 
 Install URIs (data in `hex-accounts`, opened by the shell): `steam://install/<appid>`, `com.epicgames.launcher://apps/<appName>?action=install`,
@@ -824,7 +826,7 @@ boundary (`toBackend` / `fromBackend`): exactly one key goes out, and the reply 
 
 * **Store layer**: `Store::set_owned(source, games) / clear_owned(source) / owned_count(source)`. The owned layer sits between the live scan and the Playnite import
   (`effective_base`: scan > owned > import, each fills the art the stronger one lacks), survives `apply_scan`, is persisted in `library.json` (`owned`), entries are forced to
-  `installed:false`. `Game.owned = installed || id in the owned layer`; a tile is owned when any copy is.
+  `installed:false`. `Game.owned = installed || id in the owned layer and not family`; a tile is owned when any copy is.
 * **Sign-in window** (`label signin`, 520x760, own WebView2 profile `<data>\webview\accounts\<store>`): `on_navigation` asks `nav::decide_n(store, url, nonce)`: `Allow` (https on the store's
   hosts or its providers' sign-in hosts, `hosts::login_host_allowed`), `Capture` (the page-helper bridge below; Epic `https://localhost/launcher/authorized?code=` only without a nonce, i.e. never in the app; GOG `https://embed.gog.com/on_login_success?...code=`: navigation cancelled, code kept),
   `External` (any other https host: cancelled, a hint in the window), `Block` (http, file, javascript, data, custom schemes, localhost). A pop-up the page opens ("Continue with Google":

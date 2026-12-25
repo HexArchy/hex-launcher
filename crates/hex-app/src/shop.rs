@@ -32,21 +32,26 @@ pub(crate) fn shop(app: &AppHandle) -> Arc<hex_shop::ShopService> {
     app.state::<AppState>().shop.clone()
 }
 
-/// Games the user owns (installed or bought on a signed-in account): one entry per copy. The store lock is held only here.
+/// Games the user owns (installed or bought on a signed-in account): one entry per copy. What the Steam family lends can still be bought,
+/// it only tells the taste. The store lock is held only here.
 fn owned_snapshot(app: &AppHandle) -> Owned {
     let state = app.state::<AppState>();
     let Ok(st) = state.store.lock() else { return Owned::default() };
+    owned_in(&st)
+}
+
+fn owned_in(st: &hex_store::Store) -> Owned {
     let mut played: Vec<(u64, u32)> = Vec::new();
     let list = st
         .copy_ids()
         .into_iter()
         .filter_map(|id| st.game(&id))
         .filter(|g| g.owned)
-        .map(|g| {
+        .filter_map(|g| {
             if let Some(id) = hex_shop::steam_app_id(&g.id).filter(|_| g.playtime_secs >= 3600 && !g.hidden) {
                 played.push((g.playtime_secs, id));
             }
-            OwnedRef { id: g.id, title: g.title, installed: g.installed }
+            g.is_bought().then_some(OwnedRef { id: g.id, title: g.title, installed: g.installed })
         })
         .collect();
     played.sort_unstable_by(|a, b| b.cmp(a));
@@ -425,6 +430,25 @@ pub async fn shop_art_search(app: AppHandle, term: String) -> CmdResult<Vec<Stor
 #[cfg(test)]
 mod tests {
     use super::external_allowed as ok;
+
+    #[test]
+    fn a_game_the_steam_family_lends_can_still_be_wished_for() {
+        use hex_core::{LauncherInfo, ScannedGame, Source};
+        let d = std::env::temp_dir().join(format!("hex-shop-family-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut st = hex_store::Store::open(hex_store::Paths::new(&d)).unwrap();
+        let game = |id: &str, title: &str, here, family| ScannedGame { family, playtime_secs: 7200, ..ScannedGame::new(Source::Steam, id, title, here) };
+        let scan = vec![game("1", "Bought", true, false), game("2", "Lent", true, false)];
+        let info = LauncherInfo { installed: true, exe: None };
+        st.apply_scan(vec![hex_sources::ScanReport { source: Source::Steam, info, result: Ok(scan) }]).unwrap();
+        st.set_owned(Source::Steam, vec![game("1", "Bought", false, false), game("2", "Lent", false, true), game("3", "Far", false, true)]).unwrap();
+        let o = super::owned_in(&st);
+        let says = [("steam:1", "Bought"), ("steam:2", "Lent"), ("steam:3", "Far")].map(|(k, t)| o.check(k, t).owned);
+        assert_eq!(says, [true, false, false], "2 is installed and still not bought");
+        assert_eq!(o.taste, [2, 1], "it was played, so it tells what is liked");
+        drop(st);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn external_hosts() {
