@@ -139,6 +139,8 @@ export function mountSettings(root) {
     if (topKey[top]) rl.focusKey(topKey[top]);
   }
   const keepTop = () => { const r = rl.current(); if (r) topKey[top] = r.key; };
+  /** What page `p` was opened over from outside of Settings. */
+  const outside = (p) => (cameFrom && cameFrom.page === p && !cameFrom.below ? { overlay: cameFrom.overlay, at: cameFrom.at } : null);
   const outAgain = () => returnTo(cameFrom);
   const goBack = () => {
     if (cameFrom && page === cameFrom.page && cameFrom.below) {
@@ -280,7 +282,7 @@ export function mountSettings(root) {
       if (!n.items.length) return [...tell, ...(lost.has('notifications') ? pageLost('notifications', t('set.n.fail')) : [{ key: 'none', kind: 'info', label: t('set.n.none') }]), { key: 'about', kind: 'info', quiet: true, label: t('set.n.about') }];
       seen(n.items);
       return [
-        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x, jump) })),
+        ...n.items.slice(0, 30).map((x) => ({ key: 'note-' + x.id, ...(x.kind === 'time' ? { kind: 'item' } : { kind: 'nav' }), label: noteText(x), desc: noteAge(x), value: x.read && !fresh.has(x.id) ? '' : t('set.n.new'), run: () => openNote(x, jump, outside('notifications')) })),
         ...(tell.length ? [{ key: 'h-tell', kind: 'head', label: t('set.title') }, ...tell] : []),
         ...awayRows([{ key: 'clear', label: t('set.n.clearIt'), run: () => confirm(rl.el('clear'), t('set.n.clearAsk'), t('set.n.clearDo'), () => clearNotes()) }]),
       ];
@@ -462,7 +464,7 @@ export function mountSettings(root) {
 
   return {
     /** For the search over this page (false: a page of one add-on, or a page behind it, has no address). */
-    here: () => page !== 'addon' && !DEV_UP[page] && { page: page || top, key: (rl.current() || {}).key },
+    here: () => { const out = outside(page || top); return page !== 'addon' && !DEV_UP[page] && { page: page || top, key: (rl.current() || {}).key, ...(out ? { out } : {}) }; },
     command(cmd) {
       wantKey = null;
       if (rl.command(cmd)) return true;

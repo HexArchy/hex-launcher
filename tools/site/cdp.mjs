@@ -99,7 +99,7 @@ export async function launch({ port = 0, width = 1920, height = 1080, scale = 1,
     await sleep(settle);
   };
   const VK = { ArrowRight: 39, ArrowLeft: 37, ArrowUp: 38, ArrowDown: 40, Enter: 13, Escape: 27, Tab: 9, Space: 32, ' ': 32, Backspace: 8 };
-  const keyDown = (name) => send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: name, code: name === ' ' ? 'Space' : name, windowsVirtualKeyCode: VK[name] || name.toUpperCase().charCodeAt(0), nativeVirtualKeyCode: VK[name] || 0 });
+  const keyDown = (name, autoRepeat = false) => send('Input.dispatchKeyEvent', { type: 'rawKeyDown', autoRepeat, key: name, code: name === ' ' ? 'Space' : name, windowsVirtualKeyCode: VK[name] || name.toUpperCase().charCodeAt(0), nativeVirtualKeyCode: VK[name] || 0 });
   const keyUp = (name) => send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name === ' ' ? 'Space' : name, windowsVirtualKeyCode: VK[name] || name.toUpperCase().charCodeAt(0), nativeVirtualKeyCode: VK[name] || 0 });
   const key = async (name, wait = 400, hold = 60) => { await keyDown(name); await sleep(hold); await keyUp(name); await sleep(wait); };
   const click = async (x, y, wait = 300) => {
