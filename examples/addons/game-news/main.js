@@ -14,17 +14,16 @@ async function look() {
     .filter((g) => g.installed && g.lastPlayed && appOf(g.id))
     .sort((a, b) => b.lastPlayed - a.lastPlayed)
     .slice(0, GAMES);
-  const seen = await hex.storage.get('seen', {});
+  const seen = await hex.storage.get('seen', {}); // the time of the newest item of each game
   const found = [];
   for (const g of games) {
     const r = await hex.net.fetch(NEWS + appOf(g.id));
     if (!r.ok) continue;
     const items = r.json().appnews?.newsitems ?? [];
-    const last = items.find((n) => !patches || (n.tags ?? []).includes('patchnotes'));
-    if (!last || seen[g.id] === last.gid) continue;
     // a game seen for the first time has only old news
-    if (g.id in seen) found.push({ game: g.title, title: last.title });
-    seen[g.id] = last.gid;
+    const fresh = items.find((n) => n.date > (seen[g.id] ?? Infinity) && (!patches || (n.tags ?? []).includes('patchnotes')));
+    if (fresh) found.push({ game: g.title, title: fresh.title });
+    seen[g.id] = Math.max(seen[g.id] ?? 0, ...items.map((n) => n.date));
   }
   await hex.storage.set('seen', seen);
   return found;

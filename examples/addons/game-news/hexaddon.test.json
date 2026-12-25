@@ -7,10 +7,10 @@
   "web": {
     "appid=620": {
       "inTurn": [
-        { "appnews": { "newsitems": [{ "gid": "1", "title": "Portal 2 - Update", "tags": ["patchnotes"] }] } },
-        { "appnews": { "newsitems": [{ "gid": "2", "title": "A new chamber", "tags": [] }, { "gid": "1", "title": "Portal 2 - Update", "tags": ["patchnotes"] }] } }
+        { "appnews": { "newsitems": [{ "date": 1790000000, "title": "Portal 2 - Update", "tags": ["patchnotes"] }] } },
+        { "appnews": { "newsitems": [{ "date": 1790500000, "title": "A new chamber" }, { "date": 1790000000, "title": "Portal 2 - Update", "tags": ["patchnotes"] }] } }
       ]
     },
-    "appid=413150": { "appnews": { "newsitems": [{ "gid": "7", "title": "Version 1.7" }] } }
+    "appid=413150": { "appnews": { "newsitems": [{ "date": 1780000000, "title": "Version 1.7" }] } }
   }
 }
