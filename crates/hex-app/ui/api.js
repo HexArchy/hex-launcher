@@ -81,6 +81,9 @@ export const api = {
   launchGiveUp: (id) => call('launch_give_up', { id }),
   /** "Start without Galaxy" (after the `stage` event `late`). */
   playDirect: (id) => call('play_direct', { id }),
+  /** What may keep an Xbox game from starting: 'gone', 'services' (Gaming Services are missing) or null. */
+  xboxTrouble: (id) => call('xbox_trouble', { id }),
+  openGamingServices: () => call('open_gaming_services'),
   // launch screen (src/stage.rs)
   stageBegin: (id, away) => call('stage_begin', { id, away: !!away }),
   stageHandoff: () => call('stage_handoff'),
@@ -340,7 +343,7 @@ export const api = {
   /** `id`: the copy it was played on; `secs`: how long the session counts from now on (0 takes it out). */
   sessionFix: (id, start, secs, pin = null) => call('session_fix', { id, start, secs, pin }),
   gamesRunning: () => call('games_running'),
-  /** How games run (src/frames.rs): `{ available, on, access }`; the last time of one game, or null. */
+  /** How games run (src/frames.rs): `{ available, on, access, given }`; the last time of one game, or null. */
   framesView: () => call('frames_view'),
   framesSet: (on) => call('frames_set', { on }),
   /** The right of this Windows account to see frames: gives it and switches on, or takes back what Hex gave and switches off. Windows asks too. */

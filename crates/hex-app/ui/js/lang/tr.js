@@ -85,6 +85,8 @@ export const texts = {
   'launch.stuckTitle': 'Oyun başlamadı',
   'launch.never': '“{t}” başlamadı',
   'launch.why.launcher': 'Bu oyunun başlatıcısı yüklü değil',
+  'launch.why.saves': 'Kayıtlar geri yükleniyor: bir dakika bekle',
+  'launch.why.unknown': 'Hex bu oyunu neyin başlattığını bilmiyor: oyunu kendi başlatıcısında aç',
   'launch.why.file': 'Oyun dosyası bulunamadı: disk bağlı değil veya oyun kaldırıldı',
   'launch.why.denied': 'Windows başlatmaya izin vermedi',
   'stage.label': '“{t}” başlatılıyor',

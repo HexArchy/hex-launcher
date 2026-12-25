@@ -99,7 +99,6 @@ export function bindFriendsEvents() {
   loadFriendsCount();
 }
 
-/** `from`: 'settings' when Back should return to the menu. */
 /** `from`: the overlay Back returns to; `at`: its page and row, when it is not the menu tile. */
 export const openFriends = (from = null, at = null) => set({ friendsFrom: from, friendsAt: at, overlay: 'friends' });
 

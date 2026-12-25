@@ -85,6 +85,8 @@ export const texts = {
   'launch.stuckTitle': 'ゲームが起動しませんでした',
   'launch.never': '「{t}」が起動しませんでした',
   'launch.why.launcher': 'このゲームのランチャーがインストールされていません',
+  'launch.why.saves': 'セーブデータを復元しています。1分ほどお待ちください',
+  'launch.why.unknown': 'Hexはこのゲームの起動方法を特定できません。ゲームのランチャーから開いてください',
   'launch.why.file': 'ゲームのファイルが見つかりませんでした。ドライブが接続されていないか、ゲームが削除されています',
   'launch.why.denied': 'Windowsにより起動が許可されませんでした',
   'stage.label': '「{t}」を起動しています',
