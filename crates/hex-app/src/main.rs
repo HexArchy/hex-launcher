@@ -852,7 +852,6 @@ fn main() {
             steamswitch::steam_forget,
             steamentry::steam_entry_status,
             steamentry::steam_entry_set,
-            extras::get_friends,
             extras::get_extras_settings,
             extras::set_extras_settings,
             friends::friends_get,

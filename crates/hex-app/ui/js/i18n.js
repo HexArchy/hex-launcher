@@ -1931,7 +1931,7 @@ const ru = {
   'gtro.sortTitle': 'Сортировка', 'gtro.sort.default': 'Сначала новые', 'gtro.sort.rare': 'Сначала редкие', 'gtro.sort.common': 'Сначала частые', 'gtro.sort.name': 'По названию',
   'hint.trophies': 'Все трофеи',
   'tro.loadFail': 'Не удалось загрузить трофеи', 'toast.trophy': 'Трофей: {n}', 'toast.trophies': 'Новых трофеев: {n}. {g}', 'tro.more': 'и ещё {n}',
-  'det.friends': 'Друзья', 'friends.summary': 'В сети {n} из {t}', 'friends.same': 'Играет в эту игру', 'friends.in': 'Играет: {g}',
+  'det.friends': 'Друзья',
   // optional data settings
   'set.x.ach': 'Трофеи', 'set.x.achHint': 'Работает и с закрытым профилем, если вы вошли в Steam',
   'set.x.profile': 'Профиль Steam', 'set.x.profileHint': 'Ссылка или ID. Пусто: аккаунт Steam на этом ПК', 'set.x.profileAsk': 'Профиль Steam',
@@ -2507,7 +2507,7 @@ const en = {
   'gtro.sortTitle': 'Sort', 'gtro.sort.default': 'Newest first', 'gtro.sort.rare': 'Rarest first', 'gtro.sort.common': 'Most common first', 'gtro.sort.name': 'By name',
   'hint.trophies': 'All trophies',
   'tro.loadFail': 'Could not load the trophies', 'toast.trophy': 'Trophy: {n}', 'toast.trophies': 'New trophies: {n}. {g}', 'tro.more': 'and {n} more',
-  'det.friends': 'Friends', 'friends.summary': '{n} of {t} online', 'friends.same': 'Playing this game', 'friends.in': 'Playing: {g}',
+  'det.friends': 'Friends',
   // optional data settings
   'set.x.ach': 'Trophies', 'set.x.achHint': 'Works with a closed profile too when you are signed in to Steam',
   'set.x.profile': 'Steam profile', 'set.x.profileHint': 'A link or ID. Empty: the Steam account on this PC', 'set.x.profileAsk': 'Steam profile',

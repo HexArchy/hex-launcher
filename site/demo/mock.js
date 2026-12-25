@@ -299,7 +299,6 @@ export const own = {
   get_trophies: async () => null,
   get_trophy_pins: async () => [],
   retro_account: async () => ({ user: null, refused: false, possible: false }),
-  get_friends: async () => null,
   get_accounts: async () => [],
   signin_share_status: async () => ({ enabled: false, busy: false, folder: null, suggestions: [], offer: [], asks: [], pending: null, todo: [], links: [], note: null }),   // asked with the menu; its rows are not shown
   steam_accounts: async () => ({ available: false, running: false, active: null, accounts: [] }),
