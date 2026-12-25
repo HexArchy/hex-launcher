@@ -161,7 +161,7 @@ export function createViewer() {
     }
   }
 
-  function togglePlay() { if (video) (video.paused ? video.play() : video.pause()); }
+  function togglePlay() { if (video) (video.paused ? video.play().catch(() => {}) : video.pause()); }
   function seek(d) { if (video && video.duration) video.currentTime = Math.max(0, Math.min(video.duration - 0.1, video.currentTime + d)); }
 
   function open(k, items, i) {

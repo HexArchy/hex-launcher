@@ -18,7 +18,7 @@ const reachable = (e) => e.isConnected && !e.closest('[inert], [hidden]') && e.g
 const root = document.documentElement;
 
 /** The layer the keys act on. */
-function top() {
+export function top() {
   if (root.classList.contains('staging')) { const s = document.getElementById('stage'); if (s) return s; }
   for (const id of LAYERS) {
     if (id === 'couch' && !root.classList.contains('couch-open') || FIND[id] && !root.classList.contains('ask-open') && id !== 'update') continue;

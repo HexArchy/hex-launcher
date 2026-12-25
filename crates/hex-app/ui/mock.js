@@ -250,7 +250,8 @@ let comp = { id: 'realesrgan', version: '0.2.5.0', state: 'absent', progress: 0,
 let compRun = 0;
 let prepState = { phase: 'idle', done: 0, total: 0, label: null, offline: false, error: null };
 const listeners = new Map();
-function emit(event, payload) {
+/** Says something the way the backend does. tools/monkey.mjs uses it from outside too. */
+export function emit(event, payload) {
   (listeners.get(event) || []).forEach((fn) => fn({ event, payload }));
 }
 

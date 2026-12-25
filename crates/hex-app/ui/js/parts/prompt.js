@@ -7,7 +7,7 @@ import { unitPx } from '../scale.js';
 import { promptTitle, promptHint, showLabel, showPrompt, dropPrompt, padText } from '../prompts.js';
 import { isMenuOpen, calm } from './menu.js';
 import { isSheetOpen } from './filtersheet.js';
-import { isAskOpen } from './ask.js';
+import { isAskOpen, cardShown } from './ask.js';
 import { isStageOpen } from './stage.js';
 
 let root = null, now = null, f = 0;   // now: { kind: 'prompt' | 'licence', key, btns, text?, back }
@@ -35,7 +35,7 @@ function open(card, label, body) {
   root.classList.remove('pair');
   root.replaceChildren(h('div', { class: 'ask-box' }, body, h('div', { class: 'ask-btns' }, card.btns)));
   root.hidden = false;
-  document.documentElement.classList.add('ask-open');
+  cardShown('prompt', true);
   paint();
   requestAnimationFrame(() => { if (now) root.classList.add('shown'); });
   set({ card: card.key });
@@ -43,7 +43,7 @@ function open(card, label, body) {
 function close() {
   now = null;
   root.classList.remove('shown');
-  document.documentElement.classList.remove('ask-open');
+  cardShown('prompt', false);
   setTimeout(() => { if (!now) root.hidden = true; }, 180);
   set({ card: null });
 }
@@ -52,8 +52,8 @@ const button = (label, run, cls = '') => h('button', { class: 'cbtn ' + cls, typ
 function sync() {
   if (now && (now.text || now.held)) return;
   for (const k of hidden) if (!state.prompts.some((p) => keyOf(p) === k)) hidden.delete(k);
-  // a dialog or the launch screen has its own say first
-  const busy = isStageOpen() || (!now && (isMenuOpen() || isSheetOpen() || isAskOpen()));
+  // a dialog, the update or the launch screen has its own say first
+  const busy = isStageOpen() || (!now && (isMenuOpen() || isSheetOpen() || isAskOpen() || /^upd/.test(state.card || '')));
   const p = busy ? null : state.prompts.find((x) => !hidden.has(keyOf(x)));
   const key = p ? keyOf(p) + state.input + state.padMouse + state.padKind + state.padSwap : null;
   // the menu or dialog in the way has no event of its own when it closes
