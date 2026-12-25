@@ -11,7 +11,9 @@
 //   node tools/perf-ui.mjs ways [the same] [--only=library,store]      every way through the UI in numbers: work, frames, long tasks (WAYS)
 //   node tools/perf-ui.mjs trace [the same] [--only=...] [--out=<dir>]      the same ways: where the time goes, which function forces a layout
 //   node tools/perf-ui.mjs gallery [the same]      10,000 screenshots: the first picture and a held arrow
+//   node tools/perf-ui.mjs taps [the same]         a pad in the hands: how far apart its readings are while a page opens, and the short presses lost in between
 //
+// `taps --unfocused`: the page has not the focus and asks the backend whose the pad is.
 // `--size=2560x1080` is the window (1920x1080), `--uis=a@<dir>,b@<dir>` compares more than two folders.
 //
 // The page runs as in the app (`window.__TAURI__` is there, so no mock is part of the start); the answers were recorded from the
@@ -366,6 +368,69 @@ async function art(answers) {
   table(rows);
 }
 
+/** The distance between two readings of the pad while the page works, and the short presses that fall in between. `readings` are those of input.js,
+ *  `timer` is what a timer of 8 ms beside them would have seen: where only the first is far apart the page waits for a frame, where both are a script runs. */
+async function taps(answers) {
+  const LEN = [30, 45, 60, 80], sum = uis.map(() => ({})), late = uis.map(() => ({}));
+  const PAD = `(async () => {
+    const bs = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), T = window.__t = { on: false, read: [], tick: [], frames: [], downs: [], got: 0 };
+    const pad = { id: 'taps (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: bs, timestamp: 0 };
+    const down = (now) => { let on = -1; for (const d of T.downs) if (now >= d[0] && now < d[0] + d[1]) { on = d[2]; d[3] = 1; } return on; };
+    navigator.getGamepads = () => { const now = performance.now(), i = down(now); if (T.on) T.read.push(now); for (let b = 0; b < 17; b++) bs[b].pressed = b === i; return [pad]; };
+    T.press = (b, ms = 90) => T.downs.push([performance.now() + 5, ms, b, 0]);
+    setInterval(() => { if (T.on) T.tick.push(performance.now()); }, 8);
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) if (T.on) T.frames.push([e.startTime, e.duration, e.scripts.map((x) => [x.sourceURL.split('/').slice(3).join('/') + ' ' + x.sourceFunctionName + ' < ' + x.invoker.replace(/http.*?\\/js/, ''), x.duration, x.forcedStyleAndLayoutDuration])]); }).observe({ type: 'long-animation-frame' });
+    const m = await import('/js/state.js');
+    // commands of the taps end here and are counted: they must not change what is measured
+    T.catch = (yes) => m.set({ opening: yes ? () => { T.got++; } : null });
+    T.set = m.set; T.state = m.state;
+    window.dispatchEvent(new Event('gamepadconnected'));
+  })()`;
+  const WAYS = [
+    ['at rest on Home', () => null],
+    ['game page opens', () => page.js('__t.set({ screen: "page", pageId: __t.state.games.find((g) => g.installed).id })')],
+    ['library, first art', () => page.js('__t.set({ screen: "library" })')],
+    ['library again', () => page.js('__t.set({ screen: "library" })')],
+    ['Store opens', () => page.js('__t.set({ screen: "store" })')],
+    ['Settings open', () => page.js('__t.set({ overlay: "settings" })'), () => page.js('__t.set({ overlay: null })')],
+    ['back from a game', () => page.js('__t.set({ running: {} })')],
+  ];
+  const share = (gaps, len) => { const all = gaps.reduce((a, b) => a + b, 0); return all ? 100 * gaps.reduce((a, g) => a + Math.max(0, g - len), 0) / all : 0; };
+  const span = +(opt.span || 1400);
+  for (let i = 0; i < runs; i++) for (let u = 0; u < uis.length; u++) {
+    const v = i % 2 ? uis.length - 1 - u : u;
+    await open(v, answers[v], cpu); await page.send('Emulation.setFocusEmulationEnabled', { enabled: !opt.unfocused }); await page.js(PAD); await page.sleep(cpu > 1 ? 9000 : 6000);
+    for (const [name, act, back] of WAYS) {
+      if (name === 'back from a game') { await page.js('__t.set({ running: { [__t.state.games[0].id]: "running" } })'); await page.sleep(2500); }
+      const r = sum[v][name] ||= { read: [], tick: [], taps: LEN.map(() => [0, 0]), sent: 0, got: 0, frames: [] };
+      await page.js('__t.press(13, 60)'); await page.sleep(150); await page.js('__t.press(12, 60)'); await page.sleep(250);   // the hands are on the pad
+      await page.js('__t.catch(true), __t.downs.length = 0, Object.assign(__t, { on: true, read: [], tick: [], frames: [], got: 0, at: performance.now() }), 0');
+      await act();
+      // taps of each length in turn, 60 to 120 ms apart
+      const n = await page.js(`(() => { const t0 = performance.now() + 10; let t = t0, k = ${i}, n = 0;
+        while (t < t0 + ${span - 200}) { const ms = ${JSON.stringify(LEN)}[k++ % 4]; __t.downs.push([t, ms, 13, 0]); n++; t += ms + 60 + Math.random() * 60; } return n; })()`);
+      await page.sleep(span);
+      const d = await page.js('({ read: __t.read, tick: __t.tick, frames: __t.frames, got: __t.got, at: __t.at, end: performance.now(), taps: __t.downs.map((d) => [d[1], d[3]]) })');
+      await page.js('__t.on = false, __t.catch(false), 0');
+      const gaps = (l) => [d.at, ...l, d.end].slice(1).map((x, j, a) => x - (j ? a[j - 1] : d.at));
+      r.read.push(...gaps(d.read)); r.tick.push(...gaps(d.tick)); r.sent += n; r.got += d.got; r.frames.push(...d.frames);
+      for (const [ms, seen] of d.taps) { const c = r.taps[LEN.indexOf(ms)]; c[0]++; if (!seen) c[1]++; }
+      for (const f of d.frames) for (const [s, ms] of f[2]) if (ms >= 25) { const w = late[v][name + ': ' + s] ||= []; w.push(ms); }
+      await page.js('__t.downs.length = 0'); if (back) await back(); else await page.js('__t.set({ screen: "home" })');
+      await page.sleep(1200);
+    }
+  }
+  const f1 = (x) => x.toFixed(1);
+  console.log(`taps, ${games} games, CPU / ${cpu}, ${runs} rounds; "lost" is the share of presses at any moment that no reading would see, worked out from the gaps\n`);
+  for (let v = 0; v < uis.length; v++) {
+    console.log(`${uis[v][0]}\n| way | readings p50 / p95 / longest, ms | 8 ms timer p95 / longest | lost at ${LEN.join(' / ')} ms, % | with the timer too, % | taps lost of sent, ${LEN.join(' / ')} | sent, counted |\n|---|---|---|---|---|---|---|`);
+    for (const [name, r] of Object.entries(sum[v])) console.log(`| ${name} | ${f1(at(r.read, 0.5))} / ${f1(at(r.read, 0.95))} / ${f1(Math.max(...r.read))} | ${f1(at(r.tick, 0.95))} / ${f1(Math.max(...r.tick))} | ${LEN.map((l) => f1(share(r.read, l))).join(' / ')} | ${LEN.map((l) => f1(share(r.tick, l))).join(' / ')} | ${r.taps.map((t) => t[1] + ' of ' + t[0]).join(' / ')} | ${r.sent}, ${r.got} |`);
+    console.log('\nscripts of 25 ms and more:');
+    for (const [s, l] of Object.entries(late[v]).sort((a, b) => Math.max(...b[1]) - Math.max(...a[1])).slice(0, 14)) console.log(`  ${f1(median(l))} ms (longest ${f1(Math.max(...l))}, ${l.length}x)  ${s}`);
+    console.log('');
+  }
+}
+
 /** Hours of use in minutes: walks through every screen, each time with other games, other words and other shop pages. Prints what is there after each, and what the page still does at rest, beside a game and minimised. */
 async function walks(answers) {
   const most = +(opt.walks || 10), asks = ['get_game_details', 'get_game_reviews', 'get_game_news', 'game_sessions', 'media_game', 'get_trophies', 'get_trophy_pins', 'game_note', 'get_pcgw'];
@@ -552,7 +617,7 @@ try {
     answers.push(rec);
   }
   errors.length = 0;
-  await ({ load, screens, hour: soak, walks, leaks, gallery, info, art, ways, trace }[mode] || start)(answers);
+  await ({ load, screens, hour: soak, walks, leaks, gallery, info, art, ways, trace, taps }[mode] || start)(answers);
   if (errors.length) { console.log('\nerrors of the page:\n' + [...new Set(errors)].slice(0, 10).join('\n')); code = 1; }
 } finally { page?.close(); srv.close(); }
 setTimeout(() => process.exit(code), 2500);
