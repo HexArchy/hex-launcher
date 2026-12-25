@@ -8,18 +8,26 @@ use super::{roots, stem, systems, Ctx, Found};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-fn portable(dir: &Path) -> Option<PathBuf> {
-    ["portable.ini", "portable.txt"].iter().any(|f| dir.join(f).is_file()).then(|| dir.to_path_buf())
+/// `portable.txt` may name another folder.
+fn portable2(dir: &Path) -> Option<PathBuf> {
+    let named = std::fs::read(dir.join("portable.txt")).ok().filter(|b| b.len() <= 4096);
+    let named = named.map(|b| super::env::tidy(&dir.join(String::from_utf8_lossy(&b).trim()))).filter(|p| !p.to_string_lossy().starts_with(r"\\"));
+    named.or_else(|| ["portable.ini", "portable.txt"].iter().any(|f| dir.join(f).is_file()).then(|| dir.to_path_buf()))
+}
+
+/// Settings beside the program are enough for DuckStation.
+fn portable1(dir: &Path) -> Option<PathBuf> {
+    ["portable.txt", "settings.ini"].iter().any(|f| dir.join(f).is_file()).then(|| dir.to_path_buf())
 }
 
 pub fn read(c: &mut Ctx<'_>) {
     let e = c.env;
     let ps2 = [e.documents("PCSX2"), e.config("PCSX2")];
-    for (i, root) in roots(&c.of(Emu::Pcsx2), e, portable, &ps2, &["config/PCSX2"]) {
+    for (i, root) in roots(&c.of(Emu::Pcsx2), e, portable2, &ps2, &["config/PCSX2"]) {
         list(c, i, &root, &root.join("inis/PCSX2.ini"), &root.join("inis/playtime.dat"), "ps2");
     }
     let ps1 = [e.documents("DuckStation"), e.local("DuckStation"), e.config("duckstation"), e.home(".local/share/duckstation")];
-    for (i, root) in roots(&c.of(Emu::DuckStation), e, portable, &ps1, &["config/duckstation", "data/duckstation"]) {
+    for (i, root) in roots(&c.of(Emu::DuckStation), e, portable1, &ps1, &["config/duckstation", "data/duckstation"]) {
         list(c, i, &root, &root.join("settings.ini"), &root.join("playtime.dat"), "psx");
     }
 }

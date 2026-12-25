@@ -177,6 +177,150 @@ fn public_addresses() {
     assert!(bad.is_empty(), "{bad:?}");
 }
 
+/// What the account calls ask, sent without the account: the answer and its text are kept.
+#[derive(Default)]
+struct NoAccount(std::sync::Mutex<Vec<(String, u16, String)>>);
+
+impl hex_accounts::Http for NoAccount {
+    fn get(&self, url: &str, _: &[(&str, &str)]) -> hex_accounts::Result<hex_accounts::http::Resp> {
+        std::thread::sleep(Duration::from_millis(400));
+        let r = match Plain::new().0.get(url).call() {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => r,
+            Err(e) => {
+                self.0.lock().unwrap().push((url.into(), 0, e.to_string()));
+                return Err(hex_accounts::AccError::Network("no answer".into()));
+            }
+        };
+        let (status, body) = (r.status(), r.into_string().unwrap_or_default());
+        self.0.lock().unwrap().push((url.into(), status, body.clone()));
+        Ok(hex_accounts::http::Resp { status, body, location: None })
+    }
+    fn post_form(&self, _: &str, _: &[(&str, &str)], _: &[(&str, &str)]) -> hex_accounts::Result<hex_accounts::http::Resp> {
+        unreachable!("only reads")
+    }
+    fn post_json(&self, _: &str, _: &[(&str, &str)], _: &str) -> hex_accounts::Result<hex_accounts::http::Resp> {
+        unreachable!("only reads")
+    }
+    fn delete(&self, _: &str, _: &[(&str, &str)]) -> hex_accounts::Result<hex_accounts::http::Resp> {
+        unreachable!("only reads")
+    }
+}
+
+/// The sign-in pages, the account calls (they have to say "who are you", not "there is no such thing"), the setups of the launchers and
+/// the pictures of the console stores.
+#[test]
+#[ignore = "network"]
+fn public_addresses_of_accounts_and_setups() {
+    use hex_accounts::{ea, epic, gog, hosts, nav, playtimes, steam, xbox};
+    use hex_core::Source;
+    use hex_platform::Os;
+    use hex_store::squareart as art;
+    let http = Plain::new();
+    let mut bad = Vec::new();
+    let mut say = |what: &str, ok: bool, more: String| {
+        println!("{} {what}: {more}", if ok { "ok  " } else { "FAIL" });
+        if !ok {
+            bad.push(what.to_string());
+        }
+    };
+    let host = |u: &str| tauri::Url::parse(u).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+
+    for s in Source::ALL.iter().copied().filter(|s| hex_accounts::can_sign_in(*s)) {
+        let url = nav::login_url(s).unwrap();
+        let what = format!("sign-in page {s:?}");
+        match http.0.get(&url).call() {
+            // a page may want a browser (403) or cookies on its way (a circle); it must be there, and on a host the window lets in
+            Ok(r) | Err(ureq::Error::Status(403, r)) => {
+                let at = host(r.get_url());
+                say(&what, hosts::login_host_allowed(s, &at), format!("{} {at}", r.status()));
+            }
+            Err(e) => say(&what, e.to_string().contains("Too Many Redirects"), e.to_string()),
+        }
+    }
+
+    let asked = NoAccount::default();
+    let who = hex_accounts::Credential {
+        access_token: Some("0".into()),
+        user_id: Some("1".into()),
+        expires_at: Some(hex_store::now_unix() + 86_400),
+        ..Default::default()
+    };
+    let once = steam::Retry { attempts: 1, pause: Duration::ZERO };
+    let _ = steam::fetch_owned(&asked, &who, &Default::default(), &once);
+    let _ = epic::fetch_owned(&asked, &who, &mut Default::default(), &mut Default::default());
+    let _ = playtimes::epic(&asked, &who, 0);
+    let _ = gog::fetch_owned(&asked, &who, &mut Default::default());
+    let _ = playtimes::gog(&asked, &who, "1207664663");
+    let _ = ea::fetch_owned(&asked, &who);
+    let _ = playtimes::ea(&asked, "", "battlefield-4");
+    let _ = xbox::fetch_friends(&asked, &xbox::Xsts { token: String::new(), uhs: String::new(), xuid: None, gamertag: None, expires_at: 0 });
+    let asked = asked.0.into_inner().unwrap();
+    assert!(asked.len() >= 8, "{}", asked.len());
+    for (url, status, body) in asked {
+        // EA knows its questions by a number; one it has forgotten is answered like this, with or without an account
+        let known = !body.contains("PersistedQueryNotFound");
+        let name = url.split("&variables").next().unwrap().split("?format").next().unwrap();
+        say(name, known && !matches!(status, 0 | 404 | 410 | 500..), format!("{status}"));
+    }
+
+    let mut seen = std::collections::BTreeSet::new();
+    let no_redirect = {
+        let tls = hex_sources::tls::connector().unwrap();
+        let agent = ureq::AgentBuilder::new().tls_connector(std::sync::Arc::new(tls)).timeout(Duration::from_secs(25)).redirects(0);
+        agent.user_agent("game-library/1.0").build()
+    };
+    for os in [Os::Windows, Os::Macos, Os::Linux] {
+        for s in Source::ALL {
+            let Some(d) = hex_downloads::clients::client(os, s).and_then(|c| c.download).filter(|d| seen.insert(d.url)) else { continue };
+            let (mut url, mut end) = (d.url.to_string(), String::from("goes round in circles"));
+            let mut ok = false;
+            for _ in 0..6 {
+                if !d.hosts.contains(&host(&url).as_str()) {
+                    end = format!("leads to {}", host(&url));
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(300));
+                // the first bytes only
+                match no_redirect.get(&url).set("Range", "bytes=0-1").call() {
+                    Ok(r) if (300..400).contains(&r.status()) => {
+                        let to = r.header("location").unwrap_or_default().to_string();
+                        url = tauri::Url::parse(&url).unwrap().join(&to).map(String::from).unwrap_or_default();
+                    }
+                    Ok(r) => {
+                        (ok, end) = (matches!(r.status(), 200 | 206), r.status().to_string());
+                        break;
+                    }
+                    Err(e) => {
+                        end = e.to_string();
+                        break;
+                    }
+                }
+            }
+            say(d.url, ok, end);
+        }
+    }
+    for (os, arch) in [(Os::Windows, "x86_64"), (Os::Linux, "x86_64"), (Os::Linux, "aarch64"), (Os::Macos, "aarch64"), (Os::Macos, "x86_64")] {
+        if let Some((spec, _)) = hex_downloads::butler::tool::spec(os, arch) {
+            let r = http.0.get(spec.url).set("Range", "bytes=0-1").call();
+            say(spec.url, r.is_ok(), String::new());
+        }
+    }
+    let r = http.0.get(crate::webview_rt::URL).set("Range", "bytes=0-1").call();
+    say("webview2 runtime", r.is_ok(), String::new());
+
+    let read = |url: &str| Plain::read(http.0.get(url).call()).unwrap_or_default();
+    let title = "Hades";
+    let found = art::pick_match(title, &art::parse_suggest(&read(&art::suggest_url(title))), false).map(|h| h.id.clone());
+    say("xbox search", found.is_some(), format!("{found:?}"));
+    let r = found.and_then(|id| art::parse_hero_art(&read(&art::product_url(&id)), title, false));
+    say("xbox picture", r.is_some(), String::new());
+    let r = read(&art::psn_search_url(title));
+    say("playstation square", art::parse_psn(&r, title).is_some(), String::new());
+    let r = art::parse_psn_id(&r, title).and_then(|id| art::parse_psn_hero(&read(&art::psn_container_url(&id))));
+    say("playstation background", r.is_some(), String::new());
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
 /// ureq has no TLS of its own in this build: an agent made without a connector fails every https request before it leaves the PC, and one
 /// with a bare connector gets 403 from Cloudflare (`hex_sources::tls`). No test with a server of its own notices.
 #[test]
