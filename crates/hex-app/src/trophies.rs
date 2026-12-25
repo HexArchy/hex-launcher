@@ -300,7 +300,8 @@ fn fetch_net(app: &AppHandle, w: &Who, appid: u32, lang: &str, has_local: bool) 
             Ok(Some(g))
         }
         Ok(None) => {
-            if w.final_answer && !has_local {
+            // Beside the client's files it only says when Steam was asked, and never takes the place of a list.
+            if w.final_answer && (!has_local || read_game(&path, 0, true).flatten().is_none()) {
                 write_cache(&path, &serde_json::Value::Null);
             }
             Ok(None)

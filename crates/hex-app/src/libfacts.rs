@@ -114,12 +114,19 @@ fn parse(body: &[u8], now: i64) -> Option<(Facts, Vec<u32>)> {
     Some((facts, closed))
 }
 
+fn pause() {
+    std::thread::sleep(if cfg!(test) { Duration::ZERO } else { GAP });
+}
+
 fn ask(http: &dyn Http, ids: &[u32], country: &str, now: i64) -> Result<Facts, NetError> {
     let get = |ids: &[u32], country: &str| parse(&http.get(&url(ids, country))?, now).ok_or_else(|| NetError::Net("no list".into()));
     let (mut facts, closed) = get(ids, country)?;
-    // what is not sold in this country is the same game everywhere
+    // What is not sold in this country is the same game everywhere. Without an answer the first one still counts.
     if !closed.is_empty() && country != "US" {
-        facts.extend(get(&closed, "US")?.0);
+        pause();
+        if let Ok((more, _)) = get(&closed, "US") {
+            facts.extend(more);
+        }
     }
     Ok(facts)
 }
@@ -135,8 +142,8 @@ pub(crate) fn fill(
     now: i64,
     mut wait: impl FnMut(),
 ) -> Result<usize, NetError> {
-    let mut facts = (*kept(dir)).clone();
-    let before = facts.len();
+    let before = kept(dir);
+    let mut facts = (*before).clone();
     facts.retain(|id, _| library.contains(id));
     let mut todo: Vec<u32> = want.iter().copied().filter(|id| !facts.get(id).is_some_and(|f| (0..KEEP).contains(&(now - f.at)))).collect();
     todo.sort_unstable();
@@ -144,13 +151,17 @@ pub(crate) fn fill(
     let (mut got, mut end) = (0, Ok(()));
     for (n, ids) in todo.chunks(CHUNK).enumerate() {
         if n > 0 {
-            std::thread::sleep(if cfg!(test) { Duration::ZERO } else { GAP });
+            pause();
         }
         wait();
         match ask(http, ids, country, now) {
             Ok(new) => {
                 got += new.len();
                 facts.extend(new);
+                // a game Steam says nothing about is not asked for again at every visit of the library
+                for id in ids {
+                    facts.entry(*id).or_default().at = now;
+                }
             }
             Err(e) => {
                 end = Err(e);
@@ -158,7 +169,7 @@ pub(crate) fn fill(
             }
         }
     }
-    if got > 0 || facts.len() != before {
+    if facts != *before {
         if let Ok(v) = serde_json::to_value(&facts) {
             crate::details::write_cache(&dir.join(FILE), &v);
         }
@@ -215,7 +226,9 @@ mod tests {
         let mut waits = 0;
         assert_eq!(fill(&http, &d, &ids, &library, "KZ", 1000, || waits += 1).unwrap(), 9);
         assert_eq!((http.count(), waits), (3, 3));
-        assert_eq!(kept(&d).keys().copied().collect::<Vec<_>>(), [77, 620, 1_145_360]);
+        assert_eq!(kept(&d).iter().filter(|(_, f)| !f.cats.is_empty()).map(|(id, _)| *id).collect::<Vec<_>>(), [620, 1_145_360]);
+        let http = FakeHttp::new();
+        assert_eq!((fill(&http, &d, &ids, &library, "KZ", 2000, || ()).unwrap(), http.count()), (0, 0), "nor are those asked again that Steam does not know");
         // kept for a month, then asked again; what left the library is forgotten
         let left: HashSet<u32> = [620].into();
         let ask = |at: i64| {
@@ -238,5 +251,7 @@ mod tests {
             FakeHttp::new().with(&url(&[88], "RU"), BATCH).with(&url(&[88], "US"), BATCH.replace(r#""success":15,"appid":88"#, r#""success":1,"appid":88"#));
         assert!(ask(&http, &[88], "RU", 1).unwrap().contains_key(&88));
         assert_eq!(http.count(), 2);
+        let http = FakeHttp::new().with(&url(&[88], "RU"), BATCH);
+        assert!(ask(&http, &[88], "RU", 1).unwrap().contains_key(&620), "the second question failed, the first answer stays");
     }
 }
