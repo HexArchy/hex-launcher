@@ -8,10 +8,18 @@
 //! What counts, and why the numbers are what they are:
 //! * **Counted time**: the game is in front and frames keep coming. Left out: a gap of [`GAP`] or more (loading, a pause), the first
 //!   [`WARM`] after the first frame, [`BACK`] after a gap or after coming back to the game.
-//! * **Stutter**: a frame at least 1.5 times and at least [`LONGER`] longer than the median of the last second. The median follows a frame
-//!   cap and a variable refresh rate, so a steady 40 is smooth. Stutters less than [`ONE`] apart are one.
-//! * **Lost time**: the length of all stutter frames against the counted time. Not the "stall %" of Stuttometer, which is a share among causes.
-//! * Many long frames after which the game goes on at that pace are a new pace (another scene, a menu), not stutters.
+//! * **Stutter**: a frame at least 1.5 times and at least [`LONGER`] longer than the median of the last second, and no shorter than [`SEEN`].
+//!   The median follows a frame cap and a variable refresh rate, so a steady 40 is smooth. Stutters less than [`ONE`] apart are one.
+//! * **No stutter**, although a frame is that long: the frames beside it are as long and still move (a slower stretch); the frames beside it
+//!   make it good, so that the queue in front of the screen took it; the game goes on at that length (another scene, a menu, an idle
+//!   picture); a scene was loaded around it; it stands between frames the card draws.
+//! * **Lost time**: what stutter frames took longer than usual, against the counted time. Not the "stall %" of Stuttometer, a share among causes.
+//! * **In doubt the game is smooth.** One jerk in five minutes is no evening of jerks, so a word needs [`FEW`] of them.
+//!
+//! [Stuttometer](https://github.com/xdr0p/stuttometer) (GPL-3.0-only, like Hex) had the ideas first: time lost instead of an average, frames
+//! judged by their own recent pace, a ceiling for loading, frames that go on at another pace. No code of it is used. It wants to miss
+//! nothing for somebody who looks for a cause; one line after an evening must rather not cry wolf, so what counts here is stricter: no
+//! millisecond steps at high refresh rates, no words about single frames.
 
 mod meter;
 mod timeline;
@@ -24,13 +32,20 @@ use serde::{Deserialize, Serialize};
 const MS: u64 = 1_000;
 const SEC: u64 = 1_000 * MS;
 
-/// No frame for this long is no slow frame: the game loads or shows nothing.
-pub const GAP: u64 = 2 * SEC;
+/// No frame for this long is no slow frame: a door, a quick journey, a video that starts. Stuttometer takes two seconds; a game that is
+/// smooth otherwise would then stutter "noticeably" after a handful of doors.
+pub const GAP: u64 = SEC;
 /// The start of a game: first pictures, menus that appear, everything read for the first time.
 pub const WARM: u64 = 30 * SEC;
 pub const BACK: u64 = 3 * SEC;
-/// How much longer than usual a stutter is at least. Below that few people see it, and at 144 Hz one missed refresh is 7 ms.
-pub const LONGER: u64 = 8 * MS;
+/// How much longer than usual a stutter is at least. Below that few people see it, and one missed refresh is 7 ms at 144 Hz, 8.3 ms at 120.
+pub const LONGER: u64 = 10 * MS;
+/// A frame shorter than this is one of more than fifty a second, however fast the others are: most screens show nothing of it.
+pub const SEEN: u64 = 20 * MS;
+/// Frames in a row up to this long still move, so they are a slower stretch.
+pub const EVEN: u64 = 30 * MS;
+/// Nobody plays at ten pictures a second. A program that shows them for a good part of the time waits for its reader.
+pub const IDLE: u64 = 100 * MS;
 pub const ONE: u64 = 250 * MS;
 /// Less counted time than this says nothing about an evening.
 pub const ENOUGH_SECS: u64 = 5 * 60;
@@ -39,6 +54,8 @@ const ENOUGH_FRAMES: u64 = 1_000;
 /// Lost time: below the first it "ran smoothly", up to the second it stuttered "now and then".
 pub const SMOOTH: f64 = 0.001;
 pub const SOMETIMES: f64 = 0.01;
+/// Fewer stutters than this are no "now and then", and fewer than one a minute are no "noticeably".
+pub const FEW: u32 = 3;
 /// Even frames, but too few of them to call it smooth. A console game at a steady 30 is smooth.
 pub const SLOW_FPS: f64 = 25.0;
 
@@ -64,6 +81,8 @@ pub enum Why {
     NoFrames,
     /// Part of the frames was drawn in between by the graphics card, or it looks like it.
     Generated,
+    /// The game draws only when something changes: a still picture is no jerk.
+    OnDemand,
     /// The system lost events, so gaps may be ours.
     Lost,
     /// The system does not let Hex see frames.
@@ -102,14 +121,22 @@ impl Summary {
 
     pub fn of(n: &Numbers) -> Summary {
         let secs = n.counted / SEC;
+        if n.made * 5 > n.frames {
+            return Summary::unknown(Why::Generated, secs);
+        }
         if secs < ENOUGH_SECS || n.frames < ENOUGH_FRAMES {
             return Summary::unknown(Why::Short, secs);
+        }
+        // a fifth of the time and more, and quick in between: a PC that is too weak for a game draws slowly all the time
+        let moving = n.counted - n.still;
+        if n.still * 5 > n.counted && moving * 10 > n.counted && moving < (n.frames - n.still_frames) * IDLE / 2 {
+            return Summary::unknown(Why::OnDemand, secs);
         }
         let (counted, frames) = (n.counted as f64, n.frames as f64);
         let (fps, lost) = (frames * SEC as f64 / counted, (n.lost as f64 / counted).min(1.0));
         let word = match lost {
-            l if l > SOMETIMES => Word::Often,
-            l if l >= SMOOTH => Word::Sometimes,
+            l if l > SOMETIMES && u64::from(n.stutters) * 60 >= secs => Word::Often,
+            l if l >= SMOOTH && n.stutters >= FEW => Word::Sometimes,
             _ if fps < SLOW_FPS => Word::Slow,
             _ => Word::Smooth,
         };

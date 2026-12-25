@@ -91,7 +91,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
         os: win ? 'windows' : flag('macos') ? 'macos' : 'linux',
         capabilities: [],
         // #linux&deck: Game Mode of a Steam Deck
-        features: { display: win, haptics: win, notifications: !flag('deck'), tray: !flag('deck'), frames: win, streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), bluetooth: !flag('deck'), windowed: !flag('deck'), shortcuts: !flag('deck') },
+        features: { display: win || flag('kde'), haptics: true, notifications: !flag('deck'), tray: !flag('deck'), frames: win, streaming: true, phone: true, mcp: win, playnite: win, webviewRepair: win, windowsGames: win, accounts: true, steamSwitch: !flag('deck'), padWatch: !flag('deck') && !flag('macos'), dialogs: !flag('deck'), bluetooth: !flag('deck'), windowed: !flag('deck'), shortcuts: !flag('deck') },
       };
     },
     // design-time: #screens = two displays, #screenaway = the chosen one is switched off, #oddscreens = displays without names
@@ -111,7 +111,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     haptic: async ({ name }) => { (window.__haptics = window.__haptics || []).push(name); return false; },
     mac_pads: async () => (flag('macos') && !flag('nopad') ? [{ name: 'Xbox Wireless Controller', battery: 80, charging: false }, { name: 'DualSense Wireless Controller', battery: 35, charging: true }] : []),
     // design-time: #nopadmouse = not possible here (Wayland), #macos&noax = the permission is missing
-    pad_mouse_view: async () => { const usable = !flag('nopadmouse'), allowed = usable && !flag('noax'); return { usable, allowed, ready: allowed && getSettings().padMouse }; },
+    pad_mouse_view: async () => { const usable = !flag('nopadmouse') && !flag('deck'), allowed = usable && !flag('noax'); return { usable, allowed, ready: allowed && getSettings().padMouse }; },
     pad_mouse_ask: async () => {},
     pad_is_ours: async () => true,
     haptic_status: async () => (flag('nopad') ? [] : flag('xpad') ? [{ kind: 'xbox', conn: '' }] : [{ kind: 'dualsense', conn: 'usb' }]),

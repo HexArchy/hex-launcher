@@ -326,7 +326,7 @@ pub fn external_allowed(url: &str) -> bool {
     EXTERNAL_HOSTS.contains(&host.as_str()) || KEY_PAGES.contains(&url)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn shop_open_external(app: AppHandle, url: String) -> CmdResult<()> {
     if !external_allowed(&url) {
         return Err("this address cannot be opened from the store".into());

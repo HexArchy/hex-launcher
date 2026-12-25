@@ -5,3 +5,4 @@
 "NSRemovableVolumesUsageDescription" = "이 드라이브에 있는 게임이 Hex Launcher에 표시됩니다.";
 "NSNetworkVolumesUsageDescription" = "Hex Launcher는 이 네트워크 드라이브에서 선택한 폴더만 읽습니다.";
 "NSFileProviderDomainUsageDescription" = "Hex Launcher는 선택한 클라우드 폴더를 통해 라이브러리를 동기화합니다.";
+"NSLocalNetworkUsageDescription" = "Hex Launcher는 홈 네트워크에서 게임을 스트리밍할 PC를 찾아 깨웁니다.";

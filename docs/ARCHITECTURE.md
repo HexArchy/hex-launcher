@@ -141,7 +141,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `game_return` | `{id}` | brings that window to the front (`ClientWindows`, activation only, the process is never opened); `false`: no window, or the system did not switch |
 | `game_process_count` | `{id}` | how many processes `quit_game` would reach |
 | `games_running` | `{}` | the `game-state` payloads of what runs now, for a page that was loaded later |
-| `frames_view` / `frames_set` | `{}` / `{on}` | `{available, on, access: "given"\|"afterSignIn"\|"missing"}` ("How games run") |
+| `frames_view` / `frames_set` | `{}` / `{on}` | `{available, on, access: "given"\|"afterSignIn"\|"missing", given}` ("How games run"); `given`: the right came through Hex |
+| `frames_allow` | `{on}` | the same; gives this Windows account the right to see frames and switches on, or takes back what Hex gave and switches off. Else `declined` (Windows got no yes), `cannot` (this PC does not let it be changed) or `failed`, and nothing has changed |
 | `frames_last` | `{id}` | how the game ran the last time, any copy: `{at, secs, word?, why?, fps?, low?, stutters, lost}`, or `null`; `frames-changed` (the id) when there is a new one |
 | `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
@@ -434,6 +435,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | where | files | written by |
 |---|---|---|
 | data root | `pins.json`; `family.json`; `family-time.json` (all three in "Family") | `family/` |
+| | `frames-access.json` (the account Hex put into "Performance Log Users") | `frames.rs` |
 | | `profiles.json`; `window.json`; `display-restore.json`; `webview-mode.txt` | `profiles.rs`; `winstate.rs`; `display.rs`; `main.rs` |
 | | `webview/` (WebView profile; `accounts/<store>` and the Xbox sign-in below it) | the WebView |
 | | `logs/startup.log`, `startup.prev.log` | `diag.rs` |
@@ -1036,11 +1038,18 @@ Off from the start; refused in a child's profile; Windows only (`FrameSource`, [
   is in front. The end of its input ends it, so it never outlives Hex or the game; it then writes one line of JSON. The game is not opened, hooked or read. One game at a time.
 * **After a crash.** The session has a fixed name: the next reading, and the start of Hex while the switch is on, end an old one. A helper that says nothing for 8 s is ended and its session with it.
 * **Protection against cheating.** For Riot's games, for a game with Easy Anti-Cheat, BattlEye or EA AntiCheat in its folder, and as soon as such a program runs, nothing is measured (`why: "guarded"`).
-* **Numbers** (`hex-frames`; the constants with their reasons are in `lib.rs`). Counted: the game is in front, no gap of 2 s or more, without the first 30 s and 3 s after each return. Stutter: at least 1.5 times and 8 ms longer than the median of the
-  last second; less than 250 ms apart is one. `lost` = time of the stutter frames / counted time: below 0.1 % `smooth`, up to 1 % `sometimes`, above `often`; `slow` = no stutters but under 25 FPS. Long frames after which the game
-  goes on at that pace, and more than five stutters in 10 s with another pace afterwards, are a new scene and not counted. `low` = 1000 / the 99th percentile of the frame time.
-* **Unknown** (`why`): under 5 counted minutes or 1,000 frames (`short`), mostly not in front (`away`), `noFrames`, `generated` (a program says so, or more than half of the frames come in pairs of a short and a long one), `lost` events, `noRight`, `guarded`, `failed`. Then no number is given.
-  Frames that DLSS or FSR draw inside the game look like its own; the page says that they may be part of the number.
+* **Numbers** (`hex-frames`; the constants with their reasons are in `lib.rs`). Counted: the game is in front, no gap of 1 s or more, without the first 30 s and 3 s after each return. Stutter: at least 1.5 times and 10 ms longer than the median of the
+  last second, and at least 20 ms; less than 250 ms apart is one. `lost` = what those frames took longer than usual / counted time: below 0.1 % `smooth`, up to 1 % `sometimes`, above `often`; `slow` = no stutters but under 25 FPS. Fewer than three stutters are
+  `smooth`, fewer than one a minute never `often`. `low` = 1000 / the 99th percentile of the frame time.
+* **Long and still no stutter:** the five frames before or after are as long and at most 30 ms (a slower stretch); up to four frames together keep the beat (the queue in front of the screen took it); the game goes on at that length; more than five stutters in
+  10 s with another pace after them, or a gap of loading right after them (a scene was loaded); it stands between frames the card draws. Two kinds of traces guard this: `tests/calm.rs` (games somebody calls smooth, and beside each rule one that does stutter)
+  and `tests/made_up.rs` (the numbers). The idea of time lost and of frames judged by their own pace is Stuttometer's; no code of it is used.
+* **Unknown** (`why`): under 5 counted minutes or 1,000 frames (`short`), mostly not in front (`away`), `noFrames`, `generated` (a program says so, or more than a fifth of the frames come in bursts of a long one and one to three very short ones), `onDemand`
+  (a fifth of the time in frames of 100 ms and more, the others quick: a visual novel that draws when something changes), `lost` events, `noRight`, `guarded`, `failed`. Then no number is given. Frames that DLSS or FSR draw inside the game look like its own; the page says that they may be part of the number.
+* **Cost** (`cargo run --release -p hex-play --example frames_cost`): the helper stays under 0.2 % of one core and at about 12 to 14 MB up to 1000 frames a second. Hex reads the list of programs (8 to 13 ms of work with 450 of them) every 5 s, after two minutes every 15 s.
+* **The right.** Windows shows these events to administrators and to the group "Performance Log Users" (S-1-5-32-559), whose members' programs can all read them; it holds from the next sign-in on. Hex asks when the switch is turned on and the right is missing, in one
+  sentence, Cancel first (`parts/framesrow.js`). A yes runs `hex-launcher --frames-access add <account>` elevated (Windows asks as well; same checks as the Vibepollo helper; only accounts of persons are taken). What Hex gave stands in `frames-access.json`, written before
+  Windows is asked and taken out again after a no. Switching off offers to give it back (`remove`); a right that was there before is left alone. A right that disappears while the switch is on is asked for again with the next press. Uninstalling Hex does not take it back.
 * **Kept:** the last time of each game in `<profile>/frames.json`, at most 5000; switching off deletes them. Not in backups or the sync: the numbers belong to this PC.
 * **UI:** `parts/framesline.js` (line on the game's page, cards of the second screen), `parts/framesrow.js` (the switch, Settings > Screen and text).
 * **By hand:** `hex-play` has an ignored test `a_real_game` that listens to the real system; its comment says how.

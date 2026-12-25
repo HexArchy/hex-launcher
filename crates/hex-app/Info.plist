@@ -22,6 +22,8 @@
 	<string>Your games on this drive are shown in Hex Launcher.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>Hex Launcher reads only the folder you choose on this network drive.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Hex Launcher looks for the PC you play from in your home network, and wakes it.</string>
 	<key>NSFileProviderDomainUsageDescription</key>
 	<string>Hex Launcher syncs your library through the cloud folder you choose.</string>
 </dict>

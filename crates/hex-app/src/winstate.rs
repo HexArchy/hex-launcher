@@ -60,8 +60,8 @@ fn save(win: &WebviewWindow) {
 /// Applies the saved geometry (window is still hidden) and starts watching for changes.
 pub fn restore_and_track(win: &WebviewWindow) {
     let saved = load();
-    // Steam Deck and small laptops: the first window would be larger than the screen
-    if saved.is_none() && crate::platform::get().os() == hex_platform::Os::Linux {
+    // Steam Deck, MacBooks and other small laptops: the first window would be larger than the screen. Windows fits it in by itself.
+    if saved.is_none() && crate::platform::get().os() != hex_platform::Os::Windows {
         let small = |m: &tauri::window::Monitor| {
             let s = m.size().to_logical::<f64>(m.scale_factor());
             s.width < 1500.0 || s.height < 1000.0
