@@ -22,13 +22,18 @@ test('the short look keeps the pictures and numbers that are known', async () =>
   assert.ok(state.steamAcc.accounts.every((a) => a.avatar === 'data:x' && a.games === 7));
 });
 
-test('a disk that sleeps does not hold the game back for longer than 1.5 s', async () => {
+test('a disk that sleeps does not hold the game back for longer than 1.5 s', async (t) => {
   known();
   slow = 5000;
-  const from = performance.now();
-  assert.equal(await steamPlayGate({ ...game, id: 'steam:2' }), true);
-  const took = performance.now() - from;
-  assert.ok(took > 1300 && took < 1900, String(took));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let may = null;
+  steamPlayGate({ ...game, id: 'steam:2' }).then((x) => { may = x; });
+  const after = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 50; i++) await null; };
+  await after(0);
+  await after(1400);
+  assert.equal(may, null, 'the disk gets its time');
+  await after(100);
+  assert.equal(may, true);
 });
 
 test('joining a friend in a game of another account: the account changes first, then the start that joins goes on', async () => {

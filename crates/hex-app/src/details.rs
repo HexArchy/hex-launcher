@@ -1351,11 +1351,11 @@ mod tests {
     /// A publisher writes this text: what is in it must not make the reading slower than its length.
     #[test]
     fn a_text_full_of_scripts_or_signs_is_read_in_one_pass() {
-        let at = std::time::Instant::now();
+        let from = hex_platform::cputime::this_thread();
         assert_eq!(html_to_paragraphs(&("<script>x</script>".repeat(30_000) + "<STYLE>a</Style>end")), ["end"]);
         assert_eq!(html_to_paragraphs(&"&".repeat(500_000))[0].len(), 500_000);
-        assert!(at.elapsed() < std::time::Duration::from_secs(30), "{:?}", at.elapsed());
-        // a quadratic one takes minutes
+        let took = hex_platform::cputime::this_thread() - from;
+        assert!(took.as_secs() < 2, "{took:?}");
     }
 
     #[test]
