@@ -23,8 +23,10 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const EVENT_CHANGED: &str = "frames-changed";
-/// How often Hex looks which processes the game has.
+/// How often Hex looks which processes the game has, and whether a protection runs: while the game starts, and once it plays.
 const LOOK: Duration = Duration::from_secs(5);
+const LOOK_LATER: Duration = Duration::from_secs(15);
+const STARTING: Duration = Duration::from_secs(120);
 /// How long the helper may take to sum up; it needs a second or two.
 const LAST_WORD: Duration = Duration::from_secs(8);
 /// The helper takes no more numbers in a line.
@@ -207,20 +209,22 @@ fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> 
             return Some(Summary::unknown(Why::Failed, 0));
         }
     };
-    let mut told = Vec::new();
+    let (mut told, from) = (Vec::new(), std::time::Instant::now());
     loop {
-        if guard_runs() {
+        // one look for both: with the paths of a few hundred programs it is the dearest thing here
+        let list = programs();
+        if list.iter().any(|p| is_guard(&p.name)) {
             helper.kill();
             return Some(Summary::unknown(Why::Guarded, 0));
         }
-        let mut pids = state.launch.game_pids(id);
+        let mut pids = state.launch.pids_in(id, &list).0;
         pids.sort_unstable();
         pids.truncate(PIDS);
         if pids != told && !pids.is_empty() {
             helper.tell(&pids);
             told = pids;
         }
-        match stop.recv_timeout(LOOK) {
+        match stop.recv_timeout(if from.elapsed() < STARTING { LOOK } else { LOOK_LATER }) {
             Err(RecvTimeoutError::Timeout) => {}
             Ok(true) => return Some(helper.finish()),
             Ok(false) | Err(RecvTimeoutError::Disconnected) => {
@@ -233,8 +237,11 @@ fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> 
 
 /// Riot's Vanguard is there from the start of Windows on, whatever is played: it counts for Riot's own games only.
 pub(crate) fn guard_runs() -> bool {
-    let list = crate::platform::get().launcher().processes().unwrap_or_default();
-    list.iter().any(|p| is_guard(&p.name))
+    programs().iter().any(|p| is_guard(&p.name))
+}
+
+fn programs() -> Vec<hex_platform::ProcInfo> {
+    crate::platform::get().launcher().processes().unwrap_or_default()
 }
 
 fn is_guard(name: &str) -> bool {

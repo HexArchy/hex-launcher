@@ -1,8 +1,9 @@
 //! What the helper beside a running game costs: `cargo run --release -p hex-play --example frames_cost [seconds]`.
 //!
-//! A second process draws tiny pictures nobody sees (Direct3D 11 in software, a picture chain without a window) at 60, 240 and 1000 a
-//! second. This one is the helper: the same loop and the same reading of the system as beside a game, with one difference, the drawing
-//! process counts as the one in front. Then the sums are done without the system for the longest evening that fits into a second.
+//! A second process says 60, 240 and 1000 times a second what a game with DirectX says through Windows: "a picture starts", "a picture is
+//! handed over". It says it itself, so the bench needs neither a graphics card nor a desktop. This one is the helper: the same loop and
+//! the same reading of the system as beside a game, with one difference, the other process counts as the one in front. Then the sums are
+//! done without the system, for an evening out of memory.
 //! No window, no sound, no game. It needs the right to see frames and ends a reading that Hex has running, so it asks for nothing while
 //! `HexLauncherFrames` is there.
 
@@ -28,17 +29,12 @@ mod cost {
     use hex_platform::frames::{FakeFrames, FrameAccess, FrameApi, FrameEnd, FrameEvent, FrameReader, FrameSource};
     use hex_platform::{Platform, Result};
     use std::process::{Child, Command, Stdio};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc::sync_channel;
     use std::time::{Duration, Instant};
-    use windows::core::Interface;
-    use windows::Win32::Foundation::{FILETIME, HMODULE};
-    use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
-    use windows::Win32::Graphics::Direct3D11::{D3D11CreateDevice, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION};
-    use windows::Win32::Graphics::Dxgi::Common::{DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
-    use windows::Win32::Graphics::Dxgi::{
-        CreateDXGIFactory1, IDXGIDevice, IDXGIFactory2, DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-        DXGI_USAGE_RENDER_TARGET_OUTPUT,
-    };
+    use windows::core::GUID;
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Diagnostics::Etw::{EventRegister, EventUnregister, EventWrite, EVENT_DATA_DESCRIPTOR, EVENT_DESCRIPTOR, REGHANDLE};
     use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
     use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
@@ -66,6 +62,7 @@ mod cost {
     /// The real one, but the process that draws is in front, although it has no window.
     struct InFront(&'static dyn FrameSource);
     struct Reader(Box<dyn FrameReader>);
+    static TOLD: AtomicUsize = AtomicUsize::new(0);
 
     impl FrameSource for InFront {
         fn support(&self) -> Support {
@@ -102,7 +99,9 @@ mod cost {
             self.0.widen()
         }
         fn take(&mut self) -> Vec<FrameEvent> {
-            self.0.take()
+            let t = self.0.take();
+            TOLD.fetch_add(t.len(), Ordering::Relaxed);
+            t
         }
         fn finish(self: Box<Self>) -> FrameEnd {
             self.0.finish()
@@ -112,6 +111,11 @@ mod cost {
     struct Drawing(Child);
     impl Drop for Drawing {
         fn drop(&mut self) {
+            // it ends by itself, a moment after the reading
+            let end = Instant::now() + Duration::from_secs(10);
+            while self.0.try_wait().is_ok_and(|e| e.is_none()) && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(100));
+            }
             let _ = self.0.kill();
             let _ = self.0.wait();
         }
@@ -131,11 +135,10 @@ mod cost {
             println!("this account may not see frames: the part with the system is left out");
         }
         alone();
-        let (from, n) = (Instant::now(), 50);
-        for _ in 0..n {
-            std::hint::black_box(Platform::shared().launcher().processes().unwrap_or_default());
-        }
-        println!("Hex itself: a look at the list of programs {:.2} ms, two of them every 5 s", from.elapsed().as_secs_f64() * 1000.0 / f64::from(n));
+        let (before, n) = (worked(), 50);
+        let programs = (0..n).map(|_| Platform::shared().launcher().processes().unwrap_or_default().len()).max().unwrap_or(0);
+        let each = (worked() - before).as_secs_f64() * 1000.0 / f64::from(n);
+        println!("Hex itself: a look at the list of {programs} programs is {each:.1} ms of work");
     }
 
     fn beside(frames: &'static dyn FrameSource, fps: u64, secs: u64) {
@@ -153,15 +156,16 @@ mod cost {
         let (took, work) = (from.elapsed().as_secs_f64(), (worked() - before).as_secs_f64());
         let [now, peak, own] = memory();
         println!(
-            "{fps:>5} a second for {took:.0} s: {:.3} % of one core, memory {now:.1} MB (at most {peak:.1}, own {own:.1}); it said {:?} {:?}, {} s counted",
+            "{fps:>5} a second for {took:.0} s: {:.3} % of one core, memory {now:.1} MB (at most {peak:.1}, own {own:.1}), {} pictures seen; it said {:?} {:?}, {} s counted",
             work / took * 100.0,
+            TOLD.swap(0, Ordering::Relaxed),
             s.word,
             s.why,
             s.secs
         );
     }
 
-    /// Two hours of play at 240, out of memory.
+    /// Some hours of play at 240, out of memory.
     fn alone() {
         let f = FakeFrames::default();
         let mut s = f.state();
@@ -178,47 +182,59 @@ mod cost {
         std::thread::spawn(move || (0..looks).all(|_| tx.send(vec![7]).is_ok()));
         let (from, before) = (Instant::now(), worked());
         let s = hex_play::measure(&f, &rx, Duration::ZERO);
-        println!("two hours at 240 out of memory: {:.2} s of work, {:.2} s in all; {s:?}", (worked() - before).as_secs_f64(), from.elapsed().as_secs_f64());
+        let (work, hours) = ((worked() - before).as_secs_f64(), s.secs as f64 / 3600.0);
+        println!(
+            "{hours:.0} hours at 240 out of memory: {work:.2} s of work ({:.4} % of one core), {:.1} s in all; {s:?}",
+            work / hours / 36.0,
+            from.elapsed().as_secs_f64()
+        );
         println!("memory at the end: {:.1} MB", memory()[0]);
     }
 
-    /// Tiny pictures that are shown nowhere.
+    /// The words of `Microsoft-Windows-DXGI` for a picture: event 42 (which chain, flags, interval, rectangles) and 43 (the result).
     pub fn draw(fps: u64, secs: u64) {
-        // SAFETY: plain calls; every object lives until the end of the function.
-        let r = unsafe {
-            (|| -> windows::core::Result<()> {
-                let mut device = None;
-                let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-                D3D11CreateDevice(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), flags, None, D3D11_SDK_VERSION, Some(&mut device), None, None)?;
-                let device = device.expect("a device").cast::<IDXGIDevice>()?;
-                let factory: IDXGIFactory2 = CreateDXGIFactory1()?;
-                let desc = DXGI_SWAP_CHAIN_DESC1 {
-                    Width: 16,
-                    Height: 16,
-                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                    BufferCount: 2,
-                    Scaling: DXGI_SCALING_STRETCH,
-                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                    AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
-                    ..Default::default()
-                };
-                let chain = factory.CreateSwapChainForComposition(&device, &desc, None)?;
-                let from = Instant::now();
-                let (mut n, mut shown) = (0u32, 0u32);
-                while from.elapsed() < Duration::from_secs(secs) {
-                    shown += u32::from(chain.Present(0, DXGI_PRESENT(0)).is_ok());
-                    n += 1;
-                    let next = Duration::from_secs_f64(f64::from(n) / fps as f64);
-                    std::thread::sleep(next.saturating_sub(from.elapsed()));
-                }
-                eprintln!("drew {shown} of {n} in {secs} s");
-                Ok(())
-            })()
+        const DXGI: GUID = GUID::from_u128(0xca11c036_0102_4a2d_a6ad_f03cfed5d3c9);
+        let word = |id: u16, opcode: u8| EVENT_DESCRIPTOR { Id: id, Version: 0, Channel: 0, Level: 4, Opcode: opcode, Task: 9, Keyword: 0x8000_0000_0000_0002 };
+        let (start, stop) = (word(42, 1), word(43, 2));
+        let (first, last) = ([&0x1000u64.to_le_bytes()[..], &0u32.to_le_bytes(), &0u32.to_le_bytes(), &[0; 8]].concat(), 0u32.to_le_bytes());
+        let of = |d: &[u8]| {
+            let mut e = EVENT_DATA_DESCRIPTOR::default();
+            (e.Ptr, e.Size) = (d.as_ptr() as u64, d.len() as u32);
+            [e]
         };
-        if let Err(e) = r {
-            eprintln!("nothing to draw with: {e}");
+        let mut me = REGHANDLE::default();
+        // SAFETY: no callback; the handle is given back below, and what the events point to lives until each call is back.
+        assert_eq!(unsafe { EventRegister(&DXGI, None, None, &mut me) }, 0, "a name to speak under");
+        let (from, before, mut n) = (Instant::now(), worked(), 0u32);
+        let (mut then, mut longest) = (from, Duration::ZERO);
+        while from.elapsed() < Duration::from_secs(secs) {
+            // SAFETY: as above.
+            unsafe {
+                EventWrite(me, &start, Some(&of(&first)));
+                EventWrite(me, &stop, Some(&of(&last)));
+            }
+            n += 1;
+            longest = longest.max(then.elapsed());
+            then = Instant::now();
+            let next = Duration::from_secs_f64(f64::from(n) / fps as f64);
+            std::thread::sleep(next.saturating_sub(from.elapsed()));
         }
+        // in one go, to see what a single picture costs the game
+        let (many, idle) = (Instant::now(), worked() - before);
+        for _ in 0..20_000 {
+            // SAFETY: as above.
+            unsafe {
+                EventWrite(me, &start, Some(&of(&first)));
+                EventWrite(me, &stop, Some(&of(&last)));
+            }
+        }
+        let each = many.elapsed().as_secs_f64() * 1e6 / 20_000.0;
+        eprintln!(
+            "      {n} pictures told, the longest wait {} ms, {:.2} s of work; without a listener one costs {each:.2} µs",
+            longest.as_millis(),
+            idle.as_secs_f64()
+        );
+        // SAFETY: the handle from above, once.
+        unsafe { EventUnregister(me) };
     }
 }
