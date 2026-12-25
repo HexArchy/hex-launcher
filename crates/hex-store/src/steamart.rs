@@ -87,7 +87,7 @@ pub(crate) fn http_agent(timeout_secs: u64) -> Result<ureq::Agent, String> {
         .timeout_connect(Duration::from_secs(10))
         .timeout(Duration::from_secs(timeout_secs))
         .redirects(0)
-        .user_agent("HexLauncher/0.1 (local art cache)")
+        .user_agent(hex_core::USER_AGENT)
         .build())
 }
 

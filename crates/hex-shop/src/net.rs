@@ -211,8 +211,7 @@ impl UreqHttp {
             .redirects(0)
             // a store page asks Steam for several things at once: their connections are kept for the next page
             .max_idle_connections_per_host(4)
-            // Wikimedia answers generic agents with 429: say who we are and link the public project page.
-            .user_agent(concat!("HexLauncher/", env!("CARGO_PKG_VERSION"), " (+https://github.com/HexArchy/hex-launcher)"))
+            .user_agent(hex_core::USER_AGENT)
             .build();
         let background = || RateGate::new(Duration::from_millis(600), 60, Duration::from_secs(300));
         Ok(UreqHttp { agent, gates: Gates::new(RateGate::steam, background) })

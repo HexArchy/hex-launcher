@@ -45,6 +45,10 @@ pub fn age_secs(now: i64, then: i64) -> i64 {
     }
 }
 
+/// The name Hex gives itself in every request of its own: the real version, and the public page of the project (Wikimedia answers nameless
+/// programs with 429). Only the requests of and about add-ons say less (`hex-addons/src/net.rs`): no version leaves with them.
+pub const USER_AGENT: &str = concat!("HexLauncher/", env!("CARGO_PKG_VERSION"), " (+https://github.com/HexArchy/hex-launcher)");
+
 /// Bumped when the on-disk schema or the IPC contract changes incompatibly.
 pub const SCHEMA_VERSION: u32 = 1;
 
