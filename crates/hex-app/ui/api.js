@@ -298,6 +298,7 @@ export const api = {
   padMouseView: () => call('pad_mouse_view'),
   padMouseAsk: () => call('pad_mouse_ask'),
   padIsOurs: () => call('pad_is_ours'),
+  padTouched: () => call('pad_touched'),   // the minutes until the screen goes off start again
   macPads: () => call('mac_pads'),
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),
@@ -343,7 +344,7 @@ export const api = {
   /** `id`: the copy it was played on; `secs`: how long the session counts from now on (0 takes it out). */
   sessionFix: (id, start, secs, pin = null) => call('session_fix', { id, start, secs, pin }),
   gamesRunning: () => call('games_running'),
-  /** How games run (src/frames.rs): `{ available, on, access }`; the last time of one game, or null. */
+  /** How games run (src/frames.rs): `{ available, on, access, given }`; the last time of one game, or null. */
   framesView: () => call('frames_view'),
   framesSet: (on) => call('frames_set', { on }),
   /** The right of this Windows account to see frames: gives it and switches on, or takes back what Hex gave and switches off. Windows asks too. */

@@ -8,6 +8,7 @@ import { emptyState } from '../parts/empty.js';
 import { t } from '../i18n.js';
 import { beside } from '../sections.js';
 import { letterOf, jump, SIGNS, IDEOGRAPHS } from '../letters.js';
+import { sortTitle } from '../titlekey.js';
 import { say } from '../parts/a11y.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
 import { COLS, repeated } from './grid.js';
@@ -185,7 +186,7 @@ export function mountLibrary(root) {
 
   // The order by name goes from letter to letter where the others go three rows; the letter shows itself for a moment.
   let away = 0, spoken = 0;
-  const letterAt = (i) => letterOf(list[i].title, cmpTitles, titlesLang());
+  const letterAt = (i) => letterOf(sortTitle(list[i].title), cmpTitles, titlesLang());
   function page(i, d) {
     if (state.sort !== 'name') { focusIndex(i + d * COLS * 3); return; }
     const to = jump(list.length, Math.max(0, i), d, (k) => letterAt(k).key), { show } = letterAt(to);

@@ -39,7 +39,7 @@ export function historyDays(data, gameOf, add, tail, from = 0) {
   const day = (d) => h('section', { class: 'hist-day', dataset: { date: d.date }, style: `--rows:${d.items.length}` },
     h('h2', null, dayTitle(d.date), h('span', null, fmtDur(d.secs))),
     d.items.map((x, n) => add(h('button', { class: 'hist-row ringable', type: 'button' },
-      gameIcon(gameOf(x)), h('span', { class: 'hist-n' }, titleOf(x)), h('span', { class: 'hist-t' }, x.continued ? t('hist.night') : time(x.start)), h('b', null, fmtDur(x.secs)), h('span', { class: 'hist-more', title: t('sf.more') }, ico('dots'))), x, d.date, n)));
+      gameIcon(gameOf(x), x.id), h('span', { class: 'hist-n' }, titleOf(x)), h('span', { class: 'hist-t' }, x.continued ? t('hist.night') : time(x.start)), h('b', null, fmtDur(x.secs)), h('span', { class: 'hist-more', title: t('sf.more') }, ico('dots'))), x, d.date, n)));
   const way = (label, n) => h('button', { class: 'hist-row out ringable', type: 'button' }, h('span', { class: 'hist-n' }, label), n ? h('b', null, String(n)) : null);
   function end() {
     const ways = [data.more ? tail.earlier(way(t('hist.earlier'))) : null, data.removed.length ? tail.removed(way(t('sf.removed'), data.removed.length)) : null].filter(Boolean);

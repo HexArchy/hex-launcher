@@ -109,6 +109,14 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
   const edge = at || !anchor || tile ? W - m : W - Math.round(220 * unitPx());
   x = Math.max(left, Math.min(edge - bw, x));
   y = Math.max(top, Math.min(H - bh - m, y));
+  // the big name over the buttons is what the menu is about: a tall menu stands beside it or over it, never on a part of it
+  const name = !at && anchor ? nameRect(anchor) : null;
+  if (name && x < name.right && x + bw > name.left && y < name.bottom && y + bh > name.top) {
+    const gap = Math.round(24 * unitPx()), side = name.right + gap;
+    if (side + bw <= edge && side - x <= 640 * unitPx()) x = side;
+    else if (name.top - gap - bh >= top) { x = Math.max(left, name.left); y = name.top - gap - bh; }
+    else if (side + bw <= edge) x = side;
+  }
   box.style.transform = at && at.right ? `translate(calc(${x + bw}px - 100%), ${y}px)` : `translate(${x}px, ${y}px)`;   // hung by its right corner, it grows to the left with larger text
   // the menu grows out of what it hangs on, not out of its own corner
   const ar = !at && anchor ? anchor.getBoundingClientRect() : null;
@@ -118,6 +126,16 @@ export function openMenu(anchor, list, { at, onclose, title, note, align = ancho
   const spot = lastAt = at && !at.right ? at : { x, y };   // the point asked for, so a short menu after a long one stands there again
   if (index) focus(index);
   requestAnimationFrame(() => box.classList.add('shown'));
+}
+
+/** What is written or drawn of a game's name over the button `anchor`, in window coordinates; null elsewhere. */
+function nameRect(anchor) {
+  const el = anchor.closest('.gblock')?.querySelector('.gart .gtitle, .gart .logo');
+  if (!el) return null;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const r = (el.classList.contains('logo') ? el : range).getBoundingClientRect();
+  return r.width ? r : null;
 }
 
 /** The closed menu goes the way it came; it is out of the page's logic at once. */

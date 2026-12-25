@@ -4,6 +4,7 @@ import { debounce } from './util.js';
 import { lang as uiLang, locale } from './i18n.js';
 import { matcher, rulesOf, needsData } from './rules.js';
 import { tileOfCopy, followTiles } from './copies.js';
+import { sortTitle } from './titlekey.js';
 
 export const SPECIAL_LIB = '#lib';
 
@@ -228,7 +229,7 @@ export const cmpTitles = (a, b) => {
   return byTitle.compare(a, b);
 };
 export const titlesLang = () => (uiLang() === 'en' ? 'ru' : locale());   // English: Cyrillic titles stay in front, as they always were
-const cmpName = (a, b) => cmpTitles(a.title, b.title);
+const cmpName = (a, b) => cmpTitles(sortTitle(a.title), sortTitle(b.title)) || cmpTitles(a.title, b.title);
 export const cmpRecent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || cmpName(a, b);
 export const SORTS = {
   recent: cmpRecent,

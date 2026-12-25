@@ -968,7 +968,7 @@ pub async fn friends_get(app: AppHandle, refresh_now: bool) -> CmdResult<View> {
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn friends_count(app: AppHandle) -> Count {
     app.state::<AppState>().friends.count()
 }

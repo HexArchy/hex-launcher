@@ -81,7 +81,7 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .spdesc { font-size: var(--fs-note); font-weight: 400; line-height: 1.38; color: var(--text-quiet); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .spwish { width: auto; min-width: calc(400 * var(--u)); height: calc(94 * var(--u)); padding: 0 calc(48 * var(--u)); border-radius: calc(47 * var(--u)); margin-top: calc(14 * var(--u));
   font-size: var(--fs-row); font-weight: 600; white-space: nowrap; }
-.spnote { margin: calc(14 * var(--u)) 0 calc(-14 * var(--u)); font-size: var(--fs-row); font-weight: 600; line-height: 1.25; }
+.spnote { margin: calc(14 * var(--u)) 0 0; font-size: var(--fs-row); font-weight: 600; line-height: 1.25; }
 .spnote.quiet { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
 .spwish::after { border-radius: calc(55 * var(--u)); }
 
@@ -123,12 +123,12 @@ html.kbd .stab:focus-visible::after { opacity: 1; }
 .cadd .call-in { width: 100%; }
 .cadd .call-in .ico { transform: none; }   /* a menu, not a page */
 .scard.call.focus .call-in { background: #fff; color: #0a0a0a; transform: scale(1.05); }
-.cgenres { display: grid; grid-template-columns: repeat(var(--genre-cols, 6), 1fr); gap: calc(18 * var(--u)); padding: calc(8 * var(--u)) var(--side) 0 calc(20 * var(--u)); }
+.cgenres { display: grid; grid-template-columns: repeat(var(--genre-cols, 6), 1fr); gap: calc(18 * var(--u)); padding: calc(8 * var(--u)) var(--side) calc(4 * var(--u)) calc(20 * var(--u)); }
 .cgenre { height: var(--h-btn); padding: 0 calc(24 * var(--u)); border-radius: calc(42 * var(--u)); background: rgba(255, 255, 255, .1); font-size: var(--fs-ctl); font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; transition: background-color 160ms ease, color 160ms ease, transform var(--dur-fast) var(--ease-spring); }
 .cgenre.focus { background: #fff; color: #0a0a0a; transform: scale(1.04); }
 
-.ctool { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: calc(18 * var(--u)) calc(24 * var(--u)); min-width: 0; padding: 0 calc(20 * var(--u)) calc(18 * var(--u)); }
+.ctool { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: calc(18 * var(--u)) calc(24 * var(--u)); min-width: 0; padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(18 * var(--u)); }
 .cbtn { display: inline-flex; align-items: center; gap: calc(14 * var(--u)); flex: none; height: var(--h-btn); padding: 0 calc(38 * var(--u)); border-radius: calc(42 * var(--u));
   background: rgba(255, 255, 255, .14); font-size: var(--fs-ctl); font-weight: 600; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, transform var(--dur-fast) var(--ease-spring); }
 .cbtn .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
@@ -194,8 +194,8 @@ html.reduce-motion .scard.skel * { animation: none; }
 .storepage.det .pdet { opacity: 1; pointer-events: auto; transform: translateY(0); }
 .pcard.pstore { display: flex; flex-direction: column; gap: calc(8 * var(--u)); width: calc(490 * var(--u)); text-align: left; background: none; }
 .pcard.pstore .sface, .pcard.pstore .sfwrap { width: 100%; }
-.pstitle { font-size: var(--fs-text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.psprice { font-size: var(--fs-text); }
+.pstitle { font-size: var(--fs-text); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.psprice { font-size: var(--fs-text); font-weight: 400; color: var(--text-dim); }
 .pnote.small { font-size: var(--fs-text); }
 
 /* ---- store extras: text dialog, free sections, sale calendar, price chart, hardware lines */
@@ -205,6 +205,7 @@ html.reduce-motion .scard.skel * { animation: none; }
   box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: calc(26 * var(--u)); opacity: 0; transform: translateY(calc(20 * var(--u))) scale(.96); transition: opacity var(--dur-fast) ease, transform var(--dur-focus) var(--ease-spring); }
 .ask.shown .ask-box { opacity: 1; transform: none; }
 .ask-box h2 { font-size: var(--fs-head); font-weight: 600; }
+.ask-box > div > h2 + p { margin-top: calc(20 * var(--u)); }
 .ask-box p { font-size: var(--fs-text); font-weight: 400; line-height: 1.4; color: var(--text-dim); }
 .ask-input { height: calc(100 * var(--u)); padding: 0 calc(36 * var(--u)); border-radius: var(--r-plate); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-weight: 400; font-size: var(--fs-ctl); outline: none; }
 .ask-input::placeholder { color: var(--text-quiet); opacity: 1; }
@@ -215,7 +216,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ask-text { height: calc(860 * var(--u)); font-weight: 400; overflow: auto; padding: calc(28 * var(--u)) calc(36 * var(--u)); border-radius: var(--r-plate); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(0, 0, 0, .3);
   color: #e6e7ea; font-size: var(--fs-note); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; -webkit-user-select: text; user-select: text; }
 .ask-text.focus { border-color: #fff; }
-.ask-btns { display: flex; gap: calc(24 * var(--u)); justify-content: flex-end; margin-top: calc(10 * var(--u)); }
+.ask-btns { display: flex; gap: calc(32 * var(--u)); justify-content: flex-end; margin-top: calc(26 * var(--u)); }
 .ask-btns .cbtn { background: rgba(255, 255, 255, .12); }
 
 .sfh { margin: calc(10 * var(--u)) 0 calc(14 * var(--u)) calc(20 * var(--u)); font-size: var(--fs-row); font-weight: 400; color: var(--text-dim); text-shadow: var(--shadow-text); }
@@ -284,11 +285,14 @@ html.reduce-motion .scard.skel * { animation: none; }
 .spright.scrolled { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 calc(96 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 calc(96 * var(--u)), #000 calc(100% - 40 * var(--u)), transparent); }
 .spright .srow { scroll-margin-top: calc(110 * var(--u)); scroll-margin-bottom: calc(60 * var(--u)); }
 
-/* add-on, demo and similar tiles on the second screen: no scale (the text would shift) */
+/* add-on, demo and similar tiles on the second screen: the ring is around the picture, as in the store; the text stands still */
 .pcard.pstore:hover, html.kbd .pcard.pstore:focus-visible, .pcard.pstore.is-focus { transform: none; }
-.pcard.pstore::after { inset: calc(-14 * var(--u)) calc(-14 * var(--u)) calc(-20 * var(--u)) calc(-14 * var(--u)); border-radius: var(--r-box); }
+.pcard.pstore::after { display: none; }
+html.kbd .pcard.pstore:is(:focus-visible, .is-focus) .sfwrap { transform: scale(1.025); }
+html.kbd .pcard.pstore:is(:focus-visible, .is-focus) .sring { opacity: 1; }
+html.kbd .pcard.pstore:is(:focus-visible, .is-focus) .pstitle { font-weight: 600; }
 /* dialog buttons: the primary one is the white pill, the other grey */
-.ask-btns .cbtn.ask-ok { background: #f2f2f2; color: #0a0a0a; }
+.ask-btns:not(:has(.focus, :hover)) .cbtn.ask-ok { background: #f2f2f2; color: #0a0a0a; }   /* what Enter does while a line is typed; never two white buttons */
 .ask-btns .cbtn.focus, .ask-btns .cbtn:hover { background: #fff; color: #0a0a0a; box-shadow: 0 0 0 calc(4 * var(--u)) #1e2025, 0 0 0 calc(8 * var(--u)) rgba(255, 255, 255, .94); }
 
 
