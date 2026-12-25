@@ -264,7 +264,8 @@ All Russian and English texts are in `i18n.js`, one block per area (`// ==== <ar
   its menu) and `win.show()`. The rest in between starts threads or reads one small file. If the tray icon costs most, it can come after `win.show()` unless the start is hidden: `setup` holds the main thread, so no
   close comes in between. That shows the window sooner, not the page.
 * 5000 games at 4x: a key press in the search still takes more than the budget of 50 ms (typing "dark star" 262 -> 203 ms of CPU, late frames 33 -> 14). The Library under a held arrow: right 457 -> 316 ms,
-  late frames 15 -> 7; down 551 -> 511 ms, 92 -> 65; by the wheel 47 -> 11 (medians of 7, software drawing). On Home the crossfade of the backdrop decides.
+  late frames 15 -> 7; down 551 -> 511 ms, 92 -> 65; by the wheel 47 -> 11 (medians of 7, software drawing). Measured again on a busy PC:
+  search 227 -> 195 ms (9 rounds), right 435 -> 241, down 579 -> 455, late frames 74 -> 51, wheel 46 -> 11 (7 rounds); late frames under a held Down differ a lot from round to round. On Home the crossfade of the backdrop decides.
 * One frame of 75-92 ms at the first video of a session: the GPU process sets up its video path. Not removable from the page; it falls on the still poster. The first trailer also leaves about 195 MB in
   Chromium's media stack, the second adds 10.
 * Only a person at the PC can confirm: display pacing on 144 / 165 Hz or VRR monitors, GPU memory with a real library, rumble, the tray of the installed build.
