@@ -49,6 +49,7 @@ mod notify;
 mod online;
 mod outside;
 mod overlay;
+mod padawake;
 mod padmouse;
 mod phone;
 mod phoneask;
@@ -891,6 +892,7 @@ fn main() {
             mcp::mcp_set_enabled,
             mcp::mcp_revoke,
             mcp::mcp_forget_clients,
+            padawake::pad_touched,
             mcp::mcp_audit,
             mcp::mcp_audit_clear,
             mcp::mcp_answer,

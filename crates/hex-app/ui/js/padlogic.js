@@ -118,3 +118,9 @@ export function createPads() {
     block() { blocked = -1; },
   };
 }
+
+/** Runs `tell` on the first call and then once in `ms` at most, however often it is called, and only while `may()`. */
+export function pacer(ms, may, tell) {
+  let at = -Infinity;
+  return (now) => { if (now - at < ms || !may()) return; at = now; tell(); };
+}

@@ -4,7 +4,7 @@
 
 /** What a child profile may ask for, the same list as CHILD and LOCKED in src/family/gate.rs (a test there compares them). */
 export const CHILD_MAY = ['platform_capabilities', 'get_settings', 'get_environment', 'window_minimize', 'window_toggle_maximize', 'window_close', 'window_is_maximized', 'window_set_fullscreen',
-  'get_launch_mode', 'profiles_list', 'profile_switch', 'family_state', 'family_unlock', 'quit_app', 'couch_status', 'couch_volume', 'couch_output', 'couch_power', 'couch_later', 'couch_timer', 'haptic', 'haptic_status', 'mac_pads', 'pad_is_ours',
+  'get_launch_mode', 'profiles_list', 'profile_switch', 'family_state', 'family_unlock', 'quit_app', 'couch_status', 'couch_volume', 'couch_output', 'couch_power', 'couch_later', 'couch_timer', 'haptic', 'haptic_status', 'mac_pads', 'pad_is_ours', 'pad_touched',
   'stage_end', 'ui_log', 'screen_reader', 'speak_aloud', 'family_more', 'family_ask', 'family_ask_end', 'family_allow', 'family_lock', 'get_library', 'refresh', 'library_heard', 'play', 'game_end_now', 'launch_give_up', 'third_party_groups', 'third_party_play', 'itch_licence', 'itch_licence_answer', 'quit_game', 'game_process_count', 'game_window', 'game_return',
   'play_direct', 'stage_begin', 'stage_handoff', 'stage_show', 'prompts_view', 'prompt_show', 'prompt_dismiss', 'update_view', 'update_answer', 'set_favorite', 'set_hidden', 'set_status', 'set_play_next', 'set_rating', 'game_note',
   'set_game_note', 'game_copies', 'create_collection', 'delete_collection', 'set_in_collection', 'save_smart_collection', 'delete_smart_collection', 'update_games', 'undo_update_games', 'library_genres',

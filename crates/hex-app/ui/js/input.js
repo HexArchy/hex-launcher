@@ -20,7 +20,7 @@ import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, cachedScrollers, MARK } from './nav.js';
 import { mountTouch } from './touch.js';
 import { followSoon, strayFocus, tabInside } from './parts/a11y.js';
-import { padKindOf, confirmsRight, createPads, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
+import { padKindOf, confirmsRight, createPads, pacer, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
 import { idleInput } from './parts/idle.js';
 import { goToNext, canGoNext } from './undo.js';
 
@@ -392,6 +392,8 @@ function mountGamepad(dispatch, root, stick) {
   const MAP = { 14: 'left', 15: 'right', 12: 'up', 13: 'down', 0: 'accept', 1: 'back', 2: 'menu', 3: 'search', 8: 'filters', 4: 'prevTab', 5: 'nextTab', 6: 'pageLeft', 7: 'pageRight', 9: 'settings', 10: 'undo', 11: 'system' };
   const REPEAT = BIT.up | BIT.down | BIT.left | BIT.right | BIT.page;
   const pads = createPads();
+  // no system counts a pad as activity: without this the screen goes dark under the hands
+  const padUsed = pacer(30000, () => document.hasFocus(), () => { api.padTouched().catch(() => {}); });
   const cfg = { dead: 15, confirm: 'auto', kind: (p) => padKindOf(p.id, hidKind) };
 
   // The browser hands over the pad while another window has the focus too: a game, or the store's window the pad steers as a mouse
@@ -439,7 +441,7 @@ function mountGamepad(dispatch, root, stick) {
     last = t;
     // The right stick takes over only when it is really pushed, then keeps scrolling nearly down to the dead zone, so idle drift never counts.
     if (stickOn ? mag < 0.06 : mag < (state.input === 'pad' ? 0.18 : 0.4)) stickOn = false; else if (!stickOn) { stickOn = true; stickWoke = idleInput(); setMode('pad', true); }
-    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; if (!stickWoke) stick(sy, dt); }
+    if (stickOn && stick && state.input === 'pad') { lastPadAt = t; padUsed(t); if (!stickWoke) stick(sy, dt); }
     if (act) noteActive(act);
     if (mask || stickOn) activeUntil = t + ACTIVE_MS;
     schedule(t);
@@ -468,6 +470,7 @@ function mountGamepad(dispatch, root, stick) {
   // false: the press only woke the interface (parts/idle.js), so holding it on does nothing either
   function fire(cmd) {
     lastPadAt = performance.now();
+    padUsed(lastPadAt);
     if (idleInput()) return false;
     if (state.overlay === 'padtest' && !layerOpen() && !['accept', 'back', 'menu'].includes(cmd)) return true;   // there every other button only lights
     setMode('pad', true); root.classList.add('kbd');

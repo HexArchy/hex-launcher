@@ -586,6 +586,7 @@ An open question blocks Pause of that store, because pausing closes the client. 
 | `pad_mouse_view` | | `{usable, allowed, ready}`: possible on this system, permitted by it (macOS: Accessibility), and switched on too |
 | `pad_mouse_ask` | | shows the system's question for the permission |
 | `pad_is_ours` | | `bool`: the page lost the focus and a button was pressed; `false` when another window covers at least half of its screen or the pad steers a store's window |
+| `pad_touched` | | a pad is used in the focused window, every 30 s at most (`padawake.rs`): the system's minutes until the screen goes off start again (`KeepAwake::touched`; Windows, no request is held). A screen saver with a password still comes |
 
 A game window that comes up minimised (its restored size covering half its monitor) is restored (`ShowWindowAsync(SW_RESTORE)`) and given the foreground, and so is the game's window when it minimises within 20 s of the hand-off while our window or a store client got the foreground (`stage{front}` holds the page's return): twice per launch at most, 2 s apart.
 
