@@ -41,6 +41,6 @@ hex-store/src/components.rs 4 a different download per system; unix needs the ex
 hex-store/src/custom.rs 1 an .app bundle is a game of macOS
 hex-store/src/enhance.rs 1 starts the helper without a console window
 hex-store/src/folderscan.rs 3 an .app bundle is a game of macOS; separators of a relative path
-hex-store/src/launch.rs 10 comparing process paths, a hot loop with constants
+hex-store/src/launch.rs 11 comparing process paths, a hot loop with constants; what the Java of Minecraft is called
 hex-store/src/playnite.rs 1 Playnite exists on Windows only
 hex-store/src/sysdir.rs 2 the system folder that programs may be started from
