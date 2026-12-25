@@ -382,7 +382,7 @@ export function mountFriends(root) {
       const on = state.overlay === 'friends';
       root.hidden = !on;
       if (on) onOpen(); else onClose();
-    } else if (state.overlay === 'friends' && keys.has('offline')) {
+    } else if (state.overlay === 'friends' && (keys.has('offline') || keys.has('answersAt'))) {
       note = '';
       if (state.offline) render(); else load(true);
     } else if (state.overlay === 'friends' && keys.has('friendsCfg')) {
