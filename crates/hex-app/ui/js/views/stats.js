@@ -4,7 +4,7 @@
 // left / right walk the days, the line above says the day, accept opens the history there and Back returns to the bar.
 import { h, ico, enter, softTop } from '../dom.js';
 import { api } from '../ipc.js';
-import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
+import { state, set, subscribe, gameById, pageFromOverlay, screenFromOverlay, takeOverlayAt } from '../state.js';
 import { t, plural, lang, locale, cap } from '../i18n.js';
 import { isCjk } from '../langs.js';
 import { fmtDur } from '../util.js';
@@ -178,7 +178,7 @@ export function mountStats(root) {
   const dayLine = (d) => t(d.secs ? 'stats.dayPlayed' : 'stats.dayNone', { d: dayTitle(d.date), t: fmtDur(d.secs) });
   function dayChart(days, label, line) {
     const W = 1000, H = 300, P = 8, n = days.length, max = Math.max(3600, ...days.map((d) => d.secs)), today = todayIso();
-    const bw = (W - P * 2) / n;
+    const bw = (W - P * 2) / n, mid = Math.floor(n / 2);
     const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'stt-svg', 'aria-hidden': 'true' });
     const bars = days.map((d, i) => {
       const hh = d.secs ? Math.max(8, (d.secs / max) * (H - 16)) : 4;
@@ -192,7 +192,7 @@ export function mountStats(root) {
     const run = () => { const d = past.find((x) => x.date === day); if (d && d.secs) openDay(d.date); };
     const cells = days.map((d) => h('div', { class: 'stt-day' + (d.secs ? '' : ' none'), role: 'button', tabindex: '-1', 'aria-label': dayLine(d), 'aria-disabled': d.secs ? null : 'true', 'aria-hidden': d.date > today ? 'true' : null, onclick: () => { day = d.date; fi = segs.length; paint(); run(); } }));   // only a screen reader can press it: the mouse goes through
     const box = h('div', { class: 'stt-chart' }, s, h('div', { class: 'stt-days', role: 'group', 'aria-label': label }, cells),
-      h('div', { class: 'stt-axis' }, h('span', null, dayText(days[0].date)), h('span', null, dayText(days[Math.floor(n / 2)].date)), h('span', null, dayText(days[n - 1].date))));
+      h('div', { class: 'stt-axis' }, h('span', null, dayText(days[0].date)), h('span', { style: `left:${((P + (mid + 0.5) * bw) / W * 100).toFixed(2)}%` }, dayText(days[mid].date)), h('span', null, dayText(days[n - 1].date))));
     chart = { days: past, cells, bars, box, line, idle: line.textContent, run };
     if (day === 'first') day = past[0].date;
     if (day === 'last') day = past[past.length - 1].date;
@@ -332,7 +332,7 @@ export function mountStats(root) {
     body.replaceChildren();
     if (loading && !data) body.append(waiting());
     else if (failed || !data) body.append(nothing(t('stats.loadFail'), '', t('cat.retry'), () => load()));
-    else if (!data.totalSessions && !(page === 'history' && hist && hist.removed.length)) body.append(nothing(t('stats.empty'), t('stats.emptyHint'), t('stats.openGames'), () => { from = null; set({ overlay: null, screen: 'library' }); }));
+    else if (!data.totalSessions && !(page === 'history' && hist && hist.removed.length)) body.append(nothing(t('stats.empty'), t('stats.emptyHint'), t('fs.library'), () => screenFromOverlay({ screen: 'library' }, null)));
     else {
       const parts = page === 'months' ? monthView(data) : page === 'history' ? historyView() : [overview(data)];
       body.append(...parts);

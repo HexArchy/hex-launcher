@@ -3,7 +3,7 @@
 // how much time there is, and whether to go on with something or start something new. The picking is in the backend (hex-store/src/suggest.rs).
 import { h, ico, enter } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
-import { state, set, subscribe, gameById, backFromMenu } from '../state.js';
+import { state, set, subscribe, gameById, screenFromOverlay, backFromMenu } from '../state.js';
 import { t, steamLang, locale, midSentence } from '../i18n.js';
 import { play, install } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
@@ -181,13 +181,13 @@ export function mountWhatPlay(root) {
 
   /** Why there is nothing to show, with the one thing to do about it. */
   function empty() {
-    const library = () => set({ overlay: null, screen: 'library' });
+    const library = () => screenFromOverlay({ screen: 'library' }, null);
     if (failed) return [t('wp.fail'), t('cat.retry'), () => load()];
-    if (!data.library) return [t('wp.noLibrary'), t('stats.openGames'), library];
+    if (!data.library) return [t('wp.noLibrary'), t('fs.library'), library];
     if (data.refused || gone.size) return [t('wp.allRefused'), t('wp.showAgain'), forget];
-    if (data.offline) return [t('wp.none.offline'), ...(data.mode !== 'any' ? [t('wp.showAny'), () => choose({ mode: 'any' })] : [t('stats.openGames'), library])];
+    if (data.offline) return [t('wp.none.offline'), ...(data.mode !== 'any' ? [t('wp.showAny'), () => choose({ mode: 'any' })] : [t('fs.library'), library])];
     if (data.mode !== 'any') return [t('wp.none.' + data.mode), t('wp.showAny'), () => choose({ mode: 'any' })];
-    return [t('wp.none.any'), t('stats.openGames'), library];
+    return [t('wp.none.any'), t('fs.library'), library];
   }
 
   function render(animate = false) {

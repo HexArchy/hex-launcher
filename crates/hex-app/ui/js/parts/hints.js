@@ -56,7 +56,7 @@ function whatPlayHints() {
 function statsHints() {
   const has = (s) => document.querySelector('#stats ' + s), day = has('.stt-day.on');
   const month = has('.stt-pick:not(.dim)') ? [['page', 'hint.month']] : [];
-  if (day) return [['move', 'stats.h.day'], ...(day.classList.contains('none') ? [] : [['accept', 'hint.open']]), ['tabs', 'hint.tabs'], ...month, ['back', 'hint.back']];
+  if (day) return [['sides', 'stats.h.day'], ...(day.classList.contains('none') ? [] : [['accept', 'hint.open']]), ['tabs', 'hint.tabs'], ...month, ['back', 'hint.back']];
   return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', has('.empty .on') ? 'hint.select' : 'hint.open'], ...(has('.hist-row.on:not(.out)') ? [['menu', 'hint.actions']] : []), ['tabs', 'hint.tabs'], ...month, ['back', 'hint.back']];
 }
 

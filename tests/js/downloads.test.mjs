@@ -25,7 +25,7 @@ const shown = () => ({ title: layer.querySelector('.menu-title')?.textContent, n
 test('state and size in the line, the time or the part at the right', () => {
   const d = row({ bytesDone: 31.4 * GB, bytesTotal: 105 * GB, estimated: true, etaSecs: 3060, speedBps: 2e7, drive: 'D:' });
   assert.equal(plain(describe(d)), 'Скачивается · ≈ 31 из 105 ГБ');
-  assert.equal(progressText(d), 'осталось 51 мин');
+  assert.equal(progressText(d), 'Ещё 51 мин');
   assert.equal(progressText({ ...d, etaSecs: null }), '29%');
   assert.equal(progressText({ ...d, etaSecs: null, bytesTotal: null }), '');
   assert.equal(plain(describe(row({ bytesDone: 210 * 1024 ** 2, bytesTotal: 1.5 * GB }))), 'Скачивается · 210 МБ из 1,5 ГБ', 'two units are both said');
@@ -83,6 +83,7 @@ test('an update Steam has put off says when, in the clock of the user', () => {
 
 test('no space: Enter makes room, the same again is in the menu', () => {
   const a = retryAction(row({ state: 'failed', kind: 'move', issue: 'noSpace', drive: 'D:' }));
+  assert.ok(a.page, 'an arrow: it opens a page');
   assert.equal(a.label, 'Освободить место');
   a.more(null);
   assert.deepEqual(shown().items, ['Повторить']);
@@ -163,4 +164,18 @@ test('Downloads goes back to the screen that opened it', () => {
   assert.deepEqual(state.downloadsFrom, { overlay: 'storage', at: { id: 'steam:1' } });
   state.overlay = null; openDownloads();
   assert.equal(state.downloadsFrom, null);
+});
+
+test('from the empty page to the library and Back to it', async () => {
+  const { set, backToOverlay } = await import(ui + 'state.js');
+  const { mountDownloads } = await import(ui + 'views/downloads.js');
+  const root = document.createElement('div'), page = mountDownloads(root);
+  Object.assign(state, { downloads: { active: [], recent: [] }, addonDownloads: [], prompts: [], dlRead: 'ok', screen: 'home', overlay: null });
+  set({ overlay: 'downloads' });
+  await null;
+  page.command('accept');
+  assert.deepEqual([state.screen, state.overlay], ['library', null]);
+  assert.ok(backToOverlay());
+  assert.deepEqual([state.screen, state.overlay], ['home', 'downloads']);
+  set({ overlay: null });
 });

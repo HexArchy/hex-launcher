@@ -63,7 +63,8 @@ function keyOf(layer) {
 
 const FOLLOW = { up: -1, left: -1, down: 1, right: 1 };
 
-/** The arrow found nothing to move to: scroll the content that way, the container around the focus first. Returns true when something scrolled. */
+/** The arrow found nothing to move to: scroll the content that way, the container around the focus first. Returns true when something scrolled.
+ *  A list beside others that the focus moves in (`data-own-scroll`) scrolls only itself: what it stands next to does not run away. */
 export function edgeScroll(layer, dir) {
   const sign = FOLLOW[dir];
   if (!sign || !layer) return false;
@@ -71,7 +72,7 @@ export function edgeScroll(layer, dir) {
   const all = cachedScrollers(layer);
   const mark = layer.querySelector(MARK) || (document.activeElement && layer.contains(document.activeElement) ? document.activeElement : null);
   const around = mark ? all.filter((e) => e.contains(mark)).reverse() : [];   // innermost first
-  const rest = all.filter((e) => !around.includes(e)).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
+  const rest = mark && mark.closest('[data-own-scroll]') ? [] : all.filter((e) => !around.includes(e)).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
   for (const el of [...around, ...rest]) {
     const cs = getComputedStyle(el);
     if (vertical ? cs.overflowY === 'visible' : cs.overflowX === 'visible') continue;

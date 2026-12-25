@@ -5,7 +5,7 @@ export const MORE = [
   'friends&fmock&social&nowait&keys=ArrowDown.Enter.ArrowDown.Enter', 'home/0', 'home/0&childnone', 'home/0&dlnight', 'home/0&gamescreen',
   'home/0&gamescreen&gsothers&keys=ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.ArrowDown.Enter', 'home/0&gamescreen&keys=ArrowDown.ArrowDown.Enter',
   'home/0&manage', 'home/0&manage=verify', 'home/0&mods=long&keys=Enter', 'home/0&mods=older', 'home/0&nolauncher=riot&kbd&keys=Enter', 'home/0&pinbroken',
-  'home/0&prompt=agreement&pad', 'home/0&saves', 'home/0&system', 'home/0&system=shutdown', 'home/0&timernight', 'home/1&gamerun',
+  'home/0&prompt=agreement&pad', 'home/0&saves', 'home/0&system', 'home/0&system=shutdown', 'home/0&timernight', 'home/0&updnow&pad', 'home/1&gamerun',
   'home/1&gamerun&system&kbd&keys=F13.F13.F13.F13.F13.ArrowRight', 'home/1&manage=opts&ptn&keys=Enter.ArrowDown.ArrowDown.Enter', 'home/steam:1245620&smsleep&smrun',
   'page/steam:1091500&copies', 'kidgames&kidparent&agesload', 'kidgames&kidparent&keys=ArrowUp', 'library/all', 'library/all&childnone', 'library/all&colls&lfsmart=0', 'library/all&lfgood=pad',
   'library/all&sheet', 'library/all/31&gfn&keys=ContextMenu', 'media', 'media&kbd&keys=ArrowRight', 'media&mediafail', 'media/0', 'padtest&fakepad=xbox', 'page/0',

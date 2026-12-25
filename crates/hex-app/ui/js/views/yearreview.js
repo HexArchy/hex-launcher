@@ -7,6 +7,7 @@ import { gameById, isChild } from '../state.js';
 import { t, numbered, plural, locale, lang, cap } from '../i18n.js';
 import { fmtDur } from '../util.js';
 import { heroSrc, loadImg, pickHero, devW } from '../parts/art.js';
+import { openMenu } from '../parts/menu.js';
 import { toast } from '../parts/toast.js';
 import { drawCard, pngOf, SHAPES } from '../parts/yearcard.js';
 
@@ -150,7 +151,8 @@ export function openYear(root, period, onClose) {
     const w = pageWords(p, review);
     const len = [...String(w.big)].length;
     const size = w.name ? (len > 34 ? ' s3' : len > 20 ? ' s2' : ' s1') : (len > 7 ? ' s1' : '');
-    return h('section', { class: 'yr-page' },
+    const g = p.id ? gameById(p.id) : null, cover = !!g && !heroSrc(g) && !!(g.cover || g.square);   // the words stay beside the cover of paintArt()
+    return h('section', { class: 'yr-page' + (cover ? ' beside' : '') },
       h('p', { class: 'yr-over' }, w.over),
       h('h2', { class: 'yr-big' + (w.name ? ' name' : w.word ? ' word' : '') + size }, h('span', null, w.big), w.unit ? h('small', null, w.unit) : null),
       w.sub ? h('p', { class: 'yr-sub' }, w.sub) : null,
@@ -191,8 +193,8 @@ export function openYear(root, period, onClose) {
     const save = btn(t('yr.save'), () => doSave()), copy = btn(t('yr.copy'), () => doCopy());
     const sw = (k) => h('i', { class: 'sw', 'aria-hidden': 'true' }, h('i'));
     const shape = h('b'), names = row(t('yr.names'), sw(), () => flip('names')), time = row(t('yr.time'), sw(), () => flip('time'));
-    const reshape = () => { opt.shape = opt.shape === 'tall' ? 'wide' : 'tall'; sync(); };
-    const form = row(t('yr.shape'), shape, reshape);
+    const form = row(t('yr.shape'), h('span', { class: 'yr-val' }, shape, ico('chevron')), () => openMenu(form, ['tall', 'wide'].map((k) => ({ label: t('yr.' + k), check: opt.shape === k, run: () => { opt.shape = k; sync(); } })), { align: 'right' }));
+    form.setAttribute('aria-haspopup', 'menu');
     names.setAttribute('role', 'switch'); time.setAttribute('role', 'switch');
     copy.hidden = true;
     api.yearCanCopy().then((ok) => { copy.hidden = !ok; }).catch(() => {});
@@ -265,7 +267,7 @@ export function openYear(root, period, onClose) {
       command(cmd) {
         const list = items(), acts = copy.hidden ? 1 : 2;
         if (cmd === 'accept') { list[fi].click(); return true; }
-        if ((cmd === 'left' || cmd === 'right') && fi >= acts) { if (list[fi] === form) reshape(); return true; }   // only the buttons lead on to the page beside
+        if ((cmd === 'left' || cmd === 'right') && fi >= acts) return true;   // only the buttons lead on to the page beside
         if (cmd === 'right' && fi === 0 && acts === 2) fi = 1;
         else if (cmd === 'left' && fi === 1 && acts === 2) fi = 0;
         else if (cmd === 'down') fi = fi < acts ? acts : Math.min(fi + 1, list.length - 1);

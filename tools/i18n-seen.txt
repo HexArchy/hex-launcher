@@ -934,6 +934,7 @@ ui:dsk.system c7dd57
 ui:dsk.free 5557fc
 ui:dsk.games 31cd38
 ui:dsk.total 48218d
+ui:dsk.other 106e86
 ui:dsk.offline 1d5842
 ui:dsk.noAnswer 0180b8
 ui:dsk.allGames 60a902
@@ -999,7 +1000,6 @@ ui:stats.empty 44e158
 ui:stats.emptyHint 34e797
 ui:stats.tabOverview d4b1ea
 ui:stats.tabMonths 4d4f2d
-ui:stats.openGames ad8ef9
 ui:wp.title 8f06d5
 ui:wp.time 33b934
 ui:wp.time.any 2b9c1e
@@ -1369,7 +1369,6 @@ ui:dl.fail.room c9d3df
 ui:dl.of 4b94eb
 ui:dl.ofAbout 554835
 ui:dl.speed a54746
-ui:dl.left 6185f3
 ui:dl.free 5557fc
 ui:dl.tooSmall c5f8c4
 ui:dl.wait.next e565e8
