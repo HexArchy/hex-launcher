@@ -6,7 +6,7 @@ use crate::safe::{self, Journal, Stage};
 use crate::{place, relocate};
 use hex_core::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadKind, DownloadPlan,
-    DownloadRequest, DownloadState, DownloadTarget, DownloadWait, DownloadsView, FileEdit, LaunchCmd, ObservedDownload, Source,
+    DownloadRequest, DownloadState, DownloadTarget, DownloadWait, DownloadsView, FileEdit, InstalledMark, LaunchCmd, ObservedDownload, Source,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -39,6 +39,14 @@ pub trait Host: Send + Sync {
     fn game_running(&self) -> bool;
     /// Looks at the processes themselves, also for games started outside Hex. Asked right before a client is closed.
     fn game_running_now(&self) -> bool;
+    /// The client runs something for the user, a helper that is no game too, and would take it away with its exit. Cheap.
+    fn client_holds(&self, _: Source) -> bool {
+        false
+    }
+    /// What has to be closed when that is not a game Hex shows as running; `None`: unknown, or not to be named. Not under the state lock.
+    fn in_the_way(&self) -> Option<String> {
+        None
+    }
     /// The client's own exit command. `Err` when it has none.
     fn exit_client(&self, s: Source) -> io::Result<()>;
     /// Starts the client in the tray.
@@ -56,6 +64,8 @@ pub trait Host: Send + Sync {
     fn wait(&self, d: Duration);
     fn changed(&self, view: &DownloadsView);
     fn finished(&self, item: &DownloadItem);
+    /// The store installed or removed a game without a download that was seen here.
+    fn library_changed(&self, _: Source) {}
     fn now(&self) -> i64;
 }
 
@@ -82,6 +92,8 @@ struct Saved {
 struct State {
     saved: Saved,
     waits: HashMap<Source, DownloadWait>,
+    /// The name of what `DownloadWait::GameRunning` waits for.
+    in_the_way: Option<String>,
     /// What Hex itself is doing now (a move, or a change that needs the client closed).
     op: Option<DownloadItem>,
     /// id -> (bytes, when, smoothed speed)
@@ -92,6 +104,20 @@ struct State {
     asked: HashMap<Source, i64>,
     /// Downloads given to a client that Hex just started: id -> until when it may take, and whether the client is up.
     starting: HashMap<String, (i64, bool)>,
+    /// What each store had installed at the last look that could read everything.
+    marks: HashMap<Source, InstalledMark>,
+    /// Stores with a download that ended since then: the libraries are being read again already.
+    ended: HashSet<Source>,
+}
+
+impl State {
+    /// A store's own installs and removals since the last look. A folder that came or went is a drive, and other code's business.
+    fn moved_by_itself(&mut self, source: Source, now: InstalledMark) -> bool {
+        let known = self.ended.remove(&source);
+        let old = self.marks.insert(source, now);
+        let (Some(old), Some(new)) = (old, self.marks.get(&source)) else { return false };
+        !known && old.iter().any(|(dir, ids)| new.get(dir).is_some_and(|n| n != ids))
+    }
 }
 
 pub struct DownloadService {
@@ -329,6 +355,42 @@ impl DownloadService {
         }
     }
 
+    /// Several updates at once: all that need a store's client closed are done in one restart of it. Never opens a window: what would need
+    /// one is refused with `NotNow`.
+    pub fn request_all(&self, reqs: Vec<DownloadRequest>) -> Vec<(String, Result<ActionRoute, DownloadIssue>)> {
+        let (mut out, mut queue, mut started) = (Vec::new(), Vec::new(), HashMap::new());
+        for mut req in reqs {
+            let id = req.id.clone();
+            let b = self.backend(req.source).ok_or(DownloadIssue::ClientMissing);
+            let r = match b.and_then(|b| Ok((b.route(&req)?, b.drives()))) {
+                Ok((ActionRoute::ClientRestart, _)) => {
+                    let route = self.seen_route(ActionRoute::ClientRestart, req.source);
+                    req.at = self.host.now();
+                    queue.push(req);
+                    Ok(route)
+                }
+                Ok((ActionRoute::Quiet, true)) => self.request(req),
+                // the client that starts looks after all of its games by itself
+                Ok((ActionRoute::Quiet, false)) => *started.entry(req.source).or_insert_with(|| self.request(req)),
+                Ok(_) => Err(DownloadIssue::NotNow),
+                Err(i) => Err(i),
+            };
+            out.push((id, r));
+        }
+        if !queue.is_empty() {
+            let mut s = self.lock();
+            queue.retain(|q| s.op.as_ref().is_none_or(|o| o.id != q.id));
+            let ids: HashSet<String> = queue.iter().map(|q| q.id.clone()).collect();
+            s.saved.queue.retain(|q| !ids.contains(&q.id));
+            s.saved.recent.retain(|r| !ids.contains(&r.id) || r.state != DownloadState::Failed);
+            s.saved.queue.extend(queue);
+            self.publish(&mut s, None);
+            drop(s);
+            self.wake();
+        }
+        out
+    }
+
     /// May the client be closed to pause this download? Only when it is the one thing the store works on, Hex has nothing waiting
     /// that would start the client again, and no game runs.
     fn pausable(&self, s: &State, id: &str, source: Source) -> bool {
@@ -338,6 +400,7 @@ impl DownloadService {
             && s.saved.queue.iter().all(|q| q.source != source)
             && self.backend(source).is_some_and(|b| !b.busy_elsewhere())
             && !self.host.game_running()
+            && !self.host.client_holds(source)
             && self.host.question(source).is_none()
     }
 
@@ -431,6 +494,8 @@ impl DownloadService {
         item.speed_bps = None;
         item.eta_secs = None;
         item.wait = None;
+        item.due_at = None;
+        item.wait_for = None;
         item.actions = match item.state {
             DownloadState::Failed => self.support(item.source, DownloadAction::OpenClient).into_iter().collect(),
             _ => Vec::new(),
@@ -465,6 +530,8 @@ impl DownloadService {
             actions: vec![ActionSupport { action: DownloadAction::Cancel, route: ActionRoute::Quiet }],
             started_at: q.at,
             finished_at: None,
+            due_at: None,
+            wait_for: None,
         }
     }
 
@@ -503,7 +570,7 @@ impl DownloadService {
         if quiet && self.host.game_running() {
             return;
         }
-        let (mut seen, mut up) = (Vec::new(), HashSet::new());
+        let (mut seen, mut up, mut marks) = (Vec::new(), HashSet::new(), Vec::new());
         // a store whose client was removed shows nothing any more: its last row would stay on the list for ever
         seen.extend(self.backends().iter().filter(|b| b.info().watches && !b.info().installed).map(|b| (b.source(), Vec::new())));
         for b in self.backends().iter().filter(|b| b.info().watches && b.info().installed) {
@@ -513,12 +580,15 @@ impl DownloadService {
             }
             if let Ok(v) = b.watch(running) {
                 seen.push((b.source(), v));
+                marks.extend(b.installed_mark().map(|m| (b.source(), m)));
             }
         }
         let sources: HashSet<Source> = self.lock().saved.queue.iter().map(|q| q.source).collect();
         let waits: HashMap<Source, DownloadWait> = sources.into_iter().filter_map(|s| self.blocked(s).map(|w| (s, w))).collect();
+        let in_the_way = self.name_for(waits.values().copied().find(|w| *w == DownloadWait::GameRunning));
         let mut s = self.lock();
         s.waits = waits;
+        s.in_the_way = in_the_way;
         s.saved.held.retain(|id| !up.iter().any(|u| id.split(':').next() == Some(u.as_str())));
         let now = self.host.now();
         for (id, (until, is_up)) in &mut s.starting {
@@ -528,6 +598,15 @@ impl DownloadService {
         }
         s.starting.retain(|_, (until, _)| (0..=COMES_UP).contains(&(*until - now)));
         self.publish(&mut s, Some(seen));
+        // while Hex itself moves a game the old picture stays and is compared afterwards
+        if s.op.is_some() {
+            return;
+        }
+        let changed: Vec<Source> = marks.into_iter().filter_map(|(source, m)| s.moved_by_itself(source, m).then_some(source)).collect();
+        drop(s);
+        for source in changed {
+            self.host.library_changed(source);
+        }
     }
 
     fn store_item(&self, s: &mut State, source: Source, mut o: ObservedDownload) -> DownloadItem {
@@ -569,6 +648,8 @@ impl DownloadService {
             _ => None,
         };
         let drives = self.backend(source).is_some_and(|b| b.drives());
+        let wait = if drives { o.wait } else { (o.state == DownloadState::Queued).then_some(o.wait.unwrap_or(DownloadWait::StoreQueue)) };
+        let due_at = (wait == Some(DownloadWait::StoreQueue)).then(|| self.backend(source)?.due_at(id.split_once(':')?.1)).flatten();
         let mut wanted = Vec::new();
         match o.state {
             _ if drives => {
@@ -599,7 +680,7 @@ impl DownloadService {
             title,
             kind: o.kind,
             state: o.state,
-            wait: if drives { o.wait } else { (o.state == DownloadState::Queued).then_some(o.wait.unwrap_or(DownloadWait::StoreQueue)) },
+            wait,
             issue: o.issue,
             bytes_done: o.bytes_done,
             bytes_total: o.bytes_total,
@@ -612,6 +693,8 @@ impl DownloadService {
             actions: wanted.into_iter().filter_map(|a| self.support(source, a)).collect(),
             started_at,
             finished_at: None,
+            due_at,
+            wait_for: None,
             id,
         }
     }
@@ -643,6 +726,7 @@ impl DownloadService {
                 if there && (k.busy || k.item.kind == DownloadKind::Install) {
                     let item = DownloadItem { state: DownloadState::Done, issue: None, bytes_done: k.item.bytes_total, ..k.item };
                     self.host.finished(&item);
+                    s.ended.insert(item.source);
                     self.remember(s, item);
                 }
             }
@@ -652,6 +736,7 @@ impl DownloadService {
         for q in s.saved.queue.iter().filter(|q| s.op.as_ref().is_none_or(|o| o.id != q.id)) {
             let mut i = self.item_of(q, DownloadState::Queued);
             i.wait = s.waits.get(&q.source).copied();
+            i.wait_for = s.in_the_way.clone().filter(|_| i.wait == Some(DownloadWait::GameRunning));
             own.push(i);
         }
         let mut active: Vec<DownloadItem> = s.saved.known.values().map(|k| k.item.clone()).filter(|i| own.iter().all(|o| o.id != i.id)).collect();
@@ -659,6 +744,7 @@ impl DownloadService {
         for i in &mut active {
             if !i.state.is_over() && self.host.question(i.source).is_some_and(|id| id == i.id) {
                 i.wait = Some(DownloadWait::YourAnswer);
+                i.wait_for = None;
                 i.eta_secs = None;
             }
         }
@@ -716,6 +802,10 @@ impl DownloadService {
         (!closes).then_some(DownloadWait::CloseClient)
     }
 
+    fn name_for(&self, w: Option<DownloadWait>) -> Option<String> {
+        w.filter(|w| *w == DownloadWait::GameRunning).and_then(|_| self.host.in_the_way())
+    }
+
     fn ready(&self) -> bool {
         let first = {
             let s = self.lock();
@@ -768,6 +858,7 @@ impl DownloadService {
                 Ok(()) if is_move => {
                     item.state = DownloadState::Done;
                     self.host.finished(&item);
+                    s.ended.insert(item.source);
                     self.remember(&mut s, item);
                 }
                 // the store has it now and shows up in the next look
@@ -969,7 +1060,8 @@ impl DownloadService {
             match self.close(source) {
                 Err(Stop::Later) => {
                     let wait = self.blocked(source);
-                    self.show(|o| o.wait = wait);
+                    let name = self.name_for(wait);
+                    self.show(|o| (o.wait, o.wait_for) = (wait, name));
                     if self.cancel.load(Ordering::SeqCst) {
                         return Err(Stop::Cancelled);
                     }
@@ -979,7 +1071,7 @@ impl DownloadService {
             }
         };
         self.show(|o| {
-            o.wait = None;
+            (o.wait, o.wait_for) = (None, None);
             o.state = DownloadState::Installing;
             o.actions.clear();
         });
@@ -1044,6 +1136,8 @@ mod tests {
         game: AtomicBool,
         /// A game only the process list shows.
         outside: AtomicBool,
+        /// A helper started through the client.
+        helper: Mutex<Option<String>>,
         asks: Mutex<Option<String>>,
         stuck: bool,
         /// The client takes its time to come up.
@@ -1061,6 +1155,7 @@ mod tests {
                 running: true.into(),
                 game: false.into(),
                 outside: false.into(),
+                helper: Mutex::default(),
                 asks: Mutex::default(),
                 stuck: false,
                 slow: false.into(),
@@ -1087,7 +1182,13 @@ mod tests {
             self.game.load(Ordering::SeqCst)
         }
         fn game_running_now(&self) -> bool {
-            self.game.load(Ordering::SeqCst) || self.outside.load(Ordering::SeqCst)
+            self.game.load(Ordering::SeqCst) || self.outside.load(Ordering::SeqCst) || self.client_holds(Source::Steam)
+        }
+        fn client_holds(&self, _: Source) -> bool {
+            self.helper.lock().unwrap().is_some()
+        }
+        fn in_the_way(&self) -> Option<String> {
+            self.helper.lock().unwrap().clone()
         }
         fn drive_name(&self, p: &Path) -> String {
             if p.to_string_lossy().contains("lib2") { "E:" } else { "C:" }.into()
@@ -1122,6 +1223,9 @@ mod tests {
         fn changed(&self, _: &DownloadsView) {}
         fn finished(&self, i: &DownloadItem) {
             self.log(&format!("finished {}", i.id));
+        }
+        fn library_changed(&self, s: Source) {
+            self.log(&format!("changed {}", s.as_str()));
         }
         fn now(&self) -> i64 {
             self.clock.load(Ordering::SeqCst)
@@ -1159,6 +1263,125 @@ mod tests {
         let (_, s) = service(&d, Fake::new());
         assert!(hex_store::persist::write_json_atomic(&p, &s.lock().saved).is_err());
         assert_eq!(std::fs::read_to_string(&p).unwrap(), newer);
+    }
+
+    #[test]
+    fn a_helper_keeps_steam_open_and_is_named_but_does_not_stop_the_looks() {
+        let d = Dir::new("svc-helper");
+        let (f, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_2.acf", &manifest(2, 1026, "Two"));
+        d.put("steam/logs/content_log.txt", LOG);
+        assert!(can_pause(&s));
+        *f.helper.lock().unwrap() = Some("Moving Pictures".into());
+        assert!(!can_pause(&s), "seen, and closing Steam would close the helper");
+        s.request(req(77, DownloadAction::Install, None)).unwrap();
+        s.tick();
+        s.run_next();
+        let row = || s.view().active.into_iter().find(|i| i.id == "steam:77").unwrap();
+        assert_eq!((row().wait, row().wait_for.as_deref(), f.calls().as_str()), (Some(DownloadWait::GameRunning), Some("Moving Pictures"), ""));
+        *f.helper.lock().unwrap() = None;
+        s.tick();
+        assert_eq!((row().wait, row().wait_for), (Some(DownloadWait::OtherDownload), None));
+    }
+
+    #[test]
+    fn what_steam_installs_or_removes_by_itself_is_noticed_once() {
+        let d = Dir::new("svc-mark");
+        let (f, s) = service(&d, Fake::new());
+        let put = |id: u32, flags: u32| d.put(&format!("steam/steamapps/appmanifest_{id}.acf"), &manifest(id, flags, "G"));
+        let look = || {
+            s.tick();
+            std::mem::take(&mut *f.calls.lock().unwrap()).join(",")
+        };
+        let one = put(1, 4);
+        put(2, 4);
+        d.put("lib2/steamapps/appmanifest_3.acf", &manifest(3, 4, "Three"));
+        assert_eq!(look(), "", "the first look only remembers");
+        d.put("steam/steamapps/appmanifest_1.acf", &(manifest(1, 4, "G") + "\n"));
+        assert_eq!(look(), "", "another size and time");
+        std::fs::remove_file(&one).unwrap();
+        assert_eq!((look().as_str(), look().as_str()), ("changed steam", ""), "a removal");
+        for flags in [6, 4] {
+            put(2, flags);
+            assert_eq!(look(), "", "an update of an installed game");
+        }
+        put(2, 2052);
+        assert_eq!(look(), "changed steam", "on its way out");
+        put(2, 4);
+        look();
+        // a manifest in the middle of being written
+        put(5, 4);
+        d.put("steam/steamapps/appmanifest_6.acf", "\"AppState\" {");
+        assert_eq!(look(), "");
+        put(6, 4);
+        assert_eq!((look().as_str(), look().as_str()), ("changed steam", ""));
+        // a drive goes and comes back
+        std::fs::rename(d.0.join("lib2"), d.0.join("away")).unwrap();
+        assert_eq!(look(), "");
+        std::fs::rename(d.0.join("away"), d.0.join("lib2")).unwrap();
+        assert_eq!(look(), "");
+        // the last game of a library
+        std::fs::remove_file(d.0.join("lib2/steamapps/appmanifest_3.acf")).unwrap();
+        assert_eq!(look(), "changed steam");
+        // a download that ends is told once, by itself
+        put(7, 1026);
+        assert_eq!(look(), "");
+        put(7, 4);
+        assert_eq!((look().as_str(), look().as_str()), ("finished steam:7", ""));
+        // while a game runs nothing is read; the look after it finds the difference
+        f.game.store(true, Ordering::SeqCst);
+        put(8, 4);
+        assert_eq!(look(), "");
+        f.game.store(false, Ordering::SeqCst);
+        assert_eq!(look(), "changed steam");
+    }
+
+    #[test]
+    fn a_waiting_update_says_when_and_does_not_wander() {
+        let d = Dir::new("svc-due");
+        let (f, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_4.acf", &manifest(4, 6, "Four"));
+        let waits = "[2026-12-23 04:00:00] AppID 4 state changed : Update Required,Update Started, (Update delayed for 7200 secs)\n";
+        let log = d.put("steam/logs/content_log.txt", waits);
+        let due = || {
+            s.tick();
+            s.view().active[0].due_at
+        };
+        let at = due().unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        assert!((7000..=7300).contains(&(at - now)) && at % 60 == 0);
+        let view = s.view();
+        s.tick();
+        assert_eq!(s.view(), view);
+        f.running.store(false, Ordering::SeqCst);
+        assert_eq!(due(), None, "nobody starts it while Steam is closed");
+        f.running.store(true, Ordering::SeqCst);
+        assert_eq!(due(), Some(at));
+        std::fs::write(&log, format!("{waits}[2026-12-23 04:00:01] AppID 4 scheduler update : Priority First, 0 seconds\n")).unwrap();
+        assert_eq!(due(), None);
+        assert!(!serde_json::to_string(&s.view()).unwrap().contains("dueAt"));
+    }
+
+    /// A word of a newer Hex in the list costs its own row, not the list.
+    #[test]
+    fn an_unknown_word_loses_one_row_at_most() {
+        let d = Dir::new("svc-words");
+        let (_, s) = service(&d, Fake::new());
+        d.put("steam/steamapps/appmanifest_4.acf", &manifest(4, 6, "Four"));
+        d.put("steam/steamapps/appmanifest_5.acf", &manifest(5, 6, "Five"));
+        s.request(req(77, DownloadAction::Install, None)).unwrap();
+        s.tick();
+        drop(s);
+        let p = d.0.join("hex/downloads.json");
+        let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        v["known"]["steam:4"]["item"]["wait"] = "somethingNew".into();
+        std::fs::write(&p, v.to_string()).unwrap();
+        // a good copy beside it would be taken as it is
+        std::fs::remove_file(d.0.join("hex/downloads.json.bak")).unwrap();
+        let (_, s) = service(&d, Fake::new());
+        let s = s.lock();
+        assert_eq!(s.saved.queue.len(), 1);
+        assert!(s.saved.known.contains_key("steam:5"));
     }
 
     #[test]
@@ -1208,6 +1431,51 @@ mod tests {
         s.tick();
         assert!(s.view().active.is_empty() && s.view().recent.is_empty(), "{:?}", s.view());
         assert_eq!(f.calls(), "", "nobody finished that update");
+    }
+
+    #[test]
+    fn all_updates_need_one_restart() {
+        let d = Dir::new("svc-all");
+        let (f, s) = service(&d, Fake::new());
+        let updates = |ids: &[u32]| ids.iter().map(|id| req(*id, DownloadAction::Update, None)).collect::<Vec<_>>();
+        for id in [4, 5, 6] {
+            d.put(&format!("steam/steamapps/appmanifest_{id}.acf"), &manifest(id, 6, "G"));
+        }
+        s.tick();
+        // 9 is not installed: it is refused by itself and holds up nobody
+        let r = s.request_all(updates(&[4, 5, 9, 6]));
+        assert_eq!(r.iter().filter(|(_, r)| *r == Ok(ActionRoute::ClientRestart)).count(), 3);
+        assert_eq!(r[2], ("steam:9".into(), Err(DownloadIssue::UnknownFormat)));
+        assert_eq!((s.view().active.len(), f.calls().as_str()), (3, ""));
+        s.run_next();
+        s.run_next();
+        assert_eq!(f.calls(), "exit,start");
+        assert!(s.lock().saved.queue.is_empty());
+        for id in [4, 5, 6] {
+            assert!(std::fs::read_to_string(d.0.join(format!("steam/steamapps/appmanifest_{id}.acf"))).unwrap().contains("\"1030\""));
+        }
+    }
+
+    #[test]
+    fn all_updates_open_no_window_and_start_riot_once() {
+        let d = Dir::new("svc-all");
+        d.put("steam/steamapps/appmanifest_4.acf", &manifest(4, 6, "G"));
+        for p in ["one.live", "two.live"] {
+            d.put(&format!("riot/{p}/{p}.update-status.json"), r#"{"status":{"updateAvailable":true}}"#);
+        }
+        let riot = crate::riot::RiotBackend {
+            metadata: Some(d.0.join("riot")),
+            client: Some("riot.exe".into()),
+            official: crate::official::Official::none(Source::Riot),
+        };
+        let f = Arc::new(Fake::new());
+        let s = DownloadService::new(f.clone(), vec![Box::new(setup(&d).keep_running(true)), Box::new(riot)], d.0.join("hex"));
+        assert_eq!(s.request_all(vec![req(4, DownloadAction::Update, None)]), [("steam:4".into(), Err(DownloadIssue::NotNow))]);
+        assert!(s.view().active.is_empty() && f.calls().is_empty(), "Game Mode: nothing queued, nothing opened");
+        let of = |n: &str| DownloadRequest { id: format!("riot:{n}"), source: Source::Riot, native_id: n.into(), ..req(1, DownloadAction::Update, None) };
+        let r = s.request_all(vec![of("one.live"), of("two.live")]);
+        assert!(r.iter().all(|(_, r)| *r == Ok(ActionRoute::Quiet)));
+        assert_eq!(f.calls().matches("riot.exe").count(), 1);
     }
 
     /// Seen with the real Steam: 20 seconds of "paused" with a "resume" while it was starting.
@@ -1545,7 +1813,7 @@ mod tests {
         d.put("steam/logs/content_log.txt", LOG);
         let refused = |why: &str| {
             assert_eq!(s.request(req(2, DownloadAction::Pause, None)), Err(DownloadIssue::NotNow), "{why}");
-            assert_eq!(f.calls(), "", "{why}");
+            assert!(!f.calls().contains("exit"), "{why}");
             assert!(s.view().active.iter().all(|i| i.wait != Some(DownloadWait::ClosingClient)));
         };
         assert!(can_pause(&s));

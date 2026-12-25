@@ -110,8 +110,13 @@ impl ShopService {
         for w in self.wish_items(ctx, owned, false) {
             let Some(p) = w.price_now.clone().filter(|p| p.discount_percent > 0 && currency.is_some_and(|c| c == p.money.currency)) else { continue };
             seen.insert(w.item.key.clone());
-            let raw =
-                p.initial.as_ref().map(|i| Raw { currency: p.money.currency.clone(), initial: i.minor, fin: p.money.minor, discount: p.discount_percent });
+            let raw = p.initial.as_ref().map(|i| Raw {
+                currency: p.money.currency.clone(),
+                initial: i.minor,
+                fin: p.money.minor,
+                discount: p.discount_percent,
+                ends_at: p.ends_at,
+            });
             let sig = Signals { wish: true, target_hit: w.target_hit, ..Default::default() };
             list.push(Candidate { deal: Deal::new(w.item, DealSource::Wishlist, None), raw, sig });
         }
@@ -160,6 +165,7 @@ impl ShopService {
                 c.deal.item.price = Some(steam::to_price(&r, ctx, p.fetched_at, p.stale));
                 c.raw = Some(r);
             }
+            c.deal.ends_at = c.deal.ends_at.or(c.deal.item.price.as_ref().and_then(|p| p.ends_at));
         }
         list.retain(|c| c.raw.as_ref().is_some_and(|r| r.discount > 0));
 

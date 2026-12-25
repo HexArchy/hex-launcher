@@ -163,6 +163,8 @@ fn installed(id: String, title: String) -> DownloadItem {
         actions: Vec::new(),
         started_at: now,
         finished_at: Some(now),
+        due_at: None,
+        wait_for: None,
     }
 }
 
