@@ -39,7 +39,7 @@ afterEach(async () => {
   for (const k of Object.keys(wait)) delete wait[k];
   for (const k of Object.keys(answer)) if (k !== 'saves_ready') delete answer[k];
   answer.saves_ready = go;
-  for (const id of Object.keys(state.running)) stopWaiting(id);
+  for (const id of Object.keys(state.running)) { stopWaiting(id); tell(id, 'stopped'); }
   closeMenu();
   set({ running: {}, pressed: null });
   await sleep(5);
@@ -185,6 +185,36 @@ test('"Try again" ends the old run too, and keeps what was to be started', async
   assert.equal(playLabel(one), 'Launching...');
   for (let i = 0; i < 100 && l.n < 2; i++) await sleep(10);
   assert.deepEqual([l.n, calls('game_end_now').length, state.running[one.id]], [2, 1, 'launching']);
+  // the backend waits five minutes for a game that never came, and starts nothing meanwhile: it has to let that one go
+  assert.deepEqual(calls('game_end_now')[0], { id: one.id, waiting: true });
+});
+
+test('"Stop waiting" is told to the backend, and the next press on Play asks the store again', async () => {
+  const l = launch();
+  await l.run();
+  stopWaiting(one.id);
+  await sleep(5);
+  assert.deepEqual(calls('launch_give_up'), [{ id: one.id }]);
+  assert.equal(playLabel(one), 'Play');
+  answer.game_end_now = () => { tell(one.id, 'stopped'); return true; };
+  await l.run();
+  assert.deepEqual(calls('game_end_now'), [{ id: one.id, waiting: true }]);
+  assert.deepEqual([l.n, state.running[one.id]], [2, 'launching']);
+  // a start that came after all needs nothing of this
+  stopWaiting(one.id);
+  tell(one.id, 'running');
+  tell(one.id, 'stopped');
+  await l.run();
+  assert.deepEqual([l.n, calls('game_end_now').length], [3, 1]);
+});
+
+test('a game that was given up and comes while it is asked for again is not started twice', async () => {
+  const l = launch();
+  await l.run();
+  stopWaiting(one.id);
+  answer.game_end_now = () => { tell(one.id, 'running'); return false; };
+  await l.run();
+  assert.deepEqual([l.n, state.pressed, state.running[one.id]], [1, null, 'running']);
 });
 
 test('a game started again while it was being closed is neither "closing" nor asked to go', async () => {

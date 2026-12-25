@@ -382,6 +382,7 @@ const commands = {
   stage_handoff: async () => {},
   library_heard: async () => {},
   game_end_now: async () => false,
+  launch_give_up: async () => {},
   stage_end: async () => { staged = null; },
   play: async ({ id }) => {
     const g = find(id);
@@ -393,9 +394,9 @@ const commands = {
     if (location.hash.includes('nostart')) return;
     // design-time: &goglate = GOG Galaxy was asked and starts nothing, the user is asked after 3 s
     if (/[&#]goglate/.test(location.hash) && g.source === 'gog') { setTimeout(() => emit('stage', { id, phase: 'late', reason: '' }), 3000); return; }
-    // design-time: &prelaunch = the game's own launcher sits above the launch screen for 4 s first, &prelaunch=agreement (or another kind) a store's question
+    // design-time: &prelaunch = the game's own launcher sits above the launch screen for 4 s first, &prelaunch=agreement (or another kind) a store's question, &askedby=ea: another store's client asks it
     if (location.hash.includes('prelaunch') && staged === id) {
-      await sleep(1000); emit('stage', { id, phase: 'launcher', reason: (/prelaunch=(\w+)/.exec(location.hash) || [])[1] || 'game' });
+      await sleep(1000); emit('stage', { id, phase: 'launcher', reason: (/prelaunch=(\w+)/.exec(location.hash) || [])[1] || 'game', store: (/askedby=(\w+)/.exec(location.hash) || [])[1] });
       await sleep(4000); emit('stage', { id, phase: 'launcher', reason: 'gone' });
     }
     await sleep(1500);

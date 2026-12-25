@@ -349,13 +349,19 @@ pub(crate) fn client_missing(state: &AppState, s: Source, cmd: &hex_core::Launch
         && source_of(state, s).is_ok_and(|x| !x.detect().installed)
 }
 
+/// Nobody waits for this start any more (it is over, given up, or the next one has begun), or something of the game runs.
+fn asked_enough(launch: &hex_store::launch::LaunchService, id: &str, mine: Option<u64>) -> bool {
+    mine.is_none() || launch.waited_for(id) != mine || !launch.game_pids(id).is_empty()
+}
+
 /// A Battle.net client that is still starting (or waits for its update or the sign-in) drops the start it was given, so it is asked
 /// again a few times. Stops once a process of the game runs or the user stopped waiting. A client that was already up needs none.
 fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd) {
+    let mine = launch.waited_for(&id);
     let _ = std::thread::Builder::new().name("hex-bnet-nudge".into()).spawn(move || {
         for (n, wait) in [15u64, 15, 20, 30].into_iter().enumerate() {
             std::thread::sleep(std::time::Duration::from_secs(wait));
-            if !launch.is_active(&id) || !launch.game_pids(&id).is_empty() {
+            if asked_enough(&launch, &id, mine) {
                 return;
             }
             // the user closed the client: do not bring it back
@@ -373,10 +379,11 @@ fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: Stri
 /// button does, and again a few times because it drops the request while starting, updating or waiting for sign-in.
 /// Without the API the command is repeated. Stops once a process of the game folder runs or the user stopped waiting.
 fn riot_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, native: String, cmd: hex_core::LaunchCmd, was_running: bool) {
+    let mine = launch.waited_for(&id);
     let _ = std::thread::Builder::new().name("hex-riot-nudge".into()).spawn(move || {
         for (n, wait) in [2u64, 15, 20, 25, 35].into_iter().enumerate() {
             std::thread::sleep(std::time::Duration::from_secs(wait));
-            if !launch.is_active(&id) || !launch.game_pids(&id).is_empty() {
+            if asked_enough(&launch, &id, mine) {
                 return;
             }
             // A client started by the command launches the game itself, so the quick first ask is only for one already running.
