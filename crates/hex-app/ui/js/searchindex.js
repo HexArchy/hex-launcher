@@ -62,37 +62,45 @@ function entry(title) {
   if (e) return e;
   if (cache.size > 20000) cache.clear();
   const p = plain(title), ws = words(p), nums = ws.map((w, i) => (i ? ROMAN[w] || w : w));
-  e = { raw: normalize(title), ws, nums, folded: ws.map(fold), glued: nums.join(''), glued0: ws.join(''), ini: initials(p) };
+  // `..At`: the words in one string with a space before each, so that "does one start with this" is a single look and not a walk over the words
+  e = { raw: normalize(title), ws, nums, glued: nums.join(''), glued0: ws.join(''), ini: initials(p), wsAt: ' ' + ws.join(' '), numsAt: ' ' + nums.join(' ') + ' ', foldAt: ' ' + ws.map(fold).join(' ') };
+  e.iniAt = ' ' + e.ini.join(' ') + ' ';
   cache.set(title, e);
   return e;
 }
 
 /** A renamed game is found by both names. */
 const names = (g) => (g.originalTitle ? [entry(g.title), entry(g.originalTitle)] : [entry(g.title)]);
+/** The same for a whole list, kept as long as the list. */
+const lists = new WeakMap();
+function namesOf(games) { let l = lists.get(games); if (!l) lists.set(games, l = games.map(names)); return l; }
 
 function parse(text) {
   const p = plain(text), all = words(p), some = all.filter((w) => !STOP.has(w)), ws = some.length ? some : all;
   const nums = ws.map((w, i) => (i ? ROMAN[w] || w : w));
-  return { raw: normalize(text.trim()), ws, nums, folded: /[а-яіїєґ]/.test(p) ? ws.map(fold) : null, glued: all.join(''), letters: /[a-z]/.test(all.join('')) };
+  return { raw: normalize(text.trim()), ws, nums, at: ws.map((w) => ' ' + w), folded: /[а-яіїєґ]/.test(p) ? ws.map(fold) : null, glued: all.join(''), letters: /[a-z]/.test(all.join('')) };
 }
 
-const number = (q, e) => e.nums.some((t) => t === q || (t.length > 3 && t.startsWith(q)));
+const number = (q, e) => e.numsAt.includes(' ' + q) && (e.numsAt.includes(' ' + q + ' ') || e.nums.some((t) => t.length > 3 && t.startsWith(q)));
 function hasWord(q, i, e) {
   const w = q.ws[i], n = q.nums[i];
   if (/^\d/.test(n)) return number(n, e) || (n !== w && e.ws.includes(w));
-  if (e.ws.some((t) => t.startsWith(w))) return true;
-  if (w.length > 2 && e.ini.some((a) => a.startsWith(w))) return true;   // "gta vice"
-  return !!q.folded && q.folded[i].length > 2 && w.length > 3 && e.folded.some((t) => t.startsWith(q.folded[i]));
+  if (e.wsAt.includes(q.at[i])) return true;
+  if (w.length > 2 && e.iniAt.includes(q.at[i])) return true;   // "gta vice"
+  return !!q.folded && q.folded[i].length > 2 && w.length > 3 && e.foldAt.includes(' ' + q.folded[i]);
 }
 /** 0: no, 1: yes, 2: exactly its initials ("gtav" is V before Vice City). */
 function sure(q, e) {
   if (!q.ws.length) return 0;
-  if (q.glued.length > 2 && q.letters && e.ini.includes(q.glued)) return 2;
-  if (q.ws.every((_, i) => hasWord(q, i, e))) return 1;
+  const known = q.glued.length > 1 && q.letters && e.iniAt.includes(' ' + q.glued);   // the start of its initials
+  if (known && q.glued.length > 2 && e.iniAt.includes(' ' + q.glued + ' ')) return 2;
+  let i = 0;
+  while (i < q.ws.length && hasWord(q, i, e)) i++;
+  if (i === q.ws.length) return 1;
   if (!q.letters) return 0;
   if (q.glued.length > 3 && (e.glued.includes(q.glued) || e.glued0.includes(q.glued))) return 1;   // "rocketleague"
   // "gta5", "l4d2"; two letters must be all of it ("gw" is Guild Wars, not Guilty Whatever Something)
-  return +(q.glued.length > 1 && e.ini.some((a) => (q.glued.length > 2 ? a.startsWith(q.glued) : a.replace(/\d+$/, '') === q.glued)));
+  return +(known && (q.glued.length > 2 || e.ini.some((a) => a.replace(/\d+$/, '') === q.glued)));
 }
 
 /** The query with a well-known name replaced, or null. The last word may be unfinished from 4 letters on ("ведьм"). */
@@ -118,14 +126,16 @@ export function warmTitles(games) {
 
 const ENOUGH = 8, CLOSE = 6;
 
-/** Games whose title the query means, best first; within a step in the order of `cmp`. */
+/** Games whose title the query means, best first; within a step in the order of `cmp`. Give the same array again as long as the games are the same. */
 export function searchTitles(query, games, cmp) {
   if (!query.trim()) return [];
+  const entries = namesOf(games);
   const find = (text) => {
     const q = parse(text), al = alias(text) || cjkAlias(q.raw), qa = al && parse(al), own = cjkMatcher(q.raw), steps = [[], [], []];
-    for (const g of games) {
-      const s = Math.max(...names(g).map((e) => (q.raw && (e.raw.includes(q.raw) || own?.(e.raw)) ? 3 : Math.max(sure(q, e), qa ? sure(qa, e) : 0))));
-      if (s) steps[3 - s].push(g);
+    for (let i = 0; i < games.length; i++) {
+      let s = 0;
+      for (const e of entries[i]) s = Math.max(s, q.raw && (e.raw.includes(q.raw) || own?.(e.raw)) ? 3 : Math.max(sure(q, e), qa ? sure(qa, e) : 0));
+      if (s) steps[3 - s].push(games[i]);
     }
     return steps.flatMap((l) => l.sort(cmp));
   };
@@ -136,7 +146,7 @@ export function searchTitles(query, games, cmp) {
   const have = new Set(hits), close = [];
   for (const text of hits.length ? [query] : [query, other]) {
     const q = parse(text), nums = q.nums.filter((w) => /^\d/.test(w)), near = matcherFor(q.ws);
-    const more = games.filter((g) => { if (have.has(g)) return false; return names(g).some((e) => nums.every((n) => number(n, e)) && near(e.ws)); }).sort(cmp);
+    const more = games.filter((g, i) => !have.has(g) && entries[i].some((e) => nums.every((n) => number(n, e)) && near(e.ws))).sort(cmp);
     more.forEach((g) => have.add(g));
     close.push(...more);
   }

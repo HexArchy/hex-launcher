@@ -20,23 +20,32 @@ function skeletons(w) {
   return s;
 }
 
+let pp = [], p = [], c = [];   // the last three rows, kept: this runs for every word of every title
 /** Damerau-Levenshtein (optimal string alignment) with an early exit above `max`. */
 export function within(a, b, max) {
-  if (Math.abs(a.length - b.length) > max) return false;
+  const n = a.length, m = b.length;
+  if (Math.abs(n - m) > max) return false;
   if (max === 0) return a === b;
-  let pp = null, p = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const c = [i];
-    let best = i;
-    for (let j = 1; j <= b.length; j++) {
-      let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, pp[j - 2] + 1);
-      c[j] = v; best = Math.min(best, v);
+  // every letter that `b` lacks costs an edit: most words end here
+  let lacks = 0;
+  for (let i = 0; i < n; i++) if (!b.includes(a[i]) && ++lacks > max) return false;
+  for (let j = 0; j <= m; j++) p[j] = j;
+  for (let i = 1; i <= n; i++) {
+    const x = a.charCodeAt(i - 1), x1 = i > 1 ? a.charCodeAt(i - 2) : -1;
+    let best = c[0] = i;
+    for (let j = 1; j <= m; j++) {
+      const y = b.charCodeAt(j - 1);
+      let v = p[j - 1] + (x === y ? 0 : 1);
+      if (p[j] + 1 < v) v = p[j] + 1;
+      if (c[j - 1] + 1 < v) v = c[j - 1] + 1;
+      if (j > 1 && x1 === y && x === b.charCodeAt(j - 2) && pp[j - 2] + 1 < v) v = pp[j - 2] + 1;
+      c[j] = v;
+      if (v < best) best = v;
     }
     if (best > max) return false;
-    pp = p; p = c;
+    const free = pp; pp = p; p = c; c = free;
   }
-  return p[b.length] <= max;
+  return p[m] <= max;
 }
 
 const budget = (w) => (w.length >= 8 ? 2 : w.length >= 5 ? 1 : 0);

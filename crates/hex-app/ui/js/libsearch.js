@@ -3,4 +3,10 @@ import { state, shown, cmpRecent } from './state.js';
 import { searchTitles, warmTitles } from './searchindex.js';
 
 export const warmSearch = () => warmTitles(state.games);
-export const searchGames = (query) => searchTitles(query, state.games.filter(shown), cmpRecent);
+let games = null, of = null, by = null;
+/** The games that can be found; the same array for as long as neither the library nor the settings change. */
+function findable() {
+  if (of !== state.games || by !== state.settings) { of = state.games; by = state.settings; games = state.games.filter(shown); }
+  return games;
+}
+export const searchGames = (query) => searchTitles(query, findable(), cmpRecent);
