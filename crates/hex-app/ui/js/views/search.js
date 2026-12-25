@@ -158,7 +158,7 @@ export function mountSearch(root) {
     const none = !!term2 && !(holdsKey(term2) && !isChild()) && !libList.length && !setList.length && !shopList.length && shopState !== 'loading';
     const shop = !isChild() && !state.offline;   // a child has no store, and without network it has no answer
     // no way to the catalogue from here: it has no field for a word, and the shop has just been asked for this one
-    const e = none ? emptyState({ title: t('search.none'), hint: t(shop || isChild() ? 'search.noneChild' : 'search.noneOffline'), acts: [] }) : null;
+    const e = none ? emptyState({ title: t('search.none'), hint: t(!shop && !isChild() ? 'search.noneOffline' : shopState === 'hidden' ? 'cat.offline' : 'search.noneChild'), acts: [] }) : null;
     note.replaceChildren(...(e ? [e.el] : []));
     if (none) storeNote.hidden = true, storeHead.hidden = true;
     // the focus stays in the field: a reader is told what Enter opens, or that there is nothing
