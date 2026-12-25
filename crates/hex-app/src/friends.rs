@@ -814,6 +814,17 @@ pub fn nudge(app: &AppHandle) {
     });
 }
 
+/// Somebody opens the overlay over a game, beside which Hex asks nobody by itself: who is online is asked then, if the last answer is
+/// old. True: there may be news. Blocking.
+pub fn refresh_if_old(app: &AppHandle) -> bool {
+    let f = &app.state::<AppState>().friends;
+    let ask = f.enabled() && !never_by_itself() && f.old_news();
+    if ask {
+        refresh(app, false);
+    }
+    ask
+}
+
 /// A store account was signed out: its friends leave the disk with it.
 pub fn on_sign_out(app: &AppHandle, s: Source) {
     let f = &app.state::<AppState>().friends;

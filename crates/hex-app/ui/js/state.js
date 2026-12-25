@@ -99,6 +99,7 @@ export const state = {
   padMouse: false,     // the pad works as a mouse in a store's window (js/pads.js)
   padKind: 'xbox',     // controller family of the active pad: ps | xbox | switch | generic (button glyphs)
   accounts: [],
+  noVoice: false,      // the screen should be read aloud and the system has no voice for the language (parts/a11y.js)
   accLost: null,       // true: the account list could not be read and there is none to show; null: not asked yet
   notes: { items: [], unread: 0 },   // notification centre (notes_list)
   settingsPage: null,  // settings page to open next (e.g. 'notifications' from the bell)
@@ -253,8 +254,9 @@ export function tabLaunchers() {
   return state.launchers.filter((l) => l.gameCount > 0 && launcherOn(l.source));
 }
 
-/** False when this system has no such part (platform_capabilities); everything is shown until that is known. */
-export const feature = (k) => !state.platform || state.platform.features[k] !== false;
+/** False when this system has no such part (platform_capabilities); everything is shown until that is known, but Hex's own overlay: it is switched off
+ *  in the program, so nobody may see it before (or without) an answer. */
+export const feature = (k) => (k === 'ingame' ? !!state.platform && state.platform.features.ingame === true : !state.platform || state.platform.features[k] !== false);
 /** A child's profile is open: no store, friends, add-ons or anything that manages the computer. The backend refuses those too. */
 export const isChild = () => !!state.family && state.family.child;
 export const onMac = () => !!(state.platform && state.platform.os === 'macos');

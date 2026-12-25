@@ -37,26 +37,31 @@ function posOf(el) {
   const all = [...el.parentElement.children].filter((e) => (e.getAttribute('role') || '').startsWith(role.slice(0, 3)));
   return all.length > 1 ? [all.indexOf(el) + 1, all.length] : null;
 }
-/** The words a reader would hear: without the signs that are only drawn. */
-function wordsOf(el) {
-  if (!el.querySelector('[aria-hidden="true"]')) return clean(el.innerText);
-  const c = el.cloneNode(true);
-  c.querySelectorAll('[aria-hidden="true"], [hidden]').forEach((e) => e.remove());
-  return clean([...c.childNodes].map((n) => n.textContent).join(' '));
+/** The words a reader would hear: without the signs that are only drawn, and what stands apart on the screen is said apart. */
+export function wordsOf(el) {
+  const words = (n) => {
+    if (n.nodeType !== 1) return n.nodeType === 3 ? n.textContent : '';
+    if (n.hidden || n.getAttribute('aria-hidden') === 'true') return ' ';
+    const own = [...n.childNodes].map(words).join(''), look = getComputedStyle(n).display;
+    return look === 'none' ? ' ' : look === 'inline' ? own : ' ' + own + ' ';
+  };
+  return clean([...el.childNodes].map(words).join(' '));
 }
 const nameOf = (el) => el.getAttribute('aria-label') || clean((document.getElementById(el.getAttribute('aria-labelledby')) || {}).textContent) || '';
+/** The name of a layer: its own, or that of the menu or the dialog inside it, which is the question it asks. */
+export const titleOf = (layer) => { const box = !nameOf(layer) && layer.querySelector('[role=menu], [role=dialog]'); return cut(clean(nameOf(box || layer))); };
 /** What is said about an element: at once, and after a pause. */
-function about(el) {
+export function about(el) {
   if (el.matches('.st-row')) {
     const part = (c) => { const e = el.querySelector(c); return e && !e.hidden ? e.textContent : ''; };
     return [phrase({ name: part('.st-l'), value: part('.st-v'), stateText: stateOf(el) }), part('.st-d')];
   }
   const field = el.matches('input, textarea');
   const text = nameOf(el) || (el.matches('[role=dialog], .screen, .overlay') ? '' : wordsOf(el));
-  return [phrase({ name: text, value: field ? el.value : '', stateText: stateOf(el), pos: posOf(el) }), el.getAttribute('aria-description') || ''];
+  return [phrase({ name: text, value: field ? el.value : '', stateText: stateOf(el), pos: posOf(el) }), el.getAttribute('aria-description') || (el.title && clean(el.title) !== clean(text) ? el.title : '')];   // the clock and the trophies show numbers only
 }
 
-let on = false, quiet = false, native = false, voice = null, timer = 0, later = 0, layerNow = null;
+let on = false, quiet = false, native = false, voice = null, timer = 0, later = 0, layerNow = null, titleNow = '';
 const allowed = () => on && !quiet && !document.hidden && document.hasFocus() && state.stage !== 'play';
 
 function stop() {
@@ -76,11 +81,11 @@ function speak(text) {
 export function speakFocus(el, layer) {
   stop();
   if (!allowed()) return;
-  const title = layer && layer !== layerNow ? nameOf(layer) : '';
+  const named = layer ? titleOf(layer) : '', title = layer !== layerNow || named !== titleNow ? named : '';   // another menu or question in the same place is new too
   timer = setTimeout(() => {
     if (!el.isConnected) return;
-    layerNow = layer;
-    const [now, more] = about(el), head = title && title !== now && !now.startsWith(title) ? title + '. ' : '';
+    layerNow = layer; titleNow = named;
+    const [now, more] = about(el), head = title && title !== now && !now.startsWith(title) ? title + (/[.?!]$/.test(title) ? ' ' : '. ') : '';
     speak(head + now);
     if (more) later = setTimeout(() => speak(cut(clean(more))), PAUSE + (head + now).length * 60);
   }, WAIT);

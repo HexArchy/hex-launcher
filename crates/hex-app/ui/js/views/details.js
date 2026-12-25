@@ -135,7 +135,8 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     if (a && a !== document.body && el.contains(a) && a.blur) a.blur();
   };
 
-  function scrollRow(s, btn, instant) {
+  /** `side`: the tiles move so that this one stands first. Without it they stay where they are when it is in sight. */
+  function scrollRow(s, btn, instant, side = true) {
     const behavior = reduced() || instant ? 'auto' : 'smooth';
     const first = rows()[0] === s;
     // the focused row is parked fully below the fixed header; the last row stops at the end of the content.
@@ -147,7 +148,11 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     const r = s.el.querySelector('.prow');
     if (r) {
       // park the focused tile at the left margin, ring included
-      const leftOf = () => Math.max(0, Math.min(r.scrollWidth - r.clientWidth, btn.offsetLeft - 230 * U()));
+      const leftOf = () => {
+        const at = r._to != null ? r._to : r.scrollLeft, ring = 24 * U();
+        if (!side && btn.offsetLeft - ring >= at && btn.offsetLeft + btn.offsetWidth + ring <= at + r.clientWidth) return at;
+        return Math.max(0, Math.min(r.scrollWidth - r.clientWidth, btn.offsetLeft - 230 * U()));
+      };
       r._to = leftOf();
       r.scrollTo({ left: r._to, behavior });
       clearTimeout(r._fix);
@@ -155,16 +160,15 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     }
   }
 
-  function focusAt(key, c, { scroll = true } = {}) {
+  function focusAt(key, c, { scroll = true, side = true } = {}) {
     const s = by[key];
     if (!s || !s.btns.length) return false;
     c = Math.max(0, Math.min(s.btns.length - 1, c));
     pos = { key, c };
     auto = false;
-    clearFocus();
     const b = s.btns[c];
-    b.classList.add('is-focus');
-    if (scroll) { hold = 0; scrollRow(s, b); }
+    if (!b.classList.contains('is-focus')) { clearFocus(); b.classList.add('is-focus'); }   // there already: an arrow at the end of a row moved nothing (js/nav.js)
+    if (scroll) { hold = 0; scrollRow(s, b, false, side); }
     return true;
   }
   const focusFirst = () => { const r = rows()[0]; return r ? (auto = focusAt(r.key, 0, { scroll: false })) : false; };
@@ -528,7 +532,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
   // after the rows were (re)built, keep the focus where it was or take the first row
   function refocus() {
     if (!active) return;
-    if (pos && by[pos.key].btns.length) { const was = auto; focusAt(pos.key, pos.c, { scroll: false }); auto = was; if (Date.now() < hold) scrollRow(by[pos.key], by[pos.key].btns[pos.c], true); }
+    if (pos && by[pos.key].btns.length) { const was = auto; focusAt(pos.key, pos.c, { scroll: false }); auto = was; if (Date.now() < hold) scrollRow(by[pos.key], by[pos.key].btns[pos.c], true, false); }
     else {
       pos = null;
       const first = rows()[0];
@@ -666,10 +670,10 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     const at = pos ? rs.findIndex((r) => r.key === pos.key) : -1;
     switch (cmd) {
       case 'up':
-        if (at <= 0) onUp(); else focusAt(rs[at - 1].key, nearest(rs[at - 1]));
+        if (at <= 0) onUp(); else focusAt(rs[at - 1].key, nearest(rs[at - 1]), { side: false });
         return true;
       case 'down':
-        if (at < 0) focusFirst(); else if (at < rs.length - 1) focusAt(rs[at + 1].key, nearest(rs[at + 1]));
+        if (at < 0) focusFirst(); else if (at < rs.length - 1) focusAt(rs[at + 1].key, nearest(rs[at + 1]), { side: false });
         return true;
       case 'left': if (pos) focusAt(pos.key, pos.c - 1); return true;
       case 'right': if (pos) focusAt(pos.key, pos.c + 1); return true;

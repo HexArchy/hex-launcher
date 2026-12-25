@@ -93,6 +93,20 @@ pub enum Why {
     Failed,
 }
 
+/// While the game still runs, for a counter beside it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Live {
+    /// Of the last second that is known.
+    pub fps: f64,
+    /// Share of the counted time that went into stutters; not before there is [`SHARE_AFTER`] of it.
+    pub lost: Option<f64>,
+    /// Not before there is as much as a [`Summary`] asks for.
+    pub word: Option<Word>,
+}
+
+/// The first stutter after a second of play is no "8 %".
+const SHARE_AFTER: u64 = 30 * SEC;
+
 /// One time of playing, in a few numbers.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

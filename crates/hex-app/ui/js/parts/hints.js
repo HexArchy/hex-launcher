@@ -10,6 +10,7 @@ import { isPromptOpen, promptHints } from './prompt.js';
 import { isUpdateOpen, updateHints } from './update.js';
 import { isCouchOpen, couchHints } from './couch.js';
 import { canGoNext } from '../undo.js';
+import { isInHead } from '../backarrow.js';
 import { hintNodes } from './glyphs.js';
 import { startHint } from './gameblock.js';
 import { mediaHints } from '../media.js';
@@ -60,8 +61,13 @@ function statsHints() {
 /** The overlays that are a list of rows and nothing else. */
 const ROWS = ['copies', 'manage', 'artpick', 'artedit', 'saves', 'mods', 'gamescreen', 'gamehelp', 'downloads', 'folderscan'];
 
-/** Hints for the current context: [[button, label key], ...]. */
+/** Hints for the current context: [[button, label key], ...]. Where Tab went on from the marked thing, "yes" is about what it went to. */
 export function currentHints() {
+  const list = hintsHere();
+  if (!document.documentElement.classList.contains('off-mark')) return list;
+  return [...yes(document.activeElement), ...list.filter(([b]) => b !== 'accept')];
+}
+function hintsHere() {
   if (isCouchOpen()) return couchHints();
   if (isUpdateOpen()) return updateHints();
   if (isOskOpen()) return [];   // the keyboard has its own line
@@ -71,6 +77,7 @@ export function currentHints() {
   if (isPinOpen()) return pinHints();
   if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'soc.j.later']];
   if (isPromptOpen()) return promptHints();
+  if (isInHead()) return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ...(state.wizardBack ? [['back', 'hint.back']] : [])];
   if (state.overlay === 'search') {
     // a pad in the field: "yes" brings the keyboard back, also when nothing was found
@@ -129,6 +136,7 @@ export function mountHints(root) {
   let queued = 0;
   const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; paint(); }); };
   new MutationObserver(later).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'aria-disabled', 'data-overlay', 'data-screen'] });
+  document.addEventListener('focusin', later);   // Tab changes nothing in the page
   everySeen(paint, 2000);
   paint();
 }

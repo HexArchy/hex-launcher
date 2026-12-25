@@ -841,6 +841,19 @@ pub fn is_child() -> bool {
     FAMILY.get().is_some_and(Family::is_child)
 }
 
+/// Seconds this child may still play today. `None`: no limit, or no child.
+pub fn time_left() -> Option<u64> {
+    let f = FAMILY.get()?;
+    let mut i = lock(&f.inner);
+    if !i.is_child(&f.me) {
+        return None;
+    }
+    let rules = i.rules(&f.me);
+    let l = i.time.children.entry(f.me.clone()).or_default();
+    l.sync(wall(), 0);
+    l.left(rules.limits(l)).map(|x| x.0)
+}
+
 pub fn is_locked() -> bool {
     FAMILY.get().is_some_and(Family::is_locked)
 }
@@ -1002,6 +1015,7 @@ fn show(app: &AppHandle) {
     }
     crate::media::forget(app);
     let _ = crate::commands::emit_library_changed(app);
+    crate::overlay::ingame::changed(app);
 }
 
 // ---- commands
@@ -1021,6 +1035,7 @@ pub fn family_state(app: AppHandle) -> CmdResult<StateView> {
 #[tauri::command(async)]
 pub fn family_unlock(app: AppHandle, pin: String) -> CmdResult<StateView> {
     get()?.unlock(&pin, Instant::now())?;
+    crate::overlay::ingame::changed(&app);
     state_of(&app)
 }
 
