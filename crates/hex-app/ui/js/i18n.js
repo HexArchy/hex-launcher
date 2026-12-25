@@ -1529,10 +1529,10 @@ return { ru, en };
 // ==== why an Xbox game did not start
 export const xboxhelp = (() => {
 const ru = {
-  'launch.why.services': 'Возможно, не хватает «Игровых служб» Windows', 'launch.getServices': 'Открыть в Microsoft Store',
+  'launch.why.services': 'Возможно, не хватает «Игровых служб» Windows', 'launch.getServices': 'Получить «Игровые службы»',
 };
 const en = {
-  'launch.why.services': 'Windows may be missing Gaming Services', 'launch.getServices': 'Open in Microsoft Store',
+  'launch.why.services': 'Windows may be missing Gaming Services', 'launch.getServices': 'Get Gaming Services',
 };
 return { ru, en };
 })();

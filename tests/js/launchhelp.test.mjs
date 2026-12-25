@@ -53,13 +53,13 @@ test('an Xbox game names a likely cause, with one way out on top and none for a 
     assert.equal(usual[0], 'Повторить');
     const [why, rows] = await open(async () => 'services', true, 'timed out');
     assert.equal(why, plain + '. Возможно, не хватает «Игровых служб» Windows');
-    assert.deepEqual(rows, ['Открыть в Microsoft Store', ...usual]);
+    assert.deepEqual(rows, ['Получить «Игровые службы»', ...usual]);
     assert.deepEqual(await open(async () => 'gone', true, 'timed out'), [plain + '. ' + t('launch.why.file'), usual]);
     assert.deepEqual(await open(async () => { throw new Error('x'); }, true, 'timed out'), [plain, usual]);
     assert.deepEqual(await open(() => new Promise(() => {}), true, 'timed out'), [plain, usual], 'no answer');
     state.family = { ...state.family, child: true };
     const [forChild, kid] = await open(async () => 'services', true, 'timed out');
-    assert.ok(forChild === why && !kid.includes('Открыть в Microsoft Store'));
+    assert.ok(forChild === why && !kid.includes('Получить «Игровые службы»'));
   } finally { api.xboxTrouble = was; state.family = { ...state.family, child: false }; closeMenu(); }
   // the reason is known: nobody is asked, and a game that came meanwhile needs no help
   api.xboxTrouble = async () => { throw new Error('not asked'); };
