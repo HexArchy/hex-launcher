@@ -1200,6 +1200,22 @@ const en = {
 return { ru, en };
 })();
 
+// ==== steamshelves
+export const steamshelves = (() => {
+// "Shelves from Steam" on the page of Steam (parts/shelvesrow.js); i18n.js adds them to its two dictionaries.
+const ru = {
+  'sh.row': 'Полки из Steam', 'sh.ask': 'Добавить полки из Steam?', 'sh.fav': 'избранное {n}', 'sh.hid': 'скрытые {n}', 'sh.coll': 'коллекции {n}',
+  'sh.only': 'Hex только добавит. В Steam ничего не меняется', 'sh.partly': 'только добавленные вручную', 'sh.left': 'Нет в библиотеке Hex: {n}',
+  'sh.done': 'Добавлено из Steam: {n}', 'sh.fail': 'Не удалось добавить полки из Steam',
+};
+const en = {
+  'sh.row': 'Shelves from Steam', 'sh.ask': 'Add the shelves from Steam?', 'sh.fav': 'favourites {n}', 'sh.hid': 'hidden {n}', 'sh.coll': 'collections {n}',
+  'sh.only': 'Hex only adds. Nothing changes in Steam', 'sh.partly': 'only games added by hand', 'sh.left': 'Not in the library of Hex: {n}',
+  'sh.done': 'Added from Steam: {n}', 'sh.fail': 'Could not add the shelves from Steam',
+};
+return { ru, en };
+})();
+
 // ==== storesaves
 export const storesaves = {
   ru: {
@@ -2820,6 +2836,7 @@ Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
 Object.assign(ru, pcsaves.ru); Object.assign(en, pcsaves.en);
+Object.assign(ru, steamshelves.ru); Object.assign(en, steamshelves.en);
 Object.assign(ru, storesaves.ru); Object.assign(en, storesaves.en);
 Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
