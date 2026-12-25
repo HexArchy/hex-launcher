@@ -52,7 +52,7 @@ function statsHints() {
   const has = (s) => document.querySelector('#stats ' + s), day = has('.stt-day.on');
   const month = has('.stt-pick:not(.dim)') ? [['page', 'hint.month']] : [];
   if (day) return [['move', 'stats.h.day'], ...(day.classList.contains('none') ? [] : [['accept', 'hint.open']]), ['tabs', 'hint.tabs'], ...month, ['back', 'hint.back']];
-  return [...(state.undo ? [['undo', 'hint.undo']] : []), ['tabs', 'hint.tabs'], ...month, ['accept', 'hint.open'], ...(has('.hist-row.on:not(.out)') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
+  return [...(state.undo ? [['undo', 'hint.undo']] : []), ['tabs', 'hint.tabs'], ...month, ['accept', has('.empty .on') ? 'hint.select' : 'hint.open'], ...(has('.hist-row.on:not(.out)') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
 }
 
 /** The overlays that are a list of rows and nothing else. */
@@ -82,7 +82,7 @@ export function currentHints() {
   if (state.overlay === 'settings') return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (ROWS.includes(state.overlay)) return [...rowHints(state.overlay), ['back', 'hint.back']];
   if (state.overlay === 'edges') return [['move', 'ed.move'], ['accept', 'hint.done']];
-  if (state.overlay === 'padtest') return [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['menu', 'ctl.deadShort'], ['back', 'hint.back']];
+  if (state.overlay === 'padtest') return $('#padtest.none') ? [['back', 'hint.back']] : [...(state.settings.vibration === 'off' ? [] : [['accept', 'ctl.buzzShort']]), ['menu', 'ctl.deadShort'], ['back', 'hint.back']];
   if (state.overlay === 'stats' && document.querySelector('#stats .yr.shown')) return [$('#stats .yr-keep') ? ['accept', 'hint.select'] : ['sides', 'yr.h.page'], ['back', 'hint.back']];
   if (state.overlay === 'stats') return statsHints();
   if (state.overlay === 'whatplay') return whatPlayHints();
@@ -92,7 +92,7 @@ export function currentHints() {
   if (state.overlay === 'patchnotes') return [['move', 'news.hint'], ...[['.pn-end .cbtn', 'news.steam'], ['.pn-nav .next', 'news.older'], ['.pn-nav .vbtn', 'news.newer']].filter(([s]) => document.querySelector(s + '.focus')).slice(0, 1).map(([, k]) => ['accept', k]), ['back', 'hint.back']];
   if (state.overlay === 'gametro') return [...(document.querySelector('#gametro .on:not([data-kind=item])') ? [['accept', document.querySelector('#gametro .empty .on') ? 'hint.select' : 'hint.open']] : []), ...(document.querySelector('#gametro .gtro-tools [role=tab]') ? [['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
   if (state.overlay === 'friends' && document.querySelector('#friends .fr-panel:is(.sub, .found)')) return [...(document.querySelector('#friends .on') ? [['accept', 'hint.select']] : []), ...(document.querySelector('#friends .fr-menu:not([hidden])') ? [['menu', 'hint.actions']] : []), ['back', 'hint.back']];
-  if (state.overlay === 'friends') return [...(document.querySelector('#friends .on') ? [['accept', 'hint.open']] : []), ['menu', 'hint.actions'], ['back', 'hint.close']];
+  if (state.overlay === 'friends') return [...(document.querySelector('#friends .on') ? [['accept', document.querySelector('#friends .empty .on') ? 'hint.select' : 'hint.open']] : []), ['menu', 'hint.actions'], ['back', 'hint.close']];
   // the message names a game (the next one after a finished one, or one just installed): for as long as it stands there, that is what the button does
   if (canGoNext()) return [...(state.undo ? [['undo', 'hint.undo']] : []), ...(state.screen === 'home' ? homeYes() : state.screen === 'page' ? pageYes('page') : [['accept', 'hint.select']]), ['filters', state.goNextHint || 'nx.goHint'], ...(state.screen === 'home' ? [['settings', 'hint.menu']] : [['back', 'hint.back']])];
   switch (state.screen) {

@@ -3025,7 +3025,7 @@ export const texts = {
   'svt.played': '已玩 {d}',
   'svt.none': '没有存档',
   'svt.noTime': '时间未知',
-  'svt.coming': '要等待“{pc}”上的存档吗？',
+  'svt.coming': '“{pc}”上的存档还在传输中',
   'svt.comingText': '存档到达后，游戏会自动启动。',
   'svt.busyText': '完成后，游戏会自动启动。',
   'svt.anyway': '不等存档直接开始',

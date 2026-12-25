@@ -17,6 +17,8 @@ struct Fake {
     log: Arc<Mutex<Log>>,
     alive: bool,
     lights: bool,
+    /// writes that fail from now on, as after pulling the cable
+    pulled: Arc<Mutex<bool>>,
 }
 
 impl Pad for Fake {
@@ -30,6 +32,10 @@ impl Pad for Fake {
         self.alive
     }
     fn rumble(&mut self, strong: u8, weak: u8) {
+        if *self.pulled.lock().unwrap() {
+            self.alive = false;
+            return;
+        }
         self.log.lock().unwrap().rumble.push((strong, weak));
     }
     fn lights(&mut self, l: Lights) {
@@ -45,6 +51,7 @@ type Pads = Arc<Mutex<Vec<(String, PadKind, bool, Arc<Mutex<Log>>)>>>;
 struct FakeBus {
     pads: Pads,
     scans: Arc<Mutex<u32>>,
+    pulled: Arc<Mutex<bool>>,
 }
 
 impl Bus for FakeBus {
@@ -54,7 +61,7 @@ impl Bus for FakeBus {
         have.retain(|p| now.iter().any(|(id, ..)| *id == p.id()));
         for (id, kind, lights, log) in now.iter() {
             if !have.iter().any(|p| p.id() == *id) {
-                have.push(Box::new(Fake { id: id.clone(), kind: *kind, log: log.clone(), alive: true, lights: *lights }));
+                have.push(Box::new(Fake { id: id.clone(), kind: *kind, log: log.clone(), alive: true, lights: *lights, pulled: self.pulled.clone() }));
             }
         }
     }
@@ -64,7 +71,7 @@ fn rig(kinds: &[(PadKind, bool)]) -> (Engine<FakeBus>, Vec<Arc<Mutex<Log>>>, Pad
     let logs: Vec<_> = kinds.iter().map(|_| Arc::new(Mutex::new(Log::default()))).collect();
     let pads: Pads = Arc::new(Mutex::new(kinds.iter().zip(&logs).enumerate().map(|(i, ((k, l), log))| (format!("pad{i}"), *k, *l, log.clone())).collect()));
     let scans = Arc::new(Mutex::new(0));
-    let mut e = Engine::new(FakeBus { pads: pads.clone(), scans: scans.clone() });
+    let mut e = Engine::new(FakeBus { pads: pads.clone(), scans: scans.clone(), pulled: Arc::default() });
     e.configure(Level::Normal, LightMode::Keep, Instant::now());
     (e, logs, pads, scans)
 }
@@ -171,7 +178,7 @@ fn shutdown_releases_lights_and_stops_motors() {
     let (mut e, logs, _, _) = rig(&[(PadKind::DualSense, true)]);
     e.configure(Level::Normal, LightMode::Dim, Instant::now());
     e.play(Pattern::Launch, Instant::now());
-    e.shutdown();
+    e.shutdown(Instant::now());
     let l = logs[0].lock().unwrap();
     assert_eq!(l.rumble.last(), Some(&(0, 0)));
     assert_eq!(l.lights.last(), Some(&Lights::Release));
@@ -182,4 +189,76 @@ fn status_lists_what_is_plugged_in() {
     let (mut e, _, _, _) = rig(&[(PadKind::DualSense, true), (PadKind::Xbox, false)]);
     let s = e.status(Instant::now());
     assert_eq!(s.iter().map(|p| p.kind).collect::<Vec<_>>(), vec!["dualsense", "xbox"]);
+}
+
+#[test]
+fn a_known_pad_rumbles_before_anything_is_looked_up() {
+    let (mut e, logs, _, scans) = rig(&[(PadKind::Xbox, false)]);
+    let t = ms(Instant::now(), 5000);
+    e.play(Pattern::Select, t);
+    assert_eq!(logs[0].lock().unwrap().rumble, vec![(70, 210)]);
+    assert_eq!(*scans.lock().unwrap(), 1, "only the one of the start");
+    e.poll(ms(t, 21));
+    assert_eq!(logs[0].lock().unwrap().rumble.last(), Some(&(0, 0)));
+    assert_eq!(*scans.lock().unwrap(), 1);
+    assert_eq!(e.next_wake(), Some(ms(t, 300)));
+    e.poll(ms(t, 300));
+    assert_eq!(*scans.lock().unwrap(), 2);
+    assert_eq!(e.next_wake(), None, "then the worker sleeps again");
+}
+
+#[test]
+fn no_look_for_pads_between_the_steps_of_a_pattern() {
+    let (mut e, logs, _, scans) = rig(&[(PadKind::DualSense, true)]);
+    let t = ms(Instant::now(), 5000);
+    e.play(Pattern::Launch, t);
+    let mut last = t;
+    while e.player.playing().is_some() {
+        last = e.next_wake().unwrap();
+        e.poll(last);
+        assert_eq!(*scans.lock().unwrap(), 1, "at {:?}", last - t);
+    }
+    assert_eq!(logs[0].lock().unwrap().rumble.last(), Some(&(0, 0)));
+    let due = e.next_wake().unwrap().max(last);
+    e.poll(due);
+    assert_eq!(*scans.lock().unwrap(), 2);
+}
+
+#[test]
+fn steady_pressing_puts_the_look_off_by_two_seconds_at_most() {
+    let (mut e, _, _, scans) = rig(&[(PadKind::DualSense, true)]);
+    let t = ms(Instant::now(), 5000);
+    let mut scanned = None;
+    for at in (0..3000).map(|n| ms(t, n)) {
+        if (at - t).as_millis().is_multiple_of(100) {
+            e.play(Pattern::Focus, at);
+        }
+        if e.next_wake().is_some_and(|w| w <= at) {
+            let before = *scans.lock().unwrap();
+            let silent = e.player.playing().is_none();
+            e.poll(at);
+            if *scans.lock().unwrap() > before {
+                assert!(silent);
+                scanned.get_or_insert(at - t);
+            }
+        }
+    }
+    let at = scanned.expect("looked").as_millis();
+    assert!((1000..=2050).contains(&at), "{at}");
+    assert_eq!(*scans.lock().unwrap(), 2);
+}
+
+#[test]
+fn a_pad_pulled_while_it_rumbles_is_looked_for_at_once() {
+    let (mut e, _, _, scans) = rig(&[(PadKind::Xbox, false)]);
+    let t = ms(Instant::now(), 100);
+    e.play(Pattern::Launch, t);
+    *e.bus.pulled.lock().unwrap() = true;
+    let step = e.next_wake().unwrap();
+    e.poll(step);
+    assert!(!e.has_pads());
+    assert_eq!(e.next_wake(), Some(step));
+    e.poll(step);
+    assert_eq!(*scans.lock().unwrap(), 2);
+    assert!(e.has_pads() && e.player.playing().is_none(), "found again, the pattern is not repeated");
 }

@@ -297,6 +297,7 @@ export const api = {
   padMouseView: () => call('pad_mouse_view'),
   padMouseAsk: () => call('pad_mouse_ask'),
   padIsOurs: () => call('pad_is_ours'),
+  padTouched: () => call('pad_touched'),   // the minutes until the screen goes off start again
   macPads: () => call('mac_pads'),
   vibepolloStatus: () => call('vibepollo_status'),
   vibepolloAdd: () => call('vibepollo_add'),

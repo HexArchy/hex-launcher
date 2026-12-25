@@ -2,7 +2,7 @@
 // All computed from the pictures on a small canvas and cached in memory and localStorage.
 import { h } from '../dom.js';
 import { imgUrl } from '../ipc.js';
-import { launcherGlyph } from './launchermark.js';
+import { launcherGlyph, launcherMark } from './launchermark.js';
 import { unitPx } from '../scale.js';
 import { isEdited } from '../edits.js';
 
@@ -365,10 +365,11 @@ export function fillFace(face, game, { lazy = true, square = false, wide = false
   return face;
 }
 
-/** The small picture before a game's name in a list: its icon, else its tile art. */
-export function gameIcon(g) {
+/** The small picture before a game's name in a list: its icon, else its tile art, else the mark of its store. `id`: of a game that may have left the library. */
+export function gameIcon(g, id = '') {
   const p = g && (g.icon || g.square || g.cover), el = h('span', { class: 'gicon' + (g && g.icon ? '' : ' art'), 'aria-hidden': 'true' });
-  if (p) { const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: 'lazy', src: imgUrl(p, 96) }); img.onerror = () => img.remove(); el.append(img); }
+  const mark = () => el.replaceChildren(launcherMark(g ? g.addon ? 'addon' : g.source : String(id).split(':')[0]));
+  if (p) { const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: 'lazy', src: imgUrl(p, 96) }); img.onerror = mark; el.append(img); } else mark();
   return el;
 }
 
