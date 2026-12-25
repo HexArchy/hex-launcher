@@ -182,7 +182,7 @@ scan of Steam and CrossOver, Home, a clean exit. Nothing in the third column has
 | Shortcut on the desktop | the bundle: `Info.plist`, script, `icns` | Gatekeeper with a bundle made on the same Mac, the desktop permission |
 | Permission texts, `ru.lproj` | `plutil -lint`, present in the bundle | how the questions look |
 
-Keys on a Mac: ⌘F or ⌘K search, ⌘, settings, ⌘← ⌘→ Games and Store, ⌘⏎ menu of the selected game, ⌥⌘F filters, ⇧⌘M system menu, ⌃⌘F full screen,
+Keys on a Mac: ⌘F or ⌘K search, ⌘, settings (⌃, the menu), ⌘← ⌘→ Games and Store, ⌘⏎ menu of the selected game, ⌥⌘F filters, ⇧⌘M system menu, ⌃⌘F full screen,
 ⌘Z undo. The Windows keys work too. A shortcut goes by the letter on the key, in a layout without Latin letters by its place (`js/keyname.js`).
 The menu bar is Hex's own, in the language of the interface (`menubar.rs`); without its Edit menu ⌘C and ⌘V would do nothing in a text field, and its Quit is that of the page.
 

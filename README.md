@@ -281,7 +281,7 @@ Developers get a separate server (`hex-mcp-dev`, see `.mcp.json`) that lets codi
 | Mark a game · mark all · undo (library) | `Space` · `Ctrl A` · `Ctrl Z` | undo: left stick click | undo: L3 |
 | Full screen | `F11` | | |
 
-Typing anywhere starts a search. Button hints in the bottom bar follow the pad in use (PlayStation, Xbox or Switch style). On a Mac use `⌘` in place of `Ctrl`; full screen is `⌃⌘F`, `F2` is also `⌥⌘F` and `F10` is also `⇧⌘M`.
+Typing anywhere starts a search. Button hints in the bottom bar follow the pad in use (PlayStation, Xbox or Switch style). On a Mac use `⌘` in place of `Ctrl`; full screen is `⌃⌘F`, `F2` is also `⌥⌘F` and `F10` is also `⇧⌘M`. `⌘,` opens the settings, `⌃,` the menu beside them.
 
 ## 🛠️ Build from source
 
