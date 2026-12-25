@@ -707,7 +707,7 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 * Following a game: any process of its folder that is no helper (`quit::is_side_process`: anti-cheat, crash reporters, `gamelaunchhelper.exe`,
   store clients). An exe hint names the game's own process; when only another one stays for 20 s, that one is the game (`launch::Watch`).
 * Minecraft's launchers run it with a Java of their own folder and may close then: a Java window that is new since the launch counts as the game
-  (`Matcher::with_java`; for an instance of Prism or MultiMC only when it stays). The launcher of the Microsoft Store is followed by its package.
+  (`Matcher::with_java`; for an instance of Prism or MultiMC only when it stays, and only the first one: a later Java is another instance or program). The launcher of the Microsoft Store is followed by its package.
 * "Stop waiting" (`launch_give_up`) leaves the start followed, but the next Play may end it as long as nothing of the game runs.
 
 ## UI, wizard, i18n (current)

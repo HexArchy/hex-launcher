@@ -22,7 +22,7 @@ use crate::store::{now_unix, SharedStore};
 use hex_core::{Game, GameRunState, GameStateEvent, LaunchCmd, LibraryPayload, Session};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -573,7 +573,7 @@ pub struct Through {
 const THROUGH_START: Duration = Duration::from_secs(20);
 
 /// Decides whether a process belongs to the game.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Matcher {
     /// Windows: lowercase, backslash-separated. Unix: as the kernel reports it (case-sensitive, `/`). No trailing separator.
     dir: Option<String>,
@@ -597,6 +597,9 @@ pub struct Matcher {
     /// Minecraft: a new Java window is the game too, wherever Java lies. Its launcher starts it from a folder of its own and may close then.
     /// `Some(false)`: only when it stays (see [`Watch`]), as Prism first tries out its Java for a second.
     java: Option<bool>,
+    /// The Java of this instance, once it is known which one that is (0: not yet). A Java that comes later, of a second instance or of another
+    /// program, is neither counted nor closed. Shared by all copies of the matcher.
+    one_java: Arc<AtomicU32>,
     /// A game nobody started here: only a program that can be the game itself counts. Its title and folder, which may explain a name.
     wary: Option<String>,
 }
@@ -768,6 +771,7 @@ impl Matcher {
             not: Vec::new(),
             names: Vec::new(),
             java: None,
+            one_java: Arc::default(),
             wary: None,
         }
     }
@@ -782,6 +786,25 @@ impl Matcher {
         self.not = procs.snapshot().iter().filter(|p| is_java(&p.name) && !self.matches(p)).map(|p| p.pid).collect();
         self.java = Some(java);
         self
+    }
+
+    /// One look at the Java of an instance: the only new one is the instance's, until it is gone. The Minecraft tile keeps all of them,
+    /// as its launcher may be a Java program itself.
+    fn settle_java(&self, procs: &[ProcInfo]) {
+        if self.java != Some(false) {
+            return;
+        }
+        let one = self.one_java.load(Ordering::SeqCst);
+        let mut new = procs.iter().filter(|p| is_java(&p.name) && !self.not.contains(&p.pid)).map(|p| p.pid);
+        if one != 0 && new.clone().any(|p| p == one) {
+            return;
+        }
+        let first = new.next().filter(|_| new.next().is_none());
+        self.one_java.store(first.unwrap_or(0), Ordering::SeqCst);
+    }
+
+    fn in_java(&self, p: &ProcInfo) -> bool {
+        self.java.is_some() && is_java(&p.name) && [0, p.pid].contains(&self.one_java.load(Ordering::SeqCst))
     }
 
     /// For [`LaunchService::adopt`].
@@ -902,7 +925,7 @@ impl Matcher {
         if self.not.contains(&p.pid) {
             return false;
         }
-        if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.java.is_some() && is_java(&p.name) {
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.in_java(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -928,7 +951,7 @@ impl Matcher {
         if self.not.contains(&p.pid) {
             return false;
         }
-        if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.java == Some(true) && is_java(&p.name) {
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.java == Some(true) && self.in_java(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -1214,6 +1237,7 @@ impl Job {
         loop {
             let asked = self.ask.is(Ask::ASKED); // before the look: an older one is no answer
             let procs = self.procs.snapshot();
+            self.matcher.settle_java(&procs);
             let now = Instant::now();
             let found = watch.found(now, &self.matcher, &procs, me);
             if !found && !tr.is_running() && !self.pres.of(&self.matcher, &procs).is_empty() {
@@ -1453,6 +1477,14 @@ mod tests {
         assert!(!w.found(at(t0, 4), &m, &[], 1) && !w.found(at(t0, 30), &m, &[java(7)], 1));
         assert!(w.found(at(t0, 50), &m, &[java(5), java(7)], 1));
         assert_eq!(crate::quit::select_pids(&m, &[java(5), java(7)], 1), [7]);
+        // a second instance, or any other Java program, is not this one
+        for procs in [vec![java(6)], vec![java(7)], vec![java(7), java(8)]] {
+            m.settle_java(&procs);
+        }
+        let of = |m: &Matcher| crate::quit::select_pids(m, &[java(5), java(7), java(8)], 1);
+        assert_eq!((of(&m), of(&m.clone())), (vec![7], vec![7]));
+        m.settle_java(&[java(5)]);
+        assert_eq!(of(&m), [7, 8], "both came at once: nobody can tell yet");
         // the Minecraft tile: the launcher counts, and the game after it when the launcher closes
         let mut g = game("minecraft", None, None);
         (g.id, g.source) = ("thirdparty:minecraft".into(), hex_core::Source::Thirdparty);
