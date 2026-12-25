@@ -501,6 +501,9 @@ fn main() {
                 let _ = win.show();
             }
             diag::window_shown();
+            if !dev {
+                setup::say_where_it_belongs();
+            }
             #[cfg(target_os = "macos")]
             selfshot::start(&win);
             state::start_art_pass(app.handle());

@@ -486,6 +486,7 @@ const ru = {
   'dl.pauseNote': 'На время паузы {app} закрыт',
   'pr.h.admin': 'Решаете только вы, в окне macOS. Оно открыто поверх остальных.',
   'md.reveal': 'Показать в Finder',
+  'upd.refusedText': 'Без разрешения macOS версию {v} не поставить. У вас остался Hex {c}, он работает как раньше.',
 };
 const en = {
   'launch.why.denied': 'macOS did not allow the start',
@@ -501,6 +502,7 @@ const en = {
   'dl.pauseNote': '{app} stays closed while paused',
   'pr.h.admin': 'Only you decide, in the window of macOS. It is above all the others.',
   'md.reveal': 'Show in Finder',
+  'upd.refusedText': 'Version {v} needs the permission of macOS. You still have Hex {c} and it works as before.',
 };
 // this computer is a Mac, another one may be anything
 const FIX = [
@@ -538,6 +540,7 @@ const ru = {
   'sv.registry': 'Часть сохранений эта игра держит в реестре Wine. Их Hex не копирует.', 'sv.regOnlyHint': 'Игра держит их в реестре Wine',
   'pr.h.admin': 'Решаете только вы. Если окна разрешения не видно, оно под окном Hex: «Показать окно» свернёт Hex.',
   'sync.rowHint': 'Hex одинаковый на всех ваших ПК, через вашу папку: Nextcloud, Syncthing, Dropbox, сетевой диск',
+  'upd.refusedText': 'Система не разрешила заменить файл Hex, поэтому версия {v} не установлена. У вас остался Hex {c}, он работает как раньше.',
 };
 const en = {
   'set.lang.auto': 'Same as the system', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
@@ -555,6 +558,7 @@ const en = {
   'sv.registry': 'This game keeps some of its saves in the Wine registry. Hex does not back those up.', 'sv.regOnlyHint': 'The game keeps them in the Wine registry',
   'pr.h.admin': 'Only you decide. If you cannot see the permission window, it is behind Hex: "Show the window" minimises Hex.',
   'sync.rowHint': 'The same Hex on all your PCs, through your own folder: Nextcloud, Syncthing, Dropbox, a network drive',
+  'upd.refusedText': 'The system did not allow Hex to replace its own file, so version {v} is not installed. You still have Hex {c} and it works as before.',
 };
 return { ru, en };
 })();

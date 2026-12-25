@@ -157,9 +157,8 @@ pub(crate) fn writable(dir: &Path) -> bool {
     unsafe { libc::access(c.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
 }
 
-/// Total bytes, and those free for this user.
 #[allow(unsafe_code, reason = "libc syscalls")]
-pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
+fn volume(path: &Path) -> Result<libc::statvfs> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| PlatformError::Invalid("path with NUL".into()))?;
     // SAFETY: statvfs is plain data; all-zero is a valid initial value.
@@ -168,6 +167,17 @@ pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
         return Err(std::io::Error::last_os_error().into());
     }
+    Ok(st)
+}
+
+/// Is the volume of `path` mounted read-only (a disk image)?
+pub(crate) fn read_only(path: &Path) -> bool {
+    volume(path).is_ok_and(|v| v.f_flag & libc::ST_RDONLY != 0)
+}
+
+/// Total bytes, and those free for this user.
+pub(crate) fn space(path: &Path) -> Result<(u64, u64)> {
+    let st = volume(path)?;
     #[allow(clippy::unnecessary_cast)]
     Ok((st.f_blocks as u64 * st.f_frsize as u64, st.f_bavail as u64 * st.f_frsize as u64))
 }
