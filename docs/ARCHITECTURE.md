@@ -551,7 +551,7 @@ The switch is `Settings.noticeOutside` (Settings > System > Privacy; on by defau
 
 ### Launch screen (`hex-app/src/stage.rs`, `ui/js/parts/stage.js`)
 
-Play opens a full-screen launch screen built from the page itself: the screens around the backdrop recede (scale, blur, fade), the backdrop (the game's hero art, crossfaded in first when another one shows) pushes in with a bloom and a light sweep, the logo (or title) lifts from its place to the centre with a glow, a loading light sits under it; the return is the mirror (black -> backdrop and logo -> the logo flies home -> the screens flow back in).
+Play opens a full-screen launch screen built from the page itself: the screens around the backdrop recede (scale, fade), the backdrop (the game's hero art, crossfaded in first when another one shows) pushes in with a bloom and a light sweep, the logo (or title) lifts from its place to the centre with a glow, a loading light sits under it; the return is the mirror (black -> backdrop and logo -> the logo flies home -> the screens flow back in).
 
 `stage_begin` makes OUR window full screen and topmost, so store windows (Steam "Launching...", Riot Client, Epic, EAC splash) and other programs that grab the foreground stay hidden under it.
 
