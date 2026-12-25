@@ -187,8 +187,8 @@ Keys on a Mac: ⌘F or ⌘K search, ⌘, settings, ⌘← ⌘→ Games and Store
 The menu bar is Hex's own, in the language of the interface (`menubar.rs`); without its Edit menu ⌘C and ⌘V would do nothing in a text field, and its Quit is that of the page.
 
 Hex started from the disk image, or run by macOS from a hidden copy because it was never moved (App Translocation), says once per start that it belongs into Applications; it makes no
-autostart entry and takes no update there (`host.rs::in_passing`). Autostart is a LaunchAgent: whether the person switched it off in System Settings > Login Items cannot be read from it, so Hex may
-show it as on. The first window fills the screen where the usual size does not fit (`winstate.rs`): a MacBook Air has 1440x900 points. Strings for macOS are in the block `mac` of `ui/js/i18n.js`, which also renames "PC" and the key names in every other string.
+autostart entry and takes no update there (`host.rs::in_passing`). Autostart is a LaunchAgent. When the person switched it off in System Settings > Login Items,
+the switch in Hex is off too (`macos_login.rs` asks `SMAppService`, macOS 13 and later) and turning it on offers to open that page. The first window fills the screen where the usual size does not fit (`winstate.rs`): a MacBook Air has 1440x900 points. The bundle says `GCDisableInferringGameMetadata`, because Hex uses controllers without being a game; after a build `plutil -p "Hex Launcher.app/Contents/Info.plist"` must show it beside `GCSupportsGameMode`. Strings for macOS are in the block `mac` of `ui/js/i18n.js`, which also renames "PC" and the key names in every other string.
 
 **Without a Mac**, `tools/mac-check.sh <out>` runs clippy for `aarch64-apple-darwin` over every crate and test from Windows or Linux, with zig in the place of Apple's compiler. It links and
 runs nothing: tests, bundles, signing and everything on a screen still need a Mac.

@@ -729,6 +729,7 @@ fn main() {
             stream::stream_start,
             stream::cloud::cloud_start,
             couch::bluetooth_open,
+            setup::autostart_open,
             stream::stream_open,
             stream::stream_site,
             stream::stream_set_mac,

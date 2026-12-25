@@ -2,7 +2,7 @@
 //!
 //! Every trait has `support()`, a cheap static answer used by [`crate::Platform::capabilities`] (no IO, no prompts).
 
-use crate::error::{Capability, Reason, Result};
+use crate::error::{Capability, PlatformError, Reason, Result};
 use crate::stores::{ExternalGame, StoreId, StoreInstall};
 use crate::streaming::StreamingHostInfo;
 use serde::Serialize;
@@ -229,6 +229,18 @@ pub trait Autostart: Send + Sync {
     /// program was moved away.
     fn stored_exe(&self) -> Result<Option<PathBuf>> {
         Ok(None)
+    }
+    /// The entry is of an older Hex and lacks something the system shows now.
+    fn outdated(&self) -> bool {
+        false
+    }
+    /// The entry is there, but the person switched it off in the settings of the system; only there can it be switched on again.
+    fn blocked(&self) -> bool {
+        false
+    }
+    /// Opens the page of the system for it.
+    fn open_settings(&self) -> Result<()> {
+        Err(PlatformError::Unsupported { capability: Capability::Autostart, reason: Reason::NotOnThisOs })
     }
 }
 

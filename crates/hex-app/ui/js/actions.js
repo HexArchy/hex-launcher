@@ -11,7 +11,7 @@ import { openMenu, isMenuOpen, closeMenu } from './parts/menu.js';
 import { sourceApp, sourceName, sourceShort } from './util.js';
 import { t } from './i18n.js';
 import { shortageOf, shortageText } from './room.js';
-import { askText, askReview, isAskOpen } from './parts/ask.js';
+import { askText, askReview, askChoice, isAskOpen } from './parts/ask.js';
 import { isSheetOpen } from './parts/filtersheet.js';
 import { isOskOpen } from './parts/osk.js';
 import { steamPlayGate } from './steam.js';
@@ -438,6 +438,11 @@ export async function removeComponent(id) {
 }
 
 export function bindBackendEvents() {
+  // it can be switched in the settings of the system too: back in Hex, the page with the switch shows how it is
+  window.addEventListener('focus', async () => {
+    if (!document.querySelector('#settings [data-key="auto"]')) return;
+    try { const { autostart } = await api.getSettings(); if (autostart !== state.settings.autostart) set({ settings: { ...state.settings, autostart } }); } catch (e) { console.error(e); }
+  });
   onLibraryChanged((p) => { libEvents++; setLibrary(p); loadHexItch(); });
   onSettingsChanged((s) => set({ settings: s, sort: s.sort }));
   onBackendEvent('sync-password', () => toast(t('sync.askToast'), 9000));
@@ -486,8 +491,11 @@ export async function setLauncherEnabled(source, on) {
 
 export async function setAutostart(on) {
   await patchSettings({ autostart: !!on });
-  if (on && !state.settings.autostart) toast(t('toast.autostartFail'));   // the backend reports the real state
+  if (!on || state.settings.autostart) return;   // the backend reports the real state
+  if (!state.settings.autostartBlocked) { toast(t('toast.autostartFail')); return; }
+  if (await askChoice({ title: t('auto.blocked'), buttons: [[t('auto.open'), true]] })) api.autostartOpen().catch((e) => { console.error(e); toast(t('toast.autostartFail')); });
 }
+
 
 // ---- store accounts (sign-in happens in a backend window on the store's site; the UI only shows state)
 

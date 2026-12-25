@@ -332,7 +332,7 @@ is absent only means fewer sources. The text of the interface lives in `ui/js/` 
 |---|---|---|
 | `setupDone` | false | the first-run wizard was completed or skipped. THE flag the brief calls "onboarded" (JSON key `onboarded` is also accepted on read, written as `setupDone`). Migration: an existing library without the key is treated as done, `downloadArt` = true |
 | `setupOffer` | "" | steps the first start left out: `new` (not shown yet), `seen` (its row is in the menu), "" (nothing to offer: all of their pages were seen, or it was turned down). Not taken from a backup |
-| `autostart` | false | start with the system (`"<exe>" --autostart`): `HKCU\...\Run` value `Hex Launcher`, an XDG autostart file or a LaunchAgent. `set_settings` applies it; the returned `Settings.autostart` is the REAL state (false if the write failed) |
+| `autostart` | false | start with the system (`"<exe>" --autostart`): `HKCU\...\Run` value `Hex Launcher`, an XDG autostart file or a LaunchAgent. `set_settings` applies it; the returned `Settings.autostart` is the REAL state (false if the write failed or macOS holds the entry back; then `autostartBlocked: true` comes with it) |
 | `disabledLaunchers` | [] | launchers the user switched off in the wizard / settings. Their games disappear from `Game` list and counts, they are not scanned; the launcher stays in `launchers[]` with `installed` as detected and `gameCount` 0 |
 | `language`, `downloadArt` | auto, true | language of the UI; fetch pictures from the stores |
 | `artByTitle` | true | also send the names of games to the search of Steam, Microsoft and PlayStation for pictures (only with `downloadArt`). `Store::may_send_title` / `may_fetch_art` are the one place that decides; both say no for hidden games |
@@ -1363,6 +1363,7 @@ There is no streaming protocol and no pairing of our own: Moonlight does both.
 | `stream_view` | none | `{client, pcs: {id, name, paired, hex, desktop, games, known, has, steam, wake, mac}[], sync, tell, others}` (`games`: offered by name, `has`: installed there, `known`: it says so); `cloud`: null without the GeForce NOW app, else `{games: ids with a shortcut, shortcuts: a new one would be found}` |
 | `cloud_start` | `id` | true: GeForce NOW starts at the game, through the user's shortcut; false: only the app opened; errors `noCloud`, `gone` |
 | `bluetooth_open` (`couch.rs`) | none | null; opens the system's Bluetooth page |
+| `autostart_open` (`setup.rs`) | none | null; opens System Settings > Login Items (macOS) |
 | `stream_start` | `pc`, `how` = `game`, `hex`, `desktop`, `steam`, `id?` | null; errors `gone`, `noMoonlight`, `notPaired`, `failed` |
 | `stream_open` | none | null; opens Moonlight |
 | `stream_site` | none | null; opens Moonlight's site in the browser |

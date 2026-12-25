@@ -99,6 +99,8 @@ pub mod linux;
 pub mod macos;
 #[cfg(target_os = "macos")]
 pub mod macos_desk;
+#[cfg(target_os = "macos")]
+mod macos_login;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]

@@ -432,6 +432,7 @@ mod tests {
         "cloud_start",
         // a page of the system, behind which all its other settings are
         "bluetooth_open",
+        "autostart_open",
         "stream_open",
         "stream_site",
         "stream_set_mac",

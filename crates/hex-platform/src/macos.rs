@@ -45,7 +45,7 @@ pub fn parts() -> Parts {
         display: Arc::new(Unsupported(Reason::NotOnThisOs)),
         gamepad: Arc::new(hid::HidPads::default()),
         notifier: Arc::new(OsaNotifier),
-        autostart: Arc::new(FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &home, None) }),
+        autostart: Arc::new(crate::macos_login::LoginItem(FileAutostart { flavor: Flavor::LaunchAgent, file: file_for(Flavor::LaunchAgent, &home, None) })),
         elevation: Arc::new(Unsupported(Reason::NotImplemented)),
         system: Arc::new(MacSystem),
         audio: Arc::new(crate::couch_macos::OsaAudio),

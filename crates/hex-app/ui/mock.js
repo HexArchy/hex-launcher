@@ -487,7 +487,9 @@ const commands = {
   warm_genres: async () => true,
   library_platforms: async () => mockPlatforms(),
   get_settings: () => ({ ...settings }),
-  set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) }; return { ...settings }; },
+  set_settings: ({ settings: s }) => { const { disabledLaunchers, ...r } = s; settings = { ...settings, ...r, ...(disabledLaunchers ? { disabledSources: disabledLaunchers } : {}) };
+    if (r.autostart && location.hash.includes('autoblocked')) { settings.autostart = false; return { ...settings, autostartBlocked: true }; }
+    return { ...settings }; },
   get_components: () => [{ ...comp }],
   get_data_notices: () => [],
   get_environment: () => ({ version: '0.1.0', systemLanguage: (/sys=([a-z]{2}(?:-[A-Z]{2})?)/.exec(location.hash) || [])[1] || ((navigator.language || 'en').startsWith('ru') ? 'ru' : 'en'),

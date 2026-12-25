@@ -143,11 +143,33 @@ pub fn set_autostart(on: bool) -> bool {
     autostart_enabled()
 }
 
+/// It stays off although Hex asked for it: the person refused it in the settings of the system.
+pub fn autostart_blocked() -> bool {
+    !crate::devenv::is_set("HEX_DRY_RUN") && refused(crate::platform::get().autostart())
+}
+
+fn refused(a: &dyn hex_platform::caps::Autostart) -> bool {
+    !a.is_enabled().unwrap_or(false) && a.blocked()
+}
+
+/// Shows the page of the system where starting with it is allowed again.
+#[tauri::command(async)]
+pub fn autostart_open() -> Result<(), String> {
+    if crate::devenv::is_set("HEX_DRY_RUN") {
+        return Ok(());
+    }
+    crate::platform::get().autostart().open_settings().map_err(|e| e.to_string())
+}
+
 /// Should the autostart entry be rewritten to `current`? Only when the program it names is gone (the app was moved or reinstalled
-/// elsewhere). A copy that merely runs from somewhere else (a portable copy, a development build) must never steal the entry of a
+/// elsewhere), or when it is our own and `outdated`. A copy that merely runs from somewhere else (a portable copy, a development build) must never steal the entry of a
 /// working install.
-pub fn needs_heal(stored: &Path, current: &Path, exists: impl Fn(&Path) -> bool) -> bool {
-    stored != current && !exists(stored)
+pub fn needs_heal(stored: &Path, current: &Path, outdated: bool, exists: impl Fn(&Path) -> bool) -> bool {
+    if stored == current {
+        outdated
+    } else {
+        !exists(stored)
+    }
 }
 
 /// Repair a stale autostart entry (see [`needs_heal`]). Does nothing when autostart is off, also when it was switched off in Task Manager.
@@ -156,8 +178,9 @@ pub fn heal_autostart() {
         return;
     }
     let Ok(current) = hex_platform::app_exe() else { return };
-    if let Ok(Some(stored)) = crate::platform::get().autostart().stored_exe() {
-        if needs_heal(&stored, &current, |p| p.is_file()) {
+    let entry = crate::platform::get().autostart();
+    if let Ok(Some(stored)) = entry.stored_exe() {
+        if needs_heal(&stored, &current, entry.outdated(), |p| p.is_file()) {
             set_autostart(true);
         }
     }
@@ -171,9 +194,31 @@ mod tests {
     fn autostart_is_only_repaired_when_its_target_is_gone() {
         let cur = Path::new(r"C:\Apps\Hex\hex-launcher.exe");
         let installed = Path::new(r"C:\Users\u\AppData\Local\Hex Launcher\hex-launcher.exe");
-        assert!(!needs_heal(installed, cur, |_| true), "installed copy still exists: leave it alone");
-        assert!(needs_heal(installed, cur, |_| false), "installed copy is gone: repair");
-        assert!(!needs_heal(cur, cur, |_| false), "already points at us");
+        assert!(!needs_heal(installed, cur, true, |_| true), "installed copy still exists: leave it alone, also an old entry");
+        assert!(needs_heal(installed, cur, false, |_| false), "installed copy is gone: repair");
+        assert!(!needs_heal(cur, cur, false, |_| true), "already points at us");
+        assert!(needs_heal(cur, cur, true, |_| true), "ours, but of an older version");
+    }
+
+    #[test]
+    fn refused_by_the_system_is_off_and_said() {
+        struct Fake(bool, bool);
+        impl hex_platform::caps::Autostart for Fake {
+            fn is_enabled(&self) -> hex_platform::Result<bool> {
+                Ok(self.0 && !self.1)
+            }
+            fn set_enabled(&self, _: bool, _: &Path) -> hex_platform::Result<()> {
+                Ok(())
+            }
+            fn blocked(&self) -> bool {
+                self.1
+            }
+        }
+        assert!(refused(&Fake(true, true)));
+        assert!(!refused(&Fake(true, false)) && !refused(&Fake(false, false)));
+        let said = |blocked| serde_json::to_value(crate::commands::SettingsAnswer { settings: Default::default(), autostart_blocked: blocked }).unwrap();
+        assert_eq!((said(true)["autostartBlocked"].as_bool(), said(true)["autostart"].as_bool()), (Some(true), Some(false)));
+        assert!(said(false).get("autostartBlocked").is_none());
     }
 
     #[test]
