@@ -53,7 +53,11 @@ pub struct FriendGame {
 pub struct Friend {
     pub platform: String,
     pub id: String,
+    /// The name of the account; addresses are built from it.
     pub name: String,
+    /// What the user calls this friend on the platform (an Epic alias), when that is another name.
+    #[serde(default)]
+    pub nick: Option<String>,
     pub avatar: Option<String>,
     pub state: Presence,
     pub game: Option<FriendGame>,
@@ -189,6 +193,7 @@ pub fn parse_steam_summaries(json: &str) -> Result<Vec<Friend>> {
                 state,
                 lobby: game.as_ref().and(appid).and_then(|_| p.get("lobbysteamid")?.as_str()?.parse::<u64>().ok()).filter(|l| *l != 0),
                 game,
+                nick: None,
                 last_seen: p.get("lastlogoff").and_then(|t| t.as_u64()).and_then(|t| i64::try_from(t).ok()).filter(|t| *t > 0 && *t <= now_unix()),
             })
         })
@@ -370,7 +375,8 @@ pub fn fetch_epic(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
         .into_iter()
         .map(|(id, alias)| {
             let name = names.get(&id).cloned().or(alias.clone()).unwrap_or_else(|| "Epic".to_string());
-            Friend { platform: "epic".into(), id, name, ..Friend::default() }
+            let nick = alias.filter(|a| *a != name);
+            Friend { platform: "epic".into(), id, name, nick, ..Friend::default() }
         })
         .collect())
 }
@@ -482,8 +488,13 @@ fn prio(platform: &str) -> usize {
     PLATFORMS.iter().position(|p| *p == platform).unwrap_or(PLATFORMS.len())
 }
 
-/// One list from all platforms. People are joined by a manual link (`links`: groups of account keys) or by the same display name on
-/// different platforms. An account in `apart` is never joined by name (the user said "это разные люди").
+/// The names a friend can be recognised by on another platform.
+fn names(f: &Friend) -> impl Iterator<Item = String> + '_ {
+    std::iter::once(&f.name).chain(&f.nick).map(|n| norm(n))
+}
+
+/// One list from all platforms. People are joined by a manual link (`links`: groups of account keys) or by the same name (the account's, or
+/// the one the user gave it) on different platforms. An account in `apart` is never joined by name (the user said "это разные люди").
 pub fn merge(friends: &[Friend], links: &[Vec<String>], apart: &[String]) -> Vec<Person> {
     let by_key: BTreeMap<String, &Friend> = friends.iter().map(|f| (f.key(), f)).collect();
     let mut groups: Vec<Vec<&Friend>> = Vec::new();
@@ -503,28 +514,22 @@ pub fn merge(friends: &[Friend], links: &[Vec<String>], apart: &[String]) -> Vec
     let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (gi, g) in groups.iter().enumerate() {
         for f in g {
-            by_name.entry(norm(&f.name)).or_default().push(gi);
+            names(f).for_each(|n| by_name.entry(n).or_default().push(gi));
         }
     }
     let mut order: Vec<&Friend> = friends.iter().filter(|f| !placed.contains_key(&f.key())).collect();
     order.sort_by_key(|f| (prio(&f.platform), f.id.clone()));
     for f in order {
-        let n = norm(&f.name);
-        let free = n.chars().count() >= 2 && !apart.contains(&f.key());
-        let target = if free {
-            by_name.get(&n).and_then(|gs| {
-                gs.iter().copied().find(|gi| groups[*gi].iter().all(|m| m.platform != f.platform) && groups[*gi].iter().all(|m| !apart.contains(&m.key())))
-            })
-        } else {
-            None
-        };
+        let open = |gi: &usize| groups[*gi].iter().all(|m| m.platform != f.platform && !apart.contains(&m.key()));
+        let target =
+            if apart.contains(&f.key()) { None } else { names(f).filter(|n| n.chars().count() >= 2).find_map(|n| by_name.get(&n)?.iter().copied().find(open)) };
         let gi = target.unwrap_or_else(|| {
             groups.push(Vec::new());
             groups.len() - 1
         });
         groups[gi].push(f);
         placed.insert(f.key(), gi);
-        by_name.entry(n).or_default().push(gi);
+        names(f).for_each(|n| by_name.entry(n).or_default().push(gi));
     }
     let mut people: Vec<Person> = groups.into_iter().filter(|g| !g.is_empty()).map(person_of).collect();
     people.sort_by(|a, b| {
@@ -553,7 +558,7 @@ fn person_of(mut g: Vec<&Friend>) -> Person {
     let shown = g.iter().find(|f| f.game.is_some() && f.state != Presence::Offline);
     Person {
         key: first.key(),
-        name: first.name.clone(),
+        name: first.nick.as_ref().unwrap_or(&first.name).clone(),
         avatar: g.iter().find_map(|f| f.avatar.clone()),
         state,
         game: shown.and_then(|f| f.game.clone()),
@@ -821,6 +826,41 @@ mod tests {
         let h2 = MockHttp::default();
         h2.on(EPIC_FRIENDS, 401, "");
         assert!(matches!(fetch_epic(&h2, &c), Err(AccError::Auth(_))));
+    }
+
+    #[test]
+    fn an_alias_is_shown_and_recognised_and_never_becomes_an_address() {
+        let http = MockHttp::default();
+        http.on(&format!("{EPIC_FRIENDS}/acct1/summary"), 200, EPIC_SUMMARY).on(EPIC_ACCOUNTS, 200, EPIC_ACCOUNTS_JSON);
+        let c = Credential { access_token: Some("TOKEN-SECRET".into()), user_id: Some("acct1".into()), ..Default::default() };
+        let epic = fetch_epic(&http, &c).unwrap();
+        assert_eq!(epic.iter().map(|x| x.nick.as_deref()).collect::<Vec<_>>(), [None, Some("Дед"), None]);
+        let p = merge(&epic, &[], &[]);
+        let ded = p.iter().find(|p| p.name == "Дед").unwrap();
+        assert_eq!(ded.accounts[0].name, "Ded Moroz");
+        assert_eq!(link_for("epic", &ded.accounts[0].id, &epic[1].name, "profile").as_deref(), Some("https://www.epicgames.com/id/Ded%20Moroz"));
+
+        let called = |mut x: Friend, n: &str| {
+            x.nick = Some(n.into());
+            x
+        };
+        let steam = f("steam", "1", "Anna", Presence::Online, None);
+        let all = [steam.clone(), called(f("epic", "e1", "xX_a_Xx", Presence::Unknown, None), "anna")];
+        let p = merge(&all, &[], &[]);
+        assert_eq!((p.len(), p[0].name.as_str(), p[0].accounts[1].name.as_str()), (1, "Anna", "xX_a_Xx"));
+        assert_eq!(merge(&all, &[], &["epic:e1".into()]).len(), 2, "the user said that these are two people");
+        assert_eq!(merge(&all, &[], &["steam:1".into()]).len(), 2);
+        // the account's own name still counts, a single letter does not, and two accounts of one platform stay two people
+        assert_eq!(merge(&[steam.clone(), called(f("epic", "e1", "Anna", Presence::Unknown, None), "Sister")], &[], &[]).len(), 1);
+        assert_eq!(merge(&[f("steam", "1", "A", Presence::Online, None), called(f("epic", "e1", "Zed", Presence::Unknown, None), "A")], &[], &[]).len(), 2);
+        assert_eq!(
+            merge(&[f("epic", "e1", "Anna", Presence::Unknown, None), called(f("epic", "e2", "Zed", Presence::Unknown, None), "Anna")], &[], &[]).len(),
+            2
+        );
+        // by hand first: the Epic account belongs to Boris, whatever it is called
+        let hand = [steam, f("steam", "2", "Boris", Presence::Online, None), all[1].clone()];
+        let p = merge(&hand, &[vec!["steam:2".into(), "epic:e1".into()]], &[]);
+        assert_eq!(p.iter().map(|p| p.accounts.len()).collect::<Vec<_>>(), [1, 2]);
     }
 
     #[test]

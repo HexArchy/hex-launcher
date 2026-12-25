@@ -53,7 +53,7 @@ const RAW = [
   ['xbox', '2535400000000023', 'Sasha', 'offline', null],
   ['xbox', '2535400000000024', 'Lena K', 'offline', null],
   ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e01', 'Maria', 'unknown', null],
-  ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e02', 'Ded Moroz', 'unknown', null],
+  ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e02', 'Ded Moroz', 'unknown', null, { nick: 'Frosty' }],
   ['epic', 'e0a1b2c3d4e5f60718293a4b5c6d7e03', 'Kate', 'unknown', null],
   ['ea', '1000412907', 'Maria', 'online', null],
   ['ea', '1000412911', 'Vik_Storm', 'online', G('Apex Legends', null)],
@@ -98,9 +98,8 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     }
     const rest = friends.filter((f) => !placed.has(key(f))).sort((a, b) => prio(a.platform) - prio(b.platform) || (a.id < b.id ? -1 : 1));
     for (const f of rest) {
-      const n = norm(f.name);
-      const free = [...n].length >= 2 && !cfg.apart.includes(key(f));
-      let gi = free ? groups.findIndex((g) => g.some((m) => norm(m.name) === n) && g.every((m) => m.platform !== f.platform) && g.every((m) => !cfg.apart.includes(key(m)))) : -1;
+      const called = (m) => [m.name, m.nick || ''].map(norm).filter((n) => [...n].length >= 2), mine = called(f);
+      let gi = !cfg.apart.includes(key(f)) ? groups.findIndex((g) => g.some((m) => called(m).some((n) => mine.includes(n))) && g.every((m) => m.platform !== f.platform) && g.every((m) => !cfg.apart.includes(key(m)))) : -1;
       if (gi < 0) { groups.push([]); gi = groups.length - 1; }
       groups[gi].push(f); placed.set(key(f), gi);
     }
@@ -108,7 +107,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
       g.sort((a, b) => prio(a.platform) - prio(b.platform) || (a.id < b.id ? -1 : 1));
       const shown = g.find((f) => f.game && f.state !== 'offline');
       return {
-        key: key(g[0]), name: g[0].name, avatar: g.find((f) => f.avatar)?.avatar || null,
+        key: key(g[0]), name: g[0].nick || g[0].name, avatar: g.find((f) => f.avatar)?.avatar || null,
         state: g.map((f) => f.state).sort((a, b) => rank[b] - rank[a])[0],
         game: shown ? shown.game : null, gamePlatform: shown ? shown.platform : null,
         lastSeen: shown || g.some((f) => ['online', 'away'].includes(f.state)) ? null : Math.max(0, ...g.map((f) => f.lastSeen || 0)) || null,
