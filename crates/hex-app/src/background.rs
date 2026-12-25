@@ -71,6 +71,21 @@ pub fn window_event(w: &tauri::WebviewWindow, ev: &tauri::WindowEvent) {
     }
 }
 
+static TOLD: AtomicBool = AtomicBool::new(false);
+
+/// Whether the system tells at once that our window came to the front, also while the page is hidden.
+pub fn activation_is_told() -> bool {
+    TOLD.load(Ordering::Relaxed)
+}
+
+/// Our window was activated: its page is needed, and whoever waits beside a game looks at once. In the middle of a message of the window,
+/// perhaps within another one: nothing is done here but to wake the others.
+fn activated() {
+    page().activated = true;
+    CHANGED.notify_all();
+    crate::stage::came_forward();
+}
+
 // ---- whether the page draws
 
 /// Everything that decides it.
@@ -93,8 +108,11 @@ pub fn page_wanted(l: Look) -> bool {
 
 /// How long [`Look::asked`] holds when the window never gets to the front.
 const ASKED: Duration = Duration::from_secs(10);
-/// The guard's pause while the page is hidden outside of the tray.
+/// The guard's pause while something is about to change: the page is asked for or has just come back.
 const GUARD: Duration = Duration::from_secs(1);
+/// And while the page simply stays hidden, behind a game for hours or minimised: every way back tells (activation, size), this is for the
+/// one that does not.
+const GUARD_HIDDEN: Duration = Duration::from_secs(5);
 /// So many looks of the guard at the keyboard after the page came back.
 const KEYBOARD: u8 = 3;
 
@@ -107,6 +125,8 @@ struct Page {
     /// What the page was told last.
     shown: bool,
     keyboard: u8,
+    /// Our window came to the front and the guard has not looked yet.
+    activated: bool,
 }
 
 impl Page {
@@ -127,11 +147,19 @@ impl Page {
 
     /// When the guard looks next; `None`: not before something changes.
     fn guard(&self) -> Option<Duration> {
-        (self.window != 0 && !self.tray && (!self.shown || self.asked.is_some() || self.keyboard > 0)).then_some(GUARD)
+        if self.activated {
+            Some(Duration::ZERO)
+        } else if self.window == 0 || self.tray {
+            None
+        } else if self.asked.is_some() || self.keyboard > 0 || !self.shown && !activation_is_told() {
+            Some(GUARD)
+        } else {
+            (!self.shown).then_some(GUARD_HIDDEN)
+        }
     }
 }
 
-static PAGE: Mutex<Page> = Mutex::new(Page { window: 0, tray: false, behind_game: false, asked: None, shown: true, keyboard: 0 });
+static PAGE: Mutex<Page> = Mutex::new(Page { window: 0, tray: false, behind_game: false, asked: None, shown: true, keyboard: 0, activated: false });
 static CHANGED: Condvar = Condvar::new();
 
 fn page() -> MutexGuard<'static, Page> {
@@ -169,6 +197,21 @@ pub fn page_now() -> (bool, bool) {
         return (true, true);
     }
     (p.shown, crate::stage::own_window(p.window).0)
+}
+
+/// So long after a start into the tray (with the system, as a rule) the work nobody waits for leaves the disk to the others.
+const FIRST_LOOK: Duration = Duration::from_secs(60);
+
+/// Runs `work` now, or after a hidden start once somebody looks at Hex, a minute later at the latest.
+pub fn once_seen(app: &AppHandle, hidden: bool, work: fn(&AppHandle)) {
+    if !hidden {
+        return work(app);
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        crate::pulse::rest_until(FIRST_LOOK, || !crate::sysmod::WEBVIEW_HIDDEN.load(Ordering::SeqCst) && page().shown);
+        work(&app);
+    });
 }
 
 /// Another page was loaded into the window: it needs the keyboard like one that came back.
@@ -214,26 +257,33 @@ fn look(app: &AppHandle) {
 fn start_guard(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
     let window = crate::stage::own_handle(&w);
+    TOLD.store(hex_platform::activation::tell(window, Box::new(activated)), Ordering::Relaxed);
     if window == 0 {
         return;
     }
     page().window = window;
     let app = app.clone();
     let _ = std::thread::Builder::new().name("page-guard".into()).spawn(move || loop {
-        {
+        let (rung, activated) = {
             let p = page();
-            let _p = match p.guard() {
-                Some(d) => CHANGED.wait_timeout(p, d).unwrap_or_else(PoisonError::into_inner).0,
-                None => CHANGED.wait(p).unwrap_or_else(PoisonError::into_inner),
+            let (mut p, rung) = match p.guard() {
+                Some(d) => CHANGED.wait_timeout(p, d).map(|(p, t)| (p, !t.timed_out())).unwrap_or_else(|e| (e.into_inner().0, true)),
+                None => (CHANGED.wait(p).unwrap_or_else(PoisonError::into_inner), true),
             };
+            (rung, std::mem::take(&mut p.activated))
+        };
+        if activated {
+            look(&app);
+        }
+        if rung || activated {
+            // a change rings at once, and the keyboard needs its moment
+            std::thread::sleep(Duration::from_millis(250));
         }
         look_and_check_keyboard(&app);
     });
 }
 
 fn look_and_check_keyboard(app: &AppHandle) {
-    // a change rings at once, and the keyboard needs its moment
-    std::thread::sleep(Duration::from_millis(250));
     look(app);
     let due = {
         let mut p = page();
@@ -439,7 +489,7 @@ mod tests {
 
     #[test]
     fn a_request_ends_when_it_is_met_or_old() {
-        let mut p = Page { window: 1, tray: false, behind_game: true, asked: Some(Instant::now()), shown: false, keyboard: 0 };
+        let mut p = Page { window: 1, tray: false, behind_game: true, asked: Some(Instant::now()), shown: false, keyboard: 0, activated: false };
         assert!(page_wanted(p.look(false, false)));
         assert!(page_wanted(p.look(true, false)) && p.asked.is_none(), "it came to the front");
         assert!(!page_wanted(p.look(false, false)), "back to the game");
@@ -451,8 +501,10 @@ mod tests {
 
     #[test]
     fn the_guard_stands_by_a_hidden_page_only() {
-        let p = |tray, shown, keyboard| Page { window: 1, tray, behind_game: false, asked: None, shown, keyboard };
-        assert_eq!(p(false, false, 0).guard(), Some(GUARD), "behind a game, or minimised");
+        let p = |tray, shown, keyboard| Page { window: 1, tray, behind_game: false, asked: None, shown, keyboard, activated: false };
+        assert_eq!(p(false, false, 0).guard(), Some(if activation_is_told() { GUARD_HIDDEN } else { GUARD }), "behind a game, or minimised");
+        assert_eq!(Page { asked: Some(Instant::now()), ..p(false, false, 0) }.guard(), Some(GUARD), "on its way to the front");
+        assert_eq!(Page { activated: true, ..p(true, false, 0) }.guard(), Some(Duration::ZERO), "in front: not even a moment, also out of the tray");
         assert_eq!(p(false, true, 0).guard(), None);
         assert_eq!(p(false, true, 2).guard(), Some(GUARD), "just back: does the page have the keyboard?");
         assert_eq!(p(true, false, 0).guard(), None, "the tray has its own way back and stays asleep");
@@ -461,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_page_that_came_back_is_given_the_keyboard_a_few_times() {
-        let mut p = Page { window: 1, tray: false, behind_game: false, asked: None, shown: true, keyboard: KEYBOARD };
+        let mut p = Page { window: 1, tray: false, behind_game: false, asked: None, shown: true, keyboard: KEYBOARD, activated: false };
         assert_eq!((0..10).filter(|_| p.keyboard_due()).count(), usize::from(KEYBOARD));
         assert_eq!(p.guard(), None, "then the guard sleeps");
         (p.shown, p.keyboard) = (false, KEYBOARD);
