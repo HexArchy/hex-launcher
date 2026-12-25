@@ -208,7 +208,7 @@ impl LaunchService {
     /// [`Self::play`]. `also`: install folders of the same game from other stores. A game of one store may start through another
     /// client (Epic and Steam copies of EA games), which then runs the copy it has installed itself.
     pub fn play_with(&self, game: &Game, cmd: &LaunchCmd, also: &[PathBuf]) -> Result<(), LaunchError> {
-        self.start(&game.id, cmd, Matcher::for_game(game, cmd).with_others(also), None)
+        self.start(&game.id, cmd, Matcher::for_game(game, cmd).with_others(also).with_java(game, &*self.procs), None)
     }
 
     /// Plays a game of another PC: `cmd` starts a program that shows it here, and the game is "running" while that program is.
@@ -594,6 +594,9 @@ pub struct Matcher {
     /// An emulated game: lowercase file names of the emulator's process. Where it lies says nothing (a Flatpak runs from `/app/bin`, an
     /// AppImage from a mount), and the program that was started may only hand over (`flatpak`, `open`).
     names: Vec<String>,
+    /// Minecraft: a new Java window is the game too, wherever Java lies. Its launcher starts it from a folder of its own and may close then.
+    /// `Some(false)`: only when it stays (see [`Watch`]), as Prism first tries out its Java for a second.
+    java: Option<bool>,
     /// A game nobody started here: only a program that can be the game itself counts. Its title and folder, which may explain a name.
     wary: Option<String>,
 }
@@ -628,6 +631,11 @@ fn package_of(cmd: &LaunchCmd) -> Option<(String, String)> {
     let (family, _) = args.first()?.strip_prefix("shell:AppsFolder\\")?.split_once('!')?;
     let (name, publisher) = family.split_once('_')?;
     Some((format!("{}_", name.to_lowercase()), format!("_{}", publisher.to_lowercase())))
+}
+
+/// The Java that shows windows. On Windows `java.exe` is the one of consoles and servers.
+pub fn is_java(name: &str) -> bool {
+    name.eq_ignore_ascii_case("javaw.exe") || !cfg!(windows) && name == "java"
 }
 
 /// Path separator of the process image paths on this OS.
@@ -759,8 +767,21 @@ impl Matcher {
             also: Vec::new(),
             not: Vec::new(),
             names: Vec::new(),
+            java: None,
             wary: None,
         }
+    }
+
+    /// A Java that runs before the launch (`procs`) is something else, unless the launcher itself is written in it.
+    fn with_java(mut self, game: &Game, procs: &dyn ProcessSource) -> Matcher {
+        let java = match game.source {
+            hex_core::Source::Prism => false,
+            hex_core::Source::Thirdparty if game.native_id() == "minecraft" => true,
+            _ => return self,
+        };
+        self.not = procs.snapshot().iter().filter(|p| is_java(&p.name) && !self.matches(p)).map(|p| p.pid).collect();
+        self.java = Some(java);
+        self
     }
 
     /// For [`LaunchService::adopt`].
@@ -837,6 +858,10 @@ impl Matcher {
             }
             return m;
         }
+        // an app of the Microsoft Store (Minecraft's own launcher): Explorer starts it and says nothing about it
+        if let Some(package) = package_of(cmd) {
+            return Matcher { package: Some(package), ..Matcher::new(None, None) };
+        }
         match cmd {
             // the folder is only the exe's parent (it may be C:\Games or Downloads): track by folder, but close only that exe's processes
             LaunchCmd::Exe { exe, .. } => {
@@ -877,7 +902,7 @@ impl Matcher {
         if self.not.contains(&p.pid) {
             return false;
         }
-        if self.in_package(p) || self.in_others(p) || self.in_names(p) {
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.java.is_some() && is_java(&p.name) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -903,7 +928,7 @@ impl Matcher {
         if self.not.contains(&p.pid) {
             return false;
         }
-        if self.in_package(p) || self.in_others(p) || self.in_names(p) {
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.java == Some(true) && is_java(&p.name) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -1409,6 +1434,48 @@ mod tests {
         assert!(!m.matches_dir_or_hint(&proc(2, p("C:\\app\\bin\\flatpak"))) && !m.matches_dir_or_hint(&proc(3, p("C:\\pcsx2-qt\\other"))));
         g.exe_hint = None;
         assert!(!Matcher::for_game(&g, &exe_cmd("flatpak")).can_track());
+    }
+
+    /// Java lies in the launcher's data folder or in Program Files, never in the folder of an instance: such a game was "launching" for five
+    /// minutes and then "did not start", while it was played.
+    #[test]
+    fn minecraft_is_followed_by_its_java() {
+        const JAVA: &str = if cfg!(windows) { "javaw.exe" } else { "java" };
+        let java = |pid| ProcInfo { pid, name: JAVA.into(), image: Some(Path::new(p("C:\\Data\\PrismLauncher\\java\\bin")).join(JAVA)) };
+        let before = Fake(Mutex::new(vec![java(5)]));
+        let mut g = game("1", Some(p("C:\\Data\\PrismLauncher\\instances\\Fab")), None);
+        g.source = hex_core::Source::Prism;
+        let prism = Path::new(p("C:\\Prism\\prismlauncher.exe")).to_string_lossy().into_owned();
+        let m = Matcher::for_game(&g, &exe_cmd(&prism)).with_java(&g, &before);
+        let (t0, mut w) = (Instant::now(), Watch::default());
+        assert!(!w.found(at(t0, 0), &m, &[java(5)], 1) && crate::quit::select_pids(&m, &[java(5)], 1).is_empty(), "somebody else's Java");
+        assert!(!w.found(at(t0, 2), &m, &[java(6)], 1), "Prism tries out its Java");
+        assert!(!w.found(at(t0, 4), &m, &[], 1) && !w.found(at(t0, 30), &m, &[java(7)], 1));
+        assert!(w.found(at(t0, 50), &m, &[java(5), java(7)], 1));
+        assert_eq!(crate::quit::select_pids(&m, &[java(5), java(7)], 1), [7]);
+        // the Minecraft tile: the launcher counts, and the game after it when the launcher closes
+        let mut g = game("minecraft", None, None);
+        (g.id, g.source) = ("thirdparty:minecraft".into(), hex_core::Source::Thirdparty);
+        let m = Matcher::for_game(&g, &exe_cmd(&prism)).with_java(&g, &before);
+        let mut w = Watch::default();
+        assert!(w.found(at(t0, 0), &m, &[proc(8, p("C:\\Prism\\prismlauncher.exe"))], 1));
+        assert!(w.found(at(t0, 90), &m, &[java(5), java(9)], 1) && !w.found(at(t0, 99), &m, &[java(5)], 1));
+        // another game knows nothing of Java
+        let g = game("1", Some(p("C:\\Games\\Foo")), None);
+        assert!(!Matcher::for_game(&g, &exe_cmd(&prism)).with_java(&g, &before).matches_dir_or_hint(&java(9)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn minecrafts_own_launcher_from_the_microsoft_store_is_followed_by_its_package() {
+        let mut g = game("minecraft", None, None);
+        (g.id, g.source) = ("thirdparty:minecraft".into(), hex_core::Source::Thirdparty);
+        let cmd =
+            LaunchCmd::Exe { exe: "explorer.exe".into(), args: vec!["shell:AppsFolder\\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft".into()], cwd: None };
+        let m = Matcher::for_game(&g, &cmd);
+        assert!(m.can_track());
+        assert!(m.matches(&proc(1, "C:\\Program Files\\WindowsApps\\Microsoft.4297127D64EC6_2.4.1.0_x64__8wekyb3d8bbwe\\Minecraft.exe")));
+        assert!(!m.matches_dir_or_hint(&proc(2, "C:\\Windows\\explorer.exe")));
     }
 
     #[test]

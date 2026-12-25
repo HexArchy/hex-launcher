@@ -382,6 +382,7 @@ const commands = {
   stage_handoff: async () => {},
   library_heard: async () => {},
   game_end_now: async () => false,
+  launch_give_up: async () => {},
   stage_end: async () => { staged = null; },
   play: async ({ id }) => {
     const g = find(id);
