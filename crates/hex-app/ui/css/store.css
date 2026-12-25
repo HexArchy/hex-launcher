@@ -213,7 +213,7 @@ html.reduce-motion .scard.skel * { animation: none; }
 .ask-input.focus, .ask-input:focus { border-color: #fff; background: rgba(255, 255, 255, .14); }
 .ask-box .ask-word { min-height: 1.4em; margin-top: calc(-8 * var(--u)); }
 .ask-box.wide { width: calc(1900 * var(--u)); }
-.ask-text { height: calc(860 * var(--u)); font-weight: 400; overflow: auto; padding: calc(28 * var(--u)) calc(36 * var(--u)); border-radius: var(--r-plate); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(0, 0, 0, .3);
+.ask-text { max-height: calc(860 * var(--u)); font-weight: 400; overflow: auto; padding: calc(28 * var(--u)) calc(36 * var(--u)); border-radius: var(--r-plate); border: calc(3 * var(--u)) solid rgba(255, 255, 255, .22); background: rgba(0, 0, 0, .3);
   color: #e6e7ea; font-size: var(--fs-note); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; -webkit-user-select: text; user-select: text; }
 .ask-text.focus { border-color: #fff; }
 .ask-btns { display: flex; gap: calc(32 * var(--u)); justify-content: flex-end; margin-top: calc(26 * var(--u)); }

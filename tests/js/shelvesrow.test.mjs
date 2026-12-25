@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { settings } from './helpers/settings.mjs';
 
-const { api, state, set, wait, rows, open, keys } = await settings('#settings&screens&nonotes&steam&sm&shelves');
+const { api, state, set, wait, rows, open, keys, focused } = await settings('#settings&screens&nonotes&steam&sm&shelves');
 const { shelfLines } = await import('../../crates/hex-app/ui/js/parts/shelvesrow.js');
 const { askCommand, isReviewOpen } = await import('../../crates/hex-app/ui/js/parts/ask.js');
 const { undoLast } = await import('../../crates/hex-app/ui/js/undo.js');
@@ -35,6 +35,7 @@ test('nothing happens before the yes, then the row is gone until the change is t
   await wait(100);
   assert.equal(taken, 1);
   assert.ok(!keys().includes('shelves'));
+  assert.ok(keys().includes(focused()), 'the row is gone, another one has the mark');
   assert.ok(state.undo);
   await undoLast(); await wait(100);
   assert.ok(keys().includes('shelves'));

@@ -284,8 +284,9 @@ pub(crate) fn view(lib: &Value) -> Spaces {
 
     let touched = entries("user").filter(|(_, u)| u.as_object().is_some_and(|o| o.values().any(|v| !is_blank(v)))).map(|x| x.0);
     let names = touched.chain(edits().map(|x| x.0)).filter(|id| good_id(id) && !id.starts_with("custom:"));
-    // what only the Steam family lends says something about other people: its name stays here
-    let lent = |id: &str| lib["owned"][id]["family"] == true && ["scanned", "imported"].iter().all(|k| lib[*k].get(id).is_none());
+    // what only the Steam family lends says something about other people: its name stays here. The scan also lists what was
+    // played here once and is not installed: that alone is no reason to tell it
+    let lent = |id: &str| lib["owned"][id]["family"] == true && lib["scanned"][id]["installed"] != true && lib["imported"].get(id).is_none();
     out.insert(NAMES.into(), names.filter(|id| !lent(id)).filter_map(|id| Some((id.clone(), title_here(lib, id)?.into()))).collect());
 
     let rules = &lib["copyRules"];
