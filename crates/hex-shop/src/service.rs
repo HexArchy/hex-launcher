@@ -873,6 +873,11 @@ impl ShopService {
         self.checked_at.load(Ordering::SeqCst)
     }
 
+    /// The last pass did not get through to one of the two big stores.
+    pub fn pass_failed(&self) -> bool {
+        !self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
+    }
+
     /// A background pass is running now (its result will be announced).
     pub fn is_refreshing(&self) -> bool {
         self.refreshing.load(Ordering::SeqCst)

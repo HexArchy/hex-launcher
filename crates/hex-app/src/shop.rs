@@ -387,6 +387,15 @@ pub async fn shop_mark_seen(app: AppHandle) -> CmdResult<()> {
     Ok(())
 }
 
+/// A pass that did not get through is made up for in growing steps, then the next one comes at its usual time: a line that fails for ten
+/// minutes would otherwise leave the store old for six hours. What was answered is not asked for again.
+const TRY_AGAIN: [i64; 4] = [5 * 60, 15 * 60, 45 * 60, 2 * 3600];
+
+/// Seconds until the pass is tried again, `age` seconds after the last one, of which `failed` in a row did not get through.
+fn again_in(failed: usize, age: i64) -> Option<i64> {
+    TRY_AGAIN.get(failed.checked_sub(1)?).map(|s| (s - age).max(0))
+}
+
 /// Seconds until the next pass: the whole one is due six hours after the last (`age`), one for the free games when a giveaway begins or
 /// ends (`free_in`). `spread` keeps all the Hexes from asking Epic in the same second.
 fn next_pass(age: i64, free_in: Option<i64>, spread: i64) -> i64 {
@@ -422,6 +431,7 @@ pub fn start_background(app: &AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(20));
         let mut missed = false;
+        let mut failed = 0;
         loop {
             let st = app.state::<AppState>();
             let ready = st.store.lock().map(|s| s.settings().setup_done).unwrap_or(false) && !st.prepare_running.load(std::sync::atomic::Ordering::SeqCst);
@@ -433,14 +443,23 @@ pub fn start_background(app: &AppHandle) {
             } else if playing {
                 Duration::from_secs(300)
             } else {
-                if whole_due(age(), missed, crate::online::offline()) {
+                let due = whole_due(age(), missed, crate::online::offline());
+                if due || again_in(failed, age()) == Some(0) {
                     run_refresh(&app);
+                    failed = if !shop(&app).pass_failed() {
+                        0
+                    } else if due {
+                        1
+                    } else {
+                        failed + 1
+                    };
                 } else if shop(&app).free_next().is_some_and(|t| t <= hex_store::now_unix()) {
                     run_refresh_free(&app);
                 }
                 missed = crate::online::offline();
                 let free_in = shop(&app).free_next().map(|t| t - hex_store::now_unix());
-                Duration::from_secs(next_pass(age(), free_in, spread()).unsigned_abs())
+                let next = next_pass(age(), free_in, spread());
+                Duration::from_secs(again_in(failed, age()).map_or(next, |s| next.min(s + spread())).unsigned_abs())
             };
             crate::wake::rest(every, every);
         }
@@ -494,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_pass_comes_when_a_giveaway_changes_and_no_later_than_every_six_hours() {
-        use super::{next_pass, spread, whole_due};
+        use super::{again_in, next_pass, spread, whole_due};
         const H: i64 = 3600;
         assert_eq!(next_pass(0, None, 9), 6 * H);
         assert_eq!(next_pass(H, None, 9), 5 * H);
@@ -502,6 +521,8 @@ mod tests {
         assert_eq!(next_pass(H, Some(8 * H), 9), 5 * H);
         assert_eq!(next_pass(0, Some(-3), 9), 9, "a giveaway began while this pass was running");
         assert_eq!(next_pass(20 * H, None, 9), 60, "the pass did not come about: soon again, not at once");
+        assert_eq!([0, 1, 2, 4, 5].map(|n| again_in(n, 60)), [None, Some(240), Some(840), Some(2 * H - 60), None], "growing steps, then no more");
+        assert_eq!(again_in(1, 5 * 60), Some(0));
         assert!(whole_due(6 * H, false, false) && !whole_due(6 * H - 1, false, false));
         assert!(whole_due(5, true, false), "the network is back: a pass that found none does not count");
         assert!(!whole_due(5, true, true), "still none: not again every minute");
