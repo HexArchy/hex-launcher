@@ -367,7 +367,13 @@ mod tests {
 
     #[test]
     fn uri_check() {
-        for ok in ["steam://rungameid/570", "heroic://launch?appName=x&runner=gog", "lutris:rungameid/3", "https://store.steampowered.com/app/1"] {
+        for ok in [
+            "steam://rungameid/570",
+            "heroic://launch?appName=x&runner=gog",
+            "heroic://launch?appName=x&runner=gog&gui=false",
+            "lutris:rungameid/3",
+            "https://store.steampowered.com/app/1",
+        ] {
             assert!(check_uri(ok).is_ok(), "{ok}");
         }
         for bad in ["file:///etc/passwd", "FILE:/x", "C:\\Windows\\calc.exe", "/usr/bin/x", "steam:", "steam://a\nb", ""] {

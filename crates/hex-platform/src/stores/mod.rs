@@ -379,7 +379,7 @@ mod tests {
             platform: Some("windows".into()),
             size_bytes: Some(10),
             playtime_secs: 0,
-            launch_uri: "heroic://launch?appName=Fortnite&runner=legendary".into(),
+            launch_uri: "heroic://launch?appName=Fortnite&runner=legendary&gui=false".into(),
         };
         let (s, cmd) = g.to_scanned().unwrap();
         assert_eq!(s.source, Source::Epic);

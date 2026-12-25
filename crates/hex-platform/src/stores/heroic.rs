@@ -9,7 +9,8 @@
 //! - Play time Heroic counted: `store/timestamp.json`, appName -> { firstPlayed, lastPlayed, totalPlayed (minutes) }
 //! - Sideloaded apps: `sideload_apps/library.json` { games: [{ app_name, title, is_installed, folder_name, install: { platform } }] }
 //!
-//! Games start through Heroic's own URI: `heroic://launch?appName=<id>&runner=<legendary|gog|nile|sideload>`.
+//! Games start through Heroic's own URI: `heroic://launch?appName=<id>&runner=<legendary|gog|nile|sideload>&gui=false`. Heroic 2.22.0 and
+//! later start the game without showing their window then; older ones do not know the word and ignore it.
 
 use super::{uri_component, ExternalGame, StoreId};
 use serde_json::Value;
@@ -50,7 +51,7 @@ fn s(v: &Value, k: &str) -> Option<String> {
 }
 
 fn launch(id: &str, runner: &str) -> String {
-    format!("heroic://launch?appName={}&runner={runner}", uri_component(id))
+    format!("heroic://launch?appName={}&runner={runner}&gui=false", uri_component(id))
 }
 
 fn platform(v: &Value) -> Option<String> {
@@ -246,7 +247,7 @@ mod tests {
             ]
         );
         let fort = games.iter().find(|g| g.id == "Fortnite").unwrap();
-        assert_eq!(fort.launch_uri, "heroic://launch?appName=Fortnite&runner=legendary");
+        assert_eq!(fort.launch_uri, "heroic://launch?appName=Fortnite&runner=legendary&gui=false");
         assert_eq!(fort.platform.as_deref(), Some("windows"));
         assert_eq!(fort.size_bytes, Some(31_000_000_000));
         let secs = |id: &str| games.iter().find(|g| g.id == id).unwrap().playtime_secs;
