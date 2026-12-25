@@ -186,7 +186,7 @@ function askRows() {
   if (view === 'exit') return [row('cancel', null, t('ask.cancel'), () => show('main', 'exit')), row('yes', ICON.exit, t('couch.exit'), exit)];
   const l = (view !== 'restart' && status && status.later) || {}, a = view;
   const out = [row('cancel', null, t('ask.cancel'), () => show('main', a)), row('yes', ICON[a], t('couch.' + a), () => power(a))];
-  if (l.action === a) out.push(row('later', null, t(l.at ? 'couch.timer.off' : 'couch.later.off.' + a), () => later(null)));
+  if (l.action === a) out.push(row('later', l.at ? 'clock' : null, t(l.at ? 'couch.timer.off' : 'couch.later.off.' + a), () => later(null)));
   else if (l.available) out.push(row('later', 'download', t('couch.later.' + a), () => later(a)));   // only while something downloads
   if (a === 'sleep' && !l.action) out.push(timerRow());
   return out;

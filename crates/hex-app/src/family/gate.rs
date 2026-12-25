@@ -44,6 +44,7 @@ pub const LOCKED: &[&str] = &[
     "haptic_status",
     "mac_pads",
     "pad_is_ours",
+    "pad_touched",
     "stage_end",
     "ui_log",
     // who cannot see the lock screen has to hear it

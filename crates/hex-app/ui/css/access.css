@@ -15,6 +15,7 @@
 .big-text .wz-step { margin-bottom: calc(10 * var(--u)); }
 .big-text .wz-text { margin-top: calc(12 * var(--u)); max-width: calc(1500 * var(--u)); }
 .big-text .wz-note { max-width: none; }
+.big-text .wz-body:has(.wz-accs) :is(.wz-text, .wz-priv) { max-width: none; }   /* the accounts are the fullest step: one line where the width allows it */
 .big-text .wz-rows.fr { width: 100%; margin-top: calc(22 * var(--u)); row-gap: calc(12 * var(--u)); }
 .big-text .wz-rows.fr + .wz-note { margin-top: calc(4 * var(--u)); }
 .big-text .wz-foot { margin-top: calc(26 * var(--u)); }

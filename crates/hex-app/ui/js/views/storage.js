@@ -1,6 +1,6 @@
 // "Место на дисках": what fills each drive and which games can go. Reached from Settings and from the library's "…" menu.
 // Hex deletes nothing: a removal is confirmed here for one game and handed to that game's launcher (src/storage.rs).
-import { h, ico, enter } from '../dom.js';
+import { h, ico, enter, softTop } from '../dom.js';
 import { api, onStorageChanged } from '../ipc.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
 import { t, cap, plural, midSentence } from '../i18n.js';
@@ -45,7 +45,7 @@ export function mountStorage(root) {
   const gameList = h('div', { class: 'dsk-games' });
   const body = h('div', { class: 'dsk-body' }, driveList, h('div', { class: 'dsk-right' }, head, gameList));
   root.append(backBtn, title, body);
-  for (const l of [driveList, gameList]) l.addEventListener('scroll', () => l.classList.toggle('scrolled', l.scrollTop > 2), { passive: true });
+  softTop(driveList); softTop(gameList);
   const empty = emptyPage(root, body);
 
   const kept = keeper();
@@ -184,7 +184,7 @@ export function mountStorage(root) {
   const nameOf = (g) => [g.title, sizeText(g), ...factsOf(g)].filter(Boolean).join('  ·  ');
   function gameRow(g, i) {
     return h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', 'aria-label': nameOf(g), onclick: (e) => { focus('games', i, false); gameMenu(g, e.currentTarget); }, onpointerenter: () => focus('games', i, false) },
-      h('span', { class: 'dsk-gn' }, gameIcon(gameById(g.id)), g.title),
+      gameIcon(gameById(g.id), g.id), h('span', { class: 'dsk-gn' }, g.title),
       h('span', { class: 'dsk-gs' }, sizeText(g) || (g.pending && busy() ? t('dsk.counting') : '—')),
       h('span', { class: 'dsk-gi' }, lineOf(g)));
   }

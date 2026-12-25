@@ -2,7 +2,7 @@
 // a bar per day, the games played most. "Your year in games" (yearreview.js) opens from here and nowhere else.
 // Reached from Settings and the notifications page. LB / RB switch the section, LT / RT the month. The bars are one stop for keys and the pad:
 // left / right walk the days, the line above says the day, accept opens the history there and Back returns to the bar.
-import { h, ico, enter } from '../dom.js';
+import { h, ico, enter, softTop } from '../dom.js';
 import { api } from '../ipc.js';
 import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
 import { t, plural, lang, locale, cap } from '../i18n.js';
@@ -34,7 +34,7 @@ export function mountStats(root) {
   const title = h('h1', { class: 'st-title' }, t('stats.title'));
   const tabs = h('div', { class: 'stt-tabs', role: 'tablist' });
   const body = h('div', { class: 'stt-body' });
-  const scroller = h('div', { class: 'stat-scroll' }, body);
+  const scroller = softTop(h('div', { class: 'stat-scroll' }, body));
   const art = h('div', { class: 'stt-art', 'aria-hidden': 'true' });   // the game played most, far in the back
   root.append(art, back, title, tabs, scroller);
 
@@ -214,7 +214,7 @@ export function mountStats(root) {
 
   function gameRow(g) {
     const el = h('button', { class: 'stt-game ringable', type: 'button', onclick: () => { stand(el); openGame(g); } },
-      gameIcon(gameOf(g)), h('span', { class: 'stt-gn' }, titleOf(g)), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)));
+      gameIcon(gameOf(g), g.id), h('span', { class: 'stt-gn' }, titleOf(g)), h('span', { class: 'stt-gv' }, g.label || fmtDur(g.secs)));
     el.addEventListener('pointerenter', () => stand(el));
     games.push({ key: 'g ' + (g.id || g.title), el, run: () => openGame(g), top: true });
     return el;
@@ -352,7 +352,7 @@ export function mountStats(root) {
     if (animate) enter([...body.querySelectorAll('.stt-col, .hist')], 0);
   }
 
-  const toTop = (el) => { scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - parseFloat(getComputedStyle(scroller).paddingTop); };
+  const toTop = (el) => { scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - parseFloat(getComputedStyle(scroller).scrollPaddingTop); };   // clear of the soft edge
   /** Days get their real height only when they come into view: after a long jump the place is taken once more. */
   function settle(place) {
     const stood = lit;
