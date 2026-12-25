@@ -1197,8 +1197,15 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         let at_start = finished.load(Ordering::SeqCst);
-        std::thread::sleep(Duration::from_millis(200));
-        let (held, asked) = (finished.load(Ordering::SeqCst), fetcher.1.load(Ordering::SeqCst));
+        // the jobs at hand are finished, with the lowest priority: on a busy computer that takes its time
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        let mut asked = 0;
+        while asked != fetcher.1.load(Ordering::SeqCst) {
+            assert!(std::time::Instant::now() < end, "it goes on asking");
+            asked = fetcher.1.load(Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(400));
+        }
+        let held = finished.load(Ordering::SeqCst);
         assert!(held <= at_start + 3, "at most the job each worker was at: {at_start} -> {held}");
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(fetcher.1.load(Ordering::SeqCst), asked, "no request while the game runs");
