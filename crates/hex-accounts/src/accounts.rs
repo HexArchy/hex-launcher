@@ -47,6 +47,8 @@ struct CacheFile {
     schema_version: u32,
     stores: BTreeMap<String, StoreMeta>,
     epic_catalog: BTreeMap<String, epic::CatalogEntry>,
+    /// App name -> its entry in `epic_catalog`.
+    epic_apps: BTreeMap<String, String>,
     gog_products: BTreeMap<String, gog::ProductEntry>,
     /// Store -> what it said about play time (`playtimes`).
     play_times: BTreeMap<String, playtimes::Times>,
@@ -354,10 +356,16 @@ impl Accounts {
                 if fresh != cred {
                     self.put_checked(s, fresh.clone(), Some(epoch))?;
                 }
-                let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).epic_catalog.clone();
-                let r = epic::fetch_owned(http, &fresh, &mut cache);
+                let (mut cache, mut apps) = {
+                    let c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+                    (c.epic_catalog.clone(), c.epic_apps.clone())
+                };
+                let r = epic::fetch_owned(http, &fresh, &mut cache, &mut apps);
                 if self.epoch(s) == epoch {
-                    self.update_cache(|c| c.epic_catalog = cache);
+                    self.update_cache(|c| {
+                        c.epic_catalog = cache;
+                        c.epic_apps = apps;
+                    });
                 }
                 let mut o = r?;
                 let got = playtimes::epic(http, &fresh, crate::util::now_unix());
@@ -427,6 +435,14 @@ impl Accounts {
         self.save_cache(&c);
     }
 
+    /// Where Epic's cloud finds the saves of a game, in Epic's own words: of the Windows build and of the macOS build. `None`: Epic names
+    /// no folder, or the library was not read yet.
+    pub fn epic_saves(&self, app_name: &str) -> Option<(Option<String>, Option<String>)> {
+        let c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        let e = c.epic_catalog.get(c.epic_apps.get(app_name)?)?;
+        (e.save.is_some() || e.save_mac.is_some()).then(|| (e.save.clone(), e.save_mac.clone()))
+    }
+
     /// First half of "Выйти": bumps the sign-out generation (so a running sync or sign-in stores nothing any more), deletes the
     /// key, forgets the card and this store's name caches. Returns the key that was stored (for the server-side revoke).
     pub fn sign_out_keys(&self, s: Source) -> Result<Option<Credential>> {
@@ -441,7 +457,10 @@ impl Accounts {
         c.stores.insert(s.as_str().to_string(), StoreMeta::default());
         c.play_times.remove(s.as_str());
         match s {
-            Source::Epic => c.epic_catalog.clear(),
+            Source::Epic => {
+                c.epic_catalog.clear();
+                c.epic_apps.clear();
+            }
             Source::Gog => c.gog_products.clear(),
             _ => {}
         }
@@ -530,6 +549,23 @@ mod tests {
         a.sign_out(Source::Epic).unwrap();
         a.complete_with_code(Source::Epic, "CODE", &h).unwrap();
         assert_eq!(secs(&a), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_folders_of_the_saves_come_with_the_sync_and_go_with_the_sign_out() {
+        let root = tmp("epicsaves");
+        let a = Accounts::open(&root);
+        let h = epic_http();
+        a.complete_with_code(Source::Epic, "CODE", &h).unwrap();
+        assert_eq!(a.epic_saves("Sugar"), None);
+        a.sync(Source::Epic, &h, &SyncHints::default()).unwrap();
+        let a = Accounts::open(&root);
+        assert_eq!(a.epic_saves("Sugar"), Some((Some("{UserDir}/Studio/Cars/{EpicID}".into()), None)));
+        assert_eq!(a.epic_saves("Salt"), Some((None, Some("{AppData}/Studio/Lake".into()))));
+        assert_eq!((a.epic_saves("SugarDlcPack"), a.epic_saves("cat-sugar")), (None, None));
+        a.sign_out(Source::Epic).unwrap();
+        assert_eq!((a.epic_saves("Sugar"), Accounts::open(&root).epic_saves("Sugar")), (None, None));
         let _ = std::fs::remove_dir_all(&root);
     }
 
