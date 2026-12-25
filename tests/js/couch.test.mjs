@@ -139,6 +139,16 @@ test('guides opened over a screen lead back to it, and to the game it was about'
   await settle();
   view.command('back');
   assert.equal(state.overlay, null);
+  openGameHelp(other);
+  await settle();
+  const asked = [], { helpPlaces } = api;
+  api.helpPlaces = async (id) => { asked.push(id); return { places: [], partial: false }; };
+  openGameHelp(state.games[0].id, { overlay: 'gamehelp', at: {} });
+  await settle();
+  assert.deepEqual(asked, [state.games[0].id], 'the page that is open turns to the other game');
+  api.helpPlaces = helpPlaces;
+  view.command('back');
+  assert.equal(state.overlay, null);
   knowsPlace(() => null);
 });
 

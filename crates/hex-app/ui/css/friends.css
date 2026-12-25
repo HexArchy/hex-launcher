@@ -11,6 +11,7 @@ html:not([data-accent="white"]) .friends-btn .cnt { background: rgb(var(--accent
   background: rgba(13, 16, 22, .97); border-left: calc(2 * var(--u)) solid rgba(255, 255, 255, .08); box-shadow: calc(-30 * var(--u)) 0 calc(80 * var(--u)) rgba(0, 0, 0, .45);
   transform: translate3d(calc(70 * var(--u)), 0, 0); transition: transform var(--dur-sheet) var(--ease); }
 .friends.shown .fr-panel { transform: none; }
+.reduce-motion :is(.friends, .fr-panel) { transform: none; }   /* on its way out it only fades, without a jump aside */
 .fr-head { display: flex; align-items: flex-start; gap: calc(24 * var(--u)); padding: 0 calc(48 * var(--u)) 0 calc(64 * var(--u)); }
 .fr-ht { flex: 1; min-width: 0; }
 .fr-face:not([hidden]) { flex: none; display: flex; margin: calc(-8 * var(--u)) 0; }

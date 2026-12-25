@@ -70,7 +70,7 @@ export function mountGameHelp(root) {
 
   onNetworkBack(() => { if (shown() && help && help.partial) load(); });
   subscribe((keys) => {
-    if (keys.has('overlay')) {
+    if (keys.has('overlay') || shown() && keys.has('manageId')) {   // the system menu may ask for another game while this page is open
       root.hidden = !shown();
       if (shown() && gameById(state.manageId)) {
         rl.fi = 0; rl.reset();
