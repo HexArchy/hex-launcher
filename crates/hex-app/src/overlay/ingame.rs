@@ -19,8 +19,10 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The trial over real games (`crates/hex-play/examples/overlay_trial.rs`) is not answered yet. Until then no row shows it and nothing starts it.
+/// What has to hold before is in `docs/ARCHITECTURE.md`, "Hex over a running game".
 const READY: bool = false;
-/// Whether the open overlay asks for the keyboard: the trial's second question.
+/// Whether the open overlay asks for the keyboard: the trial's second question. Off, the game still hears every key Hex does not take. On
+/// only when real games bear it: they do not minimise or go silent, and have the keyboard again when Hex closes. No setting for it.
 const FOCUS: bool = false;
 
 /// To the page: show the pictures of this game (its id).
@@ -427,7 +429,7 @@ pub fn ingame_set(app: AppHandle, change: Change) -> Result<View, String> {
 pub struct GameView {
     /// False: no row for this game.
     offered: bool,
-    /// Every copy on this PC has a protection against cheating Hex can see: the row says so instead of offering a choice that never holds.
+    /// Every copy on this PC has a protection against cheating, or Hex cannot rule it out: the row says so instead of offering a choice that never holds.
     guarded: bool,
     /// `None`: as for all games.
     choice: Option<bool>,
@@ -449,15 +451,16 @@ fn game_view(state: &AppState, id: &str) -> Result<GameView, String> {
     Ok(GameView { offered: !guarded || p.for_game(id), guarded, choice: p.games.get(id).copied(), all: p.on })
 }
 
-/// A copy that is only owned has no files to look at, and says nothing about the one that is played.
+/// A copy that is only owned has no files to look at, and says nothing about the one that is played. One that is here without a known
+/// folder may be protected.
 fn are_guarded(copies: &[hex_core::Game]) -> bool {
-    let here = |g: &&hex_core::Game| g.source == Source::Riot || g.install_dir.is_some();
-    let guarded = |g: &hex_core::Game| g.source == Source::Riot || g.install_dir.as_deref().is_some_and(is_guarded);
+    let here = |g: &&hex_core::Game| g.source == Source::Riot || g.installed || g.install_dir.is_some();
+    let guarded = |g: &hex_core::Game| g.source == Source::Riot || g.install_dir.as_deref().is_none_or(may_be_guarded);
     copies.iter().any(|g| here(&g)) && copies.iter().filter(here).all(guarded)
 }
 
 /// The same look as before a game is watched (`crate::frames`), kept for a while: the menu asks at every visit of a page.
-fn is_guarded(dir: &Path) -> bool {
+fn may_be_guarded(dir: &Path) -> bool {
     const KEPT: Duration = Duration::from_secs(10 * 60);
     static SEEN: Mutex<Option<HashMap<PathBuf, (Instant, bool)>>> = Mutex::new(None);
     let lock = || SEEN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -465,7 +468,7 @@ fn is_guarded(dir: &Path) -> bool {
     if let Some((_, g)) = known.filter(|(t, _)| t.elapsed() < KEPT) {
         return g;
     }
-    let g = hex_store::mods::anticheat_in(dir, &|| false).is_some();
+    let g = hex_store::mods::is_guarded(dir, &|| false) != Some(false);
     lock().get_or_insert_default().insert(dir.into(), (Instant::now(), g));
     g
 }
@@ -590,10 +593,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("hex-ingame-guard-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("EasyAntiCheat")).unwrap();
         std::fs::write(dir.join("EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe"), "x").unwrap();
-        assert!(is_guarded(&dir));
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        assert!(may_be_guarded(&dir) && !may_be_guarded(&dir.join("other")));
         std::fs::remove_dir_all(&dir).unwrap();
-        assert!(is_guarded(&dir), "not looked through again at every visit");
-        assert!(!is_guarded(&dir.join("other")));
+        assert!(!may_be_guarded(&dir.join("other")), "not looked through again at every visit");
+        assert!(may_be_guarded(&dir.join("gone")), "what cannot be looked through counts as protected");
         let copy = |source, at: Option<&Path>| {
             let mut s = hex_core::ScannedGame::new(source, "1", "G", at.is_some());
             s.install_dir = at.map(Into::into);
@@ -603,6 +607,9 @@ mod tests {
         assert!(are_guarded(&[here.clone(), owned.clone()]), "the copy that is only owned is not the one that is played");
         assert!(!are_guarded(&[here, free]) && !are_guarded(&[owned]) && !are_guarded(&[]));
         assert!(are_guarded(&[copy(Source::Riot, None)]));
+        let mut nowhere = copy(Source::Custom, None);
+        nowhere.installed = true;
+        assert!(are_guarded(&[nowhere]), "it is here, and nobody knows where");
     }
 
     #[test]

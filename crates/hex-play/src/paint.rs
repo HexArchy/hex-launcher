@@ -168,9 +168,11 @@ pub fn overlay(l: &Look, (width, height): (u32, u32), measure: Measure) -> Scene
     let left = (w - span) / 2.0;
     let time = clock(l.now, l.setup.offset, l.setup.half_day);
     d.sheet(Part::Clock, Rect { x: left + span - 420.0 * u, y: 50.0 * u, w: 420.0 * u, h: 78.0 * u });
-    for (by, color) in [(2.0 * u, [0, 0, 0, 120]), (0.0, TEXT)] {
-        d.words(Rect { x: left + span - 400.0 * u, y: 53.0 * u + by, w: 400.0 * u, h: 70.0 * u }, &time, (HEAD, false), Side::Right, color);
-    }
+    // the game behind it may be snow; digits have no tails and stand a little higher than letters would
+    let (pad, long) = (28.0 * u, d.width(&time, (HEAD, false)));
+    let plate = Rect { x: left + span - long - 2.0 * pad, y: 50.0 * u, w: long + 2.0 * pad, h: 78.0 * u };
+    d.plate(plate, plate.h / 2.0, HINTS);
+    d.words(Rect { x: left + span - 420.0 * u, w: 420.0 * u - pad, h: 73.0 * u, ..plate }, &time, (HEAD, false), Side::Right, TEXT);
     let gap = 28.0 * u;
     let wide = (span - gap * (CARDS - 1) as f32) / CARDS as f32;
     match l.menu.inner() {
@@ -548,7 +550,7 @@ mod tests {
         let words = Words {
             join: "Присоединиться".into(), invite: "Позвать".into(), write: "Написать".into(), of: "{n} из {m}".into(), ..setup().words
         };
-        let s = Setup { text: 1.25, words, ..setup() };
+        let s = Setup { text: 1.25, half_day: true, words, ..setup() };
         let long = Answer {
             who: 1, head: "Приглашение готово".into(), note: "Вставьте его в чат и отправьте".into(), write: true
         };
@@ -625,7 +627,7 @@ mod tests {
         let (m, s) = (Menu::new(Page { buttons: vec![Button::Home], ..Page::default() }), setup());
         let p = overlay(&Look { menu: &m, setup: &s, hand: Hand::Keys, live: None, now: 0 }, (1920, 1080), &mut plain);
         let plates = items(&p).filter(|i| matches!(i, Item::Plate { .. })).count();
-        assert_eq!(plates, 2, "one button and the hints: {p:?}");
+        assert_eq!(plates, 3, "one button, the hints and the time: {p:?}");
     }
 
     #[test]

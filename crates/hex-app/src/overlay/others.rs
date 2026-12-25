@@ -12,7 +12,8 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-/// The owner has not decided yet whether Hex offers this at all. Off: nobody sees it, and `overlay_set` only leads back.
+/// Decided: not offered. Few games would ever have the row, Steam has to be closed first, no gain was measured, and the player may lose
+/// Steam's screenshots and pop-ups. Off: nobody sees it, and `overlay_set` only leads back.
 const OFFERED: bool = false;
 
 /// What a page of Steam's store said this long ago may still be counted on: a game can begin to sell things.
@@ -79,7 +80,7 @@ impl Ask {
 
     fn guarded(&self) -> Option<bool> {
         let dir = self.dir.as_deref()?;
-        both(hex_store::mods::is_guarded(dir), Some(crate::frames::guard_runs() || has_own_launcher(dir)))
+        both(hex_store::mods::is_guarded(dir, &|| false), Some(crate::frames::guard_runs() || has_own_launcher(dir)))
     }
 
     fn row(&self) -> Option<Row> {

@@ -42,7 +42,7 @@ test('a protected game says why instead of offering a choice', async () => {
   const bar = document.createElement('div'), real = document.getElementById;
   document.getElementById = (id) => (id === 'toast' ? bar : real.call(document, id));
   const item = ingameItem('steam:10');
-  assert.equal(item.desc, 'Недоступно: у игры защита от читов');
+  assert.equal(item.desc, 'Недоступно: есть или может быть защита от читов');
   try { item.run(); } finally { document.getElementById = real; }
   assert.match(bar.textContent, /Hex здесь не открывается/);
 });
