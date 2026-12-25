@@ -109,7 +109,7 @@ What `support()` answers (Windows: `Full` for all of them):
 |---|---|---|---|---|
 | Web session of a store after signing out | ✓ the store's own WebView2 folder is deleted | ✓ the store's own WebKitGTK folder is deleted | ✓ same | ✓ macOS 14+: a data store per shop, removed by its id; macOS 11 to 13 has one for all, there the cookies of the store's own sites go (`webprofile.rs`, compiled only) |
 | Store sign-ins (secrets) | DPAPI ✓ | ◐ needs a Secret Service (GNOME Keyring, KWallet 6, KeePassXC) | ◐ KWallet in Desktop Mode; Game Mode may have no unlocked wallet, then sign-in asks again | Keychain ✓ |
-| Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open`; a link no program takes is an error at once, not a start that never comes | ✓ | ✓ `open`, same |
+| Launch / install / open launcher (URIs) | ✓ registered handler | ✓ `xdg-open`; a link no program takes is an error at once, not a start that never comes (web pages are not waited for) | ✓ | ✓ `open`, same |
 | Run tracking, quit game | ✓ | ✓ `/proc` (+ Wine/Proton exe), SIGTERM/SIGKILL | ✓ | ✓ `ps`, signals |
 | Drives and free space (`SystemInfo::drives`), idle-priority folder measuring | ✓ volume API, background thread mode | ✓ mountinfo + `statvfs`, `ioprio` idle | ✓ | ✓ `/Volumes` + `statvfs`, background QoS |
 | "Will it run here": processor, memory, cards, own video memory (`SystemInfo::hardware`) | ✓ connected display devices (SetupAPI) and their driver keys | ◐ `/proc`, `/sys`, `pci.ids`, checked against the documentation and the full `pci.ids`, not on a real machine; an integrated AMD chip has no name of its own there | ◐ Valve's rating counts instead | ◐ `sysctl`, `system_profiler` |

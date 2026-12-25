@@ -40,10 +40,13 @@ pub fn forget(app: &AppHandle, dir: &Path, owns: &dyn Fn(&str) -> bool) -> bool 
     if hex_platform::macos::version().0 < 14 {
         return forget_shared(app, owns);
     }
+    // Asked first: a sign-in clears up before it opens, and removing a store that was never made may count as a failure.
+    let id = store_id(dir);
+    let there = || tauri::async_runtime::block_on(app.fetch_profile_identifiers()).map_or(true, |all| all.contains(&id));
     // WebKit lets go of the store a moment after its window
     let gone = (0..8).any(|i| {
         std::thread::sleep(std::time::Duration::from_millis(150 * i));
-        tauri::async_runtime::block_on(app.remove_profile(store_id(dir))).is_ok()
+        !there() || tauri::async_runtime::block_on(app.remove_profile(id)).is_ok()
     });
     if !gone {
         crate::diag::step("the web session of a sign-in is still in use");
@@ -61,12 +64,26 @@ fn forget_shared(app: &AppHandle, owns: &dyn Fn(&str) -> bool) -> bool {
     use tauri::Manager;
     let Some(w) = app.get_webview_window("main") else { return false };
     let Ok(all) = w.cookies() else { return false };
-    all.into_iter().filter(|c| c.domain().is_some_and(|d| owns(d.trim_start_matches('.')))).all(|c| w.delete_cookie(c).is_ok())
+    all.into_iter().filter(|c| c.domain().is_some_and(|d| reaches(d, owns))).all(|c| w.delete_cookie(c).is_ok())
+}
+
+/// A cookie of ".live.com" is sent to login.live.com as well: the sign-in hosts are named in full, their cookies often are not.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn reaches(domain: &str, owns: &dyn Fn(&str) -> bool) -> bool {
+    let d = domain.trim_start_matches('.');
+    owns(d) || ["login", "accounts", "www"].iter().any(|n| owns(&format!("{n}.{d}")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cookie_for_a_whole_domain_counts_for_its_sign_in_page() {
+        let xbox = |h: &str| hex_accounts::hosts::Provider::Xbox.owns(h);
+        assert!(["login.live.com", ".live.com", ".login.microsoftonline.com", ".microsoft.com"].iter().all(|d| reaches(d, &xbox)));
+        assert!(!["steampowered.com", ".google.com", "com", ""].iter().any(|d| reaches(d, &xbox)));
+    }
 
     #[test]
     fn every_store_has_a_data_store_of_its_own_and_keeps_its_name() {

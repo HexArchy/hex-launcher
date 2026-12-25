@@ -235,7 +235,7 @@ pub fn addons_sanitize(state: State<'_, AppState>, id: String, kind: String, val
 
 /// Opens what a tile / library game of an addon points at after the user pressed it: a page, or a program (only with `launch.exe`). A game of
 /// the library is not started here: the UI starts it like the user's own press on that game.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn addons_launch(state: State<'_, AppState>, id: String, launch: Value, confirm: Option<bool>) -> Result<(), String> {
     let l = state.addons.check_launch(&id, &launch).map_err(to_str)?;
     match l {

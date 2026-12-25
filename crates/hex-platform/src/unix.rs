@@ -23,10 +23,12 @@ pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<(
 
 /// Gives a link to the system's opener and stays long enough to hear that no program takes such links: `open` and `xdg-open` say so
 /// within moments. `no_program`: the exit codes that mean it; others are ignored, for some desktops pass on whatever the program returned.
+/// A web page does not wait: there is no launcher to miss, and `xdg-open` stays for as long as a browser it had to start.
 pub(crate) fn open_link(opener: &str, uri: &str, no_program: &[i32]) -> Result<()> {
     const LISTEN: Duration = Duration::from_millis(700);
     let mut child = host_command(opener).arg(uri).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
-    let end = Instant::now() + LISTEN;
+    let web = uri.split_once(':').is_some_and(|s| s.0.eq_ignore_ascii_case("https") || s.0.eq_ignore_ascii_case("http"));
+    let end = Instant::now() + if web { Duration::ZERO } else { LISTEN };
     while Instant::now() < end {
         if let Some(st) = child.try_wait()? {
             return match st.code() {
@@ -239,6 +241,9 @@ mod tests {
         assert!(e.contains("launcher") && e.contains("not installed") && e.contains("heroic"), "the page knows these words (actions.js): {e}");
         assert!(open_link(&opener("odd", "exit 77"), "heroic://x", &[3, 4]).is_ok());
         assert!(open_link(&opener("slow", "sleep 2; exit 3"), "heroic://x", &[3, 4]).is_ok());
+        let started = Instant::now();
+        assert!(open_link(&opener("browser", "sleep 2; exit 3"), "https://example.org", &[3, 4]).is_ok());
+        assert!(started.elapsed() < Duration::from_millis(600), "pages are opened from the main thread too");
         assert!(open_link("/nowhere/opener", "heroic://x", &[1]).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

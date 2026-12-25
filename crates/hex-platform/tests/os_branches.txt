@@ -17,7 +17,7 @@ hex-app/src/storage.rs 1 a Windows path without its long prefix is the real one
 hex-app/src/sysmod.rs 3 tray click habits
 hex-app/src/vibepollo.rs 16 the streaming hosts and their files differ per system
 hex-app/src/webcrash.rs 8 each web engine tells in its own way that it stopped, tied to a Tauri window; the box is a task dialog on Windows
-hex-app/src/webprofile.rs 5 how each web engine keeps and drops a session, tied to a Tauri window
+hex-app/src/webprofile.rs 6 how each web engine keeps and drops a session, tied to a Tauri window
 hex-app/src/webview_block.rs 3 WebView2 exists on Windows only
 hex-app/src/webview_policy.rs 4 WebView2 exists on Windows only
 hex-app/src/webview_rt.rs 9 WebView2 exists on Windows only
