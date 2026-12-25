@@ -82,7 +82,6 @@ mod tests {
         "addons_dev_note",
         "addons_provider_ok",
         "cancel_sign_in",
-        "friends_count",
         "friends_xbox_cancel",
         "haptic",
         "launch_give_up",
