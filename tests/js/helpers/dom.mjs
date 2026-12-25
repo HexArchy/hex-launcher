@@ -46,6 +46,6 @@ Object.assign(globalThis, {
   location: { hash: '', search: '', href: 'http://localhost/' },
   localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
   matchMedia: () => ({ matches: false, addEventListener() {} }),
-  requestAnimationFrame: (f) => setTimeout(f, 0), cancelAnimationFrame: clearTimeout,
+  requestAnimationFrame: (f) => setTimeout(() => f(performance.now()), 0), cancelAnimationFrame: clearTimeout,
 });
 globalThis.window = Object.assign(globalThis, { addEventListener() {}, removeEventListener() {}, innerWidth: 1920, innerHeight: 1080 });
