@@ -8,7 +8,7 @@ const { setInterval: every } = globalThis; globalThis.setInterval = (...a) => ev
 const words = (await import('../../crates/hex-app/ui/js/i18n.js')).dlwake;
 const { state } = await import('../../crates/hex-app/ui/js/state.js');
 const { setupRow, lacksLauncher, askLauncher } = await import('../../crates/hex-app/ui/js/getlauncher.js');
-const { topDownloads, describe, setSetupRow, retryAction, launcherOf } = await import('../../crates/hex-app/ui/js/downloads.js');
+const { topDownloads, describe, progressText, setSetupRow, retryAction, launcherOf } = await import('../../crates/hex-app/ui/js/downloads.js');
 
 const rust = fs.readFileSync(new URL('../../crates/hex-downloads/src/clients/service.rs', import.meta.url), 'utf8');
 const names = (e) => [...rust.split(`pub enum ${e} {`)[1].split('\n}')[0].matchAll(/^\s{4}([A-Z]\w+),/gm)].map((m) => m[1][0].toLowerCase() + m[1].slice(1));
@@ -25,8 +25,10 @@ test('every phase and every issue has words', () => {
 test('the setup is a row of the downloads and counts in the top bar while it needs time or an answer', () => {
   setSetupRow(setupRow);
   const at = (phase, issue = null) => { state.launcherSetup = { source: 'epic', app: 'Epic Games Launcher', phase, issue, bytesDone: 63 * 1024 ** 2, bytesTotal: 252 * 1024 ** 2, startedAt: 1, finishedAt: null }; return setupRow(); };
-  assert.ok(describe(at('downloading')).includes('252'));
+  assert.match(describe(at('downloading')), /63 из 252/);
+  assert.equal(progressText(at('downloading')), '25%');
   assert.equal(topDownloads().part, 0.25);
+  assert.equal(progressText(at('checking')), '');
   at('ready'); assert.equal(topDownloads().n, 1);
   assert.equal(at('failed', 'signature').state, 'failed');
   assert.equal(topDownloads().n, 0);
@@ -40,6 +42,22 @@ test('a failure leads with what helps, and a wrong signature never with "again"'
   assert.notEqual(of('space'), of('network'));
   assert.equal(of('address'), 'Официальная страница');
   assert.equal(of('signature'), '');
+  state.launcherSetup = null;
+});
+
+test('the row of a failed setup does what it says; its menu has the rest', async () => {
+  const { api } = await import('../../crates/hex-app/ui/js/ipc.js');
+  const { isMenuOpen } = await import('../../crates/hex-app/ui/js/parts/menu.js');
+  const asked = [], was = api.launcherSetupStart;
+  api.launcherSetupStart = async (s) => { asked.push(s); };
+  const at = (issue) => { state.launcherSetup = { source: 'epic', app: 'Epic Games Launcher', phase: 'failed', issue, bytesDone: 0, bytesTotal: 1, startedAt: 1, finishedAt: 2 }; return retryAction(setupRow()); };
+  const again = at('network');
+  again.run();
+  assert.deepEqual([asked, isMenuOpen()], [['epic'], false]);
+  assert.ok(again.more && !again.page);
+  assert.ok(at('space').page, 'opens Disk space: the arrow of a page');
+  assert.ok(at('signature').opens && !at('signature').more);
+  api.launcherSetupStart = was;
   state.launcherSetup = null;
 });
 

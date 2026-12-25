@@ -2,7 +2,7 @@
 // focus stays while the numbers move. Enter opens the actions the store really supports, and so does the menu key; on a failed row Enter does the one that helps.
 import { h, ico } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
-import { state, set, subscribe, gameById, pageFromOverlay, takeOverlayAt } from '../state.js';
+import { state, set, subscribe, gameById, pageFromOverlay, screenFromOverlay, takeOverlayAt } from '../state.js';
 import { t } from '../i18n.js';
 import { sourceApp } from '../util.js';
 import { createRows } from '../parts/rows.js';
@@ -37,7 +37,7 @@ export function mountDownloads(root) {
     const r = { key, kind: 'action', lead: d.store ? 'addon' : d.source, label: d.title, desc: describe(d), ...picture(d) };
     const asks = !d.store && state.prompts.find((p) => p.source === d.source && (p.id === d.id || (!p.id && d.wait === 'yourAnswer')));
     if (asks) return { ...r, desc: promptTitle(asks.kind, asks.source), value: showLabel(asks), run: () => showPrompt(asks) };
-    if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, value: a.label, chev: !a.label, opens: a.opens, run: () => a.run(rl.el(key)), more: a.more && (() => a.more(rl.el(key))) } : r; }
+    if (d.state === 'failed') { const a = retryAction(d); return a ? { ...r, ...(a.page ? { kind: 'nav' } : {}), value: a.label, chev: !a.label, opens: a.opens, run: () => a.run(rl.el(key)), more: a.more && (() => a.more(rl.el(key))) } : r; }
     if (d.state === 'done' && d.own) return { ...r, value: d.own.open.label, run: d.own.open.run };
     // finished: the game is there, its page is the next step
     const g = d.state === 'done' && gameById(d.id);
@@ -76,7 +76,7 @@ export function mountDownloads(root) {
     const reading = state.dlRead === 'wait';
     if (lost) return { title: t('dl.lost'), hint: t('dl.lostHint'), acts: [{ label: t(reading ? 'store.loading' : 'cat.retry'), run: retry }] };
     if (reading) return { title: t('store.loading'), wait: true };
-    return { title: t('dl.none'), hint: t('dl.noneHint'), acts: [{ label: t('stats.openGames'), run: () => set({ overlay: null, screen: 'library', segment: 'all' }) }] };   // what is installed already needs no download
+    return { title: t('dl.none'), hint: t('dl.noneHint'), acts: [{ label: t('fs.library'), run: () => screenFromOverlay({ screen: 'library', segment: 'all' }, null) }] };   // what is installed already needs no download
   }
   function render(animate = false) {
     const out = rows();

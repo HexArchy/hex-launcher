@@ -40,9 +40,9 @@ export function mountStorage(root) {
   const title = h('h1', { class: 'st-title' }, t('dsk.title'));
   // the last row under the drives: what Hex itself keeps and can fetch again
   const temp = h('button', { class: 'dsk-drive dsk-temp ringable', type: 'button', 'aria-haspopup': 'menu', onclick: () => tempMenu(), onpointerenter: () => focus('drives', els.drives.length - 1, false) });
-  const driveList = h('div', { class: 'dsk-drives' });
+  const driveList = h('div', { class: 'dsk-drives', 'data-own-scroll': '' });
   const head = h('h2', { class: 'dsk-h' });
-  const gameList = h('div', { class: 'dsk-games' });
+  const gameList = h('div', { class: 'dsk-games', 'data-own-scroll': '' });
   const body = h('div', { class: 'dsk-body' }, driveList, h('div', { class: 'dsk-right' }, head, gameList));
   root.append(backBtn, title, body);
   softTop(driveList); softTop(gameList);
@@ -154,14 +154,19 @@ export function mountStorage(root) {
 
   const bar = (parts) => h('span', { class: 'dsk-bar', 'aria-hidden': 'true' }, parts.map(([cls, v]) => h('i', { class: cls, style: `width:${Math.max(v > 0 ? 0.6 : 0, v * 100).toFixed(2)}%` })));
 
+  /** The sign of a row that opens a menu. */
+  const choice = () => h('span', { class: 'dsk-go', 'aria-hidden': 'true' }, ico('chevron'));
+
   function driveCard(d, i) {
-    const used = d.total - d.free, tight = isTight(d);
+    const used = d.total - d.free, tight = isTight(d), other = used - d.games;
+    // what is not a game has its number once every game here is measured: until then it would shrink with each of them
+    const rest = data.games.some((g) => g.drive === d.id && g.pending) ? h('span', null, t('dsk.total', { s: fmtSize(d.total) })) : h('span', { class: 'o' }, t('dsk.other', { s: other > 0 ? fmtSize(other) : '0' }));
     const name = [h('b', null, d.name === '/' ? t('dsk.system') : d.name), d.label && d.label !== d.name ? h('span', null, d.label) : null];
     const el = h('button', { class: 'dsk-drive ringable' + (only === d.id ? ' active' : ''), type: 'button', 'aria-pressed': String(only === d.id), onclick: () => pickDrive(d.id), onpointerenter: () => focus('drives', i, false) },
       h('span', { class: 'dsk-top' }, h('span', { class: 'dsk-name' }, name), h('span', { class: 'dsk-free' + (tight ? ' tight' : '') }, d.ready ? t('dsk.free', { s: fmtSize(d.free) }) : t(d.kind === 'network' ? 'dsk.noAnswer' : 'dsk.offline'))),
-      d.ready ? bar([['g', d.games / d.total], ['o', (used - d.games) / d.total]]) : null,
+      d.ready ? bar([['g', d.games / d.total], ['o', other / d.total]]) : null,
       h('span', { class: 'dsk-sub' }, d.ready
-        ? [h('span', { class: 'g' }, t('dsk.games', { s: d.games ? fmtSize(d.games) : '0' })), h('span', null, t('dsk.total', { s: fmtSize(d.total) }))]
+        ? [h('span', { class: 'g' }, t('dsk.games', { s: d.games ? fmtSize(d.games) : '0' })), rest]
         : t('set.l.games', { n: d.count, w: plural('u.game', d.count) })));
     return el;
   }
@@ -186,7 +191,7 @@ export function mountStorage(root) {
     return h('button', { class: 'dsk-game ringable' + (isStale(g) ? ' dsk-old' : ''), type: 'button', 'aria-label': nameOf(g), onclick: (e) => { focus('games', i, false); gameMenu(g, e.currentTarget); }, onpointerenter: () => focus('games', i, false) },
       gameIcon(gameById(g.id), g.id), h('span', { class: 'dsk-gn' }, g.title),
       h('span', { class: 'dsk-gs' }, sizeText(g) || (g.pending && busy() ? t('dsk.counting') : '—')),
-      h('span', { class: 'dsk-gi' }, lineOf(g)));
+      h('span', { class: 'dsk-gi' }, lineOf(g)), choice());
   }
   /** A move goes on: only the lines of the games it is about change. */
   let moving = '';
@@ -197,7 +202,7 @@ export function mountStorage(root) {
     shown.forEach((g, i) => { const el = els.games[i], line = el && el.querySelector('.dsk-gi'); if (line) { line.replaceChildren(...lineOf(g)); el.setAttribute('aria-label', nameOf(g)); } });
   }
 
-  const renderTemp = () => temp.replaceChildren(h('span', { class: 'dsk-top' }, h('span', { class: 'dsk-name' }, h('span', null, t('dsk.temp'))), h('span', { class: 'dsk-free' }, cache ? tempSize(cache.storeBytes + cache.artBytes) : '')));
+  const renderTemp = () => temp.replaceChildren(h('span', { class: 'dsk-top' }, h('span', { class: 'dsk-name' }, h('span', null, t('dsk.temp'))), h('span', { class: 'dsk-free' }, cache ? tempSize(cache.storeBytes + cache.artBytes) : ''), choice()));
 
   function render(animate = false) {
     title.textContent = t('dsk.title');

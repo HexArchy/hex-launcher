@@ -158,7 +158,7 @@ function stateText(d) {
 }
 
 /** "31 of 105 GB": the unit once when both have the same. */
-function partOf(d) {
+export function partOf(d) {
   const a = fmtSize(d.bytesDone), b = fmtSize(d.bytesTotal), unit = / \S+$/.exec(b)?.[0];
   return t(d.estimated ? 'dl.ofAbout' : 'dl.of', { a: unit && a.endsWith(unit) ? a.slice(0, -unit.length) : a, b });
 }
@@ -180,8 +180,9 @@ export function describe(d) {
 }
 /** How far it is, at the right of the row: the time that is left, else the part that is done, else nothing. */
 export function progressText(d) {
-  if (d.own || !['downloading', 'paused'].includes(d.state)) return '';
-  return d.state === 'downloading' && d.etaSecs != null ? t('dl.left', { t: fmtDur(d.etaSecs) }) : percentOf(d);
+  if (d.own) return d.own.sized ? percentOf(d) : '';
+  if (!['downloading', 'paused'].includes(d.state)) return '';
+  return d.state === 'downloading' && d.etaSecs != null ? t('upn.left', { t: fmtDur(d.etaSecs) }) : percentOf(d);
 }
 
 const plain = (e) => (typeof e === 'string' && /^[a-zA-Z]+$/.test(e) ? e : 'storeError');
@@ -213,12 +214,12 @@ const label = (d, a) => {
 /** Disk space with the drive that is too small chosen; Back returns to where it was asked, to the row `at`. */
 const makeRoom = (drive, at = null) => import('./views/storage.js').then((m) => m.openStorage(state.overlay, null, { drive, at })).catch((e) => console.error(e));
 
-/** What the main button of a failed row does: the same again, or what has to come first. Then `more` has the same again. */
+/** What the main button of a failed row does: the same again, or what has to come first. Then `more` has the same again. `page`: it opens a page of Hex. */
 export function retryAction(d) {
-  if (d.own) return { label: d.own.first, run: d.own.menu, opens: true };
+  if (d.own) return d.own.first ? { label: d.own.first, run: d.own.go, more: d.own.menu, page: d.own.page } : { label: '', run: d.own.menu, opens: true };
   const again = { label: t('dl.retry'), run: () => send(d, { install: 'install', update: 'update', move: 'move' }[d.kind], d.store ? null : d.folder) };
   const more = (el) => openMenu(el, [again], { title: d.title, align: 'right' });
-  if (d.issue === 'noSpace') return { label: t('dsk.makeRoom'), run: () => makeRoom(d.drive, d.id), ...(d.store && !d.retry ? {} : { more }) };   // the same again fails until something is gone
+  if (d.issue === 'noSpace') return { label: t('dsk.makeRoom'), page: true, run: () => makeRoom(d.drive, d.id), ...(d.store && !d.retry ? {} : { more }) };   // the same again fails until something is gone
   if (d.store) return d.retry ? again : null;
   if (d.issue === 'signIn') return { label: t('acc.reLogin'), run: () => import('./actions.js').then((m) => m.accountSignIn(d.source)), more };
   if (hasWindow(d.source) && ['unknownFormat', 'clientMissing', 'storeError', 'notAvailable'].includes(d.issue)) return { label: t('dl.a.openClient', { app: sourceApp(d.source) }), run: () => send(d, 'openClient'), more };

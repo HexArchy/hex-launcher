@@ -8,7 +8,7 @@ import { openMenu, isMenuOpen } from './parts/menu.js';
 import { isAskOpen } from './parts/ask.js';
 import { isPromptOpen } from './parts/prompt.js';
 import { toast } from './parts/toast.js';
-import { setSetupRow, reloadStores, openDownloads, playButton } from './downloads.js';
+import { setSetupRow, reloadStores, openDownloads, playButton, partOf } from './downloads.js';
 
 /** A smaller setup only fetches the real one: its size says nothing. */
 const REAL = 20 * 1024 * 1024;
@@ -138,16 +138,16 @@ function onPlay(v) {
   const part = v.phase === 'downloading' && v.bytesTotal >= REAL ? Math.min(99, Math.floor(v.bytesDone / v.bytesTotal * 100)) : null;
   return { label: part == null ? t('gl.playWait') : t('gl.playPart', { p: part }), run: () => openDownloads('launcher:' + v.source) };
 }
-/** The setup as a row of the downloads (`DownloadItem`); `own`: its words and its menu come from here, `forGame`: who waits for it. */
+/** The setup as a row of the downloads (`DownloadItem`); `own`: its words and its menu come from here, `forGame`: who waits for it. `first` and `go`: what helps after a failure, on the row itself. */
 export function setupRow() {
   const v = state.launcherSetup;
   if (!v) return null;
   const load = v.phase === 'downloading' && v.bytesTotal >= REAL;
-  const text = v.issue ? issueText(v) : [progress(v).slice(v.app.length + 2), load && t('dl.of', { a: fmtSize(v.bytesDone), b: fmtSize(v.bytesTotal) })].filter(Boolean).join('  ·  ');
+  const text = v.issue ? issueText(v) : [progress(v).slice(v.app.length + 2), load && partOf(v)].filter(Boolean).join('  ·  ');
   return { id: 'launcher:' + v.source, source: v.source, title: v.app, kind: 'launcher', state: STATE[v.phase], bytesDone: v.bytesDone, bytesTotal: v.phase === 'downloading' ? v.bytesTotal : null,
     actions: v.phase === 'done' ? [] : ['menu'], startedAt: v.startedAt, finishedAt: v.finishedAt,
     forGame: want && want.source === v.source ? want.id : null,
-    own: { text, open: { label: t('launch.openApp', { app: v.app }), run: async () => (await actions()).openLauncher(v.source) }, play: onPlay(v), first: v.issue && v.issue !== 'signature' ? ownActions(v)[0].label : '', menu: (el) => (v.issue ? trouble(v, el) : openMenu(el, ownActions(v), { title: v.app })) } };
+    own: { text, sized: load, open: { label: t('launch.openApp', { app: v.app }), run: async () => (await actions()).openLauncher(v.source) }, play: onPlay(v), first: v.issue && v.issue !== 'signature' ? ownActions(v)[0].label : '', go: () => ownActions(v)[0].run(), page: v.issue === 'space', menu: (el) => (v.issue ? trouble(v, el) : openMenu(el, ownActions(v), { title: v.app })) } };
 }
 
 /** What Hex can do for a store without its launcher (`launcher_setup_info`): `null` while it is asked, `false`: nothing on this system. */
