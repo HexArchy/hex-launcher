@@ -2,6 +2,7 @@
 //! `hex.*` call passes through ([`AddonHost::call`]).
 
 use crate::content::{self, Item, ItemRules, Launch, NoLaunch, Policy};
+use crate::explain::{self, List};
 use crate::manifest::{ext_of, is_image_path, safe_rel_path, Contributes, Manifest, Text};
 use crate::net;
 use crate::package;
@@ -125,6 +126,8 @@ pub(crate) struct Inner {
     pub(crate) addons: BTreeMap<String, Manifest>,
     pub(crate) state: StateFile,
     pub(crate) logs: crate::logs::Logs,
+    /// `<addon>/<what was asked>` -> the notes last written about it: a store asked once a second must not fill the log
+    pub(crate) explained: HashMap<String, Vec<String>>,
     /// what the files of a linked folder looked like at the last reload
     pub(crate) dev_sigs: HashMap<String, u64>,
     /// folders in the addons folder that are not a usable addon, with the reason
@@ -200,6 +203,8 @@ pub struct AddonInfo {
     pub description: Text,
     pub icon: Option<String>,
     pub has_entry: bool,
+    /// The name of the script, for messages about a line of it.
+    pub entry: Option<String>,
     /// Folders the user picked for this addon's programs.
     pub exe_roots: Vec<String>,
     /// Built-in integrations this addon can replace (`overrides` in the manifest).
@@ -312,41 +317,23 @@ fn keep_damaged(root: &Path, file: &Path) -> String {
     }
 }
 
-/// `state.json` -> `state.json.tmp` (written and flushed) -> old file copied to `state.json.bak` -> tmp renamed over `state.json`.
+/// The old file is copied to `state.json.bak`, the new one written beside it and moved over it ([`crate::storage::write_whole`]).
 /// A crash or a full disk leaves either the old or the new file, never half of one.
 fn write_state(root: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
     let file = root.join(STATE_FILE);
-    let tmp = root.join(format!("{STATE_FILE}.tmp"));
     let bak = root.join(format!("{STATE_FILE}.bak"));
-    {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-    }
     // only a file that parses is worth keeping as the backup: a damaged current file must not overwrite a good .bak
     if std::fs::read_to_string(&file).is_ok_and(|s| serde_json::from_str::<StateFile>(&s).is_ok()) {
         let _ = std::fs::copy(&file, &bak);
     }
-    std::fs::rename(&tmp, &file).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
+    crate::storage::write_whole(&file, text.as_bytes())
 }
 
 fn load_state(root: &Path, warnings: &mut Vec<Warning>) -> StateFile {
     let file = root.join(STATE_FILE);
     let bak = root.join(format!("{STATE_FILE}.bak"));
     let parse = |p: &Path| -> Result<StateFile, String> {
-        // a virus scanner or a backup may hold the file for a moment: that is not damage
-        let mut read = std::fs::read(p);
-        for _ in 0..5 {
-            if read.as_ref().is_ok() || read.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            read = std::fs::read(p);
-        }
-        let s = String::from_utf8(read.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let s = String::from_utf8(crate::storage::read_patient(p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         serde_json::from_str::<StateFile>(s.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())
     };
     match std::fs::metadata(&file) {
@@ -405,6 +392,7 @@ impl AddonHost {
                 addons: BTreeMap::new(),
                 state,
                 logs: Default::default(),
+                explained: HashMap::new(),
                 dev_sigs: HashMap::new(),
                 broken: Vec::new(),
                 storages: HashMap::new(),
@@ -581,6 +569,7 @@ impl AddonHost {
             description: m.description.clone(),
             icon: m.icon.clone(),
             has_entry: m.entry.is_some(),
+            entry: m.entry.clone(),
             exe_roots: st.exe_roots.clone(),
             overrides: m.overrides.clone(),
             enabled: st.enabled,
@@ -704,7 +693,7 @@ impl AddonHost {
         Self::forget_running(g, id);
         Self::prune_overrides(g, None);
         Self::drop_theme_of(g, id);
-        for end in ["json", "json.corrupt", "json.prev"] {
+        for end in ["json", "json.bak", "json.corrupt", "json.prev"] {
             let _ = std::fs::remove_file(self.root.join(".data").join(format!("{id}.{end}")));
         }
     }
@@ -928,13 +917,18 @@ impl AddonHost {
 
     /// Tiles (`"tiles"`) or library games (`"games"`) returned by an addon handler, reduced to safe data.
     pub fn sanitize(&self, id: &str, kind: &str, value: &Value) -> Result<Vec<Item>, ApiError> {
+        match kind {
+            "tiles" => self.explained(id, "home.section", |a| explain::list(List::Tiles, value, a)),
+            "games" => self.explained(id, "library.games", |a| explain::list(List::Games, value, a)),
+            _ => {}
+        }
         let g = self.lock();
         let granted = Self::on_and_granted(&g, id)?;
         let policy = Self::policy(&g, id);
         let rules = |require_launch: bool, allow_game: bool, max: usize| ItemRules { require_launch, policy: &policy, allow_game, max };
         match kind {
             "tiles" if granted.contains(&Permission::HomeSections) => {
-                Ok(content::sanitize_items(value, rules(false, granted.contains(&Permission::GamesRead), 30)))
+                Ok(content::sanitize_items(value, rules(false, granted.contains(&Permission::GamesRead), content::MAX_TILES)))
             }
             "games" if granted.contains(&Permission::LibrarySource) => Ok(content::sanitize_items(value, rules(true, false, 500))),
             "tiles" | "games" => Err(ApiError::new("denied", "permission not granted")),
@@ -1080,7 +1074,7 @@ impl AddonHost {
         };
         let mut net_rules: Vec<String> = Vec::new();
         if !g.limits.entry(id.to_string()).or_default().allow(method, now_ms) {
-            return Err(ApiError::new("rate_limited", "too many calls, slow down"));
+            return Err(ApiError::new("rate_limited", format!("too many calls of hex.{method}: {}", crate::ratelimit::limit_of(method))));
         }
         match &need {
             Need::Nothing => {}
@@ -1396,6 +1390,12 @@ impl AddonHost {
             return Err(ApiError::new("denied", "this addon does not answer for that integration"));
         }
         let policy = Self::policy(&self.lock(), addon);
+        self.explained(addon, &format!("provider.{cap}"), |a| match cap {
+            "library" => explain::list(List::ProviderGames, value, a),
+            "storeData" => explain::list(List::Offers, value, a),
+            "launch" => explain::no_launch(value.get("launch").unwrap_or(&Value::Null), a.policy).into_iter().collect(),
+            _ => explain::art(value, a),
+        });
         match Capability::parse(cap) {
             Some(Capability::Library) => Ok(to_json(&providers::sanitize_games(value, &policy))),
             Some(Capability::Launch) => providers::sanitize_launch_answer(value, &policy).map(|l| to_json(&l)).map_err(Self::no_launch),
@@ -1411,6 +1411,21 @@ impl AddonHost {
     /// `"action"` ([`content::Answer`]): each needs its own permission, and the
     /// answer is reduced to safe data here, never in the page.
     pub fn sanitize_rich(&self, id: &str, kind: &str, value: &Value) -> Result<Value, ApiError> {
+        let asked = match kind {
+            "panel" => "game.panel",
+            "store" => "store.data",
+            "metadata" => "metadata.get",
+            "hook" => "launch hook",
+            "command" => "command.run",
+            _ => "the answer to a press",
+        };
+        self.explained(id, asked, |a| match kind {
+            "panel" => explain::panel(value, a),
+            "store" => explain::list(List::Offers, value, a),
+            "metadata" => explain::metadata(value, a),
+            "hook" => explain::hook(value),
+            _ => explain::answer(value, a.policy, a.games_read),
+        });
         let g = self.lock();
         let granted = Self::on_and_granted(&g, id)?;
         let need = |p: Permission| if granted.contains(&p) { Ok(()) } else { Err(ApiError::new("denied", "permission not granted")) };
@@ -2018,7 +2033,7 @@ mod tests {
         let id = full(&e);
         enable(&e, id);
         assert!(state_path(&e).is_file());
-        assert!(!e.host.root().join("state.json.tmp").exists(), "no temp file is left behind");
+        assert!(!e.host.root().join("state.tmp").exists(), "no temp file is left behind");
         // a second write keeps the previous good file as .bak
         e.host.set_permission(id, "storage", false).unwrap();
         let bak = e.host.root().join("state.json.bak");

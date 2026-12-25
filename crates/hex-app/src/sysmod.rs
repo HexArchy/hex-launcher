@@ -582,10 +582,12 @@ pub struct CacheInfo {
 }
 
 fn cache_info_now(state: &AppState) -> CmdResult<CacheInfo> {
-    let st = state.store.lock().map_err(err)?;
-    let art_bytes: u64 = st.art_cache_files().iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).sum();
-    let root = st.paths().root.clone();
-    drop(st);
+    let (files, root) = {
+        let st = state.store.lock().map_err(err)?;
+        (st.art_cache_files(), st.paths().root.clone())
+    };
+    // thousands of files: looked at without the lock
+    let art_bytes: u64 = files.iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).sum();
     Ok(CacheInfo { store_bytes: store_cache_size(&root), art_bytes: art_bytes + crate::media::thumbs_size(&root) })
 }
 

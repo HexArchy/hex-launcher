@@ -1,0 +1,6 @@
+{
+  "many": "News of {n} games",
+  "none": "Nothing new",
+  "offline": "Steam does not answer right now",
+  "notSteam": "Only games from Steam have news here"
+}

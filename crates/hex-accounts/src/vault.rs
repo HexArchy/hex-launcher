@@ -167,19 +167,11 @@ impl Vault {
 }
 
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    use std::io::Write;
     let io = |e: std::io::Error| AccError::Io(e.kind().to_string());
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d).map_err(io)?;
     }
-    let tmp = path.with_extension("tmp");
-    // never through a link that somebody left under this name in a shared folder
-    let _ = std::fs::remove_file(&tmp);
-    let mut f = std::fs::File::create_new(&tmp).map_err(io)?;
-    f.write_all(bytes).map_err(io)?;
-    f.sync_all().map_err(io)?;
-    drop(f);
-    std::fs::rename(&tmp, path).map_err(io)
+    hex_platform::files::replace(path, bytes).map_err(io)
 }
 
 #[cfg(test)]

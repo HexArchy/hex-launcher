@@ -265,7 +265,7 @@ fn wishlist_history_drop_badge_and_hero() {
     let again = s.refresh_all(&nothing()).unwrap();
     assert!(again.drops.is_empty() && again.new_free.is_empty() && !again.badge);
     // removing the game removes its history
-    s.wishlist_remove("steam:1245620");
+    s.wishlist_remove("steam:1245620").unwrap();
     assert!(s.store_home(&nothing(), false).wishlist.is_empty());
     let _ = std::fs::remove_dir_all(d);
 }
@@ -281,6 +281,31 @@ fn wishlist_survives_a_restart() {
     assert_eq!(s2.settings().region, "KZ");
     assert!(!s2.settings().hide_risky_sellers);
     assert_eq!(s2.store_home(&nothing(), false).wishlist.len(), 1);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// The heart must not stay red over something that is gone after the next start.
+#[test]
+fn a_wish_that_cannot_be_saved_is_said_and_not_shown() {
+    let (s, d) = svc("nosave", net());
+    let file = d.join("shop").join("wishlist.json");
+    s.wishlist_add("steam:1245620", "ELDEN RING", &nothing()).unwrap();
+    // a folder in its place: nothing can be written there
+    let text = std::fs::read(&file).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    assert!(s.wishlist_add("steam:7", "Seven", &nothing()).is_err());
+    assert!(s.wishlist_remove("steam:1245620").is_err() && s.set_ignored("steam:9", true).is_err() && s.set_target("steam:1245620", Some(5)).is_err());
+    assert_eq!(s.store_home(&nothing(), false).wishlist.len(), 1);
+    assert!(s.ignored().is_empty());
+    // a start while the file cannot be read: the list is there again as soon as it can
+    let s = ShopService::with_http(&Paths::new(&d), net());
+    assert!(s.wishlist_add("steam:7", "Seven", &nothing()).is_err());
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::write(&file, text).unwrap();
+    s.wishlist_add("steam:7", "Seven", &nothing()).unwrap();
+    let s = ShopService::with_http(&Paths::new(&d), net());
+    assert_eq!(s.store_home(&nothing(), false).wishlist.len(), 2);
     let _ = std::fs::remove_dir_all(d);
 }
 

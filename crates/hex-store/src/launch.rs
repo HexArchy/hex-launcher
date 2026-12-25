@@ -22,7 +22,7 @@ use crate::store::{now_unix, SharedStore};
 use hex_core::{Game, GameRunState, GameStateEvent, LaunchCmd, LibraryPayload, Session};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -127,7 +127,13 @@ impl Active {
 
 /// "Is this run really over?", asked from outside while its tracker still waits (see [`LaunchService::end_now`]).
 #[derive(Default)]
-struct Ask(AtomicU8);
+struct Ask {
+    state: AtomicU8,
+    /// Which start this is, so that whoever repeats it for a busy client can tell it from the next one.
+    no: u64,
+    /// The user does not wait for the game any more. If it still comes, it is followed as ever.
+    given_up: AtomicBool,
+}
 
 impl Ask {
     const NONE: u8 = 0;
@@ -136,12 +142,34 @@ impl Ask {
     const OVER: u8 = 3;
 
     fn is(&self, s: u8) -> bool {
-        self.0.load(Ordering::SeqCst) == s
+        self.state.load(Ordering::SeqCst) == s
+    }
+
+    fn is_given_up(&self) -> bool {
+        self.given_up.load(Ordering::SeqCst)
     }
 
     /// A run that is over stays over.
     fn turn(&self, from: u8, to: u8) {
-        let _ = self.0.compare_exchange(from, to, Ordering::SeqCst, Ordering::SeqCst);
+        let _ = self.state.compare_exchange(from, to, Ordering::SeqCst, Ordering::SeqCst);
+    }
+}
+
+/// Ends the pauses of the trackers: Hex closes, a game is no longer followed, or somebody asks for a look. A game runs for hours beside
+/// them, so nobody wakes up only to ask whether one of these has happened.
+#[derive(Default)]
+struct Bell(Mutex<()>, Condvar);
+
+impl Bell {
+    /// After the flag that a pause looks at was set.
+    fn ring(&self) {
+        drop(lock(&self.0));
+        self.1.notify_all();
+    }
+
+    /// Until the end of `d`, or `over`, which is asked under the lock: whoever sets its flag rings after that.
+    fn pause(&self, d: Duration, over: impl Fn() -> bool) {
+        let _ = self.1.wait_timeout_while(lock(&self.0), d, |()| !over());
     }
 }
 
@@ -164,6 +192,7 @@ pub struct LaunchService {
     /// Processes still in a game's folder when its run was over: no new run of it.
     left: Arc<Mutex<HashSet<u32>>>,
     shutdown: Arc<AtomicBool>,
+    bell: Arc<Bell>,
     /// Tracker threads, joined by `shutdown_and_wait`.
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
@@ -186,6 +215,7 @@ impl LaunchService {
             outside: Mutex::default(),
             left: Arc::default(),
             shutdown: Arc::default(),
+            bell: Arc::default(),
             threads: Mutex::default(),
         }
     }
@@ -198,7 +228,7 @@ impl LaunchService {
     /// [`Self::play`]. `also`: install folders of the same game from other stores. A game of one store may start through another
     /// client (Epic and Steam copies of EA games), which then runs the copy it has installed itself.
     pub fn play_with(&self, game: &Game, cmd: &LaunchCmd, also: &[PathBuf]) -> Result<(), LaunchError> {
-        self.start(&game.id, cmd, Matcher::for_game(game, cmd).with_others(also), None)
+        self.start(&game.id, cmd, Matcher::for_game(game, cmd).with_others(also).with_java(game, &*self.procs), None)
     }
 
     /// Plays a game of another PC: `cmd` starts a program that shows it here, and the game is "running" while that program is.
@@ -245,6 +275,7 @@ impl LaunchService {
     /// Ends the watching of every game that was started elsewhere. What was played so far is recorded.
     pub fn release_outside(&self) {
         lock(&self.outside).values().for_each(|stop| stop.store(true, Ordering::SeqCst));
+        self.bell.ring();
     }
 
     /// The running programs that belong to no game Hex follows, now or until a moment ago.
@@ -263,6 +294,10 @@ impl LaunchService {
             return Err(LaunchError::Start("the launcher is closing".into()));
         }
         if !self.active.begin(id) {
+            // pressed again although the last start could not be ended: the user waits for that one once more
+            if let Some(a) = lock(&self.asks).get(id) {
+                a.given_up.store(false, Ordering::SeqCst);
+            }
             return Err(LaunchError::AlreadyRunning(id.to_string()));
         }
         if through.is_some() {
@@ -294,7 +329,8 @@ impl LaunchService {
         let outside = stop.is_some();
         lock(&self.pres).insert(id.to_string(), pres.clone());
         lock(&self.matchers).insert(id.to_string(), matcher.clone());
-        let ask = Arc::new(Ask::default());
+        static STARTS: AtomicU64 = AtomicU64::new(1);
+        let ask = Arc::new(Ask { no: STARTS.fetch_add(1, Ordering::SeqCst), ..Ask::default() });
         lock(&self.asks).insert(id.to_string(), ask.clone());
         let job = Job {
             id: id.to_string(),
@@ -312,6 +348,7 @@ impl LaunchService {
             all_pres: self.pres.clone(),
             asks: self.asks.clone(),
             shutdown: self.shutdown.clone(),
+            bell: self.bell.clone(),
         };
         let spawned = std::thread::Builder::new().name(format!("hex-track-{id}")).spawn(move || job.run());
         let spawned = spawned.map(|h| {
@@ -331,6 +368,7 @@ impl LaunchService {
     /// Refuses new `play` calls from now on. Returns false when a tracker did not finish in time.
     pub fn shutdown_and_wait(&self, max: Duration) -> bool {
         self.shutdown.store(true, Ordering::SeqCst);
+        self.bell.ring();
         let end = Instant::now() + max;
         loop {
             let mut t = lock(&self.threads);
@@ -424,17 +462,19 @@ impl LaunchService {
     /// Play was pressed while the tracker still waits whether the game only starts itself again. It looks at the processes at once, and
     /// when the game ran and none of it is left, that run ends now, with everything an end brings (the session, the word to everybody),
     /// which is over when this returns. True also when it had ended already. False: it goes on as if nobody had asked.
+    /// A start the user gave up ([`Self::give_up`]) whose game never came ends too, so that the store can be asked again.
     pub fn end_now(&self, game_id: &str) -> bool {
         if !self.is_active(game_id) {
             self.active.wait_told(game_id);
             return !self.is_active(game_id);
         }
-        if !self.game_tracked(game_id) {
+        let Some(ask) = lock(&self.asks).get(game_id).cloned() else { return false };
+        if !self.game_tracked(game_id) && !ask.is_given_up() {
             return false;
         }
-        let Some(ask) = lock(&self.asks).get(game_id).cloned() else { return false };
         ask.turn(Ask::NO, Ask::NONE);
         ask.turn(Ask::NONE, Ask::ASKED);
+        self.bell.ring();
         let end = Instant::now() + ASK_WAIT;
         while ask.is(Ask::ASKED) && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(10));
@@ -445,6 +485,19 @@ impl LaunchService {
         }
         self.active.wait_told(game_id);
         true
+    }
+
+    /// The user stopped waiting for this start. What the store was asked for may still come and is followed then, but nobody asks again.
+    pub fn give_up(&self, game_id: &str) {
+        if let Some(a) = lock(&self.asks).get(game_id) {
+            a.given_up.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// The number of the start of this game that somebody still waits for or plays; the next start has another one.
+    pub fn waited_for(&self, game_id: &str) -> Option<u64> {
+        let no = lock(&self.asks).get(game_id).filter(|a| !a.is_given_up()).map(|a| a.no);
+        no.filter(|_| self.is_active(game_id))
     }
 
     /// Pids of the pre-launchers of an active game, those outside its folder too.
@@ -492,6 +545,7 @@ impl Drop for LaunchService {
     /// Trackers stop (reporting a session if a game is running) when the service goes away.
     fn drop(&mut self) {
         self.shutdown.store(true, Ordering::SeqCst);
+        self.bell.ring();
     }
 }
 
@@ -544,7 +598,7 @@ pub struct Through {
 const THROUGH_START: Duration = Duration::from_secs(20);
 
 /// Decides whether a process belongs to the game.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Matcher {
     /// Windows: lowercase, backslash-separated. Unix: as the kernel reports it (case-sensitive, `/`). No trailing separator.
     dir: Option<String>,
@@ -565,6 +619,12 @@ pub struct Matcher {
     /// An emulated game: lowercase file names of the emulator's process. Where it lies says nothing (a Flatpak runs from `/app/bin`, an
     /// AppImage from a mount), and the program that was started may only hand over (`flatpak`, `open`).
     names: Vec<String>,
+    /// Minecraft: a new Java window is the game too, wherever Java lies. Its launcher starts it from a folder of its own and may close then.
+    /// `Some(false)`: only when it stays (see [`Watch`]), as Prism first tries out its Java for a second.
+    java: Option<bool>,
+    /// The Java of this instance, once it is known which one that is (0: not yet). A Java that comes later, of a second instance or of another
+    /// program, is neither counted nor closed. Shared by all copies of the matcher.
+    one_java: Arc<AtomicU32>,
     /// A game nobody started here: only a program that can be the game itself counts. Its title and folder, which may explain a name.
     wary: Option<String>,
 }
@@ -601,6 +661,11 @@ fn package_of(cmd: &LaunchCmd) -> Option<(String, String)> {
     Some((format!("{}_", name.to_lowercase()), format!("_{}", publisher.to_lowercase())))
 }
 
+/// The Java that shows windows: `java` is that of macOS and Linux, on Windows `java.exe` is the one of consoles and servers.
+pub fn is_java(name: &str) -> bool {
+    name.eq_ignore_ascii_case("javaw.exe") || name == "java"
+}
+
 /// Path separator of the process image paths on this OS.
 #[cfg(windows)]
 const SEP: char = '\\';
@@ -626,7 +691,33 @@ fn is_shared_dir(dir: &str) -> bool {
 
 /// A folder right below a drive's root (`D:\Cyberpunk 2077`) that carries a game's name, not that of a collection. Unix paths never are.
 fn is_own_root_folder(dir: &str) -> bool {
-    const MANY: &[&str] = &["games", "game", "gog", "gog games", "gog galaxy", "epic", "epic games", "epicgames", "steam", "steamlibrary", "itch", "игры"];
+    const MANY: &[&str] = &[
+        "games",
+        "game",
+        "my games",
+        "gog",
+        "gog games",
+        "gog galaxy",
+        "epic",
+        "epic games",
+        "epicgames",
+        "steam",
+        "steamlibrary",
+        "itch",
+        "ea",
+        "ea games",
+        "origin",
+        "origin games",
+        "ubisoft",
+        "ubisoft games",
+        "battle.net",
+        "blizzard",
+        "blizzard games",
+        "riot games",
+        "amazon games",
+        "rockstar games",
+        "игры",
+    ];
     let parts: Vec<&str> = dir.split('\\').filter(|s| !s.is_empty()).collect();
     let system = ["downloads", "desktop", "documents", "program files", "program files (x86)", "programdata", "windows", "temp", "users"];
     parts.len() == 2 && parts[0].ends_with(':') && !MANY.contains(&parts[1]) && !system.contains(&parts[1])
@@ -704,8 +795,41 @@ impl Matcher {
             also: Vec::new(),
             not: Vec::new(),
             names: Vec::new(),
+            java: None,
+            one_java: Arc::default(),
             wary: None,
         }
+    }
+
+    /// A Java that runs before the launch (`procs`) is something else, unless the launcher itself is written in it.
+    fn with_java(mut self, game: &Game, procs: &dyn ProcessSource) -> Matcher {
+        let java = match game.source {
+            hex_core::Source::Prism => false,
+            hex_core::Source::Thirdparty if game.native_id() == "minecraft" => true,
+            _ => return self,
+        };
+        self.not = procs.snapshot().iter().filter(|p| is_java(&p.name) && !self.matches(p)).map(|p| p.pid).collect();
+        self.java = Some(java);
+        self
+    }
+
+    /// One look at the Java of an instance: the only new one is the instance's, until it is gone. The Minecraft tile keeps all of them,
+    /// as its launcher may be a Java program itself.
+    fn settle_java(&self, procs: &[ProcInfo]) {
+        if self.java != Some(false) {
+            return;
+        }
+        let one = self.one_java.load(Ordering::SeqCst);
+        let mut new = procs.iter().filter(|p| is_java(&p.name) && !self.not.contains(&p.pid)).map(|p| p.pid);
+        if one != 0 && new.clone().any(|p| p == one) {
+            return;
+        }
+        let first = new.next().filter(|_| new.next().is_none());
+        self.one_java.store(first.unwrap_or(0), Ordering::SeqCst);
+    }
+
+    fn in_java(&self, p: &ProcInfo) -> bool {
+        self.java.is_some() && is_java(&p.name) && [0, p.pid].contains(&self.one_java.load(Ordering::SeqCst))
     }
 
     /// For [`LaunchService::adopt`].
@@ -774,7 +898,17 @@ impl Matcher {
             return Matcher::store_dir(d, game.exe_hint.as_deref());
         }
         if let Some(d) = game.install_dir.as_deref() {
-            return Matcher::new(Some(d), game.exe_hint.as_deref());
+            use hex_core::Source::{Crossover, Custom, Emulators, Heroic, Hydra, Lutris, Thirdparty};
+            let mut m = Matcher::new(Some(d), game.exe_hint.as_deref());
+            // Battle.net, EA and the others put `D:\Overwatch` there for that one game; a folder the user picked may hold anything
+            if !matches!(game.source, Custom | Thirdparty | Hydra | Heroic | Lutris | Crossover | Emulators) {
+                m.dir_trusted |= m.dir.as_deref().is_some_and(is_own_root_folder);
+            }
+            return m;
+        }
+        // an app of the Microsoft Store (Minecraft's own launcher): Explorer starts it and says nothing about it
+        if let Some(package) = package_of(cmd) {
+            return Matcher { package: Some(package), ..Matcher::new(None, None) };
         }
         match cmd {
             // the folder is only the exe's parent (it may be C:\Games or Downloads): track by folder, but close only that exe's processes
@@ -816,7 +950,7 @@ impl Matcher {
         if self.not.contains(&p.pid) {
             return false;
         }
-        if self.in_package(p) || self.in_others(p) || self.in_names(p) {
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.in_java(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -842,7 +976,7 @@ impl Matcher {
         if self.not.contains(&p.pid) {
             return false;
         }
-        if self.in_package(p) || self.in_others(p) || self.in_names(p) {
+        if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.java == Some(true) && self.in_java(p) {
             return true;
         }
         let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
@@ -1053,6 +1187,7 @@ struct Job {
     all_pres: Arc<Mutex<HashMap<String, Arc<Pres>>>>,
     asks: Arc<Mutex<HashMap<String, Arc<Ask>>>>,
     shutdown: Arc<AtomicBool>,
+    bell: Arc<Bell>,
 }
 
 impl Job {
@@ -1080,7 +1215,7 @@ impl Job {
             }
         }
         self.active.over(&self.id);
-        self.ask.0.store(Ask::OVER, Ordering::SeqCst);
+        self.ask.state.store(Ask::OVER, Ordering::SeqCst);
         let _told = Told(self); // also when the sink panics
         lock(&self.matchers).remove(&self.id);
         lock(&self.all_pres).remove(&self.id);
@@ -1101,18 +1236,7 @@ impl Job {
 
     /// Sleep `d`, waking early on shutdown and when somebody asks for a look. Returns false when shut down.
     fn nap(&self, d: Duration) -> bool {
-        // a game runs for hours beside this loop: five looks a second, not fifty. `shutdown_and_wait` has the patience for one.
-        const LOOK: Duration = Duration::from_millis(200);
-        let end = Instant::now() + d;
-        while let Some(left) = end.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()) {
-            if self.ends() {
-                return false;
-            }
-            if self.ask.is(Ask::ASKED) {
-                return true;
-            }
-            std::thread::sleep(LOOK.min(left));
-        }
+        self.bell.pause(d, || self.ends() || self.ask.is(Ask::ASKED));
         !self.ends()
     }
 
@@ -1128,6 +1252,7 @@ impl Job {
         loop {
             let asked = self.ask.is(Ask::ASKED); // before the look: an older one is no answer
             let procs = self.procs.snapshot();
+            self.matcher.settle_java(&procs);
             let now = Instant::now();
             let found = watch.found(now, &self.matcher, &procs, me);
             if !found && !tr.is_running() && !self.pres.of(&self.matcher, &procs).is_empty() {
@@ -1149,7 +1274,7 @@ impl Job {
                 }
             }
             if asked {
-                if !found && tr.is_running() && self.all_gone(&procs, me) {
+                if !found && (tr.is_running() || self.ask.is_given_up()) && self.all_gone(&procs, me) {
                     let s = tr.abort();
                     return self.finish(s);
                 }
@@ -1310,6 +1435,32 @@ mod tests {
         assert!(m.matches_dir(&procs[0]) && !m.matches_dir(&procs[1]));
     }
 
+    /// A tracked game whose processes are not known can be neither closed nor shown: the launch screen would give up over it.
+    #[cfg(windows)]
+    #[test]
+    fn a_game_right_below_the_root_of_a_drive_is_closed_and_shown_like_any_other() {
+        use hex_core::Source::*;
+        let of = |source, dir, hint| {
+            let mut g = game("1", Some(dir), hint);
+            g.source = source;
+            Matcher::for_game(&g, &exe_cmd("C:\\Battle.net\\Battle.net.exe"))
+        };
+        let pids = |m: &Matcher, exe| crate::quit::select_pids(m, &[proc(11, exe)], 1);
+        for (source, dir, exe) in [
+            (BattleNet, "D:\\Overwatch", "D:\\Overwatch\\Overwatch.exe"),
+            (Ea, "D:\\Battlefield 6", "D:\\Battlefield 6\\bf6.exe"),
+            (Ubisoft, "D:\\Anno 1800", "D:\\Anno 1800\\Bin\\Win64\\Anno1800.exe"),
+            (Wargaming, "D:\\World_of_Tanks_EU", "D:\\World_of_Tanks_EU\\win64\\WorldOfTanks.exe"),
+        ] {
+            assert_eq!(pids(&of(source, dir, None), exe), [11], "{dir}");
+            assert!(pids(&of(source, "D:\\Games", None), "D:\\Games\\Other\\x.exe").is_empty(), "a collection is nobody's own");
+        }
+        // the hint still says which of the programs is the game
+        let m = of(Ea, "D:\\Battlefield 6", Some("bf6.exe"));
+        assert!(m.matches(&proc(1, "D:\\Battlefield 6\\bf6.exe")) && !m.matches(&proc(2, "D:\\Battlefield 6\\EAAntiCheat.GameServiceLauncher.exe")));
+        assert!(pids(&of(Custom, "D:\\Tools", None), "D:\\Tools\\x.exe").is_empty());
+    }
+
     #[test]
     fn an_emulated_game_is_followed_by_the_name_of_the_emulator() {
         let mut g = game("1", None, Some("pcsx2-qt|pcsx2|pcsx2-v2.appimage"));
@@ -1322,6 +1473,56 @@ mod tests {
         assert!(!m.matches_dir_or_hint(&proc(2, p("C:\\app\\bin\\flatpak"))) && !m.matches_dir_or_hint(&proc(3, p("C:\\pcsx2-qt\\other"))));
         g.exe_hint = None;
         assert!(!Matcher::for_game(&g, &exe_cmd("flatpak")).can_track());
+    }
+
+    /// Java lies in the launcher's data folder or in Program Files, never in the folder of an instance: such a game was "launching" for five
+    /// minutes and then "did not start", while it was played.
+    #[test]
+    fn minecraft_is_followed_by_its_java() {
+        const JAVA: &str = if cfg!(windows) { "javaw.exe" } else { "java" };
+        let java = |pid| ProcInfo { pid, name: JAVA.into(), image: Some(Path::new(p("C:\\Data\\PrismLauncher\\java\\bin")).join(JAVA)) };
+        let before = Fake(Mutex::new(vec![java(5)]));
+        let mut g = game("1", Some(p("C:\\Data\\PrismLauncher\\instances\\Fab")), None);
+        g.source = hex_core::Source::Prism;
+        let prism = Path::new(p("C:\\Prism\\prismlauncher.exe")).to_string_lossy().into_owned();
+        let m = Matcher::for_game(&g, &exe_cmd(&prism)).with_java(&g, &before);
+        let (t0, mut w) = (Instant::now(), Watch::default());
+        assert!(!w.found(at(t0, 0), &m, &[java(5)], 1) && crate::quit::select_pids(&m, &[java(5)], 1).is_empty(), "somebody else's Java");
+        assert!(!w.found(at(t0, 2), &m, &[java(6)], 1), "Prism tries out its Java");
+        assert!(!w.found(at(t0, 4), &m, &[], 1) && !w.found(at(t0, 30), &m, &[java(7)], 1));
+        assert!(w.found(at(t0, 50), &m, &[java(5), java(7)], 1));
+        assert_eq!(crate::quit::select_pids(&m, &[java(5), java(7)], 1), [7]);
+        // a second instance, or any other Java program, is not this one
+        for procs in [vec![java(6)], vec![java(7)], vec![java(7), java(8)]] {
+            m.settle_java(&procs);
+        }
+        let of = |m: &Matcher| crate::quit::select_pids(m, &[java(5), java(7), java(8)], 1);
+        assert_eq!((of(&m), of(&m.clone())), (vec![7], vec![7]));
+        m.settle_java(&[java(5)]);
+        assert_eq!(of(&m), [7, 8], "both came at once: nobody can tell yet");
+        // the Minecraft tile: the launcher counts, and the game after it when the launcher closes
+        let mut g = game("minecraft", None, None);
+        (g.id, g.source) = ("thirdparty:minecraft".into(), hex_core::Source::Thirdparty);
+        let m = Matcher::for_game(&g, &exe_cmd(&prism)).with_java(&g, &before);
+        let mut w = Watch::default();
+        assert!(w.found(at(t0, 0), &m, &[proc(8, p("C:\\Prism\\prismlauncher.exe"))], 1));
+        assert!(w.found(at(t0, 90), &m, &[java(5), java(9)], 1) && !w.found(at(t0, 99), &m, &[java(5)], 1));
+        // another game knows nothing of Java
+        let g = game("1", Some(p("C:\\Games\\Foo")), None);
+        assert!(!Matcher::for_game(&g, &exe_cmd(&prism)).with_java(&g, &before).matches_dir_or_hint(&java(9)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn minecrafts_own_launcher_from_the_microsoft_store_is_followed_by_its_package() {
+        let mut g = game("minecraft", None, None);
+        (g.id, g.source) = ("thirdparty:minecraft".into(), hex_core::Source::Thirdparty);
+        let cmd =
+            LaunchCmd::Exe { exe: "explorer.exe".into(), args: vec!["shell:AppsFolder\\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft".into()], cwd: None };
+        let m = Matcher::for_game(&g, &cmd);
+        assert!(m.can_track());
+        assert!(m.matches(&proc(1, "C:\\Program Files\\WindowsApps\\Microsoft.4297127D64EC6_2.4.1.0_x64__8wekyb3d8bbwe\\Minecraft.exe")));
+        assert!(!m.matches_dir_or_hint(&proc(2, "C:\\Windows\\explorer.exe")));
     }
 
     #[test]
@@ -1621,6 +1822,32 @@ mod tests {
         assert_eq!(rec.events.lock().unwrap().len(), 5);
     }
 
+    /// The tracker sleeps from one look to the next, however long that is, and still hears everybody who cannot wait.
+    #[test]
+    fn a_sleeping_tracker_hears_a_question_the_end_of_hex_and_that_it_is_not_wanted() {
+        let sleepy = || LaunchOptions { poll: Duration::from_secs(600), exit_grace: Duration::from_secs(900), ..fast() };
+        let quick = |t: Instant| assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+        let (rec, procs, svc, ..) = running(sleepy());
+        let t = Instant::now();
+        assert!(!svc.end_now("steam:1"), "it runs");
+        procs.0.lock().unwrap().clear();
+        assert!(svc.end_now("steam:1"));
+        quick(t);
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+        let (rec, _, svc, ..) = running(sleepy());
+        let t = Instant::now();
+        assert!(svc.shutdown_and_wait(Duration::from_secs(3)));
+        quick(t);
+        assert_eq!(rec.sessions.lock().unwrap().len(), 1);
+        let (_, _, svc, ..) = running(sleepy());
+        assert!(svc.adopt("epic:9", Matcher::new(Some(Path::new(p("C:\\Games\\Foo"))), None)));
+        let t = Instant::now();
+        svc.release_outside();
+        wait_for(|| !svc.is_active("epic:9"));
+        quick(t);
+        assert!(svc.is_active("steam:1"), "the other one is followed on");
+    }
+
     #[test]
     fn play_pressed_again_ends_nothing_while_something_of_the_game_runs() {
         let (rec, procs, svc, ..) = running(slow());
@@ -1637,6 +1864,57 @@ mod tests {
         // only its crash box is left
         *procs.0.lock().unwrap() = vec![proc(14, p("C:\\Games\\Foo\\CrashReportClient.exe"))];
         assert!(svc.end_now("steam:1"));
+    }
+
+    /// "Try again" and "Stop waiting" of a start whose game never came. A tracker of its own waits five minutes for it.
+    #[test]
+    fn a_start_that_was_given_up_makes_room_for_the_next_one() {
+        let rec = Arc::new(Rec::default());
+        let pre = proc(12, p("C:\\Games\\Foo\\REDprelauncher.exe"));
+        let procs = Arc::new(Fake(Mutex::new(vec![])));
+        let svc = LaunchService::with_options(rec.clone(), slow(), procs.clone());
+        let g = game("1", Some(p("C:\\Games\\Foo")), Some("foo.exe"));
+        let cmd = LaunchCmd::exe(p("C:\\x.exe"), vec![]);
+        svc.play(&g, &cmd).unwrap();
+        let first = svc.waited_for("steam:1");
+        assert!(first.is_some());
+        assert!(!svc.end_now("steam:1"), "still waited for");
+        svc.give_up("steam:1");
+        assert_eq!(svc.waited_for("steam:1"), None, "nobody asks the client again for it");
+        assert!(svc.is_active("steam:1"), "but the store may still bring it");
+        // its pre-launcher waits for the user: that one is not started a second time, and the user waits for it again
+        procs.0.lock().unwrap().push(pre);
+        assert!(!svc.end_now("steam:1"));
+        assert!(matches!(svc.play(&g, &cmd), Err(LaunchError::AlreadyRunning(_))));
+        assert_eq!(svc.waited_for("steam:1"), first);
+        procs.0.lock().unwrap().clear();
+        svc.give_up("steam:1");
+        let t0 = Instant::now();
+        assert!(svc.end_now("steam:1"));
+        assert!(t0.elapsed() < Duration::from_millis(1500), "{:?}", t0.elapsed());
+        svc.play(&g, &cmd).unwrap();
+        assert!(svc.waited_for("steam:1") > first, "whoever repeated the first start can tell");
+        assert_eq!(*rec.events.lock().unwrap(), ["steam:1:Launching", "steam:1:Stopped", "steam:1:Launching"]);
+        assert!(rec.sessions.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_start_that_was_given_up_and_still_comes_is_followed_and_not_ended() {
+        let rec = Arc::new(Rec::default());
+        let procs = Arc::new(Fake(Mutex::new(vec![])));
+        let svc = LaunchService::with_options(rec.clone(), fast(), procs.clone());
+        svc.play(&game("1", Some(p("C:\\Games\\Foo")), Some("foo.exe")), &LaunchCmd::exe(p("C:\\x.exe"), vec![])).unwrap();
+        svc.give_up("steam:1");
+        *procs.0.lock().unwrap() = vec![proc(11, p("C:\\Games\\Foo\\foo.exe"))];
+        assert!(!svc.end_now("steam:1"), "it came");
+        wait_for(|| rec.events.lock().unwrap().iter().any(|e| e.ends_with("Running")));
+        assert_eq!(svc.game_pids("steam:1"), [11]);
+        // a link nobody can follow is over at once
+        let none = game("2", None, None);
+        let svc = LaunchService::with_options(rec, LaunchOptions { untracked_stop_after: Duration::from_secs(15), ..fast() }, procs);
+        svc.play(&none, &LaunchCmd::Uri { uri: "steam://run/2".into() }).unwrap();
+        svc.give_up("steam:2");
+        assert!(svc.end_now("steam:2"));
     }
 
     /// The launch screen asks from a list of its own, which may be a moment old: the play time does not follow it.

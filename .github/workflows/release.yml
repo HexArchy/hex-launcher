@@ -222,7 +222,9 @@ jobs:
               pick "$b/appimage/*.AppImage"     "HexLauncher-$VER-x86_64.AppImage"
               pick "$b/appimage/*.AppImage.sig" "HexLauncher-$VER-x86_64.AppImage.sig"
               pick "$b/deb/*.deb"               "HexLauncher-$VER-amd64.deb"
-              pick "$b/rpm/*.rpm"               "HexLauncher-$VER-x86_64.rpm" ;;
+              pick "$b/deb/*.deb.sig"           "HexLauncher-$VER-amd64.deb.sig"
+              pick "$b/rpm/*.rpm"               "HexLauncher-$VER-x86_64.rpm"
+              pick "$b/rpm/*.rpm.sig"           "HexLauncher-$VER-x86_64.rpm.sig" ;;
           esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -274,6 +276,8 @@ jobs:
           add darwin-aarch64 "HexLauncher-$VER-darwin-aarch64.app.tar.gz"
           add darwin-x86_64  "HexLauncher-$VER-darwin-x86_64.app.tar.gz"
           add linux-x86_64   "HexLauncher-$VER-x86_64.AppImage"
+          add linux-x86_64-deb "HexLauncher-$VER-amd64.deb"   # an installed package takes only its own kind (updater.rs, fits)
+          add linux-x86_64-rpm "HexLauncher-$VER-x86_64.rpm"
           jq '.platforms | keys' latest.json
           jq -e '.platforms["windows-x86_64"]' latest.json > /dev/null   # the Windows entry is mandatory
           files=()

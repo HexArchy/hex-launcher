@@ -4,10 +4,10 @@ Code: `crates/hex-store/src/squareart.rs`, UI side `ui/js/parts/art.js` (`fillFa
 
 Per game (grouped by normalised title, nothing hardcoded: no id tables, no per-game mappings) the best available file wins:
 
-1. **Xbox / Microsoft Store** square `BoxArt` (`art-sq-xbox.jpg`): `displaycatalog.mp.microsoft.com` autosuggest + product, image from `store-images.s-microsoft.com`. No key, no account.
+1. **Xbox / Microsoft Store** square `BoxArt` (`art-sq-xbox.jpg`): `displaycatalog.mp.microsoft.com` autosuggest + product, image from `store-images.s-microsoft.com`. No key, no account. A game installed from the Xbox app is asked for by its package first; there the package name must match, not the title.
 2. **PlayStation Store** square key art, image type 10, 1024 x 1024 (`art-sq-psn.jpg`): `store.playstation.com/store/api/chihiro/.../tumbler/US/en/999/<title>`, image hosts `apollo2.dl.playstation.net` / `vulcan.dl.playstation.net`. No key, no account. This is the older public catalogue endpoint of the store; it can change or disappear, then the step simply misses.
 3. **Composed** (`art-sq-c3.jpg`, local): cover-cropped hero around its most detailed part + the transparent game logo centred on a soft shadow (Steam `library_hero` + `logo.png` from the shared CDN, already fetched by the Steam art pass).
-4. **Fitted cover** (`art-sq-fb.jpg`, local): when nothing above exists (Epic, GOG, third-party, Battle.net games with only a cover) the whole cover or key art is fitted inside the square over a blurred, darkened copy of itself (`compose_fit`). Nothing is cut off.
+4. **Fitted cover** (`art-sq-fb.jpg`, local): when nothing above exists (Epic, GOG, third-party, Battle.net games with only a cover) the whole cover or key art is fitted inside the square over a blurred, darkened copy of itself (`compose_fit`). Nothing is cut off. Once the picture is at least 600 px on its shorter side the file is `art-sq-fit.jpg`, and the one from a smaller picture goes.
    Games that only itch.io has: the cover the itch app shows (`img.itch.zone`, `itchart.rs`), fitted into this square and into the portrait cover (`art-itch-cover.jpg`). Only the picture is requested.
 5. **Logo-preserving crop** in the UI (`art.js`) only when the game has no art file at all that the pass can read.
 

@@ -328,6 +328,29 @@ fn is_listed() -> bool {
     }
 }
 
+/// The account of a person behind `S-1-5-21-...`, handed to `f`. Groups, services and nonsense are refused: this comes in on a command line.
+fn with_person<T>(text: &str, f: impl FnOnce(*mut core::ffi::c_void) -> T) -> Option<T> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
+    use windows_sys::Win32::Security::{LookupAccountSidW, SidTypeUser};
+    if text.len() > 184 || !text.starts_with("S-1-") || !text[4..].bytes().all(|b| b.is_ascii_digit() || b == b'-') {
+        return None;
+    }
+    let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    let (mut sid, mut name, mut domain, mut kind) = (null_mut(), [0u16; 257], [0u16; 257], 0);
+    let (mut n, mut d) = (name.len() as u32, domain.len() as u32);
+    // SAFETY: the text is NUL-terminated, buffers are as large as said; the account is freed once, after its last use.
+    unsafe {
+        if ConvertStringSidToSidW(wide.as_ptr(), &mut sid) == 0 {
+            return None;
+        }
+        let known = LookupAccountSidW(null(), sid, name.as_mut_ptr(), &mut n, domain.as_mut_ptr(), &mut d, &mut kind) != 0;
+        let r = (known && kind == SidTypeUser).then(|| f(sid));
+        LocalFree(sid);
+        r
+    }
+}
+
 impl FrameSource for WinFrames {
     fn support(&self) -> Support {
         Support::Full
@@ -378,6 +401,47 @@ impl FrameSource for WinFrames {
         Ok(Box::new(Reader { session, trace, thread: Some(thread), shared, pids: Vec::new(), wide: false }))
     }
 
+    fn account(&self) -> Option<String> {
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+        with_me(|me| {
+            let mut text = null_mut();
+            // SAFETY: the system allocates a NUL-terminated text, which is read and then freed once.
+            unsafe {
+                if ConvertSidToStringSidW(me, &mut text) == 0 {
+                    return None;
+                }
+                let len = (0..).take_while(|i| *text.add(*i) != 0).count();
+                let s = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
+                LocalFree(text.cast());
+                Some(s)
+            }
+        })?
+    }
+
+    fn allow(&self, account: &str, on: bool) -> Result<()> {
+        use windows_sys::Win32::Foundation::{ERROR_MEMBER_IN_ALIAS, ERROR_MEMBER_NOT_IN_ALIAS};
+        use windows_sys::Win32::NetworkManagement::NetManagement::{NetLocalGroupAddMembers, NetLocalGroupDelMembers, LOCALGROUP_MEMBERS_INFO_0};
+        let group = group_name().ok_or_else(|| PlatformError::Other("this Windows has no such group".into()))?;
+        let code = with_person(account, |sid| {
+            let member = LOCALGROUP_MEMBERS_INFO_0 { lgrmi0_sid: sid };
+            let member = std::ptr::from_ref(&member).cast();
+            // SAFETY: a NUL-terminated name and one entry whose account lives until the call is back.
+            unsafe {
+                if on {
+                    NetLocalGroupAddMembers(null(), group.as_ptr(), 0, member, 1)
+                } else {
+                    NetLocalGroupDelMembers(null(), group.as_ptr(), 0, member, 1)
+                }
+            }
+        });
+        match code {
+            Some(ERROR_SUCCESS | ERROR_MEMBER_IN_ALIAS | ERROR_MEMBER_NOT_IN_ALIAS) => Ok(()),
+            Some(code) => Err(failed("the right to see frames", code)),
+            None => Err(PlatformError::Other("not the account of a person".into())),
+        }
+    }
+
     fn clear(&self) -> Result<()> {
         match Props::new().control(EVENT_TRACE_CONTROL_STOP) {
             ERROR_SUCCESS | ERROR_WMI_INSTANCE_NOT_FOUND => Ok(()),
@@ -402,6 +466,20 @@ mod tests {
     fn this_account_gets_an_answer() {
         assert!(group_name().is_some_and(|n| n.len() > 1));
         println!("{:?}, listed: {}", WinFrames.access(), is_listed());
+    }
+
+    /// Looks accounts up, changes no group.
+    #[test]
+    fn only_the_account_of_a_person_gets_the_right() {
+        let me = WinFrames.account().unwrap();
+        assert!(me.starts_with("S-1-"), "{me}");
+        // SAFETY: both accounts live as long as the closures run.
+        let mine = with_person(&me, |sid| with_me(|m| unsafe { EqualSid(sid, m) != 0 }));
+        assert!(mine.is_none_or(|same| same == Some(true)), "a service account, or the very same one");
+        // administrators, everyone, the system, nobody, and no accounts at all
+        for bad in ["S-1-5-32-544", "S-1-1-0", "S-1-5-18", "S-1-5-21-1-2-3-4", "", "S-1-", "me", "S-1-5-32-544 & calc", "S-1-é"] {
+            assert!(with_person(bad, |_| ()).is_none(), "{bad}");
+        }
     }
 
     /// An event as the system hands it over, without a session.

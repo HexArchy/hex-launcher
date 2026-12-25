@@ -11,7 +11,6 @@ export const MARGIN = 230, FOCUS = 240, SMALL_PX = 152, PITCH = 170;
 const FIRST_AFTER = MARGIN + FOCUS + 30;           // left edge of the first neighbour
 const BEFORE_X = MARGIN - 30 - SMALL_PX;           // left edge of the tile just before the focused one
 const SMALL = SMALL_PX / FOCUS;
-const BEFORE = 9, AFTER = 28;
 /** What a tile shows: another name or picture draws it again. */
 const shows = (e) => (e.game ? [e.game.title, e.game.square || e.game.cover].join('|') : '');
 
@@ -19,11 +18,12 @@ export function createRow({ onPick, onActivate, onMenu }) {
   const el = h('div', { class: 'row', role: 'listbox', 'aria-label': t('home.games') });
   el.style.setProperty('--small', SMALL);
   // The row slides as ONE layer: a tile sits at i * PITCH plus an offset for its role (before / focused / after), the track moves by -focus * PITCH.
-  // So a focus move animates the track and two tiles, not all 38 (that cost a style recalculation of ~80 elements per frame).
+  // So a focus move animates the track and two tiles, not all of them.
+  // Every tile stays in the page: 15 as a rule (HOME_GAMES and the library), 22 with every pin used. The way back to the first one then shows no tile without its picture.
   let track = null;
   const newTrack = () => { if (track) track.remove(); track = h('div', { class: 'track' }); el.append(track); };
   newTrack();
-  const nodes = new Map();   // index -> tile element
+  const nodes = new Map();   // index -> tile element, one for every entry
   let entries = [], _focus = 0;
 
   const OFF_BEFORE = BEFORE_X + PITCH, OFF_AFTER = FIRST_AFTER - PITCH;   // role offsets in track space (see above)
@@ -56,16 +56,14 @@ export function createRow({ onPick, onActivate, onMenu }) {
 
   function layout(f) {
     _focus = f;
-    const lo = Math.max(0, f - BEFORE), hi = Math.min(entries.length - 1, f + AFTER);
     track.style.transform = `translate3d(calc(var(--u) * ${-f * PITCH}), 0, 0)`;
-    for (const [i, n] of [...nodes]) if (i < lo || i > hi) { n.remove(); nodes.delete(i); }
-    for (let i = lo; i <= hi; i++) {
+    for (let i = 0; i < entries.length; i++) {
       let n = nodes.get(i);
       if (!n) {
         n = make(i);
         n.dataset.id = entries[i].id;
         n._shows = shows(entries[i]);
-        n._tr = n._tr = n.style.transform = tr(i, f);
+        n._tr = n.style.transform = tr(i, f);
         nodes.set(i, n);
         track.append(n);
       } else { const x = tr(i, f); if (n._tr !== x) { n._tr = x; n.style.transform = x; } }
