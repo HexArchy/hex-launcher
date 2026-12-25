@@ -274,6 +274,7 @@ export const own = {
   stage_handoff: async () => { host.reveal(); },
   library_heard: async () => {},
   game_end_now: async () => false,
+  launch_give_up: async () => {},
   stage_end: async () => { staged = null; if (now && !now.since) now = null; host.cancel(); },
   play: async ({ id }) => {
     const g = need(id);

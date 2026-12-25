@@ -52,6 +52,21 @@ pub struct Rates {
 
 pub const RATES: Rates = Rates { any: (40, 20.0), write: (20, 5.0), notify: (3, 0.1), net: (5, 0.5), log: (60, 20.0), refresh: (3, 0.1), text: (400, 100.0) };
 
+/// The limit of a call that was refused, for its author: `up to 5 at once, then 1 per 2 s`.
+pub fn limit_of(method: &str) -> String {
+    let (at_once, per_sec) = match method {
+        "log" => RATES.log,
+        "i18n.t" => RATES.text,
+        "storage.set" | "storage.remove" => RATES.write,
+        "notify" | "toast" => RATES.notify,
+        "net.fetch" => RATES.net,
+        "refresh" => RATES.refresh,
+        _ => RATES.any,
+    };
+    let then = if per_sec < 1.0 { format!("1 per {} s", (1.0 / per_sec).round()) } else { format!("{per_sec} per second") };
+    format!("up to {at_once} at once, then {then}")
+}
+
 impl Limits {
     pub fn new() -> Limits {
         let bucket = |(at_once, per_sec)| Bucket::new(at_once, per_sec);
@@ -118,6 +133,8 @@ mod tests {
         let ok = (0..10).filter(|_| l.allow("notify", 0)).count();
         assert_eq!(ok, 3);
         assert!(l.allow("settings.get", 0));
+        assert_eq!(limit_of("toast"), "up to 3 at once, then 1 per 10 s");
+        assert_eq!(limit_of("games.list"), "up to 40 at once, then 20 per second");
     }
 
     #[test]

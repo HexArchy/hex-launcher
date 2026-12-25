@@ -534,6 +534,7 @@ fn main() {
             stage::stage_end,
             stage::stage_show,
             wakeup::game_end_now,
+            wakeup::launch_give_up,
             prompts::prompts_view,
             prompts::prompt_show,
             prompts::prompt_dismiss,
