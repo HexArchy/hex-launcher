@@ -107,7 +107,7 @@ export function refused(e, again = null, game = null, pressedAt = null) {
   const k = why(e);
   if (k === 'day' || k === 'evening' || (k === 'game' && game)) {
     closeMenu();
-    askChoice({ title: t('fam.no.' + k), hint: k === 'evening' ? morning() : '', buttons: [[t('fam.ask'), true]], byItself: pressedAt == null, pressedAt }).then((yes) => { if (yes) askParent(null, again, k === 'game' ? game : null); });
+    askChoice({ title: t('fam.no.' + k), buttons: [[t('fam.ask'), true]], byItself: pressedAt == null, pressedAt, hint: k === 'evening' ? morning() : '' }).then((yes) => { if (yes) askParent(null, again, k === 'game' ? game : null); });
     return true;
   }
   if (!['game', 'child', 'locked'].includes(k)) return false;
