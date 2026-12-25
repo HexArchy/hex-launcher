@@ -100,6 +100,12 @@ pub fn installed() -> Vec<AppPackage> {
     imp::installed()
 }
 
+/// One package of that list by its full name, without reading the others.
+pub fn one(full_name: &str) -> Option<AppPackage> {
+    split_full_name(full_name)?;
+    imp::one(full_name)
+}
+
 /// Full names of a family that are installed for this user right now (the registry list can keep an old version for a while).
 pub fn registered(family: &str) -> Vec<String> {
     imp::registered(family)
@@ -131,28 +137,35 @@ mod imp {
         k.get_value::<String, _>(name).ok().map(|s| s.trim_end_matches('\0').to_string()).filter(|s| !s.is_empty())
     }
 
+    fn list() -> Option<RegKey> {
+        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(PACKAGES, KEY_READ).ok()
+    }
+
     pub fn installed() -> Vec<AppPackage> {
-        let Ok(base) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(PACKAGES, KEY_READ) else { return Vec::new() };
-        base.enum_keys()
+        let Some(base) = list() else { return Vec::new() };
+        base.enum_keys().flatten().filter_map(|full_name| read(&base, full_name)).collect()
+    }
+
+    pub fn one(full_name: &str) -> Option<AppPackage> {
+        read(&list()?, full_name.to_string())
+    }
+
+    fn read(base: &RegKey, full_name: String) -> Option<AppPackage> {
+        let k = base.open_subkey_with_flags(&full_name, KEY_READ).ok()?;
+        let apps = k
+            .enum_keys()
             .flatten()
-            .filter_map(|full_name| {
-                let k = base.open_subkey_with_flags(&full_name, KEY_READ).ok()?;
-                let apps = k
-                    .enum_keys()
-                    .flatten()
-                    .map(|id| {
-                        let caps = k.open_subkey_with_flags(format!(r"{id}\Capabilities"), KEY_READ).ok();
-                        let urls = caps.as_ref().and_then(|c| c.open_subkey_with_flags("URLAssociations", KEY_READ).ok());
-                        PackageApp {
-                            name: caps.as_ref().and_then(|c| text(c, "ApplicationName")),
-                            protocols: urls.map(|u| u.enum_values().flatten().map(|(n, _)| n.to_ascii_lowercase()).collect()).unwrap_or_default(),
-                            id,
-                        }
-                    })
-                    .collect();
-                Some(AppPackage { root: text(&k, "PackageRootFolder").map(PathBuf::from), name: text(&k, "DisplayName"), apps, full_name })
+            .map(|id| {
+                let caps = k.open_subkey_with_flags(format!(r"{id}\Capabilities"), KEY_READ).ok();
+                let urls = caps.as_ref().and_then(|c| c.open_subkey_with_flags("URLAssociations", KEY_READ).ok());
+                PackageApp {
+                    name: caps.as_ref().and_then(|c| text(c, "ApplicationName")),
+                    protocols: urls.map(|u| u.enum_values().flatten().map(|(n, _)| n.to_ascii_lowercase()).collect()).unwrap_or_default(),
+                    id,
+                }
             })
-            .collect()
+            .collect();
+        Some(AppPackage { root: text(&k, "PackageRootFolder").map(PathBuf::from), name: text(&k, "DisplayName"), apps, full_name })
     }
 
     pub fn registered(family: &str) -> Vec<String> {
@@ -206,6 +219,9 @@ mod imp {
     use std::path::PathBuf;
     pub fn installed() -> Vec<AppPackage> {
         Vec::new()
+    }
+    pub fn one(_: &str) -> Option<AppPackage> {
+        None
     }
     pub fn registered(_: &str) -> Vec<String> {
         Vec::new()
