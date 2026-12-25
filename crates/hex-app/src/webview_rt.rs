@@ -8,7 +8,7 @@ use hex_store::components::{sha256_hex, Downloader, HttpDownloader};
 use std::path::PathBuf;
 
 pub const VERSION: &str = "159.0.4402.55";
-const URL: &str = "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/23187849-6448-4ddb-a795-f73e2e5381e5/Microsoft.WebView2.FixedVersionRuntime.159.0.4402.55.x64.cab";
+pub(crate) const URL: &str = "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/23187849-6448-4ddb-a795-f73e2e5381e5/Microsoft.WebView2.FixedVersionRuntime.159.0.4402.55.x64.cab";
 const SHA256: &str = "959cd7b6a485455e48c4434c8a91d41d35d2f46412ab4c9a75def82320be3fe4";
 // The real download is 437,491,712 bytes (418 MB).
 const MAX_BYTES: u64 = 600 * 1024 * 1024;

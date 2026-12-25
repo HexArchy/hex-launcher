@@ -610,16 +610,7 @@ pub fn compose_rect(hero: &DynamicImage, logo: &DynamicImage, w: u32, h: u32) ->
 }
 
 pub(crate) fn save_jpeg(img: &RgbImage, dest: &Path) -> std::io::Result<()> {
-    if let Some(p) = dest.parent() {
-        std::fs::create_dir_all(p)?;
-    }
-    let tmp = dest.with_extension("jpg.part");
-    {
-        let f = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
-        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(f, 90);
-        enc.encode_image(img).map_err(|e| std::io::Error::other(e.to_string()))?;
-    }
-    std::fs::rename(&tmp, dest)
+    crate::images::save_jpeg(img, dest, 90)
 }
 
 fn decode(p: &Path) -> Option<DynamicImage> {
