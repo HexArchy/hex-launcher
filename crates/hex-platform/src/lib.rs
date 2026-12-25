@@ -87,6 +87,7 @@ pub mod stores;
 pub mod streaming;
 pub mod unsupported;
 pub mod vdf;
+pub mod winepath;
 
 #[cfg(target_os = "macos")]
 mod imageio_macos;
