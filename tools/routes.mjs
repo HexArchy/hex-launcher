@@ -7,7 +7,7 @@ export const MORE = [
   'home/0&manage', 'home/0&manage=verify', 'home/0&mods=long&keys=Enter', 'home/0&mods=older', 'home/0&nolauncher=riot&kbd&keys=Enter', 'home/0&pinbroken',
   'home/0&prompt=agreement&pad', 'home/0&saves', 'home/0&system', 'home/0&system=shutdown', 'home/0&timernight', 'home/1&gamerun',
   'home/1&gamerun&system&kbd&keys=F13.F13.F13.F13.F13.ArrowRight', 'home/1&manage=opts&ptn&keys=Enter.ArrowDown.ArrowDown.Enter', 'home/steam:1245620&smsleep&smrun',
-  'home/8&copies', 'kidgames&kidparent&agesload', 'kidgames&kidparent&keys=ArrowUp', 'library/all', 'library/all&childnone', 'library/all&colls&lfsmart=0', 'library/all&lfgood=pad',
+  'page/steam:1091500&copies', 'kidgames&kidparent&agesload', 'kidgames&kidparent&keys=ArrowUp', 'library/all', 'library/all&childnone', 'library/all&colls&lfsmart=0', 'library/all&lfgood=pad',
   'library/all&sheet', 'library/all/31&gfn&keys=ContextMenu', 'media', 'media&kbd&keys=ArrowRight', 'media&mediafail', 'media/0', 'padtest&fakepad=xbox', 'page/0',
   'page/0&away&tmock', 'page/0&room', 'page/1&away&info', 'page/1&help&helpfail', 'page/1&help&helpwait', 'page/1&keys=ContextMenu', 'page/1&ovl&keys=ContextMenu', 'page/1&news=1',
   'page/1&tmock&trolist&phonehere', 'page/1&tropins', 'page/7&updbare', 'page/8&artedit&edited', 'page/gog:1207658924&saves&syncon', 'search/an', 'stats',
