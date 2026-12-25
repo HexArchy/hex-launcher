@@ -167,7 +167,10 @@ function mainRows() {
     v.addEventListener('wheel', (e) => setVolume(s.audio.volume + (e.deltaY < 0 ? STEP : -STEP)), { passive: true });
     rows.push({ key: 'volume', el: v, run: toggleMute, side: (d) => setVolume(status.audio.volume + d * STEP) });
     const outs = s.audio.outputs, now = outs.findIndex((o) => o.current);
-    if (outs.length > 1) rows.push(row('output', 'speaker', now >= 0 ? outputNames(outs.map((o) => o.name))[now] : t('couch.output'), () => show('output'), h('span', { class: 'cm-go' }, ico('chevron'))));
+    if (outs.length > 1) {
+      rows.push(row('output', 'speaker', now >= 0 ? outputNames(outs.map((o) => o.name))[now] : t('couch.output'), () => show('output'), h('span', { class: 'cm-go' }, ico('chevron'))));
+      if (now >= 0) rows.at(-1).el.setAttribute('aria-description', t('couch.output'));   // the row shows only the name of a device
+    }
   }
   const p = s.power || {};
   // Sleep keeps its distance from what ends the session
@@ -213,13 +216,15 @@ function paint(focusKey) {
   if (!open) return;
   const asking = view in ICON;
   rows = view === 'main' ? mainRows() : view === 'output' ? outputRows() : view === 'game' ? gameRows() : askRows();
-  const now = new Date();
+  const now = new Date(), title = view === 'main' ? t('couch.title') : view === 'output' ? t('couch.output') : view === 'game' ? (gameById(gameId) || {}).title : t('couch.ask.' + view);
+  let warn = '';
   const head = view === 'main'
     ? [h('div', { class: 'cm-clock' }, clockText(now)), h('div', { class: 'cm-date' }, now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })), h('div', { class: 'cm-facts' }, facts())]
-    : [h('h2', { class: 'cm-title' }, view === 'output' ? t('couch.output') : view === 'game' ? (gameById(gameId) || {}).title : t('couch.ask.' + view))];
+    : [h('h2', { class: 'cm-title' }, title)];
   if (asking && view !== 'exit' && games().length) {
     const g = gameNames();
-    head.push(h('p', { class: 'cm-warn' }, (g ? t('couch.game', { g }) : t('couch.gameUnknown')) + ' ' + t(view === 'sleep' ? 'couch.gameSleep' : 'couch.gameLost')));
+    warn = (g ? t('couch.game', { g }) : t('couch.gameUnknown')) + ' ' + t(view === 'sleep' ? 'couch.gameSleep' : 'couch.gameLost');
+    head.push(h('p', { class: 'cm-warn' }, warn));
   }
   const plan = view === 'exit' && status && status.later && status.later.action;
   if (plan) head.push(h('p', { class: 'cm-warn' }, t('night.off.' + plan) + '.'));   // Hex is the one that does it
@@ -229,7 +234,7 @@ function paint(focusKey) {
   });
   const keep = rows.findIndex((r) => r.key === focusKey);
   box.replaceChildren(h('div', { class: 'cm-head' }, head), h('div', { class: 'cm-rows' }, rows.map((r) => r.el)));
-  box.setAttribute('aria-label', asking ? t('couch.ask.' + view) : t('couch.title'));
+  box.setAttribute('aria-label', [title, warn].filter(Boolean).join(' '));
   paintVolume();
   focusRow(keep >= 0 ? keep : view === 'output' ? Math.max(0, status.audio.outputs.findIndex((o) => o.current)) : 0);
 }
@@ -296,13 +301,13 @@ export const toggleCouch = () => { if (open) closeCouch(); else openCouch(); ret
 /** One command while the menu is open. `repeat`: the key is being held. */
 export function couchCommand(cmd, repeat) {
   if (cmd === 'system') { if (!repeat) closeCouch(); return true; }
-  if (cmd === 'back') { if (view === 'main') closeCouch(); else show('main', view); return true; }
+  const r = rows[idx];
+  if (cmd === 'back' || (cmd === 'left' && !repeat && !(view in ICON) && !(r && r.side))) { if (view === 'main') closeCouch(); else show('main', view); return true; }
   if (cmd === 'up' || cmd === 'down') {   // round like every menu: the power rows are one Up away; held down it stops at the end
     const to = idx + (cmd === 'up' ? -1 : 1);
     focusRow(repeat ? to : (to + rows.length) % rows.length);
     return true;
   }
-  const r = rows[idx];
   if (!r) return true;
   if (cmd === 'menu') { if (r.more && !repeat) r.more(); return true; }
   if (cmd === 'left' || cmd === 'right') { if (r.side) r.side(cmd === 'left' ? -1 : 1); return true; }

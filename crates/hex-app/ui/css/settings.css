@@ -11,6 +11,10 @@
 .st-tab { position: relative; font-size: var(--fs-title); font-weight: 400; line-height: calc(80 * var(--u)); color: var(--text-quiet); transition: color 160ms ease; }
 .st-tab:hover, .st-tab.active { color: #fff; }
 .st-tab.active::after { content: ""; position: absolute; left: 50%; bottom: calc(-14 * var(--u)); width: calc(56 * var(--u)); height: calc(4 * var(--u)); margin-left: calc(-28 * var(--u)); border-radius: calc(2 * var(--u)); background: #fff; }
+/* reached with the arrows (js/backarrow.js); the row one came from keeps its fill and gives the ring away */
+html.kbd.in-zone .st-back.ringable.is-focus::after { opacity: 1; }
+.st-tab.is-focus { outline: calc(4 * var(--u)) solid rgba(255, 255, 255, .94); outline-offset: calc(10 * var(--u)); border-radius: calc(12 * var(--u)); }
+html.kbd.in-zone .ringable.on::after, html.kbd.in-zone .stt-tab.on::after, html.kbd.in-zone .wp-ring { opacity: 0 !important; }
 /* the page this one belongs to, close above the title of a deeper one */
 .st-over { position: absolute; left: var(--side); top: calc(var(--head-mid) - 38 * var(--u)); translate: 0 -92%; font-size: var(--fs-note); font-weight: 400; line-height: 1.2; color: var(--text-quiet); }
 /* the second line of the title: which game, how many. The list then starts at the same place as without it */

@@ -563,7 +563,7 @@ ui:set.shop.region 56b156
 ui:set.shop.currency 35cdd0
 ui:set.shop.currencyHint 3bb59d
 ui:set.shop.curAuto ceae46
-ui:set.shop.curOffline d4ea51
+ui:set.shop.curOffline dd280d
 ui:set.shop.find 49c266
 ui:set.shop.findHint 5f1ae3
 ui:set.shop.findNone 32ac33
@@ -708,7 +708,6 @@ ui:cat.src.epic f683d5
 ui:sale.title 7a173c
 ui:sale.from e36ea6
 ui:sale.until 8c1071
-ui:sale.approx b7b890
 ui:sale.steam f71a85
 ui:sale.epic a93d38
 ui:sale.gog 34722d
@@ -717,10 +716,8 @@ ui:sale.epicHoliday 3d0c13
 ui:sale.gogWinter 0e2d83
 ui:sale.steamNextFest 092c43
 ui:sale.steamSpring d8c88f
-ui:sale.epicMega b92a76
 ui:sale.steamSummer 3399df
 ui:sale.steamAutumn 6f5698
-ui:sale.steamWinter27 4fd49a
 ui:exit.title 607608
 ui:exit.minimize 20f082
 ui:exit.close 7d9eb7
@@ -785,7 +782,7 @@ ui:note.free 2da8d9
 ui:note.found 195192
 ui:note.foundMore f36a9d
 ui:note.signin 761ed4
-ui:note.update 5d67bb
+ui:note.update 5d67bb de=61bb58 es=61bb58 fr=61bb58 ja=61bb58 ko=61bb58 pl=61bb58 pt-BR=61bb58 tr=61bb58 uk=61bb58 zh-CN=61bb58
 ui:note.updateHint 3d3126
 ui:set.p.theme efb52e
 ui:set.p.accent a3cb77
@@ -1060,7 +1057,7 @@ ui:cg.err.kind fbc6f0
 ui:cg.err.lnk 1bc038
 ui:cg.err.other c340dc
 ui:cg.dropRejected d495ef
-ui:cg.artOffline 3d1de6
+ui:cg.artOffline 1698b3
 ui:cg.artNone 8bccb7
 ui:cg.saved b5c120
 ui:cg.removed 18fe07
@@ -2371,7 +2368,7 @@ ui:ed.e.too-small a19a95
 ui:ed.e.network 7fcfba
 ui:ed.e.full ac4554
 ui:ed.e.none 64c673
-ui:ed.e.offline d08537
+ui:ed.e.offline 8c39ee
 ui:a11y.app 3e5936
 ui:a11y.of 2eb6f9
 ui:a11y.notInstalled e9363f
@@ -2599,7 +2596,7 @@ ui:upd.check f26f32
 ui:upd.checking ec963f
 ui:upd.to 6d6ae7
 ui:upd.is.newest 877c0b
-ui:upd.is.offline e9cb7c
+ui:upd.is.offline bd108b
 ui:upd.is.failed 1d5f99
 ui:upd.afterGame 15cecc
 ui:upd.none 35adb7
