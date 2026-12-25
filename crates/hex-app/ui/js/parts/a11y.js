@@ -4,7 +4,7 @@
 // The built-in speech (parts/speak.js) listens to the same two places and is loaded only when it is switched on.
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
-import { state, subscribe, gameById } from '../state.js';
+import { state, set, subscribe, gameById } from '../state.js';
 
 const MARKED = ':is(.is-focus, .focus, .on):not(.sw, i, svg *)';
 const ZONES = '#topbar, #lib-head, #store-tabs';   // they take the browser's focus by themselves (input.js)
@@ -33,6 +33,8 @@ function top() {
 
 /** The element that carries the visible focus in a layer. */
 function marked(layer) {
+  const head = layer.querySelector(':is(.st-back, .st-tab).is-focus');   // the arrow (js/backarrow.js): the row it was reached from keeps its mark
+  if (head) return head;
   for (const e of layer.querySelectorAll(MARKED)) {
     if (e.closest('[inert], [hidden], .no-games .row') || !(e instanceof HTMLElement)) continue;
     return e.matches('button, input') ? e : e.querySelector(':scope > .sel') || e;   // a row of two buttons marks the chosen one inside
@@ -185,7 +187,8 @@ async function syncSpeech() {
     if (!state.settings.readAloud) return;
     const voice = await m.startSpeech();
     if (!state.settings.readAloud) { m.stopSpeech(); return; }
-    if (!voice) { (await import('./toast.js')).toast(t('set.w.readNone'), 6000); return; }
+    set({ noVoice: !voice });   // the row of the switch says so for as long as it is true (views/settings.js)
+    if (!voice) return;
     onFocus = m.speakFocus; onSay = m.speakMessage; heard = null;
     follow();
   } catch (e) { console.error(e); speech = null; }
