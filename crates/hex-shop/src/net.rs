@@ -531,21 +531,32 @@ mod tests {
 
     #[test]
     fn rate_gate_spaces_starts_without_serialising_threads() {
-        let g = std::sync::Arc::new(RateGate::new(Duration::from_millis(50), 100, Duration::from_secs(60)));
-        let t0 = Instant::now();
+        let gap = Duration::from_millis(20);
+        let g = std::sync::Arc::new(RateGate::new(gap, 100, Duration::from_secs(60)));
         let hs: Vec<_> = (0..4)
             .map(|_| {
-                let g = g.clone();
-                std::thread::spawn(move || {
-                    assert!(g.acquire());
-                    Instant::now()
+                std::thread::spawn({
+                    let g = g.clone();
+                    move || g.acquire()
                 })
             })
             .collect();
-        let mut starts: Vec<Duration> = hs.into_iter().map(|h| h.join().unwrap() - t0).collect();
-        starts.sort();
-        // four starts 50 ms apart: the last one at about 150 ms, not later
-        assert!(starts[3] >= Duration::from_millis(140) && starts[3] < Duration::from_millis(400), "{starts:?}");
+        assert!(hs.into_iter().all(|h| h.join().unwrap()));
+        let slots: Vec<Instant> = g.log.lock().unwrap().iter().copied().collect();
+        assert!(slots.len() == 4 && slots.windows(2).all(|w| w[1] - w[0] >= gap), "{slots:?}");
+
+        // who waits holds no lock: the slot is taken and can be read long before its hour has passed (nobody joins that thread)
+        let g = std::sync::Arc::new(RateGate::new(Duration::from_secs(3600), 100, Duration::from_secs(7200)));
+        assert!(g.acquire());
+        std::thread::spawn({
+            let g = g.clone();
+            move || g.acquire()
+        });
+        let t0 = Instant::now();
+        while g.log.try_lock().map_or(0, |l| l.len()) < 2 {
+            assert!(t0.elapsed() < Duration::from_secs(60), "the second start never took its slot");
+            std::thread::sleep(Duration::from_millis(2));
+        }
     }
 
     #[test]
