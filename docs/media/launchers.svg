@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 256" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', Helvetica, Arial, sans-serif" font-weight="600" text-anchor="middle">
+<rect x="101.6" y="4" width="100.3" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="151.8" y="35.0" font-size="23" fill="#f3f5f8" textLength="65.8">Steam</text>
+<rect x="211.9" y="4" width="163.9" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="293.8" y="35.0" font-size="23" fill="#f3f5f8" textLength="129.4">Epic Games</text>
+<rect x="385.8" y="4" width="89.7" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="430.6" y="35.0" font-size="23" fill="#f3f5f8" textLength="55.2">GOG</text>
+<rect x="485.5" y="4" width="109.1" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="540.0" y="35.0" font-size="23" fill="#f3f5f8" textLength="74.6">EA app</text>
+<rect x="604.6" y="4" width="76.9" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="643.1" y="35.0" font-size="23" fill="#f3f5f8" textLength="42.4">Riot</text>
+<rect x="691.5" y="4" width="86.8" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="735.0" y="35.0" font-size="23" fill="#f3f5f8" textLength="52.3">Xbox</text>
+<rect x="35.6" y="62" width="137.3" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="104.3" y="93.0" font-size="23" fill="#f3f5f8" textLength="102.8">Battle.net</text>
+<rect x="182.9" y="62" width="202.2" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="284.0" y="93.0" font-size="23" fill="#f3f5f8" textLength="167.7">Ubisoft Connect</text>
+<rect x="395.1" y="62" width="127.1" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="458.6" y="93.0" font-size="23" fill="#f3f5f8" textLength="92.6">Rockstar</text>
+<rect x="532.2" y="62" width="102.5" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="583.4" y="93.0" font-size="23" fill="#f3f5f8" textLength="68.0">itch.io</text>
+<rect x="644.6" y="62" width="199.8" height="46" rx="23" fill="#1f242d" stroke="#39414d"/><text x="744.5" y="93.0" font-size="23" fill="#f3f5f8" textLength="165.3">Amazon Games</text>
+<rect x="65.7" y="120" width="79.8" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="105.7" y="144.3" font-size="18" fill="#b4bdc8" textLength="52.8">Heroic</text>
+<rect x="155.6" y="120" width="76.0" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="193.6" y="144.3" font-size="18" fill="#b4bdc8" textLength="49.0">Lutris</text>
+<rect x="241.5" y="120" width="113.9" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="298.5" y="144.3" font-size="18" fill="#b4bdc8" textLength="86.9">CrossOver</text>
+<rect x="365.4" y="120" width="73.9" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="402.3" y="144.3" font-size="18" fill="#b4bdc8" textLength="46.9">Hydra</text>
+<rect x="449.3" y="120" width="156.9" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="527.7" y="144.3" font-size="18" fill="#b4bdc8" textLength="129.9">Prism Launcher</text>
+<rect x="616.1" y="120" width="104.4" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="668.3" y="144.3" font-size="18" fill="#b4bdc8" textLength="77.4">Minecraft</text>
+<rect x="730.5" y="120" width="83.7" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="772.4" y="144.3" font-size="18" fill="#b4bdc8" textLength="56.7">Roblox</text>
+<rect x="10.4" y="168" width="93.1" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="57.0" y="192.3" font-size="18" fill="#b4bdc8" textLength="66.1">VK Play</text>
+<rect x="113.5" y="168" width="106.7" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="166.9" y="192.3" font-size="18" fill="#b4bdc8" textLength="79.7">HoYoPlay</text>
+<rect x="230.2" y="168" width="116.7" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="288.6" y="192.3" font-size="18" fill="#b4bdc8" textLength="89.7">Wargaming</text>
+<rect x="357.0" y="168" width="73.9" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="393.9" y="192.3" font-size="18" fill="#b4bdc8" textLength="46.9">Lesta</text>
+<rect x="440.9" y="168" width="88.3" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="485.0" y="192.3" font-size="18" fill="#b4bdc8" textLength="61.3">Humble</text>
+<rect x="539.1" y="168" width="108.3" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="593.3" y="192.3" font-size="18" fill="#b4bdc8" textLength="81.3">IndieGala</text>
+<rect x="657.4" y="168" width="114.6" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="714.7" y="192.3" font-size="18" fill="#b4bdc8" textLength="87.6">Game Jolt</text>
+<rect x="782.0" y="168" width="87.6" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="825.8" y="192.3" font-size="18" fill="#b4bdc8" textLength="60.6">Legacy</text>
+<rect x="29.5" y="216" width="107.1" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="83.1" y="240.3" font-size="18" fill="#b4bdc8" textLength="80.1">RetroArch</text>
+<rect x="146.6" y="216" width="89.6" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="191.4" y="240.3" font-size="18" fill="#b4bdc8" textLength="62.6">Dolphin</text>
+<rect x="246.3" y="216" width="84.6" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="288.6" y="240.3" font-size="18" fill="#b4bdc8" textLength="57.6">PCSX2</text>
+<rect x="340.9" y="216" width="126.7" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="404.2" y="240.3" font-size="18" fill="#b4bdc8" textLength="99.7">DuckStation</text>
+<rect x="477.6" y="216" width="96.1" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="525.6" y="240.3" font-size="18" fill="#b4bdc8" textLength="69.1">PPSSPP</text>
+<rect x="583.7" y="216" width="84.6" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="626.0" y="240.3" font-size="18" fill="#b4bdc8" textLength="57.6">RPCS3</text>
+<rect x="678.3" y="216" width="72.5" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="714.6" y="240.3" font-size="18" fill="#b4bdc8" textLength="45.5">Cemu</text>
+<rect x="760.8" y="216" width="89.6" height="36" rx="18" fill="#1a1f27" stroke="#2b323c"/><text x="805.7" y="240.3" font-size="18" fill="#b4bdc8" textLength="62.6">Ryujinx</text>
+</svg>
