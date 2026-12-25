@@ -187,7 +187,7 @@ export async function openStage(game, { phase = () => 'start', from = '' } = {})
   const showIt = h('button', { type: 'button', onclick: () => stageCommand('accept') }), padNote = h('span', { class: 'stage-pad' });
   const asks = h('div', { class: 'stage-actions', hidden: true }, showIt, padNote);
   load.append(asks);
-  const hint = h('button', { class: 'stage-hint', type: 'button', onclick: () => leave() });
+  const hint = h('button', { class: 'stage-hint', type: 'button', onclick: () => stageCommand('back') });
   const veil = h('i', { class: 'stage-veil' });
   const artLayer = art ? h('div', { class: 'stage-art' }, art.img) : null;
   // the logo is a copy laid over the original (which hides), or the title at the centre
@@ -363,6 +363,7 @@ async function back(id, reason) {
     if (reason === 'foreign' && g) toast(t('stage.needsYou', { app: sourceShort(g.source) }), 6000);
     else if (reason === 'exit' && played >= 60) toast(t('stage.welcome', { time: fmtDur(played) }), 4200);
   };
+  s.finish = finish;
   if (!s.logo) { finish(); return; }
   // a resize from full screen to window lands within a frame or two
   await frame(); await frame();
@@ -413,9 +414,17 @@ export function leave(reason = 'cancel') {
   return st && st.closed ? st.closed : Promise.resolve();
 }
 
+/** The way back after the user's own Back is only a picture: the next button ends it at once and does its work on the screen under it, a second
+ *  Back only ends it. True: `cmd` is used up. After a game nothing is passed on, a last press meant for the game would start it again. */
+export function endReturn(cmd) {
+  if (!st || st.phase !== 'return' || !st.asked || !st.finish) return false;
+  st.finish();
+  return cmd === 'back';
+}
+
 /** Back leaves; every other key or pad button is swallowed so nothing navigates under the screen. */
 export function stageCommand(cmd) {
-  if (cmd === 'back' && st && st.phase === 'cover') leave();
+  if (cmd === 'back' && st && st.phase === 'cover') { st.asked = true; leave(); }
   if (cmd === 'accept' && st && st.pre) api.stageShow().catch((e) => console.error(e));
   return true;
 }
@@ -442,10 +451,11 @@ export function bindStage() {
   });
   // keys must not reach the screens under it (Enter would press Play, letters would open search)
   window.addEventListener('keydown', (e) => {
-    if (!st) return;
+    const back = e.key === 'Escape' || e.key === 'Backspace';
+    if (!st || (!back && !e.repeat && (endReturn(e.key), !st))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if ((e.key === 'Escape' || e.key === 'Backspace') && !e.repeat) stageCommand('back');
+    if (back && !e.repeat && !endReturn('back')) stageCommand('back');
     if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) stageCommand('accept');
   }, true);
 }
