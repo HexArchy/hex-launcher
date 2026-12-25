@@ -782,7 +782,7 @@ ui:note.free 2da8d9
 ui:note.found 195192
 ui:note.foundMore f36a9d
 ui:note.signin 761ed4
-ui:note.update 5d67bb de=61bb58 es=61bb58 fr=61bb58 ja=61bb58 ko=61bb58 pl=61bb58 pt-BR=61bb58 tr=61bb58 uk=61bb58 zh-CN=61bb58
+ui:note.update 5d67bb
 ui:note.updateHint 3d3126
 ui:set.p.theme efb52e
 ui:set.p.accent a3cb77
@@ -2073,6 +2073,8 @@ ui:soc.j.later 73b6e4
 ui:soc.j.focus 42129e
 ui:soc.e.gone f97a73
 ui:soc.e.busy 97a0bd
+ui:soc.closeAsk 77831e
+ui:soc.closeDo 0d9fdf
 ui:soc.e.install 1afe00
 ui:soc.e.steam 3e2235
 ui:soc.e.expired f2b7be
@@ -2132,6 +2134,7 @@ ui:upd.again d8b839
 ui:upd.close 7d9eb7
 ui:upd.done c95485
 ui:upd.more ed0274
+ui:upd.moved 091da9
 ui:upd.elsewhere 584e37
 ui:upd.page 911fa0
 ui:upd.undone dcdc41
@@ -3181,6 +3184,7 @@ ui:couch.timer.off 51ec18
 ui:night.timer 336c84
 ui:night.no a0e63d
 ui:night.game ac5da5
+ui:night.gameOff 6038f6
 ui:note.stayed.sleep 5638aa
 ui:note.stayed.shutdown 13f5f9
 ui:note.why.game 27188d
@@ -3540,6 +3544,7 @@ app:note_done_one 181783
 app:note_done_many 4c3053
 app:later_sleep 4c0955
 app:later_shutdown 895434
+app:later_game 7bd4ae
 app:timer_sleep 3504fb
 app:timer_game 827a54
 app:timer_ask 16a9fc

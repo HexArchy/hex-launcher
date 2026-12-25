@@ -36,6 +36,7 @@ note_done_one = Bir oyun oynamaya hazır
 note_done_many = Birkaç oyun oynamaya hazır
 later_sleep = Artık indirilen bir şey yok. Bilgisayar bir dakika sonra uyuyacak
 later_shutdown = Artık indirilen bir şey yok. Bilgisayar bir dakika sonra kapanacak
+later_game = İndirmeler bitti ama bir oyun çalışıyor
 timer_sleep = Süre doldu. Bilgisayar bir dakika sonra uyuyacak
 timer_game = Uyku vakti ama bir oyun çalışıyor
 timer_ask = Bilgisayar Hex Launcher'da yanıtını bekliyor

@@ -36,6 +36,7 @@ note_done_one = Gra jest gotowa
 note_done_many = Kilka gier jest gotowych
 later_sleep = Nic się już nie pobiera. Komputer zaśnie za minutę
 later_shutdown = Nic się już nie pobiera. Komputer wyłączy się za minutę
+later_game = Wszystko pobrane, ale gra jest uruchomiona
 timer_sleep = Czas minął. Komputer zaśnie za minutę
 timer_game = Pora spać, ale gra jest uruchomiona
 timer_ask = Komputer czeka na twoją odpowiedź w Hex Launcher

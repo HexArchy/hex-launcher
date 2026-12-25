@@ -36,6 +36,7 @@ note_done_one = ゲームをプレイできます
 note_done_many = 複数のゲームをプレイできます
 later_sleep = ダウンロードはすべて終わりました。1分後にスリープします
 later_shutdown = ダウンロードはすべて終わりました。1分後にシャットダウンします
+later_game = ダウンロードはすべて終わりましたが、ゲームを実行中です
 timer_sleep = 時間になりました。1分後にスリープします
 timer_game = スリープの時間ですが、ゲームを実行中です
 timer_ask = Hex Launcherで回答を待っています

@@ -36,6 +36,7 @@ note_done_one = Ein Spiel ist bereit zum Spielen
 note_done_many = Mehrere Spiele sind bereit zum Spielen
 later_sleep = Alle Downloads sind fertig. Der Computer geht in einer Minute in den Ruhemodus
 later_shutdown = Alle Downloads sind fertig. Der Computer fährt in einer Minute herunter
+later_game = Alle Downloads sind fertig, aber ein Spiel läuft
 timer_sleep = Die Zeit ist um. Der Computer geht in einer Minute in den Ruhemodus
 timer_game = Zeit für den Ruhemodus, aber ein Spiel läuft
 timer_ask = Der Computer wartet in Hex Launcher auf deine Antwort
