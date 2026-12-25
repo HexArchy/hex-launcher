@@ -154,12 +154,27 @@ pub fn parse_library_page(json: &str) -> Result<(Vec<LibraryItem>, Option<String
     Ok((items, next))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CatalogEntry {
     pub title: String,
     /// A base game (not DLC, add-on, editor, extra).
     pub game: bool,
+    /// Which fields it was read for (`CATALOG_V`): an older entry stays in use and is asked for again little by little.
+    #[serde(default)]
+    pub v: u8,
+    /// Where Epic's cloud finds the saves, in Epic's own words (`{AppData}/Studio/Game`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_mac: Option<String>,
 }
+
+/// 1: with the folders of the saves.
+const CATALOG_V: u8 = 1;
+/// Ids of one question to the catalogue.
+const CATALOG_CHUNK: usize = 50;
+/// Older entries renewed in one sync.
+const CATALOG_RENEW: usize = 200;
 
 /// Bulk catalog answer: object keyed by catalogItemId.
 pub fn parse_catalog(json: &str) -> Result<BTreeMap<String, CatalogEntry>> {
@@ -175,7 +190,12 @@ pub fn parse_catalog(json: &str) -> Result<BTreeMap<String, CatalogEntry>> {
         });
         let is_game = paths.is_empty() || paths.iter().any(|p| *p == "games" || p.starts_with("games/") || *p == "applications");
         let is_dlc = e.get("mainGameItem").is_some_and(|m| !m.is_null());
-        out.insert(id.clone(), CatalogEntry { title: title.to_string(), game: is_game && !bad && !is_dlc });
+        let folder = |k: &str| {
+            let t = e.get("customAttributes")?.get(k)?.get("value")?.as_str()?.trim();
+            (!t.is_empty() && t.chars().count() <= 260 && !t.chars().any(char::is_control)).then(|| t.to_string())
+        };
+        let (save, save_mac) = (folder("CloudSaveFolder"), folder("CloudSaveFolder_MAC"));
+        out.insert(id.clone(), CatalogEntry { title: title.to_string(), game: is_game && !bad && !is_dlc, v: CATALOG_V, save, save_mac });
     }
     Ok(out)
 }
@@ -190,8 +210,52 @@ pub fn revoke(http: &dyn Http, cred: &Credential) {
     }
 }
 
+/// One question to the catalogue: ids of one namespace, `CATALOG_CHUNK` at most.
+fn ask_catalog(http: &dyn Http, bearer: &str, ns: &str, ids: &[&str]) -> Result<crate::http::Resp> {
+    let q: String = ids.iter().map(|id| format!("id={}&", urlencode(id))).collect();
+    let url = format!("{CATALOG_HOST}/{}/bulk/items?{q}country=US&locale=en-US&includeMainGameDetails=true", urlencode(ns));
+    http.get(&url, &[("Authorization", bearer)])
+}
+
+/// Reads entries of an older build again, some at each sync. Nothing depends on it: trouble only leaves them for the next sync.
+fn renew(http: &dyn Http, bearer: &str, items: &[LibraryItem], cache: &mut BTreeMap<String, CatalogEntry>) {
+    let mut by_ns: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let old = items.iter().filter(|i| cache.get(&i.catalog_item_id).is_some_and(|e| e.game && e.v < CATALOG_V));
+    for i in old.take(CATALOG_RENEW) {
+        by_ns.entry(&i.namespace).or_default().insert(&i.catalog_item_id);
+    }
+    let mut trouble = 0;
+    for (ns, ids) in by_ns {
+        let ids: Vec<&str> = ids.into_iter().collect();
+        for chunk in ids.chunks(CATALOG_CHUNK) {
+            let new = match ask_catalog(http, bearer, ns, chunk) {
+                Ok(r) if r.status == 200 => parse_catalog(&r.body).ok(),
+                // the token is good, it has just read the library: this one is closed
+                Ok(r) if matches!(r.status, 400 | 403 | 404) => Some(BTreeMap::new()),
+                _ => None,
+            };
+            let Some(mut new) = new else {
+                trouble += 1;
+                if trouble == 3 {
+                    return;
+                }
+                continue;
+            };
+            for id in chunk {
+                let Some(e) = cache.get_mut(*id) else { continue };
+                // no longer in the catalogue: keep what is known, and do not ask at every sync
+                match new.remove(*id) {
+                    Some(n) => *e = n,
+                    None => e.v = CATALOG_V,
+                }
+            }
+        }
+    }
+}
+
 /// All library items (every page), then catalog titles (cached in `cache` by catalogItemId). Returns owned base games.
-pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<String, CatalogEntry>) -> Result<Owned> {
+/// `apps`: app name -> catalogItemId of the whole library.
+pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<String, CatalogEntry>, apps: &mut BTreeMap<String, String>) -> Result<Owned> {
     let token = cred.access_token.as_deref().ok_or_else(|| AccError::Auth("no epic token".into()))?;
     let bearer = format!("bearer {token}");
     let mut items = Vec::new();
@@ -214,10 +278,13 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<Stri
             _ => break,
         }
     }
+    // Unreal's marketplace and a developer's own test builds are no games of the library
+    items.retain(|i| !i.namespace.eq_ignore_ascii_case("ue") && !i.sandbox_type.eq_ignore_ascii_case("PRIVATE"));
     // one entry per app name (the library repeats items across platforms)
     let mut seen = BTreeSet::new();
     items.retain(|i| i.record_type.is_empty() || i.record_type.eq_ignore_ascii_case("APPLICATION") || i.record_type.eq_ignore_ascii_case("GAME"));
     items.retain(|i| seen.insert(i.app_name.clone()));
+    *apps = items.iter().map(|i| (i.app_name.clone(), i.catalog_item_id.clone())).collect();
     // catalog lookups for ids not in the cache, grouped by namespace
     let mut by_ns: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for i in items.iter().filter(|i| !cache.contains_key(&i.catalog_item_id)) {
@@ -225,10 +292,8 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<Stri
     }
     let mut complete = true;
     for (ns, ids) in by_ns {
-        for chunk in ids.chunks(50) {
-            let q: String = chunk.iter().map(|id| format!("id={}&", urlencode(id))).collect();
-            let url = format!("{CATALOG_HOST}/{}/bulk/items?{q}country=US&locale=en-US&includeMainGameDetails=true", urlencode(ns));
-            let r = http.get(&url, &[("Authorization", &bearer)])?;
+        for chunk in ids.chunks(CATALOG_CHUNK) {
+            let r = ask_catalog(http, &bearer, ns, chunk)?;
             match r.status {
                 200 => cache.extend(parse_catalog(&r.body)?),
                 401 | 403 => return Err(AccError::Auth("epic catalog rejected the token".into())),
@@ -238,6 +303,7 @@ pub fn fetch_owned(http: &dyn Http, cred: &Credential, cache: &mut BTreeMap<Stri
     }
     // a library item whose catalog entry is still unknown (chunk answered 200 without it) also makes the result incomplete
     complete &= items.iter().all(|i| cache.contains_key(&i.catalog_item_id));
+    renew(http, &bearer, &items, cache);
     let games = items
         .iter()
         .filter_map(|i| {
@@ -300,7 +366,11 @@ mod tests {
     #[test]
     fn catalog_fixture_filters_dlc() {
         let c = parse_catalog(CATALOG).unwrap();
-        assert_eq!(c["cat-sugar"], CatalogEntry { title: "Rocket League".into(), game: true });
+        let sugar =
+            CatalogEntry { title: "Rocket League".into(), game: true, v: CATALOG_V, save: Some("{UserDir}/Studio/Cars/{EpicID}".into()), save_mac: None };
+        assert_eq!(c["cat-sugar"], sugar);
+        assert_eq!((&c["cat-dlc"].save, &c["cat-nocat"].save), (&None, &None), "none, and one that is no path");
+        assert_eq!(c["cat-nocat"].save_mac.as_deref(), Some("{AppData}/Studio/Lake"));
         assert!(!c["cat-dlc"].game, "main game item set = DLC");
         assert!(!c["cat-addon"].game);
         assert!(c["cat-nocat"].game, "no categories = keep");
@@ -314,7 +384,10 @@ mod tests {
             .on(CATALOG_HOST, 200, CATALOG);
         let c = Credential { access_token: Some("tok".into()), ..Default::default() };
         let mut cache = BTreeMap::new();
-        let games = fetch_owned(&http, &c, &mut cache).unwrap();
+        let mut apps = BTreeMap::from([("Gone".to_string(), "cat-gone".to_string())]);
+        let games = fetch_owned(&http, &c, &mut cache, &mut apps).unwrap();
+        assert_eq!(apps.keys().collect::<Vec<_>>(), ["Addon1", "Salt", "Sugar", "SugarDlcPack"]);
+        assert_eq!(apps["Salt"], "cat-nocat");
         let mut ids: Vec<_> = games.iter().map(|g| (g.native_id.as_str(), g.title.as_str())).collect();
         ids.sort();
         assert_eq!(ids, vec![("Salt", "Alan Wake 2"), ("Sugar", "Rocket League")]);
@@ -322,9 +395,66 @@ mod tests {
         assert!(http.log.lock().unwrap().iter().all(|u| u.contains(".epicgames.com/")));
         // second sync does not ask the catalog again
         let before = http.log.lock().unwrap().len();
-        fetch_owned(&http, &c, &mut cache).unwrap();
+        fetch_owned(&http, &c, &mut cache, &mut apps).unwrap();
         let after = http.log.lock().unwrap().len() - before;
         assert_eq!(after, 2, "only the 2 library pages");
+    }
+
+    fn signed_in() -> Credential {
+        Credential { access_token: Some("tok".into()), ..Default::default() }
+    }
+
+    /// A library of `n` games of one namespace, each with an entry an older build kept.
+    fn old_library(n: usize) -> (String, BTreeMap<String, CatalogEntry>) {
+        let one =
+            |i: usize| serde_json::json!({ "namespace": "ns", "catalogItemId": format!("c{i:03}"), "appName": format!("A{i:03}"), "sandboxType": "PUBLIC" });
+        let page = serde_json::json!({ "records": (0..n).map(one).collect::<Vec<_>>() }).to_string();
+        let old = |i: usize| (format!("c{i:03}"), serde_json::from_str(&format!(r#"{{"title":"Game {i}","game":true}}"#)).unwrap());
+        (page, (0..n).map(old).collect())
+    }
+
+    #[test]
+    fn entries_of_an_older_build_are_renewed_little_by_little() {
+        let (page, mut cache) = old_library(230);
+        // the catalogue knows all but the first one
+        let all = (1..230).map(|i| {
+            (format!("c{i:03}"), serde_json::json!({ "title": format!("Game {i}"), "customAttributes": { "CloudSaveFolder": { "value": "{AppData}/G" } } }))
+        });
+        let http = MockHttp::default();
+        http.on(LIBRARY_URL, 200, &page).on(CATALOG_HOST, 200, &serde_json::Value::Object(all.collect()).to_string());
+        let asked = |cache: &mut BTreeMap<String, CatalogEntry>| {
+            let before = http.log.lock().unwrap().len();
+            let o = fetch_owned(&http, &signed_in(), cache, &mut BTreeMap::new()).unwrap();
+            assert!(o.complete && o.games.len() == 230, "in use all the time");
+            let urls = http.full_urls.lock().unwrap()[before..].to_vec();
+            assert!(urls.iter().all(|u| u.matches("id=c").count() <= CATALOG_CHUNK));
+            (urls.len() - 1, cache.values().filter(|e| e.v == CATALOG_V).count(), cache.values().filter(|e| e.save.is_some()).count())
+        };
+        assert_eq!(asked(&mut cache), (4, 200, 199));
+        assert_eq!(asked(&mut cache), (1, 230, 229), "one the catalogue lost is not asked for again");
+        assert_eq!(asked(&mut cache), (0, 230, 229));
+    }
+
+    #[test]
+    fn trouble_while_renewing_never_makes_the_library_incomplete() {
+        for (status, body) in [(500, ""), (401, ""), (429, ""), (200, "<html>")] {
+            let (page, mut cache) = old_library(190);
+            let http = MockHttp::default();
+            http.on(LIBRARY_URL, 200, &page).on(CATALOG_HOST, status, body);
+            let o = fetch_owned(&http, &signed_in(), &mut cache, &mut BTreeMap::new()).unwrap();
+            assert!(o.complete && o.games.len() == 190, "{status}");
+            assert!(http.log.lock().unwrap().len() == 4 && cache.values().all(|e| e.v == 0), "{status}: not asked on and on");
+        }
+    }
+
+    #[test]
+    fn the_marketplace_of_unreal_and_test_builds_are_left_out() {
+        let record = |ns: &str, app: &str, kind: &str| serde_json::json!({ "namespace": ns, "catalogItemId": app, "appName": app, "sandboxType": kind });
+        let page = serde_json::json!({ "records": [record("UE", "Rocks", "PUBLIC"), record("ns", "Test", "private"), record("ns", "Game", "PUBLIC")] });
+        let http = MockHttp::default();
+        http.on(LIBRARY_URL, 200, &page.to_string()).on(CATALOG_HOST, 200, r#"{"Game":{"title":"Game"}}"#);
+        let o = fetch_owned(&http, &signed_in(), &mut BTreeMap::new(), &mut BTreeMap::new()).unwrap();
+        assert!(o.complete && o.games.len() == 1);
     }
 
     #[test]
@@ -332,7 +462,7 @@ mod tests {
         let http = MockHttp::default();
         http.on(LIBRARY_URL, 401, r#"{"errorCode":"errors.com.epicgames.common.authentication.token_verification_failed"}"#);
         let c = Credential { access_token: Some("tok".into()), ..Default::default() };
-        assert!(matches!(fetch_owned(&http, &c, &mut BTreeMap::new()), Err(AccError::Auth(_))));
+        assert!(matches!(fetch_owned(&http, &c, &mut BTreeMap::new(), &mut BTreeMap::new()), Err(AccError::Auth(_))));
     }
 
     #[test]

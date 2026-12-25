@@ -54,8 +54,8 @@ export function mountPage(root) {
       colHltb));   // what comes last stands last: nothing is pushed aside
   // one compact trophy line: cup, "23/50 · 46%" and a thin bar; hidden when the account has no trophies for the game
   const tline = h('button', { class: 'ptro ringable', type: 'button', hidden: true, title: t('hint.trophies'), onclick: () => state.pageId && openGameTrophies(state.pageId) });
-  // friends in this game right now, from the friends list the app already has; a click opens the panel
-  const fline = h('button', { class: 'ptro pfr ringable', type: 'button', hidden: true, onclick: () => set({ overlay: 'friends' }) });
+  // friends in this game right now, from the friends list the app already has; a click opens the one friend, or the list on the first who can be joined
+  const fline = h('button', { class: 'ptro pfr ringable', type: 'button', hidden: true, onclick: () => toFriends() });
   // the gravest thing that stands in the way, before the button is pressed; without a way on it is plain text
   let onWarn = null;
   const rtext = h('b'), otext = h('b');
@@ -240,14 +240,20 @@ export function mountPage(root) {
     return api.getHltb(g.id, g.title).then((r) => { learn(g.id, { hltb: r }); if (hltbFor === g.id) paint(r); }).catch(() => {});
   }
 
-  let frFor = null;
+  let frFor = null, inGame = [];
+  const noFriends = () => { inGame = []; showLine(fline, false); };
+  function toFriends() {
+    const p = inGame.find((x) => x.join) || inGame[0];
+    set({ overlayAt: !p ? null : inGame.length === 1 ? { friend: p.key, top: true } : { on: 'f-' + p.key }, friendsFrom: null, overlay: 'friends' });
+  }
   function fillFriends(g) {
-    if (frFor !== g.id) showLine(fline, false);
+    if (frFor !== g.id) noFriends();
     frFor = g.id;
-    if (!state.friends || !state.friends.enabled || !state.friends.inGame) { showLine(fline, false); return undefined; }
+    if (!state.friends || !state.friends.enabled || !state.friends.inGame) { noFriends(); return undefined; }
     return api.friendsGet(false).then((view) => {
       if (frFor !== g.id) return;
       const here = (view && view.people || []).filter((p) => p.game && (ownedGameFor(p.game) || {}).id === g.id);
+      inGame = here;
       showLine(fline, here.length > 0);
       if (!here.length) return;
       const names = here.slice(0, 3).map((p) => p.name).join(', ') + (here.length > 3 ? ' ' + t('tro.more', { n: here.length - 3 }) : '');
@@ -257,7 +263,7 @@ export function mountPage(root) {
         return a;
       });
       fline.replaceChildren(h('span', { class: 'pfr-avs' }, avs), h('b', null, t('page.friendsIn', { names })));
-    }).catch(() => showLine(fline, false));
+    }).catch(() => { if (frFor === g.id) noFriends(); });
   }
 
   // who owns an installed Steam game; only with two or more Steam accounts on this PC

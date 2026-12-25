@@ -5,15 +5,17 @@
 //! * The settings page can add one "Hex Launcher" entry to `<Vibepollo>\config\apps.json` (version 2 format) and remove it
 //!   again. Only this entry is ever touched, a `.bak` copy is kept, and the entry is updated in place, never duplicated.
 //!   If the file is not writable, only that step is re-run elevated (UAC) through `hex-launcher.exe --vibepollo add|remove`.
-//! * With the option on, a pad that is plugged in (XInput) brings the window up fullscreen even from the tray.
+//! * With the option on, a pad that is switched on or plugged in (`GamepadIo::present`) brings the window up fullscreen even from the tray.
 //!
 //! The file logic takes a config folder, so the tests use a temp copy and never the real file.
 
 use crate::state::AppState;
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 type CmdResult<T> = Result<T, String>;
@@ -613,8 +615,37 @@ pub fn enter_big_screen_cmd(app: AppHandle, state: State<'_, AppState>) -> CmdRe
 
 // ---- pad watcher ----------------------------------------------------------------------------------------------------------------
 
-fn connected_pads() -> Option<u32> {
-    crate::platform::get().gamepad().plugged()
+fn connected_pads() -> Option<HashSet<String>> {
+    crate::platform::get().gamepad().present().map(HashSet::from_iter)
+}
+
+/// What the watcher knows of the pads from look to look.
+#[derive(Default)]
+struct PadsSeen {
+    /// `None`: not watched, so the pads of the next look are no news
+    known: Option<HashSet<String>>,
+    settling: Option<Instant>,
+}
+
+impl PadsSeen {
+    /// Is there a pad that was not there before? For [`PAD_SETTLES`] after one, others only join what is known.
+    fn news(&mut self, now: HashSet<String>, at: Instant) -> bool {
+        let Some(known) = &mut self.known else {
+            self.known = Some(now);
+            return false;
+        };
+        if self.settling.is_some_and(|t| at < t) {
+            known.extend(now);
+            return false;
+        }
+        self.settling = None;
+        let news = !now.is_subset(known);
+        *known = now;
+        if news {
+            self.settling = Some(at + PAD_SETTLES);
+        }
+        news
+    }
 }
 
 /// Whether another app (a game, a stream) is fullscreen in the foreground, so a new pad must not pull Hex Launcher over it.
@@ -662,6 +693,8 @@ pub(crate) fn foreign_fullscreen() -> bool {
 const PAD_POLL: std::time::Duration = std::time::Duration::from_millis(1500);
 /// While the option is off, which it is from the start.
 const OFF_POLL: std::time::Duration = std::time::Duration::from_secs(600);
+/// Steam and DS4Windows show a Sony pad a second time, as an Xbox one: the same pad must not count twice.
+const PAD_SETTLES: std::time::Duration = std::time::Duration::from_secs(5);
 /// After a resume from sleep new pads are ignored for this long.
 const PAD_QUIET_AFTER_RESUME: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -676,7 +709,7 @@ fn pad_opens_big_screen(option_on: bool, game_active: bool, just_resumed: bool) 
     option_on && !game_active && !just_resumed
 }
 
-/// A pad that appears after start (XInput, so it works while the window is in the tray) opens big-screen mode if the
+/// A pad that appears after start (asked of the system, so it works while the window is in the tray) opens big-screen mode if the
 /// option is on, but not over a fullscreen app.
 pub fn start_pad_watch(app: &AppHandle) {
     let app = app.clone();
@@ -684,13 +717,13 @@ pub fn start_pad_watch(app: &AppHandle) {
         if connected_pads().is_none() {
             return;
         }
-        let mut known: Option<u32> = None; // None: not watched, so the pads of the next look are no news
+        let mut seen = PadsSeen::default();
         let mut last = std::time::SystemTime::now();
         let mut quiet_until = last;
         loop {
             let on = app.state::<AppState>().store.lock().map(|s| s.settings().big_screen_on_pad).unwrap_or(false);
             if !on {
-                known = None;
+                seen = PadsSeen::default();
                 crate::pulse::rest(OFF_POLL); // the switch rings
                 last = std::time::SystemTime::now();
                 continue;
@@ -703,9 +736,7 @@ pub fn start_pad_watch(app: &AppHandle) {
             }
             last = now_t;
             let Some(now) = connected_pads() else { continue };
-            let added = known.map_or(0, |k| now & !k);
-            known = Some(now);
-            if added == 0 {
+            if !seen.news(now, Instant::now()) {
                 continue;
             }
             let game_active = app.state::<AppState>().launch.any_active();
@@ -776,6 +807,21 @@ mod tests {
         assert!(!pad_opens_big_screen(true, false, true), "just resumed");
         assert!(!slept_through_suspend(Duration::from_millis(1600)));
         assert!(slept_through_suspend(Duration::from_secs(90)));
+    }
+
+    #[test]
+    fn a_pad_is_news_once_also_when_it_shows_up_twice() {
+        let ids = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
+        let (mut p, t) = (PadsSeen::default(), Instant::now());
+        let s = |n: u64| t + std::time::Duration::from_secs(n);
+        assert!(!p.news(ids(&["xinput0"]), s(0)), "there before the first look");
+        assert!(!p.news(ids(&["xinput0"]), s(2)));
+        assert!(p.news(ids(&["xinput0", "sony"]), s(4)));
+        assert!(!p.news(ids(&["xinput0", "sony", "xinput1"]), s(6)), "Steam shows the same pad again");
+        assert!(!p.news(ids(&["xinput1"]), s(8)), "and hides the other");
+        assert!(!p.news(ids(&["xinput0", "sony", "xinput1"]), s(9)));
+        assert!(!p.news(ids(&["xinput0"]), s(20)), "switched off");
+        assert!(p.news(ids(&["xinput0", "sony"]), s(22)), "and on again");
     }
 
     #[test]

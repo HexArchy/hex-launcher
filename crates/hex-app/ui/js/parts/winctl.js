@@ -10,7 +10,7 @@ const MAC = IS_MAC;
 
 export function mountWinctl(root) {
   // the pointer's way into the system menu from screens without the top bar's clock
-  const sys = h('button', { class: 'wbtn', type: 'button', 'aria-label': t('couch.title'), title: t('couch.title'), onclick: () => openCouch() }, ico('power'));
+  const sys = h('button', { class: 'wbtn', type: 'button', tabindex: '-1', 'aria-label': t('couch.title'), title: t('couch.title'), onclick: () => openCouch() }, ico('power'));
   const nearTop = () => {
     const el = document.documentElement;
     window.addEventListener('pointermove', (e) => el.classList.toggle('near-top', e.clientY < 60), { passive: true });
@@ -22,16 +22,16 @@ export function mountWinctl(root) {
     document.documentElement.classList.add('mac');
     return () => {};
   }
-  const max = h('button', { class: 'wbtn', type: 'button', 'aria-label': t('win.max'), onclick: async () => {
+  const max = h('button', { class: 'wbtn', type: 'button', tabindex: '-1', 'aria-label': t('win.max'), onclick: async () => {
     try { set({ maximized: await api.windowToggleMaximize() }); } catch { /* ignore */ }
   } }, ico('max'));
   root.append(
     h('div', { class: 'drag', 'data-tauri-drag-region': '', ondblclick: () => max.click() }),
     h('div', { class: 'wbtns' },
       sys,
-      h('button', { class: 'wbtn', type: 'button', 'aria-label': t('win.min'), onclick: () => api.windowMinimize().catch(() => {}) }, ico('min')),
+      h('button', { class: 'wbtn', type: 'button', tabindex: '-1', 'aria-label': t('win.min'), onclick: () => api.windowMinimize().catch(() => {}) }, ico('min')),
       max,
-      h('button', { class: 'wbtn', type: 'button', 'aria-label': t('win.close'), onclick: () => api.windowClose().catch(() => {}) }, ico('close')),
+      h('button', { class: 'wbtn', type: 'button', tabindex: '-1', 'aria-label': t('win.close'), onclick: () => api.windowClose().catch(() => {}) }, ico('close')),
     ),
   );
   nearTop();

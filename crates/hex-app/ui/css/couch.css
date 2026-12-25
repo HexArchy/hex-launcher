@@ -29,7 +29,7 @@
 .cm-row[data-key=later] .cm-l { white-space: normal; line-height: 1.2; }
 .cm-pick { flex: none; display: flex; align-items: center; gap: calc(12 * var(--u)); }
 .cm-pick .cm-v { min-width: calc(120 * var(--ut)); text-align: center; }
-.cm-step { display: grid; place-items: center; width: calc(56 * var(--u)); height: calc(72 * var(--u)); opacity: 0; }
+.cm-step { display: grid; place-items: center; width: calc(56 * var(--u)); height: calc(72 * var(--u)); opacity: .5; }
 .cm-step .ico { width: calc(32 * var(--u)); height: calc(32 * var(--u)); transform: rotate(90deg); }
 .cm-step[data-d="1"] .ico { transform: rotate(-90deg); }
 .cm-row.on .cm-step { opacity: .8; }

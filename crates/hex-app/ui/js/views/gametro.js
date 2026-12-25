@@ -1,7 +1,7 @@
 // One game's trophies (overlay): a list with categories (all / earned / not earned) and a sort.
 // Opened from the game page and from the trophies overview. LB / RB switch the category. Every row shows all there is to know; only one that
 // is still to earn opens something, its menu (pin, search for help).
-import { h, ico, enter } from '../dom.js';
+import { h, ico, enter, softTop } from '../dom.js';
 import { state, set, subscribe, isChild, backFromMenu } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { TIERS, pinsOf, pinnedOf, togglePinned, lineText, trophyIcon, trophyName, rarityText, platinumBadge, trophiesOf, forgetTrophies, dayOf } from '../trophies.js';
@@ -28,7 +28,7 @@ export function mountGameTrophies(root) {
   const title = h('h1', { class: 'st-title' });
   const tools = h('div', { class: 'stt-tabs gtro-tools', role: 'tablist' });
   const body = h('div', { class: 'stt-body' });
-  const scroller = h('div', { class: 'stat-scroll gtro-scroll' }, body);
+  const scroller = softTop(h('div', { class: 'stat-scroll gtro-scroll' }, body));
   root.append(back, title, tools, scroller);
 
   let data = null, pins = [], loading = false, failed = false, my = 0;

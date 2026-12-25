@@ -88,6 +88,7 @@ pub struct PlatformBus;
 impl Bus for PlatformBus {
     fn scan(&mut self, have: &mut Vec<Box<dyn Pad>>) {
         let io = crate::platform::get().gamepad();
+        let t = std::time::Instant::now();
         let devs: Vec<PadDevice> = io.enumerate().unwrap_or_default();
         have.retain(|p| p.alive() && devs.iter().any(|d| d.id == p.id()));
         for d in devs {
@@ -98,6 +99,10 @@ impl Bus for PlatformBus {
             let Ok(w) = io.open(&d) else { continue };
             let conn = if d.conn == PadConn::Bluetooth { Conn::Bluetooth } else { Conn::Usb };
             have.push(Box::new(PlatPad { id: d.id, kind, conn, w, seq: 0, alive: true }));
+        }
+        let ms = t.elapsed().as_millis();
+        if ms > 10 {
+            crate::diag::note(&format!("looking for pads took {ms} ms"));
         }
     }
 }

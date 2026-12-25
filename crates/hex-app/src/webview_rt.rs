@@ -38,6 +38,28 @@ pub fn activate(dir: &std::path::Path) {
     std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", dir.to_string_lossy().replace('/', "\\"));
 }
 
+/// Microsoft's note for the Fixed Version: the sandboxed renderer processes (AppContainer) need read and execute on the runtime's folder.
+/// True when they were missing and have been given now.
+pub fn check_rights(dir: &std::path::Path) -> bool {
+    let r = hex_platform::folderrights::ensure_rights(dir);
+    let word = match &r {
+        Ok(false) => "ok".to_string(),
+        Ok(true) => "repaired".to_string(),
+        Err(why) => format!("missing {why}"),
+    };
+    crate::diag::step(&format!("WebView2 folder rights: {word}"));
+    matches!(r, Ok(true))
+}
+
+/// The ways that are left when the sandboxed ones have failed: the one without the sandbox, always. Where the downloaded runtime had lacked
+/// its rights at this start and the window was refused with "access denied", the sandboxed ones come once more before it.
+pub fn last_ways<W: Clone>(sandboxed: &[W], without: W, repaired: bool, errors: &[String]) -> Vec<W> {
+    let again = repaired && errors.iter().any(|e| e.to_ascii_lowercase().contains("0x80070005"));
+    let mut ways = if again { sandboxed.to_vec() } else { Vec::new() };
+    ways.push(without);
+    ways
+}
+
 fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
     let b = base();
     set_phase(word(T::wv_get));
@@ -73,15 +95,7 @@ fn install_inner(log: &dyn Fn(&str)) -> Result<PathBuf, String> {
         return Err(format!("expand.exe failed: {}", String::from_utf8_lossy(&out.stdout)));
     }
     let dir = fixed_dir().ok_or("WebView2 unpacked, but msedgewebview2.exe is missing")?;
-    // Microsoft's note for the Fixed Version on Windows 10/11: the sandboxed renderer processes (AppContainer) need
-    // read/execute on the runtime folder.
-    for sid in ["*S-1-15-2-2", "*S-1-15-2-1"] {
-        let _ = std::process::Command::new(hex_store::sysdir::sys32("icacls.exe"))
-            .arg(&dir)
-            .args(["/grant", &format!("{sid}:(OI)(CI)(RX)"), "/T", "/Q"])
-            .creation_flags_no_window()
-            .output();
-    }
+    check_rights(&dir); // a failure is in the log; 418 MB are not thrown away for it
     log("WebView2 runtime ready");
     Ok(dir)
 }
@@ -320,5 +334,19 @@ fn repair_in(b: &std::path::Path) -> Result<(), String> {
         Some(_) if system_version().is_some() => Ok(()),
         Some(s) => Err(format!("WebView2 installer exit code {:?}", s.code())),
         None => Err("WebView2 installation cancelled or timed out".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::last_ways;
+
+    #[test]
+    fn the_way_without_the_sandbox_is_the_last_one() {
+        let denied = ["WebView2 error: HRESULT(0x80070005)".to_string()];
+        assert_eq!(last_ways(&["a", "b"], "open", true, &denied), ["a", "b", "open"]);
+        assert_eq!(last_ways(&["a", "b"], "open", false, &denied), ["open"], "nothing was repaired: trying again changes nothing");
+        assert_eq!(last_ways(&["a", "b"], "open", true, &["HRESULT(0x80080005)".to_string()]), ["open"], "another fault");
+        assert_eq!(last_ways(&["a"], "open", true, &[]), ["open"]);
     }
 }
