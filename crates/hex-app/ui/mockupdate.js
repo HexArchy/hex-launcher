@@ -1,7 +1,7 @@
 // Mock of the program's own update (crates/hex-app/src/updater.rs). Design-time flags:
 // `upd` with &bare: the release has no news blocks, so only English has something to show.
 // &updcheck=<idle|checking|newest|offline|failed|found|later|none>: what the last look for a new version found; pressing the row ends there again.
-// &upd[=ask|download|wait|install|refused|failed] the update screens (bare: the question, "Update" plays the download), &upd=done / &upd=undone the start after an update.
+// &upd[=ask|download|wait|install|refused|failed] the update screens (bare: the question, "Update" plays the download), &upd=done / &upd=undone the start after an update, &upd=first the first start after Hex 0.4.9.
 const H = typeof location === 'undefined' ? '' : decodeURIComponent(location.hash);
 
 const NEWS = `### In short
@@ -36,9 +36,9 @@ export function makeUpdateCommands({ emit }) {
   const m = /&upd(?:=(\w+))?(?=&|$)/.exec(H);
   const kind = m ? m[1] || 'ask' : null;
   const base = { version: '0.5.0', current: '0.4.9', notes: NOTES, progress: null, error: null };
-  const over = kind === 'done' || kind === 'undone';
+  const over = ['done', 'undone', 'first'].includes(kind);
   let state = kind && !over ? { ...base, phase: kind, progress: kind === 'download' ? 0.42 : kind === 'install' ? 1 : null, error: kind === 'failed' ? 'the server closed the connection' : null } : null;
-  let outcome = over ? { ok: kind === 'done', version: '0.5.0', notes: NOTES, place: { screen: 'home' } } : null;
+  let outcome = over ? { ok: kind !== 'undone', version: '0.5.0', notes: NOTES, place: kind === 'first' ? null : { screen: 'home' }, moved: kind === 'first' } : null;
   const got = (/&updcheck=(\w+)/.exec(H) || [])[1] || 'idle';
   const look = (phase) => ({ phase, version: ['found', 'later'].includes(phase) ? base.version : '' });
   let check = look(got);

@@ -12,11 +12,11 @@ export const WORDS = {
   'set.cat.region': '=магазин =store скидки цены настройки магазина deals prices settings',
   'set.w.size': 'масштаб крупнее мельче больше меньше увеличить scale zoom dpi bigger smaller larger шрифт буквы крупный мелкий большой плохо видно font letters small интерфейса текста interface text ui',
   'wz.p.title': 'playnite перенести импорт import',
-  'set.cat.stores': 'магазины лаунчер библиотека выключить отключить убрать_лаунчер убрать_магазин спрятать_лаунчер включить не видит =steam =epic =gog =ubisoft =battle_net =вход =логин =login =sign epic_games xbox itch amazon minecraft roblox эмуляторы игры войти залогиниться авторизация учётная запись пароль выйти подключить launcher stores library turn off disable remove_store remove_launcher emulators games log in account out connect link password',
+  'set.cat.stores': 'мастер_настройки setup_wizard сторонние_лаунчеры third_party_launchers магазины лаунчер библиотека выключить отключить убрать_лаунчер убрать_магазин спрятать_лаунчер включить не видит =steam =epic =gog =ubisoft =battle_net =вход =логин =login =sign epic_games xbox itch amazon minecraft roblox эмуляторы игры войти залогиниться авторизация учётная запись пароль выйти подключить launcher stores library turn off disable remove_store remove_launcher emulators games log in account out connect link password',
   'set.cat.system': 'настройки система system settings',
   'set.cat.devices': 'подключения устройства connections devices',
   'set.cat.addons': 'плагины расширения моды темы аддоны plugins extensions themes addons',
-  'set.cat.mcp': 'claude chatgpt нейросеть ии ассистент помощник ai assistant',
+  'set.cat.mcp': 'журнал_обращений activity_log claude chatgpt нейросеть ии ассистент помощник ai assistant',
   'set.cat.phone': 'смартфон мобильный пульт андроид айфон qr код приложение android iphone smartphone mobile remote control app',
   'set.cat.home': 'плитки tiles главный экран ряды порядок закреплённые настроить rows order home screen pinned customize arrange',
   'set.cat.pictures': 'внешний вид оформление дизайн appearance design look',
@@ -28,7 +28,7 @@ export const WORDS = {
   'set.cat.backups': 'данные бэкап настройки перенести data backup',
   'set.cat.net': 'конфиденциальность слежка слежение данные интернет сеть отправляет телеметрия сбор privacy tracking data internet network sends telemetry',
   'set.cat.quit': 'закрыть программу лаунчер close quit app',
-  'set.cat.stream': 'стрим стриминг moonlight sunshine удалённо другой компьютер телевизор стрима streaming stream remote_play другого_пк на_другом',
+  'set.cat.stream': 'vibepollo apollo стрим стриминг moonlight sunshine удалённо другой компьютер телевизор стрима streaming stream remote_play другого_пк на_другом',
   // reached from another page
   'set.cat.signins': 'второй компьютер другой пк новый войти аккаунты second computer new pc accounts login',
   'upd.check': 'обновление обновить обновления версия новая hex update updates version new upgrade',
@@ -77,13 +77,13 @@ export const WORDS = {
   'set.n.toast': 'всплывающие сообщения сообщать обновления игр патчи отключить popup messages game updates patches disable turn off',
   // data
   'bk.make': 'резервная бэкап сохранить сделать настройки backup save settings',
-  'bk.folder': 'восстановить из копии restore вернуть бэкап настройки восстановление backup recover settings',
+  'bk.folder': 'загрузить_копию load_backup восстановить из копии restore вернуть бэкап настройки восстановление backup recover settings',
   'set.cat.sync': 'облако синхронизировать два компьютера второй несколько ноутбук cloud onedrive icloud dropbox two computers second laptop',
   'set.d.saves': 'сейвы бэкап автоматически backup saves automatic',
   'set.d.clear': 'кэш кеш очистить cache clear место память временные удалить почистить space temporary files delete',
-  'bug.report': 'отчёт о поиске игр не найдена missing report баг поддержка отчёт проблема не_работает жалоба support issue problem broken not_working help feedback',
+  'bug.report': 'диагностика логи diagnostics logs отчёт о поиске игр не найдена missing report баг поддержка отчёт проблема не_работает жалоба support issue problem broken not_working help feedback',
   // achievements
-  'set.x.ach': 'достижения ачивки стим steam achievements',
+  'set.x.ach': 'дополнительные_данные extra_data достижения ачивки стим steam achievements',
   'set.x.hltb': 'время прохождения сколько часов длина length howlongtobeat hltb time how long',
 
   // screens of the menu

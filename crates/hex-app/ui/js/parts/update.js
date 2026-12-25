@@ -115,7 +115,8 @@ function newsCard() {
   const close = () => { news = null; sync(); };
   const title = n.ok ? t('upd.done', { v: n.version }) : t('upd.failed');
   const [body, link] = n.ok ? changes(newsList(n.notes)) : [h('p', null, t('upd.undone')), []];
-  openCard('upd-news', title, [body],
+  // from a Hex with another menu: where its keys lead now
+  openCard('upd-news', title, [n.moved ? h('p', null, t('upd.moved')) : null, body],
     n.ok ? [button(t('upd.close'), close), ...link] : [button(t('upd.again'), () => { close(); tryAgain(); }), button(t('upd.close'), close, 'ghost')], close);
 }
 
