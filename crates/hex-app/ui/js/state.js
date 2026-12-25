@@ -50,6 +50,7 @@ export const state = {
   libFilter: { genre: null, status: null, collection: null, text: '', timeToBeat: null, played: null, size: null, rating: null, smart: null },
   sel: null,           // library multi-select (js/select.js): null = off, else the Set of chosen game ids
   goNext: null,        // the next game of "Play next", while the message about a finished one names it (js/undo.js)
+  goNextHint: null,    // what the hint bar calls that way: the next game, or the one just installed
   undo: null,          // the last change, while it can be undone (js/undo.js)
   collections: [],
   smart: [],           // smart collections (saved filters): [{ id, name, rules }], see rules.js

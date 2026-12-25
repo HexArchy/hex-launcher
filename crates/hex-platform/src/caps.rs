@@ -221,6 +221,11 @@ pub trait GamepadIo: Send + Sync {
 pub trait Notifier: Send + Sync {
     fn support(&self) -> Support;
     fn notify(&self, title: &str, body: &str) -> Result<()>;
+    /// `open` runs, on any thread, when the user clicks it while Hex runs. Where a click cannot be told it is a plain notification.
+    fn notify_open(&self, title: &str, body: &str, open: Box<dyn Fn() + Send + Sync>) -> Result<()> {
+        drop(open);
+        self.notify(title, body)
+    }
 }
 
 /// "Start with the system". The command line is always `"<exe>" --autostart` (as hex-app/src/setup.rs writes it today).
