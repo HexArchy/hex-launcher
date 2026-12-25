@@ -44,6 +44,7 @@ pub const LOCKED: &[&str] = &[
     "haptic_status",
     "mac_pads",
     "pad_is_ours",
+    "pad_touched",
     "stage_end",
     "ui_log",
     // who cannot see the lock screen has to hear it
@@ -510,6 +511,7 @@ mod tests {
         "year_picture_copy",
         "year_picture_can_copy",
         "get_game_news",
+        "get_game_post",
         // guides lead to the open web
         "help_places",
         "help_open",

@@ -10,6 +10,7 @@ import { refresh } from '../actions.js';
 import { openMenu } from '../parts/menu.js';
 import { asParent } from '../family.js';
 import { letterOf, jump } from '../letters.js';
+import { sortTitle } from '../titlekey.js';
 import { COLS } from './grid.js';
 import { createVGrid } from './vgrid.js';
 
@@ -63,7 +64,7 @@ export function mountKidGames(root) {
   const idx = () => list.findIndex((g) => g.id === focus);
   function focusAt(i) { if (!list.length) return; onHead = false; focus = list[Math.max(0, Math.min(list.length - 1, i))].id; vg.reveal(idx()); paint(); }
   function focusHead() { onHead = true; paint(); }
-  const letterAt = (i) => letterOf(list[i].title, cmpTitles, titlesLang()).key;
+  const letterAt = (i) => letterOf(sortTitle(list[i].title), cmpTitles, titlesLang()).key;
   function toggle(id) { if (picked.has(id)) picked.delete(id); else picked.add(id); paint(); }
   function every(on) { picked = new Set(on ? list.map((g) => g.id) : []); byMenu = true; paint(); }
   /** Marks what is rated up to `n` and takes the mark from what is rated higher. A game without a rating stays as the parent left it. */

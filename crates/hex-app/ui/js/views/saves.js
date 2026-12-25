@@ -121,9 +121,13 @@ export function mountSaves(root) {
   const copyRow = (id, b) => ({ key: 'b-' + b.id, kind: 'action', chev: true, label: when(b.at), desc: t('sv.k.' + b.kind) + ' · ' + amount(b),
     value: restoring && restoring.game === id && restoring.id === b.id ? t('sv.restoring') : '', run: () => backupMenu(id, b) });
 
+  /** The store keeps the saves itself and there is nothing to copy. */
+  const byStore = () => !!info.byStore && !info.places.length && !!info.cloud && info.cloud.sure;
+
   /** What the page says when there is nothing to list. */
   function nothing(g) {
     if (!info) return failed ? { title: t('sv.loadFail'), acts: [{ label: t('cat.retry'), run: () => { failed = false; render(); load(); } }, { label: t('sv.add'), run: () => pick(g.id) }] } : { title: t('sv.searching'), wait: true };
+    if (byStore() && !info.backups.length && !info.interrupted) return { title: t('sv.xbox'), hint: t('sv.xboxHint'), acts: [{ label: t('sv.add'), run: () => pick(g.id) }] };
     if (info.places.length || info.backups.length || info.interrupted || info.travel && !info.travel.no) return null;
     return { title: t(info.registry ? 'sv.regOnly' : info.expected ? 'svt.none' : 'sv.none'), hint: t(info.registry ? 'sv.regOnlyHint' : 'sv.noneHint'), acts: [{ label: t('sv.add'), run: () => pick(g.id) }] };
   }
@@ -155,7 +159,7 @@ export function mountSaves(root) {
     }
     rows.push({ key: 'h-where', kind: 'head', label: t('sv.where') });
     for (const [i, p] of info.places.entries()) rows.push({ key: 'p-' + p.key, kind: 'action', chev: true, label: t('sv.folder', { n: i + 1 }), desc: placeDesc(p), run: () => placeMenu(id, p) });
-    if (!info.places.length && !info.registry) rows.push({ key: 'none', kind: 'info', label: t(info.expected ? 'svt.none' : 'sv.none') });
+    if (!info.places.length && !info.registry) rows.push({ key: 'none', kind: 'info', label: t(byStore() ? 'sv.xbox' : info.expected ? 'svt.none' : 'sv.none') });
     rows.push(add);
     if (info.registry) rows.push({ key: 'reg', kind: 'info', quiet: true, label: t('sv.registry') });
     return rows;

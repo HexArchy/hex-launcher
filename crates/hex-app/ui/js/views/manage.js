@@ -102,11 +102,21 @@ export function mountManage(root) {
     const v = await askText({ title: t('lo.argsTitle'), hint, placeholder: '-windowed', okLabel: t('lo.save'), maxLength: 1000, value: info.args, empty: true });   // emptied: no arguments
     if (v != null && v !== info.args) saveLaunch(g, { ...info, args: v });
   }
+  /** The start with a name (GOG lists them) that is chosen: its program, with its arguments in front of the user's own. */
+  function namedStart() {
+    const same = (x) => x.exe.toLowerCase() === info.exe.toLowerCase() && (!x.args || (info.args + ' ').startsWith(x.args + ' '));
+    return info.exe ? (info.tasks || []).filter(same).sort((a, b) => b.args.length - a.args.length)[0] : undefined;
+  }
   function pickExe(g) {
-    if (!info.exes.length && !info.exe) { toast(t('lo.noExes')); return; }
-    const files = info.exe && !info.exes.includes(info.exe) ? [info.exe, ...info.exes] : info.exes;   // a chosen one that is not found stays in the list
-    const items = [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null }) },
-      ...files.map((x) => ({ label: x, check: info.exe === x, run: () => saveLaunch(g, { ...info, exe: x }) }))];
+    const starts = info.tasks || [], cur = namedStart(), named = starts.filter((x) => !x.primary), onName = named.includes(cur);   // the primary one is "as it is"
+    if (!info.exes.length && !info.exe && !named.length) { toast(t('lo.noExes')); return; }
+    const own = cur ? info.args.slice(cur.args.length).trim() : info.args;
+    const withStart = (x) => (x.args ? (x.args + (' ' + own + ' ').replace(' ' + x.args + ' ', ' ')).trim() : own);
+    const files = info.exes.filter((x) => !starts.some((s) => s.exe.toLowerCase() === x.toLowerCase()));
+    if (info.exe && !onName && !files.includes(info.exe)) files.unshift(info.exe);   // a chosen one that is not found stays in the list
+    const items = [{ label: t('lo.auto'), check: !info.exe, run: () => saveLaunch(g, { ...info, exe: null, args: own }) },
+      ...named.map((x) => ({ label: x.name, desc: x.args, check: cur === x, run: () => saveLaunch(g, { ...info, exe: x.exe, args: withStart(x) }) })),
+      ...files.map((x) => ({ label: x, check: !onName && info.exe === x, run: () => saveLaunch(g, { ...info, exe: x, args: own }) }))];
     openMenu(rl.el('exe'), items, { title: t('lo.exeTitle'), align: 'right', index: Math.max(0, items.findIndex((i) => i.check)) });
   }
 
@@ -145,7 +155,7 @@ export function mountManage(root) {
     const rows = [];
     if (info) {
       rows.push({ key: 'args', kind: 'action', chev: true, label: t('mg.args'), desc: t('mg.argsHint'), value: info.args ? short(info.args) : t('lo.none'), run: () => editArgs(g) });
-      if (!own(g) && (feature('windowsGames') || info.exes.length || info.exe)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short(info.exe) : t('lo.auto'), run: () => pickExe(g) });
+      if (!own(g) && (feature('windowsGames') || info.exes.length || info.exe)) rows.push({ key: 'exe', kind: 'action', chev: true, label: t('mg.exe'), desc: t('mg.exeHint'), value: info.exe ? short((namedStart() || { name: info.exe }).name) : t('lo.auto'), run: () => pickExe(g) });
       // a pre-launcher that takes a "start the game at once" argument (REDprelauncher, Larian): off unless asked for
       if (info.skipArg && !info.exe) {
         rows.push({ key: 'skip', kind: 'toggle', label: t('mg.skip'), desc: t(g.source === 'steam' ? 'mg.skipSteam' : 'mg.skipHint', { arg: info.skipArg }),

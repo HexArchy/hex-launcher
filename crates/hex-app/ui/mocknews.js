@@ -1,5 +1,6 @@
 // Mock of the update notes (crates/hex-app/src/news.rs): plain blocks, as hex-shop/src/markup.rs makes them.
-// Design-time: #page/1&news[=<n>] opens them, &nonews (a game without any), &updated (updated since it was last played).
+// Design-time: #page/1&news[=<n>] opens them, &nonews (a game without any), &updated (updated since it was last played), &riotnews (as of a game
+// of Riot: only the newest has its text, the others are read when they are opened).
 const flag = (f) => location.hash.includes('&' + f);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DAY = 86400;
@@ -17,13 +18,21 @@ const POSTS = [
   { id: '1', days: 110, title: 'Обновление 2.3', lead: 'Большое обновление уже доступно.', cut: true, blocks: [p('Большое обновление уже доступно.'), ...Array.from({ length: 60 }, (_, i) => li(`Исправление номер ${i + 1}: мелочь, которую заметит не каждый, но с ней игра работает ровнее.`))] },
 ];
 
+const riot = (g) => flag('riotnews') || g.source === 'riot';
+
 export function makeNewsCommands({ find, NOW }) {
   return {
     get_game_news: async ({ id }) => {
       await sleep(250);
       const g = find(id);
-      if (!g || flag('nonews') || g.source !== 'steam') return [];
-      return POSTS.map(({ days, ...x }) => ({ ...x, at: NOW - days * DAY, url: 'https://store.steampowered.com/news/externalpost/steam_community_announcements/' + x.id }));
+      if (!g || flag('nonews') || (g.source !== 'steam' && !riot(g))) return [];
+      return POSTS.map(({ days, ...x }, i) => ({ ...x, at: NOW - days * DAY, more: false, from: 'steam', url: 'https://store.steampowered.com/news/externalpost/steam_community_announcements/' + x.id,
+        ...(riot(g) ? { from: 'riot', url: 'https://playvalorant.com/ru-ru/news/game-updates/notes-' + x.id, ...(i ? { more: true, blocks: [], cut: false } : {}) } : {}) }));
+    },
+    get_game_post: async ({ post }) => {
+      await sleep(600);
+      const x = POSTS.find((p) => p.id === post);
+      return x ? { ...x, days: undefined, at: NOW - x.days * DAY, more: false, from: 'riot', url: 'https://playvalorant.com/ru-ru/news/game-updates/notes-' + x.id } : null;
     },
     game_updated_since: async () => (flag('updated') ? NOW - 2 * DAY : null),
   };

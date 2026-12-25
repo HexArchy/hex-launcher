@@ -202,7 +202,7 @@ fn shared_folders_and_general_programs_never_mean_a_game() {
 
 #[test]
 fn a_game_added_by_hand_is_its_own_program_only() {
-    let d = std::env::temp_dir().join(format!("hex-test-outside-own-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("hex-test-outside-byhand-files-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     let mut pc = pc("byhand", vec![]);
     let mut add = |file: &str, args: &[&str]| {

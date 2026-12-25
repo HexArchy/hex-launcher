@@ -5,7 +5,8 @@
 //!
 //! Whether the page draws at all is a second question with one answer for everybody ([`page_wanted`]): not in the tray, not in a minimised
 //! window, not behind a running game. A page that stayed hidden after a game would be a dead Hex, so whatever else is true, it is shown
-//! while the window is in front, and a guard looks once a second for as long as it is hidden outside of the tray.
+//! while the window is in front, and a guard looks for as long as it is hidden outside of the tray:
+//! every 5 s where the window tells of its activation itself, else once a second.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};

@@ -1,10 +1,17 @@
 //! Game page facts for Riot's own games (VALORANT, League of Legends): they are not on Steam, so the details come from
 //! the official game site. The site is a Next.js page: its `__NEXT_DATA__` JSON carries the description, the promo blocks
 //! (text, pictures, videos). Only https pictures and videos of Riot's CDN are kept. The page part is cached for 3 days.
+//!
+//! Their update notes come from the same sites: a list of posts, and a page for each. A post is read only when somebody opens it, and only one
+//! the list has named.
 
 use crate::details::{html_to_paragraphs, read_cache, write_cache, GameDetails, Movie, Shot};
 use hex_core::Lang;
+use hex_shop::cache::Cache;
+use hex_shop::markup::{parse_with, plain_line, Block, Pictures};
 use hex_shop::net::{Http, UreqHttp};
+use hex_shop::news::{self, Answer, Post, Site};
+use hex_shop::providers::epic::parse_iso;
 use serde_json::Value;
 use std::path::Path;
 
@@ -162,12 +169,9 @@ fn fetch(http: &dyn Http, url: &str) -> Option<Value> {
     page_of(&String::from_utf8_lossy(&body))
 }
 
-/// Details of a Riot game from its site (cache first; a failed fetch falls back to a stale copy).
-pub(crate) fn details(dir: &Path, id: &str, lang: &str) -> Result<GameDetails, String> {
-    let p = product_of(id).ok_or("not a Riot game with a site")?;
-    let lang = Lang::from_tag(lang).unwrap_or_default();
-    let ru = lang == Lang::Ru;
-    let loc = match lang {
+/// The language part of an address on Riot's sites.
+fn loc(lang: Lang) -> &'static str {
+    match lang {
         Lang::En => "en-us",
         Lang::Ru => "ru-ru",
         Lang::De => "de-de",
@@ -180,7 +184,105 @@ pub(crate) fn details(dir: &Path, id: &str, lang: &str) -> Result<GameDetails, S
         Lang::ZhCn => "zh-tw", // Riot has no page in simplified Chinese
         Lang::Ja => "ja-jp",
         Lang::Ko => "ko-kr",
+    }
+}
+
+/// The posts a list page names as update notes, without their text.
+fn posts_of(page: &Value, p: &Product, loc: &str) -> Vec<Post> {
+    let host = p.site.trim_end_matches("/{loc}/");
+    let text = |v: Option<&Value>, max| plain_line(v.and_then(Value::as_str).unwrap_or(""), max);
+    let post = |i: &Value| {
+        let marked = i.get("tags")?.as_array()?.iter().any(|t| t.get("machineName").and_then(Value::as_str) == Some("patch_notes"));
+        let link = i.pointer("/action/payload/url")?.as_str()?;
+        // a path below the news of this very language: never another host, not even as "//host"
+        let path = link.strip_prefix('/')?.strip_prefix(loc)?.strip_prefix("/news/")?;
+        let clean = link.len() <= 200 && path.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'/' | b'_' | b'-'));
+        let id = path.trim_end_matches('/').rsplit('/').next().filter(|id| !id.is_empty())?;
+        let title = text(i.get("title"), 160);
+        (marked && clean && !title.is_empty()).then_some(())?;
+        // the words under the title, which are HTML at times
+        let about = parse_with(i.pointer("/description/body").and_then(Value::as_str).unwrap_or(""), Pictures::Riot).blocks;
+        let lead = about.iter().filter_map(|b| if let Block::P { t } = b { Some(t.as_str()) } else { None }).collect::<Vec<_>>().join(" ");
+        Some(Post {
+            id: id.into(),
+            at: i.get("publishedAt")?.as_str().and_then(parse_iso)?,
+            title,
+            lead: plain_line(&lead, news::LEAD),
+            url: format!("{host}{link}"),
+            more: true,
+            from: Site::Riot,
+            ..Post::default()
+        })
     };
+    let grids = page.get("blades").and_then(Value::as_array).into_iter().flatten().filter(|b| b.get("type").and_then(Value::as_str) == Some("articleCardGrid"));
+    let mut v: Vec<Post> = grids.filter_map(|b| b.get("items")?.as_array()).flatten().filter_map(post).collect();
+    news::tidy(&mut v);
+    v
+}
+
+/// The text of one post: its parts stand in several blades, between videos and cards to other posts.
+fn read_post(page: &Value, known: &Post) -> Option<Post> {
+    let of = |b: &&Value| matches!(b.get("type").and_then(Value::as_str), Some("articleRichText" | "patchNotesRichText"));
+    let parts = page.get("blades")?.as_array()?.iter().filter(of).filter_map(|b| b.pointer("/richText/body")?.as_str());
+    let text = parse_with(&parts.collect::<Vec<_>>().join("\n"), Pictures::Riot);
+    (!text.blocks.is_empty()).then(|| Post { blocks: text.blocks, cut: text.cut, more: false, ..known.clone() })
+}
+
+const POST_TTL: i64 = 30 * 24 * 3600;
+
+/// A post with its text: from the disk, or from its page. `None`: neither has it.
+fn full_post(http: Option<&dyn Http>, cache: &Cache, key: &str, known: &Post, now: i64) -> Option<Post> {
+    let key = format!("{key}/{}", known.id);
+    let c = cache.get::<Post>(&key, POST_TTL, now);
+    let Some(http) = http.filter(|_| c.value.is_none() || c.stale) else { return c.value };
+    let Some(p) = fetch(http, &known.url).and_then(|page| read_post(&page, known)) else { return c.value };
+    cache.put(&key, &p, now);
+    cache.prune("riotnews", 200);
+    Some(p)
+}
+
+fn news_key(p: &Product, lang: Lang) -> String {
+    format!("riotnews/{}-{}", p.id, loc(lang))
+}
+
+/// The update notes of a Riot game, newest first: the newest with its text, the others with it only when they were read before (`more` = not
+/// yet). At most two requests, none within six hours; without an answer the disk's own list, however old. `None`: not a game with such a site.
+pub(crate) fn updates(http: Option<&dyn Http>, cache: &Cache, id: &str, lang: Lang, now: i64) -> Option<Answer> {
+    let p = product_of(id)?;
+    let key = news_key(p, lang);
+    let c = cache.get::<Vec<Post>>(&key, news::TTL, now);
+    let (mut posts, mut failed) = (c.value, false);
+    if let Some(http) = http.filter(|_| posts.is_none() || c.stale) {
+        let url = format!("{}news/tags/patch-notes/", p.site.replace("{loc}", loc(lang)));
+        match fetch(http, &url).map(|page| posts_of(&page, p, loc(lang))) {
+            Some(new) => {
+                cache.put(&key, &new, now);
+                posts = Some(new);
+            }
+            None => failed = true,
+        }
+    }
+    for (i, post) in posts.iter_mut().flatten().enumerate() {
+        if let Some(full) = full_post(http.filter(|_| i == 0 && !failed), cache, &key, post, now) {
+            *post = full;
+        }
+    }
+    Some(Answer { posts, failed })
+}
+
+/// One post with its text, only by the number of one the list on disk has.
+pub(crate) fn post(http: Option<&dyn Http>, cache: &Cache, id: &str, post: &str, lang: Lang, now: i64) -> Option<Post> {
+    let key = news_key(product_of(id)?, lang);
+    let known = cache.get::<Vec<Post>>(&key, news::TTL, now).value?.into_iter().find(|p| p.id == post)?;
+    full_post(http, cache, &key, &known, now)
+}
+
+/// Details of a Riot game from its site (cache first; a failed fetch falls back to a stale copy).
+pub(crate) fn details(dir: &Path, id: &str, lang: &str) -> Result<GameDetails, String> {
+    let p = product_of(id).ok_or("not a Riot game with a site")?;
+    let lang = Lang::from_tag(lang).unwrap_or_default();
+    let ru = lang == Lang::Ru;
+    let loc = loc(lang);
     let path = dir.join(format!("riot-{}-{loc}.json", p.id));
     if let Some(v) = read_cache(&path, TTL, false) {
         return Ok(parse(id, &v, ru));
@@ -232,6 +334,88 @@ mod tests {
         assert_eq!(d.movies[0].thumbnail.as_deref(), Some(d.screenshots[0].thumb.as_str()), "poster from the pictures");
         let en = parse("riot:valorant.live", &page, false);
         assert_eq!(en.release_date, "Jun 2, 2020");
+    }
+
+    fn next(blades: Value) -> String {
+        let data = serde_json::json!({ "props": { "pageProps": { "page": { "title": "x", "blades": blades } } } });
+        format!(r#"<html><script id="__NEXT_DATA__" type="application/json">{data}</script></html>"#)
+    }
+
+    /// An entry of a list, in the shape of the real pages.
+    fn card(title: &str, link: &str, day: u32, tag: &str) -> Value {
+        serde_json::json!({ "title": title, "publishedAt": format!("2026-11-{day:02}T14:00:00.000Z"), "description": { "type": "html", "body": "Что <b>нового</b>" },
+            "action": { "type": "weblink", "payload": { "url": link } }, "category": { "machineName": "game_updates" }, "tags": [{ "machineName": tag, "title": "x" }] })
+    }
+
+    #[test]
+    fn update_notes_from_the_games_own_site() {
+        let mut cards = vec![
+            card("Обновление 13.10", "/ru-ru/news/game-updates/notes-13-10", 10, "patch_notes"),
+            card("Обновление 13.11", "/ru-ru/news/game-updates/notes-13-11/", 24, "patch_notes"),
+            card("Турнир", "/ru-ru/news/esports/cup", 25, "esports"),
+        ];
+        let foreign =
+            ["https://evil.example/ru-ru/news/x", "//evil.example/ru-ru/news/x", "/en-us/news/x", "/ru-ru/news/../../x", "/ru-ru/news/", "/ru-ru/news/x?y=1"];
+        cards.extend(foreign.iter().map(|l| card("Чужое", l, 26, "patch_notes")));
+        cards.extend((1..=9).map(|d| card("Старое", &format!("/ru-ru/news/game-updates/old-{d}"), d, "patch_notes")));
+        let list = next(serde_json::json!([{ "type": "riotbar" }, { "type": "textMasthead" }, { "type": "articleCardGrid", "items": cards }]));
+        // VALORANT: several parts with videos between them; League of Legends: one long part
+        let valorant = next(
+            serde_json::json!([{ "type": "articleMasthead" }, { "type": "articleRichText", "richText": { "type": "html", "body": "<p>Всем привет!</p><h2>АГЕНТЫ</h2>" } },
+            { "type": "separator" }, { "type": "articleMediaEmbed" }, { "type": "articleRichText", "richText": { "body": "<ul><li><p>Урон 10</p></li></ul>" } },
+            { "type": "articleCardCarousel", "items": [] }]),
+        );
+        let league = next(serde_json::json!([{ "type": "patchNotesRichText", "richText": { "body":
+            "<div><blockquote>Привет</blockquote><h3><span><img src=\"https://cmsassets.rgpub.io/sanity/images/a-143x148.png\"></span>Кассадин</h3><img src=\"https://cmsassets.rgpub.io/sanity/images/b-1920x1080.png?x=1\"></div>" } }]));
+        let (val, lol) = ("https://playvalorant.com/ru-ru/news/", "https://www.leagueoflegends.com/ru-ru/news/");
+        let http = FakeHttp::new()
+            .with(&format!("{val}tags/patch-notes/"), list.clone())
+            .with(&format!("{val}game-updates/notes-13-11/"), valorant)
+            .with(&format!("{val}game-updates/notes-13-10"), league.clone())
+            .with(&format!("{lol}tags/patch-notes/"), list)
+            .with(&format!("{lol}game-updates/notes-13-11/"), league);
+        let dir = std::env::temp_dir().join(format!("hex-riot-news-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let c = Cache::new(&dir);
+        let (id, now) = ("riot:valorant.live", 1000);
+        let read = |http: Option<&dyn Http>, now| updates(http, &c, id, Lang::Ru, now).unwrap();
+
+        let v = read(Some(&http), now).posts.unwrap();
+        assert_eq!((v.len(), http.count()), (10, 2), "the list and the newest post");
+        assert_eq!(
+            [&*v[0].title, &*v[1].title, &*v[2].title],
+            ["Обновление 13.11", "Обновление 13.10", "Старое"],
+            "no tournament and no link that leads elsewhere"
+        );
+        assert_eq!((&*v[0].id, &*v[0].url, v[0].more, v[0].from), ("notes-13-11", &*format!("{val}game-updates/notes-13-11/"), false, Site::Riot));
+        let text = serde_json::to_value(&v[0].blocks).unwrap();
+        assert_eq!(
+            text,
+            serde_json::json!([{ "k": "p", "t": "Всем привет!" }, { "k": "h", "l": 1, "t": "АГЕНТЫ" }, { "k": "li", "d": 0, "n": null, "t": "Урон 10" }])
+        );
+        assert_eq!((&*v[1].lead, v[1].more, v[1].blocks.len()), ("Что нового", true, 0));
+
+        assert_eq!(read(Some(&http), now + 1).posts.unwrap(), v);
+        assert_eq!(http.count(), 2, "the second time asks nothing");
+        let one = post(Some(&http), &c, id, "notes-13-10", Lang::Ru, now).unwrap();
+        assert_eq!((one.more, one.blocks.len(), http.count()), (false, 3, 3), "the portrait is gone, the picture stays: {:?}", one.blocks);
+        assert!(matches!(&one.blocks[2], Block::Img { src } if src.ends_with("/b-1920x1080.png")));
+        for bad in ["cup", "x", "../x", "https://evil.example/x", ""] {
+            assert!(post(Some(&http), &c, id, bad, Lang::Ru, now).is_none(), "{bad}");
+        }
+        assert_eq!(http.count(), 3, "a post the list does not have is not asked for");
+
+        // without the site: what was read before is there, the rest keeps its first words
+        let late = now + 90 * 86400;
+        let old = read(Some(&FakeHttp::new()), late);
+        assert!(old.failed && old.posts.as_ref().is_some_and(|p| !p[0].more && !p[1].more && p[2].more));
+        assert_eq!(read(None, late).posts, old.posts);
+        assert!(post(None, &c, id, "old-9", Lang::Ru, now).is_none() && post(None, &c, id, "notes-13-10", Lang::Ru, late).is_some());
+        let none = updates(Some(&FakeHttp::new()), &c, id, Lang::De, now).unwrap();
+        assert!(none.failed && none.posts.is_none());
+        assert!(updates(Some(&http), &c, "riot:league_of_legends.live", Lang::Ru, now).unwrap().posts.is_some_and(|p| !p[0].more));
+        assert!(updates(None, &c, "steam:1", Lang::Ru, now).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

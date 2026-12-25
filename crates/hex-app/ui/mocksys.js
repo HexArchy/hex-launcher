@@ -114,6 +114,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     pad_mouse_view: async () => { const usable = !flag('nopadmouse') && !flag('deck'), allowed = usable && !flag('noax'); return { usable, allowed, ready: allowed && getSettings().padMouse }; },
     pad_mouse_ask: async () => {},
     pad_is_ours: async () => true,
+    pad_touched: async () => { window.__padTouched = (window.__padTouched || 0) + 1; },
     haptic_status: async () => (flag('nopad') ? [] : flag('xpad') ? [{ kind: 'xbox', conn: '' }] : [{ kind: 'dualsense', conn: 'usb' }]),
   };
 }

@@ -1,7 +1,7 @@
-//! The text of a store post (Steam BBCode, older posts with HTML in it) turned into a small list of plain blocks.
+//! The text of a store post (Steam BBCode, older posts with HTML in it, the HTML of Riot's sites) turned into a small list of plain blocks.
 //!
 //! The input is untrusted. No markup of it survives: a block holds plain text the UI puts in with `textContent`, or the address of a
-//! picture on Steam's own hosts. Unknown tags stay as the text they are, links keep only their words. One pass, no recursion, and
+//! picture on the own hosts of whoever wrote it. Unknown tags stay as the text they are, links keep only their words. One pass, no recursion, and
 //! every size is capped.
 
 use serde::{Deserialize, Serialize};
@@ -129,6 +129,28 @@ fn picture(raw: &str) -> Option<String> {
     (url.len() <= 400 && host.ends_with(".steamstatic.com") && clean(host) && !host.contains('/') && clean(path) && !path.contains("..") && kind).then_some(url)
 }
 
+/// Whose pictures a post may show.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Pictures {
+    #[default]
+    Steam,
+    Riot,
+}
+
+const RIOT_IMAGES: &str = "https://cmsassets.rgpub.io/sanity/images/";
+/// Narrower ones are icons and portraits beside a line of text; alone in a row they say nothing.
+const RIOT_WIDTH: u32 = 900;
+
+/// A picture of Riot's sites, only a large one: its size is the end of its name (`...-1920x1080.png`). Without its query, as with [`picture`].
+fn riot_picture(raw: &str) -> Option<String> {
+    let url = raw.trim().split(['?', '#']).next()?;
+    let (name, kind) = url.strip_prefix(RIOT_IMAGES)?.rsplit_once('.')?;
+    let clean = name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'/'));
+    let (width, height) = name.rsplit_once('-')?.1.split_once('x')?;
+    let wide = height.parse::<u32>().is_ok() && width.parse::<u32>().is_ok_and(|w| w >= RIOT_WIDTH);
+    (url.len() <= 400 && clean && wide && matches!(kind, "png" | "jpg" | "webp")).then(|| url.to_string())
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tag {
     Head(u8),
@@ -201,6 +223,7 @@ struct Builder {
     item: Option<(u8, Option<u32>)>,
     in_item: bool,
     grid: Option<Grid>,
+    from: Pictures,
 }
 
 impl Builder {
@@ -424,7 +447,7 @@ impl Builder {
         if self.grid.is_some() {
             return;
         }
-        let Some(src) = picture(raw) else { return };
+        let Some(src) = (if self.from == Pictures::Riot { riot_picture(raw) } else { picture(raw) }) else { return };
         self.flush();
         if self.pictures < MAX_PICTURES {
             self.pictures += 1;
@@ -488,9 +511,12 @@ fn floor(s: &str, mut i: usize) -> usize {
 }
 
 pub fn parse(input: &str) -> Text {
+    parse_with(input, Pictures::Steam)
+}
+
+pub fn parse_with(input: &str, from: Pictures) -> Text {
     let s = &input[..floor(input, MAX_INPUT)];
-    let mut b = Builder::default();
-    b.out.cut = false;
+    let mut b = Builder { from, ..Builder::default() };
     let mut i = 0;
     while i < s.len() && !b.full() {
         let rest = &s[i..];
@@ -563,6 +589,26 @@ pub fn parse(input: &str) -> Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn of_riots_pictures_only_the_large_ones_of_its_own_host_stay() {
+        let at = |name: &str| format!("https://cmsassets.rgpub.io/sanity/images/p/news_live/{name}");
+        let imgs = [
+            at("aa-1920x1080.png?accountingTag=LoL"),
+            at("bb-143x148.png"),
+            at("cc-1280x720.gif"),
+            at("dd.png"),
+            at("ee-1920x.png"),
+            at("../../x-1920x1080.png"),
+            "https://am-a.akamaihd.net/image?f=https://cmsassets.rgpub.io/sanity/images/a-1920x1080.png".into(),
+            "https://cmsassets.rgpub.io.evil.example/sanity/images/a-1920x1080.png".into(),
+            "https://clan.akamai.steamstatic.com/images/7/a.png".into(),
+        ];
+        let html: String = imgs.iter().map(|u| format!("<p>x <img src=\"{u}\" width=\"1920\"></p>")).collect();
+        let pictures = |t: Text| t.blocks.into_iter().filter_map(|b| if let Block::Img { src } = b { Some(src) } else { None }).collect::<Vec<_>>();
+        assert_eq!(pictures(parse_with(&html, Pictures::Riot)), [at("aa-1920x1080.png")]);
+        assert_eq!(pictures(parse(&html)), [imgs[8].as_str()], "and a post of Steam shows none of them");
+    }
 
     fn p(t: &str) -> Block {
         Block::P { t: t.into() }

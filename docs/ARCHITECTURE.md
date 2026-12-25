@@ -149,7 +149,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `session_fix` | `{id /*the copy*/, start, secs, pin?}` | `null`; how long a recorded session counts, 0 = not at all, never more than it was. Emits `library-changed`. In a child's profile only with a parent's PIN |
 | `get_game_details` | `{id, lang}` | `{appid, hasData, shortDescription, about[], developers[], publishers[], releaseDate, genres[], movies[{id, name, thumbnail, mp4, webm, hls, dash}], screenshots[{thumb, full}], sizeBytes, source}` |
 | `get_game_reviews` | `{id, lang}` | `{hasData, scoreDesc, score, positivePct, total, items[{text, up, hours}]}` |
-| `get_game_news` | `{id}` | `{id, at, title, lead, blocks[], cut, url}[]`, rejects when nothing could be read: the developer's own update notes from Steam news, newest first, at most 10, 6 h on disk, older when offline. `blocks` is a flat list made by `hex_shop::markup` (`k`: `h`, `p`, `q`, `li`, `img`, `table`), never markup |
+| `get_game_post` | `{id, post, lang}` | one post of the list below that came without its text (`more`), or `null`. Only a post the list on disk names; kept for 30 days |
+| `get_game_news` | `{id, lang}` | `{id, at, title, lead, blocks[], cut, url, more, from: "steam"/"riot"}[]`, rejects when nothing could be read: the developer's own update notes from Steam news, newest first, at most 10, 6 h on disk, older when offline. In the language of the interface where the studio wrote them in it: the store's event list gives the words, matched by the second of the post; which posts are shown is decided by the English ones. VALORANT and League of Legends (also from Epic): the list of their own site and the text of the newest post, two requests; the others have `more`. `blocks` is a flat list made by `hex_shop::markup` (`k`: `h`, `p`, `q`, `li`, `img`, `table`), never markup |
 | `help_places` | `{id, lang}` | `{places: {kind, url, host, count, ru}[], partial}`: where a stuck player finds help for this game, best first, at most 6 (`hex_shop::guides`: Steam community guides, wiki, PCGamingWiki, Discord or site; Wikidata is CC0). Only what is known to exist; `partial`: a service did not answer. Asked for only when the user opens the list |
 | `help_open` | `{id, kind, achievement, to, lang}` | opens a place of the list just given, by its `kind`, or (`kind` null) a web search for the game or one achievement; `to`: `browser` or `phone` (rejects without a connected phone and for hidden games). The page never sends an address; it is checked in Rust again (`guides::allowed`) |
 | `game_updated_since` | `{id}` | when Steam updated the game after it was last played (from the local `appmanifest`, no network), else `null` |
@@ -157,7 +158,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `get_pcgw` | `{id}` | `{title, url, saves[], saveRows[{os, path}], cloud, hdr, ultrawide, controller, net}` or `null` (PCGamingWiki) |
 | `get_hltb` | `{id, title: string\|null}` | `{name, main, plus, full}` or `null` (HowLongToBeat, only while switched on) |
 | `get_extras_settings` / `set_extras_settings` | none / `{enabled?, key?, profile?, hltb?}` | `{enabled, hasKey, profile, hltb}`; the key itself is never returned |
-| `get_launch_options` | `{id}` | `{args, exe, exes[], argsDirect, canVerify, canUninstall, manageOpensPage, ownUninstaller, skipArg, skipLauncher}` |
+| `get_launch_options` | `{id}` | `{args, exe, exes[], tasks[{name, exe, args, primary}] (starts GOG lists by name, `goggame-<id>.info`), argsDirect, canVerify, canUninstall, manageOpensPage, ownUninstaller, skipArg, skipLauncher}` |
 | `proton_info` | `{id}` | `{tools: [{name, label}], current, canSet, running}`; `null` where Steam does not play the game through Proton (always outside Linux) |
 | `proton_set` | `{id, tool, anyway}` | `{info, saved}`; `tool: null` = as Steam decides. Errors `saves` (nothing changed, `anyway` goes on without a copy), `gone`, `unreadable`, `dry-run`, `busy` and those of the account switch |
 | `proton_open` | `{id}` | the game's properties in Steam |
@@ -219,7 +220,7 @@ Store tab (`src/shop.rs`, types in `hex-shop`). `docs/store-spec.md` has `shop_h
 | `shop_title_art` | `{title}` | a `data:` URL or `null` |
 | `shop_art_search` | `{term}` | `StoreItem[]` |
 
-**A store page in three questions.** Steam lets us ask 150 times in five minutes, 200 ms apart, so a page asks only for what it shows.
+**A store page in three questions.** Hex asks Steam's store at most 150 times in five minutes, 200 ms apart, so a page asks only for what it shows. `api.steampowered.com` (names, sale ends, news) is counted apart with the same numbers, and so is background work (60, 600 ms apart): `Gates` in `hex-shop/src/net.rs`. The first request refused in a window is a line in the log.
 
 | `cached` | what comes | what it costs |
 |---|---|---|
@@ -593,6 +594,7 @@ An open question blocks Pause of that store, because pausing closes the client. 
 | `pad_mouse_view` | | `{usable, allowed, ready}`: possible on this system, permitted by it (macOS: Accessibility), and switched on too |
 | `pad_mouse_ask` | | shows the system's question for the permission |
 | `pad_is_ours` | | `bool`: the page lost the focus and a button was pressed; `false` when another window covers at least half of its screen or the pad steers a store's window |
+| `pad_touched` | | a pad is used in the focused window, every 30 s at most (`padawake.rs`): the system's minutes until the screen goes off start again (`KeepAwake::touched`; Windows, no request is held). A screen saver with a password still comes |
 
 A game window that comes up minimised (its restored size covering half its monitor) is restored (`ShowWindowAsync(SW_RESTORE)`) and given the foreground, and so is the game's window when it minimises within 20 s of the hand-off while our window or a store client got the foreground (`stage{front}` holds the page's return): twice per launch at most, 2 s apart.
 
@@ -882,7 +884,7 @@ One merged friends list from the accounts the user is signed in with (Steam, Epi
 
 ## Screenshots and clips (gallery, game page row) - contract
 
-The user's own captures from all games in one place. `hex-app/src/media/`: `places.rs` (where the folders are), `scan.rs` (walk, index), `sight.rs` (whose picture it is, and who may see it), `marks.rs` (favourites, looked at), `serve.rs` (the `heximg:` side), `send.rs` (to the phone), `trim.rs` (a piece of a clip; the cut itself is `hex-store/src/mp4cut.rs`). UI: `js/media.js`, `views/media.js` (overlay `media`), `parts/mediagrid.js`, `parts/mediaviewer.js`, `parts/cliptrim.js`, `js/i18nmedia.js`; mock `mockmedia.js`, route `#media[/<game index>[&pick]]` (flags `media10k`, `medianone`, `mediafail`, `mediascan`, `favs`, `nohdr`, `nodelete`, `sendbig`, `notrim`, `trimfull`; `shotsnew` for the game page).
+The user's own captures from all games in one place. `hex-app/src/media/`: `places.rs` (where the folders are), `scan.rs` (walk, index), `sight.rs` (whose picture it is, and who may see it), `marks.rs` (favourites, looked at), `serve.rs` (the `heximg:` side), `send.rs` (to the phone), `trim.rs` (a piece of a clip; the cut itself is `hex-store/src/mp4cut.rs`). UI: `js/media.js`, `views/media.js` (overlay `media`), `parts/mediagrid.js`, `parts/mediaviewer.js`, `parts/cliptrim.js`; mock `mockmedia.js`, route `#media[/<game index>[&pick]]` (flags `media10k`, `medianone`, `mediafail`, `mediascan`, `favs`, `nohdr`, `nodelete`, `sendbig`, `notrim`, `trimfull`; `shotsnew` for the game page).
 
 * **Sources** (read only): Steam `userdata/*/760` and saved recordings `userdata/*/gamerecordings/clips` or, when the user moved them, `clips` in the folder `GameRecording\BackgroundRecordPath` of `userdata/*/config/localconfig.vdf` names, the Xbox Game Bar folder, NVIDIA (only files with its own name pattern), AMD `Radeon ReLive`, GOG Galaxy, Ubisoft Connect, Medal, the screenshot folders emulators name in their settings. OBS (its default names in the folder of its profile) and the system's own screenshot folder hold more than games: from them only files made while a game ran through Hex are taken. Epic and EA have no screenshot function of their own. Links and cloud-only files are skipped; 50,000 files at most. Not found: MKV files (no web view plays them).
 * **Matching**, best clue first: the Steam app id of the path, the title in the file name, a folder named like a game, the session that ran at that time (until 2 minutes after its end). Anything else is "Other".
@@ -1059,7 +1061,7 @@ Off from the start; refused in a child's profile; Windows only (`FrameSource`, [
   and `tests/made_up.rs` (the numbers). The idea of time lost and of frames judged by their own pace is Stuttometer's; no code of it is used.
 * **Unknown** (`why`): under 5 counted minutes or 1,000 frames (`short`), mostly not in front (`away`), `noFrames`, `generated` (a program says so, or more than a fifth of the frames come in bursts of a long one and one to three very short ones), `onDemand`
   (a fifth of the time in frames of 100 ms and more, the others quick: a visual novel that draws when something changes), `lost` events, `noRight`, `guarded`, `failed`. Then no number is given. Frames that DLSS or FSR draw inside the game look like its own; the page says that they may be part of the number.
-* **Cost** (`cargo run --release -p hex-play --example frames_cost`): the helper stays under 0.2 % of one core and at about 12 to 14 MB up to 1000 frames a second. Hex reads the list of programs (8 to 13 ms of work with 450 of them) every 5 s, after two minutes every 15 s.
+* **Cost** (`cargo run --release -p hex-play --example frames_cost`): the helper stays under 0.2 % of one core and at about 12 to 14 MB up to 1000 frames a second. Hex reads the list of programs (8 to 16 ms of work with 450 to 490 of them, 0.4 ms from Windows 11 24H2 on) every 5 s, after two minutes every 15 s.
 * **The right.** Windows shows these events to administrators and to the group "Performance Log Users" (S-1-5-32-559), whose members' programs can all read them; it holds from the next sign-in on. Hex asks when the switch is turned on and the right is missing, in one
   sentence, Cancel first (`parts/framesrow.js`). A yes runs `hex-launcher --frames-access add <account>` elevated (Windows asks as well; same checks as the Vibepollo helper; only accounts of persons are taken). What Hex gave stands in `frames-access.json`, written before
   Windows is asked and taken out again after a no. Switching off offers to give it back (`remove`); a right that was there before is left alone. A right that disappears while the switch is on is asked for again with the next press. Uninstalling Hex does not take it back.
@@ -1086,7 +1088,7 @@ The press on a pad that will call Hex over a game is in `hex-platform/src/padcal
 
 * **Storage**: `userEdits` in `library.json`: `{ [gameId]: { title?, cover?, hero?, logo?, icon?, n } }`, a picture is `{ file, width, height, sha? }` with a bare file name in `useart/` of the data folder. Nothing is written to a launcher's files, and a rescan never touches the edits: they are laid over the games when the library is read.
 * **Tile and copies**: an edit belongs to the tile and is kept on every copy, so another chosen copy, or a copy that leaves, changes nothing. A new copy with the same store title inherits it. Split: both halves keep the look, later edits are separate. Join: the game the join was started from decides, what it lacks comes from the other; undoing the join gives each its own back.
-* **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules; search and rules match the original too. A custom game has no store title, its name is the user's.
+* **The store title still decides** which copies are one game and every lookup (Steam art, HowLongToBeat, PCGamingWiki, friends). The user's name is for show, sort, search and rules (the order by name and its letter jump leave out a leading `The`, `A`, `An`: `js/titlekey.js`); search and rules match the original too. A custom game has no store title, its name is the user's.
 * **Pictures**: PNG, JPEG, `.ico` or `.icns` (its PNG entries) by content, on every system, 40 MB and 16,384 px a side at most, no network paths; decoded, turned by EXIF, scaled and written anew. 1 GiB for all of them. A file goes when no edit and no kept automatic backup names it any more (`backup::sweep_pictures`). Errors: `network, too-big, not-image, too-small, io, full, none, offline`.
 * **Backup and sync**: a backup carries all of it (`looks`). So does sync; a picture is known by `sha` (SHA-256 of its file), which older records get at the first run.
 * Backgrounds chosen by older versions (`media.json`, `backdrops/`) move here at the first start.
@@ -1097,7 +1099,7 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 
 | Command | Args | Returns |
 |---|---|---|
-| `saves_info` | `id` | `SavesInfo { places, expected, registry, backups, autoOwn: bool or null, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { own: bool or null, all, no, error, maxBytes, maxFiles } or null }` |
+| `saves_info` | `id` | `SavesInfo { places, expected, registry, byStore, backups, autoOwn: bool or null, autoAll, keep, cloud: { name, sure } or null, running, lastError, busy: "backup" / "restore" / null, interrupted, travel: { own: bool or null, all, no, error, maxBytes, maxFiles } or null }` |
 | `saves_backup` | `id, allowLarge` | `{ status: "done" / "unchanged" / "large", bytes, files }`; on `large` ask, then call again with `allowLarge` |
 | `saves_restore` | `id, backup` | bool: true when the current saves were kept as a safety backup, false when there were none |
 | `saves_delete` | `id, backup` | - |
@@ -1111,6 +1113,14 @@ Engine: `hex-store::saves` (no Tauri, all tests on temp folders). App side: `hex
 | `saves_pick_folder` | `id, title, own` | bool, false when cancelled |
 
 Errors are codes the UI words (`sv.e.*`): `broad path network link empty locked full large toobig changed damaged running unfinished io`. Event `saves-changed { id }`: a backup or restore ended, also an automatic one. `Pcgw.saveRows: [{ os, path }]` holds the save paths of the PCGamingWiki page the app already caches.
+
+Where the folders come from (`saves.rs` `gather`), each place once and only when it exists: the wiki's rows that speak about this copy (`row_fits`); then what the store itself names (`saves/named.rs`); then Steam's cloud folder; then the user's own.
+- GOG: `clientId` of `goggame-<id>.info` (`hex_sources::gog::info`) and Galaxy's own configuration at `remote-config.gog.com`, which GOG does not document. Asked only where the wiki is asked, answers in `store-cache/gog-saves-<client id>.json`: 30 days, "not known" one day, a network error nothing.
+- Epic: `CloudSaveFolder` and `CloudSaveFolder_MAC` of the catalogue the library is read with (`Accounts::epic_saves`); entries of an older build are renewed 200 a sync.
+- A store's text counts only when it begins with a known variable and names a folder below it; no other variable, `..`, `:` or wildcard. Then `resolve` and `Guard` as for the wiki.
+- A store's folder that holds one of the wiki or the user, or lies in one, is left out: theirs stays as exact, and as switched off, as it is.
+- `cloud`: the store's "yes" counts more than the wiki. GOG's "no" counts only where the wiki names no cloud, because GOG says "no" for a number it does not know as well. The same for carrying saves to another PC.
+- Xbox: `Packages\<family>\SystemAppData\wgs` or `xgs` is Xbox's own save store. Neither it nor a folder around it is ever a place, whoever names it; `byStore` says so, and only its existence is looked at.
 
 Storage: `<default data root>/save-backups/<game>/<unix ms>-<manual|auto|safety|before|choice|incoming>/{manifest.json,data/}`, `config.json` and `journal/` next to it; shared by all profiles. The number of backups kept is counted per kind, so automatic ones never push out manual ones.
 
@@ -1398,6 +1408,7 @@ Commands: `addons_list`, `addons_install(path, older, otherAuthor)` (rejects wit
 
 * **heximg** answers only the webview labelled `main` (sign-in and Xbox windows get 403), names only the launcher's own origin in `Access-Control-Allow-Origin`, sets `nosniff`, and refuses UNC paths
   (`hex_store::is_unc`). Pictures are decoded with limits (16384 px a side, 512 MiB; `hex_store::images::Limited`).
+* **The downloaded WebView2** needs read and execute for `S-1-15-2-1` and `S-1-15-2-2` on its folder (`hex_platform::folderrights`): looked at before every start with it, given when missing, one line in the log. Where they were missing and the window is still refused, the sandboxed ways come once more before the last one.
 * **WebView2 without the Chromium sandbox** is a per-run fallback only: `webview-mode.txt` never records it (an old `|1` is ignored), SmartScreen protection stays on,
   `Environment.sandboxOff` makes Settings show a notice.
 * **Launching**: a URI must use a launcher or web scheme (`launch::scheme_allowed`). `add_custom_game` / `update_custom_game` accept only paths the user chose through
