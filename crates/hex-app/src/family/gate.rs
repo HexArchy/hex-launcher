@@ -64,6 +64,7 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("library_heard", Arg::Free),
     ("play", Arg::Game),
     ("game_end_now", Arg::Game),
+    ("launch_give_up", Arg::Game),
     ("play_direct", Arg::Game),
     ("third_party_groups", Arg::Free),
     ("third_party_play", Arg::Group),

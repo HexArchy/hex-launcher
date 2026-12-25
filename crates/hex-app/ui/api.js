@@ -75,8 +75,10 @@ export const api = {
   getLibrary: () => call('get_library'),
   refresh: () => call('refresh'),
   play: (id) => call('play', { id }),
-  /** The last run of this game is only waited out: end it now. False when nothing was ended. */
-  gameEndNow: (id) => call('game_end_now', { id }),
+  /** The last run of this game is only waited out: end it now. False when nothing was ended. `waiting`: its game never came and nobody waits for it any more. */
+  gameEndNow: (id, waiting = false) => call('game_end_now', { id, waiting }),
+  /** Nobody waits for this start any more: its launcher is not asked for the game again. */
+  launchGiveUp: (id) => call('launch_give_up', { id }),
   /** "Start without Galaxy" (after the `stage` event `late`). */
   playDirect: (id) => call('play_direct', { id }),
   // launch screen (src/stage.rs)
