@@ -17,6 +17,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 const RECENT: usize = 30;
+const JOURNALS: usize = 8;
 /// Cloud saves can make a client slow to leave.
 const EXIT_WAIT: Duration = Duration::from_secs(90);
 const EXIT_POLL: Duration = Duration::from_millis(500);
@@ -213,8 +214,14 @@ impl DownloadService {
             *b = Arc::from(new);
         }
     }
-    fn journal(&self) -> PathBuf {
-        self.dir.join("downloads-journal.json")
+    /// One file per piece of work: one that could not be ended (an old folder in use, a store's file that is held) stays for the next
+    /// start, and what is done after it must not write over it.
+    fn journals(&self) -> [PathBuf; JOURNALS] {
+        std::array::from_fn(|n| self.dir.join(if n == 0 { "downloads-journal.json".into() } else { format!("downloads-journal-{}.json", n + 1) }))
+    }
+    fn free_journal(&self) -> PathBuf {
+        let all = self.journals();
+        all.iter().find(|p| !p.exists()).unwrap_or(&all[JOURNALS - 1]).clone()
     }
 
     /// Hex itself is moving a game or changing a store's files now.
@@ -393,17 +400,18 @@ impl DownloadService {
             let backend = self.backends().into_iter().find(|b| b.source().as_str() == store);
             backend.is_some_and(|b| b.may_recover(native, &files, &j.folders)) && j.folders.iter().all(|(f, t)| place::one_game(f) && place::one_game(t))
         };
-        let Some((id, done)) = safe::recover(&self.journal(), &known) else { return };
-        let mut s = self.lock();
-        // it is not started again by itself: the user decides
-        if let Some(i) = s.saved.queue.iter().position(|q| q.id == id) {
-            let q = s.saved.queue.remove(i);
-            let mut item = self.item_of(&q, DownloadState::Queued);
-            item.state = if done { DownloadState::Done } else { DownloadState::Failed };
-            item.issue = (!done).then_some(DownloadIssue::Interrupted);
-            self.remember(&mut s, item);
+        for (id, done) in self.journals().iter().filter_map(|j| safe::recover(j, &known)) {
+            let mut s = self.lock();
+            // it is not started again by itself: the user decides
+            if let Some(i) = s.saved.queue.iter().position(|q| q.id == id) {
+                let q = s.saved.queue.remove(i);
+                let mut item = self.item_of(&q, DownloadState::Queued);
+                item.state = if done { DownloadState::Done } else { DownloadState::Failed };
+                item.issue = (!done).then_some(DownloadIssue::Interrupted);
+                self.remember(&mut s, item);
+            }
+            self.publish(&mut s, None);
         }
-        self.publish(&mut s, None);
     }
 
     fn remember(&self, s: &mut State, mut item: DownloadItem) {
@@ -851,8 +859,12 @@ impl DownloadService {
                 }
                 Ok(BackendStep::Edit(edits)) => {
                     let j = Journal { game_id: q.id.clone(), edits: edits.clone(), folders: vec![], stage: Stage::Switching };
-                    let r = safe::save_journal(&self.journal(), &j).and_then(|()| self.apply(&q, &edits));
-                    let _ = std::fs::remove_file(self.journal());
+                    let path = self.free_journal();
+                    let r = safe::save_journal(&path, &j).and_then(|()| self.apply(&q, &edits));
+                    // a file that could not be put back is tried again at the next start
+                    if r.is_ok() || !safe::half_done(&edits) {
+                        let _ = std::fs::remove_file(path);
+                    }
                     r
                 }
                 Ok(BackendStep::Relocate { .. } | BackendStep::Close) => Err(DownloadIssue::UnknownFormat),
@@ -882,24 +894,33 @@ impl DownloadService {
             }
         }
         let mut j = Journal { game_id: q.id.clone(), edits, folders, stage: Stage::Copying };
-        safe::save_journal(&self.journal(), &j)?;
-        let r = self.relocate_in(b, q, &mut j, &lists, total);
+        let journal = self.free_journal();
+        safe::save_journal(&journal, &j)?;
+        let r = self.relocate_in(b, q, &mut j, &journal, &lists, total);
         match &r {
             // the old folder could not be deleted completely: the journal stays and the next start finishes it
             Ok(false) => {}
-            Ok(true) => drop(std::fs::remove_file(self.journal())),
+            Ok(true) => drop(std::fs::remove_file(&journal)),
             Err(_) => {
                 let undone = safe::untouched(&j.edits);
                 let gone = undone && j.folders.iter().all(|(f, t)| relocate::discard_copy(f, t, j.stage != Stage::Copying).is_ok());
                 if gone {
-                    let _ = std::fs::remove_file(self.journal());
+                    let _ = std::fs::remove_file(&journal);
                 }
             }
         }
         r.map(|_| ())
     }
 
-    fn relocate_in(&self, b: &dyn DownloadBackend, q: &DownloadRequest, j: &mut Journal, lists: &[Vec<relocate::Listed>], total: u64) -> Result<bool, Stop> {
+    fn relocate_in(
+        &self,
+        b: &dyn DownloadBackend,
+        q: &DownloadRequest,
+        j: &mut Journal,
+        journal: &Path,
+        lists: &[Vec<relocate::Listed>],
+        total: u64,
+    ) -> Result<bool, Stop> {
         let source = b.source();
         self.show(|o| {
             o.state = DownloadState::Downloading;
@@ -947,7 +968,7 @@ impl DownloadService {
             o.state = DownloadState::Installing;
             o.actions.clear();
         });
-        let switched = self.switch(b, q, j, lists);
+        let switched = self.switch(b, q, j, journal, lists);
         if was_running && self.host.start_quiet(source).is_err() && switched.is_ok() {
             // the move itself is complete; the client is started by the user
         }
@@ -956,7 +977,14 @@ impl DownloadService {
     }
 
     /// The client is closed: check, rename the copies, change the files.
-    fn switch(&self, b: &dyn DownloadBackend, q: &DownloadRequest, j: &mut Journal, lists: &[Vec<relocate::Listed>]) -> Result<(), DownloadIssue> {
+    fn switch(
+        &self,
+        b: &dyn DownloadBackend,
+        q: &DownloadRequest,
+        j: &mut Journal,
+        journal: &Path,
+        lists: &[Vec<relocate::Listed>],
+    ) -> Result<(), DownloadIssue> {
         // the game must be exactly what was copied, also in the store's eyes
         match b.step(q)? {
             BackendStep::Relocate { folders, edits } if folders == j.folders => j.edits = edits,
@@ -977,14 +1005,14 @@ impl DownloadService {
             std::fs::create_dir_all(p).map_err(|_| DownloadIssue::WriteFailed)?;
         }
         j.stage = Stage::Switching;
-        safe::save_journal(&self.journal(), j)?;
+        safe::save_journal(journal, j)?;
         for (_, to) in &j.folders {
             relocate::settle(to).map_err(|_| DownloadIssue::MoveFailed)?;
         }
         self.apply(q, &j.edits)?;
         j.stage = Stage::Cleaning;
         // when this fails the older entry still leads to the same end
-        let _ = safe::save_journal(&self.journal(), j);
+        let _ = safe::save_journal(journal, j);
         Ok(())
     }
 }
@@ -1263,6 +1291,33 @@ mod tests {
         assert!(d.0.join("lib2/steamapps/appmanifest_1.acf").exists() && !d.0.join("steam/steamapps/appmanifest_1.acf").exists());
         assert!(!d.0.join("steam/steamapps/common/One").exists() && !d.0.join("hex/downloads-journal.json").exists());
         assert_eq!(s.view().recent[0].state, DownloadState::Done);
+    }
+
+    /// The old folder is in use when it should go: that is ended at the next start, also when Hex did something else meanwhile.
+    #[cfg(windows)]
+    #[test]
+    fn an_old_folder_that_could_not_go_is_not_forgotten() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = Dir::new("svc");
+        let (f, s) = service(&d, Fake::new());
+        s.request(game(&d)).unwrap();
+        let old = d.0.join("steam/steamapps/common/One");
+        let (held, p) = (Arc::new(Mutex::new(None)), old.join("data/p"));
+        let h = held.clone();
+        // opened by something that only reads: the move goes on, the file cannot be deleted
+        *f.on_exit.lock().unwrap() = Some(Box::new(move || *h.lock().unwrap() = Some(std::fs::File::options().read(true).share_mode(3).open(&p).unwrap())));
+        s.run_next();
+        *f.on_exit.lock().unwrap() = None;
+        assert_eq!(s.view().recent[0].state, DownloadState::Done);
+        assert!(old.join("data/p").exists() && d.0.join("lib2/steamapps/common/One/data/p").exists());
+        d.put("lib2/steamapps/appmanifest_4.acf", &manifest(4, 518, "Four"));
+        s.request(req(4, DownloadAction::Resume, None)).unwrap();
+        s.run_next();
+        held.lock().unwrap().take();
+        let s = DownloadService::new(f, vec![Box::new(setup(&d))], d.0.join("hex"));
+        s.recover();
+        assert!(!old.exists() && d.0.join("lib2/steamapps/common/One/data/p").exists());
+        assert!(s.journals().iter().all(|j| !j.exists()));
     }
 
     #[test]

@@ -878,7 +878,11 @@ mod tests {
             let locs = [Loc::folder(self.dir.join("game"))];
             let req = Request { game_id: id, title: &game.title, kind: Kind::Auto, locs: &locs, keep: 5, allow_large: false };
             let guard = Guard { shared: vec![], programs: vec![], forbidden: vec![] };
-            Some(self.saves().backup(&req, &guard, &Env { free: &|_| None, may_write: &|| true, away: &hex_platform::drives::is_away, fault: &no_fault }).map(drop))
+            Some(
+                self.saves()
+                    .backup(&req, &guard, &Env { free: &|_| None, may_write: &|| true, away: &hex_platform::drives::is_away, fault: &no_fault })
+                    .map(drop),
+            )
         }
     }
 
