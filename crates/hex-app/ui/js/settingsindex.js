@@ -9,6 +9,7 @@ import { swapLayout } from './searchindex.js';
 import { WORDS, FILLER } from './searchwords.js';
 import { PLACES, ACTIONS, lookForPlaynite } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
+import { ingameView, askIngame } from './parts/ingamerow.js';
 import { hasShelves, lookForShelves } from './parts/shelvesrow.js';
 import { wayTo, parentOf, TOPS } from './ways.js';
 import { streamUsed } from './stream.js';
@@ -101,7 +102,15 @@ export const ROWS = {
     motion: ['set.w.motion'],
     read: ['set.w.read'],
     edges: ['set.w.edges'],
-    frames: ['ran.row', () => feature('frames')],
+    frames: ['ran.row', () => feature('frames') && !feature('ingame')],
+    'nav-ingame': ['set.cat.ingame', () => feature('ingame') && !isChild()],
+  },
+  ingame: {
+    on: ['ing.on', () => feature('ingame')],
+    frames: ['ran.row', () => feature('ingame') && feature('frames')],
+    call: ['ing.call', () => !!ingameView()?.on],
+    counter: ['ing.counter', () => !!ingameView()?.on && ingameView().counter != null],
+    corner: ['ing.corner', () => !!ingameView()?.on && !!ingameView().counter],
   },
   gamepad: {
     try: ['ctl.try'],
@@ -135,7 +144,7 @@ export function has(page, key) {
 export const named = (page, rows) => rows.filter((r) => r.kind === 'head' || has(page, r.key)).map((r) => (r.label == null && entry(page, r.key) ? { ...r, label: t(entry(page, r.key)[0]) } : r));
 
 /** What the conditions above need to know about this PC and nobody has asked yet. The pages ask for themselves. */
-export const learn = () => Promise.all([readPads(), isChild() ? null : askPadMouse(), lookForPlaynite(), lookForShelves()]).catch((e) => console.error(e));
+export const learn = () => Promise.all([readPads(), isChild() ? null : askPadMouse(), lookForPlaynite(), lookForShelves(), askIngame()]).catch((e) => console.error(e));
 
 // ---- finding: what was typed against the names of the rows, screens and actions and the words of searchwords.js
 
@@ -198,9 +207,10 @@ export function findSettings(query, max = 5) {
   return found.length || query.trim().length < 4 ? found : find(swapLayout(query), max);   // the other keyboard layout: "pder" is "звук"
 }
 function find(query, max) {
+  // while Hex's own overlay is switched off its words do not even count as known: "overlay sound" finds what it found without it
   const q = meant(asked(query)).map((x, i, all) => ({ ...x, next: i < all.length - 1, last: i > 0 && i === all.length - 1 })), whole = q.map((x) => x.w).join(' ');
   if (!q.length || (whole.length < 3 && !(CJK.test(whole) && whole.length > 1) && !/^(?:ии|ai|тв|tv|pc|пк)$/.test(whole))) return [];
-  const all = lines(), hits = [], named = new Map();
+  const all = feature('ingame') ? lines() : lines().filter((l) => l.page !== 'ingame' && l.row !== 'nav-ingame'), hits = [], named = new Map();
   const fits = all.map((l) => q.map((x) => Math.max(best(x, l.own), best(x, l.alias), 0.85 * best(x, l.more))));
   // a word that many lines know says less
   const weight = q.map((_, i) => { const n = fits.filter((f) => f[i]).length; return n ? 1 / (1 + Math.log(n)) : 0; });

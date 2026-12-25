@@ -26,6 +26,7 @@ export const EVENTS = {
   'friends-changed': 'crate::friends::Count',
   'game-state': 'hex_core::GameStateEvent',
   'genres-updated': 'usize',
+  'ingame-pictures': 'String',
   'launcher-setup-changed': 'Option<hex_downloads::clients::View>',
   'library-save': [{ ok: 'boolean' }],
   'mcp-changed': '()',
@@ -70,7 +71,7 @@ export const ALLOWED = [
 ];
 
 /** Design switches the mocks are asked with, together, in one address each. */
-export const HASHES = ['', 'acc=in&steam&tmock&fmock&syncon&phon&mcpon&kidparent&colls&social&nowait', 'child&emus', 'aupd&acat&gfn&screens&morestores&laptop&dlslow&xpad&addondev&ovl&ptn&sgask&vpgames&shelves'];
+export const HASHES = ['', 'acc=in&steam&tmock&fmock&syncon&phon&mcpon&kidparent&colls&social&nowait', 'child&emus', 'aupd&acat&gfn&screens&morestores&laptop&dlslow&xpad&addondev&ovl&ptn&sgask&vpgames&shelves&ingame&frames'];
 
 const GAMES = ['steam:1245620', 'epic:Sugar', 'gog:1207658924', 'steam:271590', 'custom:c1', 'riot:valorant', 'xbox:Contoso.TidalOdyssey_8wekyb3d8bbwe', 'ea:apex'];
 const ADDON = ['dev.hex.random-game', 'dev.example.clock', 'dev.hex.ea-fix', 'dev.hex.mock-store', 'dev.hex.theme-dusk'], SHOP = ['steam:1145350', 'epic:abc', 'gog:1'];

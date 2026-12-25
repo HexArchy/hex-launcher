@@ -9,16 +9,17 @@ description = "The small helper beside a running game: reads its frames from the
 [dependencies]
 hex-frames.workspace = true
 hex-platform.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
-# the trial window (examples/overlay_trial.rs) and the bench (examples/frames_cost.rs), nothing else; the version Tauri already builds
+[dev-dependencies]
+png = "0.18"
+
+# the examples and nothing else; the version Tauri already builds
 [target.'cfg(windows)'.dev-dependencies]
 hex-store.workspace = true
 windows = { version = "0.62", features = [
     "Win32_Foundation",
-    "Win32_Graphics_Direct3D",
-    "Win32_Graphics_Direct3D11",
-    "Win32_Graphics_DirectComposition",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
