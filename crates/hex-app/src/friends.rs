@@ -52,6 +52,7 @@ impl CfgData {
     /// (`invites`), where the page said so.
     fn switch(&mut self, on: bool, invites: bool) -> bool {
         self.social.on = on && (invites || self.social.on);
+        self.social.announce &= self.social.on;
         let was = std::mem::replace(&mut self.enabled, on);
         on && !was
     }
@@ -59,20 +60,14 @@ impl CfgData {
 
 /// Invitations and joining. `on` is agreed to where the user switches friends on: the page says there what Steam is asked. Friends that
 /// came on by a sign-in or in an older Hex are asked with the first invitation.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Social {
     pub on: bool,
-    /// A card when a friend can be joined.
+    /// A card when a friend can be joined. Its own switch in Settings: nothing shows itself without being asked.
     pub announce: bool,
     /// Account keys without a card.
     pub muted: Vec<String>,
-}
-
-impl Default for Social {
-    fn default() -> Self {
-        Social { on: false, announce: true, muted: vec![] }
-    }
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -203,7 +198,9 @@ pub fn status_code(e: &AccError) -> &'static str {
 impl Friends {
     pub fn open(root: &Path) -> Friends {
         let read = |name: &str| root.join(name);
-        let cfg = persist::read_json_lenient::<CfgData>(&read("friends.json")).ok().and_then(|(v, _)| v).unwrap_or_default();
+        let mut cfg = persist::read_json_lenient::<CfgData>(&read("friends.json")).ok().and_then(|(v, _)| v).unwrap_or_default();
+        // an older Hex wrote the card as on for everybody, also where invitations were never agreed to
+        cfg.social.announce &= cfg.social.on;
         let cache = persist::read_json_lenient::<Cache>(&read("friends-cache.json")).ok().and_then(|(v, _)| v).unwrap_or_default();
         Friends {
             dir: root.to_path_buf(),
@@ -256,6 +253,7 @@ impl Friends {
     pub fn set_social(&self, change: impl FnOnce(&mut Social)) {
         let mut c = lock(&self.cfg);
         change(&mut c.social);
+        c.social.announce &= c.social.on;
         self.save_cfg(&c);
     }
 
@@ -1129,6 +1127,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[test]
+    fn the_card_waits_for_its_own_switch_and_stays_with_those_who_had_it() {
+        let d = tmp("card");
+        let read = |social: &str| {
+            std::fs::write(d.join("friends.json"), format!(r#"{{"enabled":true,"social":{social}}}"#)).unwrap();
+            Friends::open(&d).social()
+        };
+        assert!(!read("{}").announce);
+        assert!(!read(r#"{"on":false,"announce":true,"muted":[]}"#).announce, "written by an older Hex, never agreed to");
+        assert!(read(r#"{"on":true,"announce":true,"muted":[]}"#).announce, "had it on");
+        assert!(!read(r#"{"on":true,"announce":false,"muted":[]}"#).announce);
+        let f = Friends::open(&d);
+        lock(&f.cfg).switch(false, false);
+        lock(&f.cfg).switch(true, true);
+        assert!(f.social().on && !f.social().announce, "the consent to invitations is not the card");
+        f.set_social(|s| s.announce = true);
+        assert!(f.social().announce);
+        lock(&f.cfg).switch(false, false);
+        lock(&f.cfg).switch(true, true);
+        assert!(!f.social().announce, "friends off takes it back");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// As if the last answer of the platform had come `mins` minutes ago.
     fn age(f: &Friends, p: &str, mins: i64) {
         let mut c = lock(&f.cache);
@@ -1311,7 +1332,7 @@ mod tests {
         }
         // after a restart the switch stays, the session is gone
         let f = Friends::open(&d);
-        assert!(f.social().on && f.social().announce && f.joinable().is_empty());
+        assert!(f.social().on && !f.social().announce && f.joinable().is_empty());
         assert_eq!(f.view().people[0].join, None);
         assert_eq!(f.accounts_of("steam:76561198000000002").unwrap().len(), 1);
         // friends off takes the consent to invitations back, and on again does not give it by itself

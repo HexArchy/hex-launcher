@@ -4,7 +4,7 @@ import { h, ico } from '../dom.js';
 import { api, imgUrl } from '../ipc.js';
 import { openMenu } from './menu.js';
 import { translit, within } from '../fuzzy.js';
-import { gameById, pageFromOverlay } from '../state.js';
+import { state, gameById, pageFromOverlay } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { normalize } from '../util.js';
 import { toast } from './toast.js';
@@ -67,8 +67,8 @@ export function makeFriendPages(ui) {
   /** What is rarely needed, behind "...". */
   function personMenu(p) {
     const out = p.accounts.filter((a) => a.canProfile).map((a) => ({ label: t('soc.profileIn', { p: platformName(a.platform) }), desc: other(p, a), run: () => ui.open(a, 'profile') }));
-    if (ui.social() && p.accounts.some((a) => a.platform === 'steam')) {
-      const off = ui.muted().includes(p.key);
+    const off = ui.muted().includes(p.key), cards = !!(state.friendsCfg && state.friendsCfg.announce);   // without cards there is nothing to be silent about
+    if (ui.social() && (cards || off) && p.accounts.some((a) => a.platform === 'steam')) {
       out.push({ label: t('soc.mute'), check: off, run: async () => { try { await api.socialMute(p.key, !off); await ui.reload(); } catch (e) { console.error(e); toast(t('toast.saveFail')); } } });
     }
     if (ui.people().length > 1) out.push({ label: t('fr.same'), sep: out.length > 0, run: () => ui.go('same') });

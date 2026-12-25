@@ -68,7 +68,7 @@ const CHAT = { steam: true };
 const PROFILE = { steam: true, xbox: true, epic: true };
 
 export function makeFriendsCommands({ emit, games = () => [] }) {
-  const social = { on: flag('social'), announce: true, muted: [] };
+  const social = { on: flag('social'), announce: false, muted: [] };
   if (flag('joincard')) setTimeout(() => emit('social-joinable', JOINABLE), 1500);
   const cfg = { enabled: !flag('nofriends') && (flag('fmock') || flag('friends') || flag('fempty') || flag('ferr') || flag('floading') || flag('nofacc') || flag('fon')), off: [], links: [], apart: [] };
   const connected = { steam: !flag('nofacc') && !flag('nosteam') && !flag('viakey'), epic: !flag('nofacc') && !flag('noepic'), ea: !flag('nofacc') && !flag('noea'), xbox: !flag('nofacc') && !flag('noxbox') };
@@ -149,7 +149,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     friends_count: () => count(),
     friends_get_config: () => cfgView(),
     friends_set_config: async ({ enabled, invites, platform, on }) => {
-      if (enabled != null) { cfg.enabled = !!enabled; social.on = cfg.enabled && (!!invites || social.on); }
+      if (enabled != null) { cfg.enabled = !!enabled; social.on = cfg.enabled && (!!invites || social.on); social.announce &&= social.on; }
       if (platform != null && on != null) { if (!PLATFORMS.includes(platform)) throw 'unknown platform'; cfg.off = cfg.off.filter((x) => x !== platform); if (!on) cfg.off.push(platform); }
       changed(); return cfgView();
     },
@@ -174,6 +174,7 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
     social_set: async ({ on, announce, unmute }) => {
       if (on != null) social.on = !!on;
       if (announce != null) social.announce = !!announce;
+      social.announce &&= social.on;
       if (unmute) social.muted = [];
       changed(); return cfgView();
     },
