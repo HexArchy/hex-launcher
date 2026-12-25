@@ -18,6 +18,7 @@ import { wheelSteps } from './wheel.js';
 import { toggleFullscreen } from './parts/topbar.js';
 import { padCommand, heard } from './haptics.js';
 import { snapshot, changedSince, edgeScroll, cachedScrollers, MARK } from './nav.js';
+import { isInHead, enterHead, headCommand } from './backarrow.js';
 import { mountTouch } from './touch.js';
 import { followSoon, offMark, strayFocus, tabInside } from './parts/a11y.js';
 import { padKindOf, confirmsRight, createPads, pacer, repeatGap, BIT, FIRST_REPEAT } from './padlogic.js';
@@ -84,7 +85,7 @@ export function mountInput(v) {   // v: the mounted views by name
     return true;
   }
   // while a top zone holds the DOM focus, the content ring is off (one ring at a time)
-  const syncZone = () => { const zone = zoneIndex() >= 0; root.classList.toggle('in-zone', zone); root.classList.toggle('off-mark', !zone && !!offMark()); };   // off-mark: Tab has gone on from the marked thing
+  const syncZone = () => { const zone = isInHead() || zoneIndex() >= 0; root.classList.toggle('in-zone', zone); root.classList.toggle('off-mark', !zone && !!offMark()); };   // off-mark: Tab has gone on from the marked thing
   document.addEventListener('focusin', syncZone);
   document.addEventListener('focusout', () => setTimeout(syncZone, 0));
   const leaveZone = () => { const ae = document.activeElement; if (ae && ae !== document.body) ae.blur(); };
@@ -149,13 +150,18 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isCouchOpen()) return couchCommand(cmd, repeat);
     if (cmd === 'system') return repeat || toggleCouch();
     if (!ARROWS.has(cmd) || isOskOpen() || isAskOpen() || isSheetOpen() || isMenuOpen() || isPinOpen() || isPromptOpen() || isUpdateOpen()) return dispatchInner(cmd, repeat);
-    const layer = state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active');
+    const layer = layerNow();
     const before = snapshot(layer), screen = state.screen, overlay = state.overlay, tile = state.focusId;
     const handled = dispatchInner(cmd, repeat);
     if (!layer || screen !== state.screen || overlay !== state.overlay || tile !== state.focusId || isMenuOpen() || isSheetOpen() || isAskOpen()) return handled;
     if (changedSince(before, layer)) return handled;
-    return edgeScroll(layer, cmd) || handled;
+    if (edgeScroll(layer, cmd)) return true;
+    if (cmd !== 'left' || repeat) return handled;
+    if (overlay === 'friends') return v.friends.command('back');   // a panel at the right edge, without an arrow: Left is out of it
+    if (enterHead(layer)) syncZone();
+    return handled;
   }
+  const layerNow = () => (state.overlay ? document.getElementById(state.overlay) : document.querySelector('.screen.active'));
 
   // no key was pressed here, so the mode stays; only the focus must be seen
   remote = (cmd) => { if (state.input === 'mouse') setMode('kbd', true); root.classList.add('kbd'); return dispatch(cmd); };
@@ -181,6 +187,7 @@ export function mountInput(v) {   // v: the mounted views by name
     if (isJoinFocused()) return joinCardCommand(cmd);
     if (cmd === 'undo' && !state.undo && isJoinCard()) return focusJoinCard();
     if (isPromptOpen()) return promptCommand(cmd);
+    if (isInHead()) { const done = headCommand(cmd, layerNow()); syncZone(); if (done) return true; }
     if (cmd === 'filters' && canGoNext()) return goToNext();
     if (cmd === 'filters' && !state.overlay) { const view = v[state.screen]; return !!(view && view.command('filters')); }
     if (cmd === 'settings' && state.overlay && !NO_MENU.includes(state.overlay)) {   // the menu, and Back from it is here again
