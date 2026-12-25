@@ -506,10 +506,10 @@ const en = {
 };
 // this computer is a Mac, another one may be anything
 const FIX = [
-  [/((?:^|[^А-Яа-яЁё])(?:[Ээ]тот|[Ээ]том|[Ээ]того|одном|на|моём) )ПК(?![А-Яа-яЁё])/g, '$1Mac'], [/\b([Tt]his|[Mm]y|one|the) PC\b/g, '$1 Mac'],
+  [/((?:^|[^А-Яа-яЁё])(?:[Ээ]тот|[Ээ]том|[Ээ]того|одном|на|моём) )ПК(?![А-Яа-яЁё])/g, '$1Mac'], [/\b([Tt]his|[Mm]y|one) PC\b/g, '$1 Mac'],
   [/ПК с этой/g, 'Компьютеры с этой'], [/между ПК/g, 'между компьютерами'], [/ругой ПК/g, 'ругой компьютер'], [/ругого ПК/g, 'ругого компьютера'], [/(ругом|втором) ПК/g, '$1 компьютере'],
-  [/ругих ПК/g, 'ругих компьютеров'], [/ругие ПК/g, 'ругие компьютеры'], [/всех ваших ПК/g, 'всех ваших компьютерах'], [/ваших ПК/g, 'ваших компьютеров'],
-  [/^PCs\b/g, 'Computers'], [/\bPCs\b/g, 'computers'], [/\bPC\b/g, 'computer'],
+  [/ругих ПК/g, 'ругих компьютеров'], [/ругие ПК/g, 'ругие компьютеры'], [/всех ваших ПК/g, 'всех ваших компьютерах'], [/на ваших ПК/g, 'на ваших компьютерах'], [/ваших ПК/g, 'ваших компьютеров'],
+  [/^PCs\b/g, 'Computers'], [/\bPCs\b/g, 'computers'], [/\bPC\b(?! version)/g, 'computer'],
 ];
 const KEYS = [
   [/\bF11\b/g, '⌃⌘F'], [/\bF2\b/g, '⌥⌘F'], [/\bF10\b/g, '⇧⌘M'], [/\bCtrl ?\+ ?/g, '⌘'],
@@ -740,9 +740,9 @@ const ru = {
   'sm.stage': 'Подключаюсь к {pc}...',
   'sm.look': 'Ищу {pc}', 'sm.wake': 'Бужу {pc}', 'sm.wakeHint': 'Обычно это занимает меньше минуты. Как только ПК ответит, подключение начнётся само.', 'sm.stop': 'Не ждать',
   'sm.silent': '{pc} не отвечает', 'sm.lateHint': 'Две минуты прошли, а ответа нет. Проверьте, что ПК включён, подключён к той же сети и что на нём разрешено пробуждение по сети.',
-  'sm.silentHint': 'Включите его сами. Чтобы Hex мог будить этот ПК, укажите адрес его сетевой карты в разделе «Игра с другого ПК».', 'sm.try': 'Всё равно подключиться',
+  'sm.silentHint': 'Включите его сами. Чтобы Hex мог его будить, укажите адрес его сетевой карты в разделе «Игра с другого ПК».', 'sm.try': 'Всё равно подключиться',
   'sm.steamHint': 'Открываю игру в Steam. Нажмите там «Транслировать» и выберите {pc}', 'sm.opening': 'Открываю {pc}', 'sm.openingApp': 'Открываю Moonlight',
-  'sm.e.noMoonlight': 'Moonlight на этом компьютере не найден', 'sm.e.notPaired': 'Moonlight ещё не связан с {pc}. Откройте Moonlight и выберите этот ПК',
+  'sm.e.noMoonlight': 'Moonlight на этом компьютере не найден', 'sm.e.notPaired': 'Moonlight ещё не связан с {pc}. Откройте Moonlight и выберите его там',
   'sm.e.gone': '{pc} больше не предлагает это. Откройте Moonlight, чтобы обновить его список', 'sm.e.failed': 'Не удалось подключиться к {pc}',
   'sm.intro': 'Игра работает на мощном ПК, а картинка, звук и управление здесь. На том ПК нужны Sunshine, Apollo или Vibepollo.',
   'sm.here': 'Играть здесь', 'sm.site': 'Открыть сайт Moonlight', 'sm.siteHint': 'Для игры с другого ПК нужна эта бесплатная программа. Здесь её пока нет',
@@ -770,9 +770,9 @@ const en = {
   'sm.stage': 'Connecting to {pc}...',
   'sm.look': 'Looking for {pc}', 'sm.wake': 'Waking {pc}', 'sm.wakeHint': 'This usually takes less than a minute. It connects by itself as soon as the PC answers.', 'sm.stop': 'Stop waiting',
   'sm.silent': '{pc} does not answer', 'sm.lateHint': 'Two minutes have passed without an answer. Check that the PC has power, is on the same network and may be woken over the network.',
-  'sm.silentHint': 'Turn it on yourself. To let Hex wake this PC, enter the address of its network card under "Playing from another PC".', 'sm.try': 'Connect anyway',
+  'sm.silentHint': 'Turn it on yourself. To let Hex wake it, enter the address of its network card under "Playing from another PC".', 'sm.try': 'Connect anyway',
   'sm.steamHint': 'Opening the game in Steam. Press Stream there and choose {pc}', 'sm.opening': 'Opening {pc}', 'sm.openingApp': 'Opening Moonlight',
-  'sm.e.noMoonlight': 'Moonlight was not found on this computer', 'sm.e.notPaired': 'Moonlight is not paired with {pc} yet. Open Moonlight and choose this PC',
+  'sm.e.noMoonlight': 'Moonlight was not found on this computer', 'sm.e.notPaired': 'Moonlight is not paired with {pc} yet. Open Moonlight and choose it there',
   'sm.e.gone': '{pc} does not offer this any more. Open Moonlight to refresh its list', 'sm.e.failed': 'Could not connect to {pc}',
   'sm.intro': 'The game runs on a strong PC; picture, sound and controls are here. That PC needs Sunshine, Apollo or Vibepollo.',
   'sm.here': 'Play here', 'sm.site': 'Open the Moonlight site', 'sm.siteHint': 'Playing from another PC needs this free program. It is not installed here yet',
@@ -896,7 +896,7 @@ const ru = {
   'phone.public': 'Телефон не найдёт этот компьютер, пока Windows считает вашу домашнюю сеть общедоступной.',
   'phone.netOpen': 'Сделать сеть частной в параметрах Windows', 'phone.netOpenHint': 'Свойства сети, затем «Частная сеть». Hex заметит это сам',
   'phone.netFail': 'Параметры не открылись. «Параметры», «Сеть и Интернет», «Свойства».',
-  'phone.none': 'ПК сейчас не в домашней сети. Подключите его к тому же Wi-Fi или роутеру, что и телефон.',
+  'phone.none': 'Этот ПК сейчас не в домашней сети. Подключите его к тому же Wi-Fi или роутеру, что и телефон.',
   'phone.busy': 'Не получилось открыть порт: он занят другой программой. Перезапустите Hex.',
   'phone.qr': 'QR-код для телефона', 'phone.scan': 'Наведите камеру телефона на код. Телефон должен быть в той же сети.',
   'phone.orType': 'Или откройте на телефоне адрес и введите код:', 'phone.life': 'Код на три минуты и для одного телефона.',
@@ -1399,7 +1399,7 @@ const ru = {
   'ran.title': 'Как шла в прошлый раз', 'ran.avg': 'В среднем', 'ran.low': 'В самые медленные моменты', 'ran.fps': '{n} кадр/с', 'ran.stutters': 'Рывки за {d}', 'ran.stutter': 'рывок|рывка|рывков', 'ran.time': 'Время на рывки',
   'ran.howText': 'Рывок: кадр, который заметно дольше соседних. Самые медленные моменты: худший кадр из ста. Загрузки и паузы не считаются. Кадры, которые игра дорисовывает сама (DLSS, FSR), могут входить в число.',
   'set.d.outside': 'Считать время и для игр, запущенных без Hex',
-  'set.d.outsideHint': 'Считает и их время, пока Hex открыт или в трее. Другие программы не запоминает',
+  'set.d.outsideHint': 'Считает и их время, пока Hex запущен. Другие программы не запоминает',
   'sf.short': 'Сократить', 'sf.shortTo': 'Сколько вы играли на самом деле?', 'sf.out': 'Убрать сеанс', 'sf.whole': 'Вернуть настоящую длину: {d}', 'sf.was': 'На самом деле {d}',
   'sf.open': 'Страница игры', 'sf.shortened': '«{t}»: теперь {d}', 'sf.gone': '«{t}»: сеанс убран', 'sf.back': '«{t}»: сеанс снова {d}', 'sf.fail': 'Не удалось исправить сеанс',
   'sf.removed': 'Убранные сеансы', 'sf.removedAsk': 'Какой сеанс вернуть?', 'sf.pin': 'Исправить время может только взрослый', 'sf.more': 'Исправить сеанс',
@@ -1427,7 +1427,7 @@ const en = {
   'ran.title': 'How it ran last time', 'ran.avg': 'On average', 'ran.low': 'In the slowest moments', 'ran.fps': '{n} FPS', 'ran.stutters': 'Stutters in {d}', 'ran.stutter': 'stutter|stutters', 'ran.time': 'Time spent in stutters',
   'ran.howText': 'Stutter: a frame that takes much longer than the ones around it. Slowest moments: the worst frame in a hundred. Loading and pauses do not count. Frames the game draws in between by itself (DLSS, FSR) may be part of the number.',
   'set.d.outside': 'Count time for games started without Hex',
-  'set.d.outsideHint': 'Counts their time too while Hex is open or in the tray. Remembers no other programs',
+  'set.d.outsideHint': 'Counts their time too while Hex is running. Remembers no other programs',
   'sf.short': 'Shorten', 'sf.shortTo': 'How long did you really play?', 'sf.out': 'Remove session', 'sf.whole': 'Back to its real length: {d}', 'sf.was': 'It was {d}',
   'sf.open': 'Game page', 'sf.shortened': '"{t}": {d} now', 'sf.gone': '"{t}": session removed', 'sf.back': '"{t}": the session is {d} again', 'sf.fail': 'Could not correct the session',
   'sf.removed': 'Removed sessions', 'sf.removedAsk': 'Which session to bring back?', 'sf.pin': 'Only a grown-up can correct the time', 'sf.more': 'Correct session',
@@ -2765,7 +2765,7 @@ Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, offline.ru); Object.assign(en, offline.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
 Object.assign(ru, leftovers.ru); Object.assign(en, leftovers.en);
-export const IS_MAC = OS === 'mac';
+export const IS_MAC = OS === 'mac', IS_LINUX = OS === 'linux';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 Object.assign(ru, cloudpad.ru); Object.assign(en, cloudpad.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

@@ -1,5 +1,5 @@
 // Settings > Add-ons > For developers: the developer mode switch, add-ons that run from a folder on this PC, their log and their check.
-import { t, IS_MAC } from '../i18n.js';
+import { t, IS_MAC, IS_LINUX } from '../i18n.js';
 import { clockText } from '../util.js';
 import { state } from '../state.js';
 import { api } from '../ipc.js';
@@ -10,6 +10,7 @@ import { loc, addonById, loadAddons, removeAddon } from '../addons.js';
 import { setDevMode, applyReloads } from '../addondev.js';
 
 const LOG_SHOWN = 100;
+const EXAMPLE = IS_MAC ? '/Users/.../my-addon' : IS_LINUX ? '/home/.../my-addon' : 'D:\\addons\\my-addon';
 const reason = (e) => String(e && e.message ? e.message : e).slice(0, 160);
 
 /** `show(page)` opens a settings page, `current()` names the one on screen, `details(id)` opens the page of an add-on. */
@@ -27,14 +28,14 @@ export function createDevPages({ rl, show, current, rerender, details }) {
     details(r.id);
   }
   async function link() {
-    const path = await askText({ title: t('addon.dev.linkTitle'), hint: t('addon.dev.linkHint'), placeholder: IS_MAC ? '/Users/.../my-addon' : 'D:\\addons\\my-addon', okLabel: t('addon.dev.linkOk'), maxLength: 400 });
+    const path = await askText({ title: t('addon.dev.linkTitle'), hint: t('addon.dev.linkHint'), placeholder: EXAMPLE, okLabel: t('addon.dev.linkOk'), maxLength: 400 });
     if (!path) return;
     try { await afterLink(await api.addonsDevLink(path)); } catch (e) { fail(e); }
   }
   async function create() {
     const name = await askText({ title: t('addon.dev.newName'), placeholder: 'My add-on', okLabel: t('addon.dev.next'), maxLength: 60 });
     if (!name) return;
-    const path = await askText({ title: t('addon.dev.newFolder'), hint: t('addon.dev.newFolderHint'), placeholder: IS_MAC ? '/Users/.../my-addon' : 'D:\\addons\\my-addon', okLabel: t('addon.dev.create'), maxLength: 400 });
+    const path = await askText({ title: t('addon.dev.newFolder'), hint: t('addon.dev.newFolderHint'), placeholder: EXAMPLE, okLabel: t('addon.dev.create'), maxLength: 400 });
     if (!path) return;
     try { await afterLink(await api.addonsDevCreate(path, name)); } catch (e) { fail(e); }
   }
