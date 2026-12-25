@@ -12,6 +12,7 @@ use crate::error::Result;
 use crate::platform::Os;
 use hex_core::{LaunchCmd, ScannedGame, Source};
 use serde::Serialize;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -100,6 +101,10 @@ pub struct ExternalGame {
     pub size_bytes: Option<u64>,
     /// Play time that launcher counted (0 = none).
     pub playtime_secs: u64,
+    /// When that launcher last started it (unix s).
+    pub last_played: Option<i64>,
+    /// A picture that launcher keeps on this disk.
+    pub cover: Option<PathBuf>,
     /// URI that starts the game through its launcher (`heroic://launch?...`, `lutris:rungameid/3`).
     pub launch_uri: String,
 }
@@ -121,8 +126,55 @@ impl ExternalGame {
         g.install_dir = self.install_dir.clone();
         g.size_bytes = self.size_bytes;
         g.playtime_secs = self.playtime_secs;
+        g.last_played = self.last_played;
+        g.cover = self.cover.clone();
         Some((g, LaunchCmd::Uri { uri: self.launch_uri.clone() }))
     }
+}
+
+/// A time another launcher wrote down: ISO text ("2026-01-02T03:04:05.000Z", "2026-01-02 03:04:05") or a number (seconds or
+/// milliseconds), as unix seconds. An offset in the text is not looked at.
+pub fn parse_time(v: &Value) -> Option<i64> {
+    match v {
+        Value::Number(n) => {
+            let x = n.as_f64()?;
+            (x > 0.0).then(|| if x > 1e11 { (x / 1000.0) as i64 } else { x as i64 })
+        }
+        Value::String(s) => {
+            let s = s.trim();
+            let (date, time) = s.split_once(['T', ' ']).unwrap_or((s, "00:00:00"));
+            let mut d = date.split('-');
+            let (y, m, day): (i64, i64, i64) = (d.next()?.parse().ok()?, d.next()?.parse().ok()?, d.next()?.parse().ok()?);
+            let time = time.trim_end_matches('Z');
+            let time = time.split(['+', '.']).next().unwrap_or("");
+            let mut t = time.split(':');
+            let (hh, mm, ss): (i64, i64, i64) = (t.next()?.parse().ok()?, t.next().unwrap_or("0").parse().ok()?, t.next().unwrap_or("0").parse().ok()?);
+            if !(1970..=9999).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&day) {
+                return None;
+            }
+            if !(0..24).contains(&hh) || !(0..60).contains(&mm) || !(0..=60).contains(&ss) {
+                return None;
+            }
+            // days from civil (Hinnant)
+            let y2 = if m <= 2 { y - 1 } else { y };
+            let era = y2.div_euclid(400);
+            let yoe = y2.rem_euclid(400);
+            let doy = (153 * ((m + 9) % 12) + 2) / 5 + day - 1;
+            let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+            let days = era * 146_097 + doe - 719_468;
+            Some(days * 86_400 + hh * 3600 + mm * 60 + ss)
+        }
+        _ => None,
+    }
+}
+
+/// When a game was last started. A clock that was wrong once would keep it on top for ever: more than a day ahead is no date.
+fn played_at(v: Option<&Value>, zone_min: i32, now: i64) -> Option<i64> {
+    parse_time(v?).map(|t| t - i64::from(zone_min) * 60).filter(|t| (1..=now + 86_400).contains(t))
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
 /// Percent-encoding for URI query values (RFC 3986 unreserved kept).
@@ -379,12 +431,21 @@ mod tests {
             platform: Some("windows".into()),
             size_bytes: Some(10),
             playtime_secs: 0,
+            last_played: Some(1_700_000_000),
+            cover: Some("/home/u/c.jpg".into()),
             launch_uri: "heroic://launch?appName=Fortnite&runner=legendary&gui=false".into(),
         };
         let (s, cmd) = g.to_scanned().unwrap();
         assert_eq!(s.source, Source::Epic);
         assert_eq!(s.native_id, "Fortnite");
         assert_eq!(cmd, LaunchCmd::Uri { uri: g.launch_uri.clone() });
+        assert_eq!((s.last_played, s.cover.as_deref()), (Some(1_700_000_000), Some(Path::new("/home/u/c.jpg"))));
+        let played = |at| hex_core::Game::merge(s.clone(), &hex_core::UserState { last_played: Some(at), ..Default::default() }).last_played;
+        assert_eq!(
+            (played(1_700_000_500), played(1_600_000_000)),
+            (Some(1_700_000_500), Some(1_700_000_000)),
+            "the later start counts, Hex's own or the launcher's"
+        );
         let mut amazon = g.clone();
         amazon.origin = "amazon".into();
         assert_eq!(amazon.to_scanned().unwrap().0.source, Source::Heroic);
