@@ -10,6 +10,7 @@ import { isPromptOpen, promptHints } from './prompt.js';
 import { isUpdateOpen, updateHints } from './update.js';
 import { isCouchOpen, couchHints } from './couch.js';
 import { canGoNext } from '../undo.js';
+import { isInHead } from '../backarrow.js';
 import { hintNodes } from './glyphs.js';
 import { startHint } from './gameblock.js';
 import { mediaHints } from '../media.js';
@@ -71,6 +72,7 @@ export function currentHints() {
   if (isPinOpen()) return pinHints();
   if (isJoinFocused()) return [['accept', 'hint.select'], ['back', 'soc.j.later']];
   if (isPromptOpen()) return promptHints();
+  if (isInHead()) return [['accept', 'hint.select'], ['back', 'hint.back']];
   if (state.overlay === 'wizard') return [['accept', 'hint.select'], ...(state.wizardBack ? [['back', 'hint.back']] : [])];
   if (state.overlay === 'search') {
     // a pad in the field: "yes" brings the keyboard back, also when nothing was found
