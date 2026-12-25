@@ -18,6 +18,8 @@ struct World {
     /// The current download may finish.
     finish: bool,
     fail: Option<i64>,
+    /// So many calls of this method fail.
+    deaf: Option<(&'static str, u32)>,
     ended: u32,
     two_uploads: bool,
     removed: u32,
@@ -64,6 +66,10 @@ impl Fake {
     fn answer(&self, m: &str, p: &Value) -> Result<Value, (i64, &'static str)> {
         let mut w = lock(&self.w);
         w.log.push(m.to_string());
+        if let Some((_, n)) = w.deaf.as_mut().filter(|(what, n)| *what == m && *n > 0) {
+            *n -= 1;
+            return Err((-32603, "not now"));
+        }
         Ok(match m {
             "Meta.Authenticate" if p["secret"] != "s3cret" => return Err((-32000, "bad secret")),
             "Profile.LoginWithOAuthCode" => {
@@ -335,6 +341,43 @@ fn installs_shows_progress_and_finishes() {
     let lib = HexLibrary::read(&d.0.join("itch/library.json"));
     assert_eq!(lib.caves[0].exe, Some(d.0.join("lib/g1/x.exe")));
     assert!(lib.launch(&lib.caves[0]).is_some());
+}
+
+/// Butler tells once that a download is over, and works on until it is stopped.
+#[test]
+fn a_finished_game_arrives_although_butler_did_not_answer_right_then() {
+    for what in ["Downloads.List", "Fetch.Caves"] {
+        let d = Dir::new("itch-deaf");
+        let f = Fake::new(&d);
+        let i = itch(&d, &f);
+        i.act(&req(1, A::Install)).unwrap();
+        until(&i, "downloads", |v| is(v, 1, S::Downloading));
+        {
+            let mut w = lock(&f.w);
+            (w.deaf, w.finish) = (Some((what, 1)), true);
+        }
+        until(&i, what, <[_]>::is_empty);
+        assert!(i.has("1"), "{what}");
+    }
+}
+
+/// The disk was full, or the file held, when the game came.
+#[test]
+fn a_library_that_could_not_be_written_is_written_later() {
+    let d = Dir::new("itch-full");
+    let f = Fake::new(&d);
+    let i = itch(&d, &f);
+    i.act(&req(1, A::Install)).unwrap();
+    until(&i, "downloads", |v| is(v, 1, S::Downloading));
+    let file = d.0.join("itch/library.json");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    lock(&f.w).finish = true;
+    until(&i, "done", <[_]>::is_empty);
+    assert!(i.has("1"));
+    std::fs::remove_dir(&file).unwrap();
+    i.keep(false);
+    assert_eq!(HexLibrary::read(&file).caves.len(), 1);
 }
 
 #[test]
