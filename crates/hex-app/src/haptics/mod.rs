@@ -4,6 +4,9 @@
 //! One IPC call per event (`haptic`); everything with timing runs on one worker thread that sleeps while nothing plays
 //! (no polling: it wakes on a message or when the next step of a pattern is due). Never while a game runs, a foreign
 //! fullscreen app is in front or the window is hidden.
+//!
+//! A press is felt at once: the pads that are known are played on first, and whether others were plugged in meanwhile is looked up in
+//! the silence after it, never between two steps of a pattern. Only without any known pad does the search come first.
 
 mod bus;
 pub mod patterns;
@@ -94,6 +97,10 @@ pub struct PadInfo {
 // ---- the engine (testable: no threads, no clock of its own) -----------------------------------------------------------------
 
 const RESCAN: Duration = Duration::from_secs(4);
+/// The look for other pads waits for this much rest after a press...
+const SCAN_REST: Duration = Duration::from_millis(300);
+/// ...but under steady pressing no longer than this.
+const SCAN_LATEST: Duration = Duration::from_secs(2);
 
 pub struct Engine<B: Bus> {
     bus: B,
@@ -102,6 +109,9 @@ pub struct Engine<B: Bus> {
     level: Level,
     lights: LightMode,
     last_scan: Option<Instant>,
+    /// a look for pads is due then, and the latest moment it may be put off to
+    scan_at: Option<Instant>,
+    scan_latest: Option<Instant>,
     last_start: [Option<Instant>; 9],
     next_wake: Option<Instant>,
 }
@@ -115,13 +125,16 @@ impl<B: Bus> Engine<B> {
             level: Level::Soft,
             lights: LightMode::Keep,
             last_scan: None,
+            scan_at: None,
+            scan_latest: None,
             last_start: [None; 9],
             next_wake: None,
         }
     }
 
+    /// The next step of the pattern, else the look for pads.
     pub fn next_wake(&self) -> Option<Instant> {
-        self.next_wake
+        self.next_wake.or(self.scan_at)
     }
 
     pub fn last_scan(&self) -> Option<Instant> {
@@ -136,6 +149,8 @@ impl<B: Bus> Engine<B> {
         let before: HashSet<String> = self.pads.iter().map(|p| p.id()).collect();
         self.bus.scan(&mut self.pads);
         self.last_scan = Some(now);
+        self.scan_at = None;
+        self.scan_latest = None;
         if self.lights != LightMode::Keep {
             let l = self.lights.lights(LightMode::Keep);
             for p in self.pads.iter_mut().filter(|p| p.has_lights() && !before.contains(&p.id())) {
@@ -153,7 +168,7 @@ impl<B: Bus> Engine<B> {
     pub fn configure(&mut self, level: Level, lights: LightMode, now: Instant) {
         self.level = level;
         if level == Level::Off {
-            self.silence();
+            self.silence(now);
         }
         self.scan_if_due(now);
         if lights != self.lights {
@@ -177,35 +192,50 @@ impl<B: Bus> Engine<B> {
         if self.player.playing().is_some_and(|cur| cur.priority() > p.priority()) {
             return;
         }
-        self.scan_if_due(now);
         if self.pads.is_empty() {
-            return;
+            self.scan_if_due(now);
+            if self.pads.is_empty() {
+                return;
+            }
+        } else if self.last_scan.is_none_or(|t| now.duration_since(t) >= RESCAN) {
+            let latest = *self.scan_latest.get_or_insert(now + SCAN_LATEST);
+            self.scan_at = Some((now + SCAN_REST).min(latest));
         }
         self.last_start[slot] = Some(now);
         let tick = self.player.start(p, self.level, now);
-        self.apply(tick.rumble);
         self.next_wake = tick.next_wake;
+        self.apply(tick.rumble, now);
     }
 
-    /// The next step of the playing pattern is due.
+    /// The next step of the playing pattern is due, or in the silence the look for pads.
     pub fn poll(&mut self, now: Instant) {
-        let tick = self.player.poll(now);
-        self.apply(tick.rumble);
-        self.next_wake = tick.next_wake;
+        if self.player.playing().is_some() {
+            let tick = self.player.poll(now);
+            self.next_wake = tick.next_wake;
+            self.apply(tick.rumble, now);
+        } else if self.scan_at.is_some_and(|t| now >= t) {
+            self.rescan(now);
+        }
     }
 
-    pub fn silence(&mut self) {
+    pub fn silence(&mut self, now: Instant) {
         let tick = self.player.stop();
-        self.apply(tick.rumble);
         self.next_wake = None;
+        self.apply(tick.rumble, now);
     }
 
-    fn apply(&mut self, r: Option<(u8, u8)>) {
-        if let Some((strong, weak)) = r {
-            for p in &mut self.pads {
-                p.rumble(strong, weak);
-            }
-            self.pads.retain(|p| p.alive());
+    fn apply(&mut self, r: Option<(u8, u8)>, now: Instant) {
+        let Some((strong, weak)) = r else { return };
+        for p in &mut self.pads {
+            p.rumble(strong, weak);
+        }
+        let had = !self.pads.is_empty();
+        self.pads.retain(|p| p.alive());
+        if had && self.pads.is_empty() {
+            // the last pad went away under the pattern: nobody feels the rest of it, and the next press should find what is there now
+            self.player.stop();
+            self.next_wake = None;
+            self.scan_at = Some(now);
         }
     }
 
@@ -215,8 +245,8 @@ impl<B: Bus> Engine<B> {
     }
 
     /// The app ends: rumble off, the pads get their own light back.
-    pub fn shutdown(&mut self) {
-        self.silence();
+    pub fn shutdown(&mut self, now: Instant) {
+        self.silence(now);
         if self.lights != LightMode::Keep {
             for p in self.pads.iter_mut().filter(|p| p.has_lights()) {
                 p.lights(Lights::Release);
@@ -272,12 +302,12 @@ fn worker(rx: mpsc::Receiver<Msg>) {
             None => eng.poll(now),
             Some(Msg::Play(p)) => eng.play(p, now),
             Some(Msg::Configure(l, m)) => eng.configure(l, m, now),
-            Some(Msg::Silence) => eng.silence(),
+            Some(Msg::Silence) => eng.silence(now),
             Some(Msg::Status(reply)) => {
                 let _ = reply.send(eng.status(now));
             }
             Some(Msg::Shutdown(done)) => {
-                eng.shutdown();
+                eng.shutdown(now);
                 let _ = done.send(());
                 return;
             }

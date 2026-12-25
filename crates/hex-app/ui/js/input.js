@@ -479,7 +479,11 @@ function mountGamepad(dispatch, root, stick) {
   const start = () => { if (!raf && !timer && !parked()) timer = setInterval(idlePoll, every = IDLE_MS); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (connected()) start(); });
   new MutationObserver(() => { if (parked()) stop(); else if (connected()) start(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  window.addEventListener('gamepadconnected', start);
+  window.addEventListener('gamepadconnected', () => {
+    start();
+    // Rust looks for it now, so the first press is felt; not when it has nothing to do with pads
+    if ((state.settings.vibration || 'soft') !== 'off' || (state.settings.lightBar || 'keep') !== 'keep') api.hapticStatus().catch(() => {});
+  });
   window.addEventListener('gamepaddisconnected', () => {
     if (!connected()) stop();
   });
