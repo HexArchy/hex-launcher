@@ -1492,7 +1492,8 @@ mod tests {
             std::fs::create_dir_all(f.parent().unwrap()).unwrap();
             std::fs::write(f, "").unwrap();
         }
-        let m = Matcher::new(Some(&bottle), None).under_wine(&bottle);
+        let mut m = Matcher::new(Some(&bottle), None).under_wine(&bottle);
+        m.dir_trusted = true; // the temporary folder of a Mac is in /var, where no game is
         for (path, yes) in [
             ("C:\\Games\\Hades\\Hades.exe", true),
             ("C:\\Games\\Other\\Other.exe", false),
