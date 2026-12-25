@@ -4,12 +4,47 @@
 
 use crate::steamart::pct;
 use hex_platform::vdf::{art_path_ok, library_art, LibraryArt};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 pub(crate) const ITEMS_URL: &str = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?";
 /// Apps in one request.
 pub(crate) const BATCH: usize = 100;
+
+/// `art-src.json` beside the pictures of an app: Steam's address of each when it was fetched. Another address is another picture.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Origins {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hero: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// When this was written.
+    pub at: i64,
+}
+
+impl Origins {
+    pub const FILE: &str = "art-src.json";
+
+    pub fn read(dir: &Path) -> Origins {
+        std::fs::read(dir.join(Self::FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    pub fn write(&self, dir: &Path) {
+        if let Ok(text) = serde_json::to_vec(self) {
+            let _ = std::fs::create_dir_all(dir).and_then(|()| crate::steamart::write_atomic(&dir.join(Self::FILE), &text));
+        }
+    }
+    pub fn of(&mut self, kind: &str) -> &mut Option<String> {
+        match kind {
+            "hero" => &mut self.hero,
+            "logo" => &mut self.logo,
+            _ => &mut self.cover,
+        }
+    }
+}
 
 /// The pictures the app list of the Steam in `root` names for the apps in `want`. Unreadable or missing: none.
 pub(crate) fn from_app_list(root: Option<&Path>, mut want: HashSet<u32>) -> BTreeMap<u32, LibraryArt> {

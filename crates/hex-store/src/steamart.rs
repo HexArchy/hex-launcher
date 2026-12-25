@@ -8,6 +8,7 @@
 //! for 30 days, and a dead network ends the pass early without remembering anything. Only the app id appears in a URL.
 
 use crate::images::{cache_image, dir_name};
+use crate::steamassets::Origins;
 use crate::store::{ArtSet, SharedStore};
 use hex_core::Source;
 use hex_platform::vdf::LibraryArt;
@@ -23,6 +24,12 @@ pub const HOSTS: [&str; 2] = ["shared.steamstatic.com", "cdn.cloudflare.steamsta
 const RETRY_AFTER_SECS: i64 = 30 * 24 * 3600;
 /// The store service is not asked again where the pictures of an app are before that.
 const ITEMS_AFTER_SECS: i64 = 14 * 24 * 3600;
+/// Pictures replaced in one pass because Steam has another one now.
+const MAX_RENEWED: usize = 40;
+/// Games played this recently are worth a look at a picture of unknown age.
+const RECENT_SECS: i64 = 90 * 24 * 3600;
+/// Valheim: its cover and square were composed by Hex (`art-*-c4*`) while Steam had only one with the art of an update.
+const WAS_COMPOSED: u32 = 892970;
 const MAX_BYTES: u64 = 25 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -301,6 +308,8 @@ pub struct Report {
     pub cached: u32,
     pub from_local: u32,
     pub downloaded: u32,
+    /// Pictures that took the place of an older one; also counted in `downloaded`.
+    pub renewed: u32,
     /// Pictures that exist only in a lower resolution than wanted (or not at all).
     pub low_or_missing: u32,
     pub new_misses: u32,
@@ -316,6 +325,8 @@ struct Kind {
     want_w: u32,
     /// Width of Steam's files without `_2x`: whoever has that much gains nothing from them.
     plain_w: u32,
+    /// A changed picture is taken from this width on.
+    least_w: u32,
     max: (u32, u32),
 }
 
@@ -357,6 +368,7 @@ const KINDS: [Kind; 3] = [
         remote: &["logo_2x.png", "logo.png"],
         want_w: 1000,
         plain_w: 640,
+        least_w: 300,
         max: (4096, 4096),
     },
     Kind {
@@ -366,6 +378,7 @@ const KINDS: [Kind; 3] = [
         remote: &["library_hero_2x.jpg", "library_hero.jpg"],
         want_w: 3000,
         plain_w: 1920,
+        least_w: 1280,
         max: (3840, 2160),
     },
 ];
@@ -375,8 +388,9 @@ const COVER: Kind = Kind {
     stem: "art-cover",
     local: &["library_600x900_2x.jpg", "library_capsule_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"],
     remote: &["library_600x900_2x.jpg", "library_600x900.jpg"],
-    want_w: 1000,
+    want_w: 600,
     plain_w: 300,
+    least_w: 300,
     max: (1200, 1800),
 };
 
@@ -523,7 +537,7 @@ fn sniff(bytes: &[u8]) -> Option<(u32, &'static str)> {
     (w >= 16 && h >= 16).then_some((w, ext))
 }
 
-fn write_atomic(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = dest.with_extension("part");
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, dest)
@@ -534,6 +548,8 @@ struct Ctx<'a> {
     steam_root: Option<&'a Path>,
     delay: Duration,
     offline: &'a AtomicU32,
+    /// Where the small copies of pictures are.
+    thumbs: &'a Path,
 }
 
 /// What came of looking for one picture.
@@ -544,6 +560,8 @@ struct Got {
     misses: BTreeSet<String>,
     /// Network trouble: nothing is remembered.
     net: bool,
+    /// The file was written just now.
+    fresh: bool,
 }
 
 /// Removes the cached `stem` picture in any extension, so a new one in another format does not sit next to it.
@@ -551,6 +569,67 @@ fn remove_art(dir: &Path, stem: &str) {
     for e in ["jpg", "png"] {
         let _ = std::fs::remove_file(dir.join(format!("{stem}.{e}")));
     }
+}
+
+/// Removes files made by Hex and their small copies. The answer names those that were there.
+fn drop_files(dir: &Path, thumbs: &Path, names: &[&str]) -> Vec<PathBuf> {
+    let mut gone = Vec::new();
+    for p in names.iter().map(|n| dir.join(n)).filter(|p| p.is_file()) {
+        let copies = crate::images::thumbs_of(&p, thumbs);
+        if std::fs::remove_file(&p).is_ok() {
+            copies.iter().for_each(|c| drop(std::fs::remove_file(c)));
+            gone.push(p);
+        }
+    }
+    gone
+}
+
+/// What Hex made from the picture of this kind; the square pass and the enhancer, which come after this one, make it again.
+fn made_from(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "hero" => &[crate::enhance::AI_FILE, crate::enhance::LZ_FILE, crate::squareart::COMPOSED],
+        "logo" => &[crate::squareart::COMPOSED],
+        _ => &[crate::squareart::FALLBACK],
+    }
+}
+
+/// Puts the picture Steam has now in the place of an older one, also when it is no larger. Without a good new one the old one stays.
+/// An open window may go on showing the old picture until the next start: the path is the same, and the page may keep it for a day.
+fn renew(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, addresses: &[String], failed: &BTreeSet<String>, rep: &mut Report) -> Got {
+    let existing = find_dest(dir, k.stem);
+    let mut misses = BTreeSet::new();
+    for file in addresses {
+        let key = miss_key(appid, k.name, file);
+        if failed.contains(&key) {
+            continue;
+        }
+        let r = fetch_any_host(cx.fetcher, appid, file);
+        std::thread::sleep(cx.delay);
+        if let Err(FetchError::Net(_)) = r {
+            cx.offline.fetch_add(1, Ordering::Relaxed);
+            return Got { path: existing, net: true, ..Got::default() };
+        }
+        cx.offline.store(0, Ordering::Relaxed);
+        misses.insert(key);
+        let Some((bytes, (w, ext))) = r.ok().and_then(|b| sniff(&b).map(|s| (b, s))).filter(|(_, (w, _))| *w >= k.least_w) else { continue };
+        let copies = existing.as_deref().map(|p| crate::images::thumbs_of(p, cx.thumbs)).unwrap_or_default();
+        let dest = dir.join(format!("{}.{ext}", k.stem));
+        // written before the old one goes: a full disk must not cost the picture
+        if write_atomic(&dest, &bytes).is_err() {
+            return Got { path: existing, net: true, ..Got::default() };
+        }
+        if let Some(old) = existing.filter(|p| *p != dest) {
+            let _ = std::fs::remove_file(old);
+        }
+        copies.iter().for_each(|c| drop(std::fs::remove_file(c)));
+        rep.downloaded += 1;
+        rep.renewed += 1;
+        if w >= k.want_w {
+            misses.clear();
+        }
+        return Got { path: Some(dest), misses, net: false, fresh: true };
+    }
+    Got { path: existing, misses, ..Got::default() }
 }
 
 /// The widest picture of this kind in Steam's own cache.
@@ -576,6 +655,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
     let best_local = best_local_file(cx.steam_root, appid, k);
     let best_w = best_local.as_ref().map_or(0, |b| b.0);
     let weak = best_w.max(ex_w) < k.want_w;
+    let copied = std::cell::Cell::new(false);
     let use_local = |rep: &mut Report, existing: Option<PathBuf>| -> Option<PathBuf> {
         let (w, p) = best_local.as_ref()?;
         if *w <= ex_w && existing.is_some() {
@@ -585,6 +665,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
         match cache_image(p, dir, k.stem, k.max) {
             Ok((d, _)) => {
                 rep.from_local += 1;
+                copied.set(true);
                 Some(d)
             }
             Err(_) => existing,
@@ -593,7 +674,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
     if let Some((w, _)) = &best_local {
         if *w >= k.want_w {
             if let Some(d) = use_local(rep, existing.clone()) {
-                return have(d);
+                return Got { fresh: copied.get(), ..have(d) };
             }
         }
     }
@@ -623,7 +704,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
                     if w >= k.want_w {
                         misses.clear();
                     }
-                    return Got { path: Some(dest), misses, net: false };
+                    return Got { path: Some(dest), misses, net: false, fresh: true };
                 }
             }
             Err(FetchError::NotFound) => cx.offline.store(0, Ordering::Relaxed),
@@ -639,7 +720,7 @@ fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>,
     if fb.is_none() || weak {
         rep.low_or_missing += 1;
     }
-    Got { path: fb, misses, net }
+    Got { path: fb, misses, net, fresh: copied.get() }
 }
 
 /// A Steam app with the copies that show its pictures.
@@ -649,6 +730,7 @@ struct App {
     installed: bool,
     /// Last played, or when it came into the library.
     recent: i64,
+    played: i64,
 }
 
 /// The apps whose pictures are wanted: what is installed first, then what was played or arrived last.
@@ -658,10 +740,11 @@ fn planned(st: &crate::Store) -> Vec<App> {
     for id in st.copy_ids() {
         let title = st.title_of(&id).unwrap_or_default();
         let Some(a) = appid_for(&id, &title, &titles) else { continue };
-        let app = plan.entry(a).or_insert_with(|| App { id: a, ids: Vec::new(), installed: false, recent: 0 });
+        let app = plan.entry(a).or_insert_with(|| App { id: a, ids: Vec::new(), installed: false, recent: 0, played: 0 });
         if let Some(g) = st.any_game(&id) {
             app.installed |= st.is_installed(&id);
-            app.recent = app.recent.max(g.last_played.unwrap_or(0)).max(g.added_at.unwrap_or(0));
+            app.played = app.played.max(g.last_played.unwrap_or(0));
+            app.recent = app.recent.max(app.played).max(g.added_at.unwrap_or(0));
         }
         app.ids.push(id);
     }
@@ -912,9 +995,12 @@ pub fn run_pass_progress(
         t.cached += rep.cached;
         t.from_local += rep.from_local;
         t.downloaded += rep.downloaded;
+        t.renewed += rep.renewed;
         t.low_or_missing += rep.low_or_missing;
         t.new_misses += rep.new_misses;
     };
+    let thumbs = covers.with_file_name("thumbs");
+    let renewals = AtomicUsize::new(MAX_RENEWED);
     // places in `apps` of the games whose background is weak
     let weak = Mutex::new(BTreeSet::new());
     let recently = |st: &crate::Store, key: &str| st.art_failed_at(key).is_some_and(|t| hex_core::age_secs(crate::store::now_unix(), t) < RETRY_AFTER_SECS);
@@ -928,16 +1014,17 @@ pub fn run_pass_progress(
                     break;
                 }
                 let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(App { id: appid, ids, .. }) = apps.get(i) else { break };
+                let Some(App { id: appid, ids, installed, played, .. }) = apps.get(i) else { break };
                 opts.manners.wait(|| news.all());
                 // hidden, or the downloads switched off, while the pass runs
                 if !store.lock().is_ok_and(|st| st.may_fetch_art(ids)) {
                     done.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
-                let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline };
+                let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline, thumbs: &thumbs };
                 let dir = art_dir(&covers, *appid);
                 let known = addresses.get(appid);
+                let in_use = *installed || (*played > 0 && hex_core::age_secs(crate::store::now_unix(), *played) < RECENT_SECS);
                 let bgbase = format!("{appid}:bgbase");
                 let mut failed: BTreeSet<String> = KINDS.iter().flat_map(|k| k.files(known).into_iter().map(|f| miss_key(*appid, k.name, f))).collect();
                 failed.insert(bgbase.clone());
@@ -949,10 +1036,38 @@ pub fn run_pass_progress(
                 let mut rep = Report::default();
                 let mut art = ArtSet::default();
                 let mut misses = BTreeSet::new();
+                // files that went with an older picture
+                let mut gone: Vec<PathBuf> = Vec::new();
                 opts.manners.calm(|| {
                     let mut net = false;
+                    let before = Origins::read(&dir);
+                    let mut origins = before.clone();
                     for k in &KINDS {
-                        let got = do_kind(&cx, *appid, &dir, k, known, &failed, &mut rep);
+                        let known_at = known.map(|a| k.known(a)).unwrap_or_default();
+                        let origin = origins.of(k.name);
+                        let mut renewed = None;
+                        if let (Some(now_at), Some(_)) = (known_at.first(), find_dest(&dir, k.stem)) {
+                            let due = match origin {
+                                Some(o) => o != now_at,
+                                // of a picture from before this was written down nothing is known: the plain name may be years behind
+                                None => *appid == WAS_COMPOSED || (in_use && now_at.contains('/')),
+                            };
+                            let open = || known_at.iter().any(|f| !failed.contains(&miss_key(*appid, k.name, f)));
+                            if !due {
+                                *origin = Some(now_at.clone());
+                            } else if open() && renewals.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)).is_ok() {
+                                renewed = Some(renew(&cx, *appid, &dir, k, known_at, &failed, &mut rep));
+                            }
+                        }
+                        let replaced = renewed.as_ref().is_some_and(|g| g.fresh);
+                        let got = renewed.unwrap_or_else(|| do_kind(&cx, *appid, &dir, k, known, &failed, &mut rep));
+                        if got.fresh {
+                            *origin = known_at.first().cloned();
+                        }
+                        // a first cover also ends the square made without one
+                        if replaced || (got.fresh && k.name == "cover") {
+                            gone.extend(drop_files(&dir, &thumbs, made_from(k.name)));
+                        }
                         misses.extend(got.misses);
                         net |= got.net;
                         let path = got.path;
@@ -964,6 +1079,10 @@ pub fn run_pass_progress(
                         if offline.load(Ordering::Relaxed) >= 6 {
                             stop.store(true, Ordering::Relaxed);
                         }
+                    }
+                    if origins != before {
+                        origins.at = crate::store::now_unix();
+                        origins.write(&dir);
                     }
                     // only now: a pass cut short asks again where the pictures are
                     if asked.contains(appid) && !net {
@@ -981,6 +1100,13 @@ pub fn run_pass_progress(
                         let scene = bg.or_else(|| art.hero.clone());
                         if let Some(c) = scene.and_then(|bg| crate::squareart::compose_base_cover(&dir, Some(&bg), art.logo.as_deref(), keep, from_bg)) {
                             art.cover = Some(c);
+                        }
+                    } else if *appid == WAS_COMPOSED {
+                        use crate::squareart::{BASE_COVER, BASE_COVER_HERO, COMPOSED_BASE, COMPOSED_BASE_HERO};
+                        if art.cover.is_some() {
+                            gone.extend(drop_files(&dir, &thumbs, &[BASE_COVER, BASE_COVER_HERO, "art-base-bg.jpg", COMPOSED_BASE, COMPOSED_BASE_HERO]));
+                        } else {
+                            art.cover = [BASE_COVER, BASE_COVER_HERO].iter().map(|n| dir.join(n)).find(|p| p.is_file());
                         }
                     }
                 });
@@ -1000,7 +1126,7 @@ pub fn run_pass_progress(
                 }
                 if let Ok(mut st) = store.lock() {
                     for (id, mut a) in ids.iter().zip(arts) {
-                        a.square = st.art(id).and_then(|x| x.square.clone());
+                        a.square = st.art(id).and_then(|x| x.square.clone()).filter(|p| !gone.contains(p));
                         if st.art(id) != Some(&a) {
                             st.set_art(id, a);
                             news.art();
@@ -1034,7 +1160,7 @@ pub fn run_pass_progress(
                     if !store.lock().is_ok_and(|st| st.may_fetch_art(ids) && !recently(&st, &key)) {
                         continue;
                     }
-                    let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline };
+                    let cx = Ctx { fetcher: fetcher.as_ref(), steam_root: steam_root_ref, delay: opts.delay, offline: &offline, thumbs: &thumbs };
                     let dir = art_dir(&covers, *appid);
                     let mut rep = Report::default();
                     let miss = opts.manners.calm(|| fetch_extras(&cx, *appid, &dir, &mut rep));
@@ -1407,6 +1533,160 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    const H2: &str = "fedcba9876543210fedcba9876543210fedcba98";
+
+    /// A library whose games have a hero and a cover, and a Steam that can say where the pictures of all of them are.
+    fn with_pictures(name: &str, ids: &[u32], played: Option<i64>) -> (PathBuf, SharedStore, PathBuf) {
+        let d = tmp(name);
+        let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
+        let game = |n: &u32| {
+            let mut g = ScannedGame::new(Source::Steam, n.to_string(), format!("G{n}"), false);
+            g.last_played = played;
+            g
+        };
+        st.set_imported(ids.iter().map(game).collect());
+        for n in ids {
+            let dir = art_dir(&st.paths().covers(), *n);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("art-hero.png"), png(3000, 60)).unwrap();
+            std::fs::write(dir.join("art-cover.png"), png(600, 20)).unwrap();
+        }
+        let steam = d.join("steam");
+        std::fs::create_dir_all(steam.join("appcache")).unwrap();
+        (d, Arc::new(Mutex::new(st)), steam)
+    }
+
+    /// Steam's app list with cover, hero and logo of these apps under `hash`.
+    fn app_list(steam: &Path, ids: &[u32], hash: &str) {
+        let keys = ["appinfo", "common", "library_assets_full", "library_capsule", "library_hero", "library_logo", "image2x", "english"];
+        let open = |b: &mut Vec<u8>, key: u32| {
+            b.push(0);
+            b.extend(key.to_le_bytes());
+        };
+        let mut f = [0x0756_4429u32.to_le_bytes(), 1u32.to_le_bytes(), [0; 4], [0; 4]].concat();
+        for id in ids {
+            let mut b = vec![0u8; 60];
+            (0..3).for_each(|k| open(&mut b, k));
+            for (key, name) in [(3, "library_capsule_2x.jpg"), (4, "library_hero_2x.jpg"), (5, "logo_2x.png")] {
+                open(&mut b, key);
+                open(&mut b, 6);
+                b.push(1);
+                b.extend(7u32.to_le_bytes());
+                b.extend(format!("{hash}/{name}\0").as_bytes());
+                b.extend([8, 8]);
+            }
+            b.extend([8; 4]);
+            f.extend(id.to_le_bytes());
+            f.extend((b.len() as u32).to_le_bytes());
+            f.extend(b);
+        }
+        f.extend([0; 4]);
+        let at = (f.len() as u64).to_le_bytes();
+        f[8..16].copy_from_slice(&at);
+        f.extend((keys.len() as u32).to_le_bytes());
+        keys.iter().for_each(|k| f.extend(format!("{k}\0").as_bytes()));
+        std::fs::write(steam.join("appcache").join("appinfo.vdf"), f).unwrap();
+    }
+
+    fn year_ago() -> Option<i64> {
+        Some(crate::store::now_unix() - 365 * 24 * 3600)
+    }
+
+    #[test]
+    fn pictures_that_are_there_count_as_current_until_steam_has_others() {
+        let (d, store, steam) = with_pictures("renew", &[7], year_ago());
+        let dir = art_dir(&store.lock().unwrap().paths().covers(), 7);
+        // the player's own choice is kept elsewhere and wins
+        store
+            .lock()
+            .unwrap()
+            .set_user_picture("steam:7", crate::EditField::Cover, &crate::prepare_picture(crate::EditField::Cover, &png(400, 600)).unwrap())
+            .unwrap();
+        let own = store.lock().unwrap().shown_games()[0].cover.clone().unwrap();
+        assert!(!own.starts_with(&dir));
+        for f in ["art-hero-ai.jpg", "art-hero-lz.jpg", "art-sq-c3.jpg", "art-sq-fb.jpg", "art-sq-xbox.jpg"] {
+            std::fs::write(dir.join(f), png(64, 64)).unwrap();
+        }
+        let thumbs = store.lock().unwrap().paths().covers().with_file_name("thumbs");
+        let small = crate::images::thumbnail(&dir.join("art-hero.png"), 256, None, &thumbs).unwrap().unwrap();
+        store.lock().unwrap().set_art("steam:7", ArtSet { square: Some(dir.join("art-sq-c3.jpg")), ..Default::default() });
+        app_list(&steam, &[7], H);
+        let cdn = Arc::new(Steam::default());
+        let pass = |f: &Arc<Steam>| run_pass(&store, Some(steam.clone()), f.clone(), &one_by_one(), &|| {});
+        pass(&cdn);
+        let calls = cdn.asked();
+        assert!(!calls.iter().any(|c| c.contains("hero") || c.contains("capsule") || c.contains("600x900")), "{calls:?}");
+        assert_eq!(Origins::read(&dir).hero, Some(format!("{H}/library_hero_2x.jpg")));
+
+        // Steam names others, which are not there yet: the old ones stay
+        app_list(&steam, &[7], H2);
+        assert_eq!(pass(&cdn).renewed, 0);
+        assert!(cdn.asked().contains(&format!("7/{H2}/library_hero_2x.jpg")));
+        assert!(small.is_file() && dir.join("art-hero.png").is_file() && dir.join("art-sq-c3.jpg").is_file());
+        assert_eq!(Origins::read(&dir).hero, Some(format!("{H}/library_hero_2x.jpg")));
+        pass(&cdn);
+        assert!(cdn.asked().is_empty(), "the miss is remembered");
+
+        // a third address, now with pictures of the same width
+        let h3 = "00000000ffffffff00000000ffffffff00000000";
+        app_list(&steam, &[7], h3);
+        let cdn =
+            Arc::new(Steam::default().file(7, &format!("{h3}/library_hero_2x.jpg"), 3000, 100).file(7, &format!("{h3}/library_capsule_2x.jpg"), 600, 900));
+        assert_eq!(pass(&cdn).renewed, 2);
+        let left: Vec<bool> =
+            ["art-hero-ai.jpg", "art-hero-lz.jpg", "art-sq-c3.jpg", "art-sq-fb.jpg", "art-sq-xbox.jpg"].iter().map(|f| dir.join(f).is_file()).collect();
+        assert_eq!(left, [false, false, false, false, true], "what was made from the old ones is gone");
+        assert!(!small.is_file() && store.lock().unwrap().art("steam:7").unwrap().square.is_none());
+        assert_eq!(store.lock().unwrap().shown_games()[0].cover, Some(own.clone()));
+        assert!(own.is_file());
+        cdn.asked();
+        assert_eq!(pass(&cdn).renewed, 0);
+        assert!(cdn.asked().is_empty(), "fetched once");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_few_pictures_are_renewed_in_each_pass() {
+        let ids: Vec<u32> = (1..=41).collect();
+        let (d, store, steam) = with_pictures("renew-many", &ids, Some(crate::store::now_unix() - 3600));
+        for n in &ids {
+            let _ = std::fs::remove_file(art_dir(&store.lock().unwrap().paths().covers(), *n).join("art-hero.png"));
+        }
+        app_list(&steam, &ids, H);
+        let mut cdn = Steam::default();
+        for n in &ids {
+            cdn = cdn.file(*n, &format!("{H}/library_capsule_2x.jpg"), 600, 20);
+        }
+        let cdn = Arc::new(cdn);
+        let pass = || run_pass(&store, Some(steam.clone()), cdn.clone(), &one_by_one(), &|| {});
+        assert_eq!(pass().renewed, 40, "played lately: the present ones may be old");
+        assert!(!cdn.asked().contains(&format!("1/{H}/library_capsule_2x.jpg")), "the last in line waits");
+        assert_eq!((pass().renewed, pass().renewed), (1, 0));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cover_composed_by_hex_gives_way_to_the_new_one() {
+        use crate::squareart::{BASE_COVER, COMPOSED_BASE};
+        let (d, store, steam) = with_pictures("was-composed", &[WAS_COMPOSED], None);
+        let dir = art_dir(&store.lock().unwrap().paths().covers(), WAS_COMPOSED);
+        std::fs::remove_file(dir.join("art-cover.png")).unwrap();
+        for f in [BASE_COVER, COMPOSED_BASE, "art-base-bg.jpg"] {
+            std::fs::write(dir.join(f), png(64, 64)).unwrap();
+        }
+        let id = format!("steam:{WAS_COMPOSED}");
+        app_list(&steam, &[WAS_COMPOSED], H);
+        let shown = || store.lock().unwrap().art(&id).unwrap().cover.clone().unwrap();
+        run_pass(&store, Some(steam.clone()), Arc::new(Steam::default()), &one_by_one(), &|| {});
+        assert_eq!(shown(), dir.join(BASE_COVER), "until there is another");
+        app_list(&steam, &[WAS_COMPOSED], H2);
+        let cdn = Steam::default().file(WAS_COMPOSED, &format!("{H2}/library_capsule_2x.jpg"), 600, 900);
+        run_pass(&store, Some(steam), Arc::new(cdn), &one_by_one(), &|| {});
+        assert_eq!(shown(), dir.join("art-cover.png"));
+        assert!(![BASE_COVER, COMPOSED_BASE, "art-base-bg.jpg"].iter().any(|f| dir.join(f).exists()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_picture_chosen_by_hand_is_found_the_same_way() {
         let steam = Steam::default().file(20, &format!("{H}/library_capsule_2x.jpg"), 600, 900).file(30, "logo.png", 640, 360).items(&item(20));
@@ -1438,9 +1718,11 @@ mod tests {
     fn override_list_replaces_a_cached_update_cover_without_network() {
         let d = tmp("local-override");
         let mut st = Store::open(Paths::new(d.join("data"))).unwrap();
-        st.set_imported(vec![ScannedGame::new(Source::Steam, "892970", "Valheim", false)]);
+        let appid = crate::overrides::BASE_COVER_GAME;
+        let id = format!("steam:{appid}");
+        st.set_imported(vec![ScannedGame::new(Source::Steam, appid.to_string(), "Some Game", false)]);
         let covers = st.paths().covers();
-        let dir = art_dir(&covers, 892970);
+        let dir = art_dir(&covers, appid);
         std::fs::create_dir_all(&dir).unwrap();
         for (n, w, h) in [("art-hero.jpg", 1920, 620), ("art-cover.jpg", 600, 900)] {
             let mut b = Vec::new();
@@ -1450,10 +1732,10 @@ mod tests {
             std::fs::write(dir.join(n), b).unwrap();
         }
         std::fs::write(dir.join("art-logo.png"), logo_png(640, 300)).unwrap();
-        st.set_art("steam:892970", ArtSet { cover: Some(dir.join("art-cover.jpg")), ..Default::default() });
+        st.set_art(&id, ArtSet { cover: Some(dir.join("art-cover.jpg")), ..Default::default() });
         let store: SharedStore = Arc::new(Mutex::new(st));
         assert!(apply_local_overrides(&store));
-        let c = store.lock().unwrap().art("steam:892970").unwrap().cover.clone().unwrap();
+        let c = store.lock().unwrap().art(&id).unwrap().cover.clone().unwrap();
         assert!(c.ends_with(crate::squareart::BASE_COVER_HERO) && image::image_dimensions(&c).unwrap() == (800, 1200));
         assert!(!dir.join("art-cover.jpg").exists(), "the stale update portrait is gone");
         assert!(!apply_local_overrides(&store), "second run changes nothing");

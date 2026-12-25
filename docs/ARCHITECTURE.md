@@ -499,7 +499,9 @@ Per game, `covers/<game>/` (Steam copies, and Apex under any launcher, share `st
 `art-hero.*` Steam `library_hero` (2x preferred), `art-bg.*` store `background_raw` (1438x810), `art-shot-1/2.*` the first screenshots (both only fetched while no
 key art is at least 2560 px wide or 1080 px tall, once, misses remembered 30 days under `<appid>:details`), `hero.*` the Playnite import, `art-hero-x.*` / `art-hero-p.*` Xbox / PlayStation store art,
 `art-sq-*.jpg` the square tiles,
-`art-hero-ai.jpg` / `art-hero-lz.jpg` derived files (below). Originals are never modified or removed.
+`art-hero-ai.jpg` / `art-hero-lz.jpg` derived files (below). Originals are never modified; one is removed only when Steam has another picture now:
+`art-src.json` keeps Steam's address of cover, hero and logo, a different one is fetched (at most 40 pictures in a pass), and what was derived from the old
+picture goes with it and is made again.
 
 `hex_store::heroes::inventory` lists what exists with its real pixel size; the list ends up in `Game.heroes` (`[{path,width,height,kind}]`, kinds `hero`,
 `upscaled`, `lanczos`, `background`, `playnite`, `screenshot`, `storehero`; `user` is the user's own picture) and `Game.hero` is always the first entry. Order: key art that is at least 2560 wide or 1080 tall first (widest
