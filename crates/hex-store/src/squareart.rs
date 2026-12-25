@@ -261,10 +261,13 @@ enum Stop {
 fn step(net: &dyn Net, url: &str, delay: Duration) -> Result<Vec<u8>, Stop> {
     let r = net.get(url);
     std::thread::sleep(delay);
-    r.map_err(|e| match e {
-        FetchError::NotFound => Stop::Miss,
-        FetchError::Net(_) => Stop::Net,
-    })
+    match r {
+        // data and pictures are asked for: a web page is the answer of somebody else (a proxy, a hotel)
+        Ok(b) if b.trim_ascii_start().starts_with(b"<") => Err(Stop::Net),
+        Ok(b) => Ok(b),
+        Err(FetchError::NotFound) => Err(Stop::Miss),
+        Err(FetchError::Net(_)) => Err(Stop::Net),
+    }
 }
 
 /// The picture bytes when they decode as a near-square picture at least 400 px wide.
@@ -1736,19 +1739,23 @@ mod tests {
 
     #[test]
     fn offline_stops_quietly_and_remembers_nothing() {
-        let (d, store) = setup("offline");
-        let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers: BTreeMap::new(), down: true });
-        let rep = run_pass(
-            &store,
-            Some(net.clone()),
-            &Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false, manners: Manners::default() },
-            &|| {},
-        );
-        assert!(rep.aborted_offline || rep.xbox_misses == 0);
-        assert_eq!(rep.xbox_misses, 0);
-        assert!(store.lock().unwrap().art_failed_at("sqx:hades").is_none());
-        assert_eq!(rep.composed, 1, "the local square exists anyway");
-        let _ = std::fs::remove_dir_all(&d);
+        // nothing answers, or the sign-in page of a hotel answers everything
+        let hotel = BTreeMap::from([("https://".to_string(), b"<!DOCTYPE html><title>Hotel Wi-Fi</title>".to_vec())]);
+        for (name, answers, down) in [("offline", BTreeMap::new(), true), ("hotel", hotel, false)] {
+            let (d, store) = setup(name);
+            let net = Arc::new(Fake { calls: Mutex::new(vec![]), answers, down });
+            let rep = run_pass(
+                &store,
+                Some(net.clone()),
+                &Options { delay: Duration::ZERO, network: true, refresh: false, heroes: false, heroes_only: false, manners: Manners::default() },
+                &|| {},
+            );
+            assert!(!net.calls.lock().unwrap().is_empty(), "{name}");
+            assert_eq!(rep.xbox_misses, 0, "{name}");
+            assert!(store.lock().unwrap().art_failed_at("sqx:hades").is_none(), "{name}");
+            assert_eq!(rep.composed, 1, "{name}: the local square exists anyway");
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 
     const FAMILY: &str = "Contoso.Racer_8wekyb3d8bbwe";

@@ -2,7 +2,7 @@
 // Backend calls may fail: the UI keeps what it had, never an error screen.
 import { api, onBackendEvent, onShopChanged, onShopBadge, onShopTargetHit } from './ipc.js';
 import { state, set, isChild } from './state.js';
-import { onNetworkBack } from './offline.js';
+import { onNetworkBack, answersAgain } from './offline.js';
 import { toast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { t } from './i18n.js';
@@ -23,7 +23,9 @@ export function loadStore() {
       const sig = JSON.stringify(home);
       if (state.store && sig === lastHome) { set({ storeBadge: !!home.badge }); return; }
       lastHome = sig;
+      const back = state.store && state.store.offline && !home.offline;
       set({ store: home, storeBadge: !!home.badge });
+      if (back) answersAgain();
     })
     .catch((e) => { console.error(e); if (!state.store) set({ store: { ...EMPTY_HOME } }); })
     .finally(() => { loading = null; });

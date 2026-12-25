@@ -25,7 +25,8 @@ pub(crate) fn clean_title(t: &str) -> String {
 }
 
 fn get_json(http: &dyn Http, url: &str) -> Option<Value> {
-    serde_json::from_slice(&http.get(url).ok()?).ok()
+    // a busy search and too many questions come back as 200 with an error in it: no answer, or the game would count as unknown for two weeks
+    serde_json::from_slice(&http.get(url).ok()?).ok().filter(|v: &Value| v.get("error").is_none())
 }
 
 fn claim_values<'a>(e: &'a Value, prop: &str) -> impl Iterator<Item = &'a Value> + 'a {
@@ -337,6 +338,9 @@ mod tests {
         let d = lookup(&http, None, "Some film", Lang::Ru).unwrap();
         assert!(!d.has_data);
         assert!(lookup(&FakeHttp::new(), None, "Anything", Lang::Ru).is_none(), "network failure is not cached as nothing");
+        for busy in [r#"{"error":{"code":"ratelimited"}}"#, "<html>Hotel</html>"] {
+            assert!(lookup(&FakeHttp::new().with_contains("wbsearchentities", busy), None, "Anything", Lang::Ru).is_none(), "{busy}");
+        }
         // the labels call fails (rate limit): no half answer
         let half = FakeHttp::new()
             .with_contains("wbsearchentities", r#"{"search":[{"id":"Q1"}]}"#)

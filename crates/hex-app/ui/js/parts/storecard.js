@@ -8,6 +8,7 @@ import { trimTile } from '../views/grid.js';
 import { isDead, markDead, clearDead, isReady } from './artcache.js';
 import { gameById } from '../state.js';
 import { sourceName } from '../util.js';
+import { onNetworkBack } from '../offline.js';
 
 const STEAM_ASSET = /^(https:\/\/[^/]+\/store_item_assets\/steam\/apps\/(\d+)\/)([^/?]+)/;
 const HASHED = /^[0-9a-f]{32,}$/i;
@@ -63,6 +64,19 @@ export function storeArtUrls(src) {
   return all.filter((u) => !isDead(u)).concat(all.filter(isDead));
 }
 
+// tiles on the screen that got no picture: each tries once more when the network is back
+const bare = new Map();   // face -> fill it again
+onNetworkBack(() => {
+  LOOKED.clear(); lookups = 0;   // "nothing found" without a network says nothing
+  const again = [...bare];
+  bare.clear();
+  for (const [face, fill] of again) if (face.isConnected) fill();
+});
+function stayedBare(face, fill) {
+  for (const f of bare.keys()) if (!f.isConnected) bare.delete(f);
+  bare.set(face, fill);
+}
+
 /** Fill `face` with the art (a url or a list tried in order). The placeholder stays until a picture has loaded, so a tile is never an empty box. */
 export function fillStoreFace(face, src, title, { fit = false, lookup: canLook = true } = {}) {
   const tok = face._fill = {};
@@ -84,6 +98,7 @@ export function fillStoreFace(face, src, title, { fit = false, lookup: canLook =
     });
     return true;
   };
+  const refill = () => { if (face._fill !== tok) return; urls.forEach(clearDead); fillStoreFace(face, src, title, { fit, lookup: canLook }); };
   const tryNext = () => {
     const url = urls[i];
     const warm = isReady(url);   // already decoded by the warm-up
@@ -97,6 +112,7 @@ export function fillStoreFace(face, src, title, { fit = false, lookup: canLook =
       retried = false;
       markDead(url);
       if (++i < urls.length) { tryNext(); return; }
+      stayedBare(face, refill);
       if (lookup()) return;
       // everything failed: keep the placeholder and retry the whole chain once later
       if (!again && navigator.onLine !== false) {
@@ -107,6 +123,7 @@ export function fillStoreFace(face, src, title, { fit = false, lookup: canLook =
     img.addEventListener('load', () => {
       if (face._fill !== tok) return;
       clearDead(url);
+      bare.delete(face);
       const ar = img.naturalWidth / Math.max(1, img.naturalHeight);
       if (img.naturalWidth < 16 || img.naturalHeight < 16) { img.dispatchEvent(new Event('error')); return; }
       if (fit && i === 0 && (ar < 1.7 || ar > 2.8)) {   // not banner-shaped: show it whole over a blurred copy
@@ -122,7 +139,7 @@ export function fillStoreFace(face, src, title, { fit = false, lookup: canLook =
     img.src = url;
     face.append(img);
   };
-  if (urls.length) tryNext(); else lookup();
+  if (urls.length) tryNext(); else { stayedBare(face, refill); lookup(); }
   return face;
 }
 

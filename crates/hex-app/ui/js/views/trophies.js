@@ -133,7 +133,7 @@ export function mountTrophies(root) {
       if (on) requestAnimationFrame(() => root.classList.add('shown'));
       else root.classList.remove('shown');
       prev = state.overlay;
-    } else if (keys.has('offline') && state.overlay === 'trophies') { if (!state.offline) load('scan'); }
+    } else if ((keys.has('offline') || keys.has('answersAt')) && state.overlay === 'trophies') { if (!state.offline) load('scan'); }
     else if (keys.has('trophyVer')) refresh();
   });
 
