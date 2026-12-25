@@ -59,7 +59,7 @@ hex_core::lang_texts! {
     note_answer: "{store} ждёт вашего ответа", "{store} needs your answer";
 
     // over a running game (overlay/)
-    in_fps: "{n} к/с", "{n} FPS";
+    in_fps: "{n} кадр/с", "{n} FPS";
     in_stutters: "рывки {n} %", "stutter {n}%";
     in_comma: ",", ".";
     in_smooth: "Идёт плавно", "Runs smoothly";
