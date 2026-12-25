@@ -9,7 +9,7 @@ const ui = '../../crates/hex-app/ui/js/';
 location.hash = '#home&nonotes';
 const { api } = await import(ui + 'ipc.js');
 const { state } = await import(ui + 'state.js');
-const { setLang } = await import(ui + 'i18n.js');
+const { setLang, t } = await import(ui + 'i18n.js');
 const { launchHelp, launchPhase, play, quitGame, stopWaiting, bindBackendEvents } = await import(ui + 'actions.js');
 const { playLabel } = await import(ui + 'parts/gameblock.js');
 const { menuCommand, isMenuOpen, closeMenu } = await import(ui + 'parts/menu.js');
@@ -34,6 +34,15 @@ test('again, the launcher, a report, close', () => {
   launchHelp(own.id);
   assert.ok(!items().includes('Проверить файлы'));
   closeMenu();
+});
+
+test('the title says why nothing started, as far as a player can use it', () => {
+  const g = state.games.find((x) => x.source === 'steam'), why = (e) => { launchHelp(g.id, true, e); const s = layer.querySelector('.menu-title').textContent; closeMenu(); return s.split('. ').slice(1).join('. '); };
+  assert.equal(why('the drive of this game is not connected'), t('emu.away'));
+  assert.equal(why('saves are being restored'), t('launch.why.saves'));
+  assert.equal(why('not supported: no launch info for gog:1'), t('launch.why.unknown'));
+  assert.equal(why('game not found: Maker.Game_8wekyb3d8bbwe'), t('launch.why.file'));   // an Xbox game that was removed: its launcher is there
+  assert.equal(why('something else'), '');
 });
 
 test('waiting is stopped only while the game is starting', () => {
