@@ -708,7 +708,6 @@ ui:cat.src.epic f683d5
 ui:sale.title 7a173c
 ui:sale.from e36ea6
 ui:sale.until 8c1071
-ui:sale.approx b7b890
 ui:sale.steam f71a85
 ui:sale.epic a93d38
 ui:sale.gog 34722d
@@ -717,10 +716,8 @@ ui:sale.epicHoliday 3d0c13
 ui:sale.gogWinter 0e2d83
 ui:sale.steamNextFest 092c43
 ui:sale.steamSpring d8c88f
-ui:sale.epicMega b92a76
 ui:sale.steamSummer 3399df
 ui:sale.steamAutumn 6f5698
-ui:sale.steamWinter27 4fd49a
 ui:exit.title 607608
 ui:exit.minimize 20f082
 ui:exit.close 7d9eb7
@@ -785,7 +782,7 @@ ui:note.free 2da8d9
 ui:note.found 195192
 ui:note.foundMore f36a9d
 ui:note.signin 761ed4
-ui:note.update 61bb58
+ui:note.update 5d67bb de=61bb58 es=61bb58 fr=61bb58 ja=61bb58 ko=61bb58 pl=61bb58 pt-BR=61bb58 tr=61bb58 uk=61bb58 zh-CN=61bb58
 ui:note.updateHint 3d3126
 ui:set.p.theme efb52e
 ui:set.p.accent a3cb77
