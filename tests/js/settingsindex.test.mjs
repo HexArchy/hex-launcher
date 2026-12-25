@@ -10,7 +10,8 @@ const ui = '../../crates/hex-app/ui/';
 location.hash = '#settings&screens&nonotes';   // two displays, no messages
 const { api } = await import(ui + 'js/ipc.js');
 const { state, set } = await import(ui + 'js/state.js');
-const { t, i18nTables } = await import(ui + 'js/i18n.js');
+const { t, i18nTables, loadLang, lang } = await import(ui + 'js/i18n.js');
+const { LANGS } = await import(ui + 'js/langs.js');
 const { ROWS, findSettings, has, learn } = await import(ui + 'js/settingsindex.js');
 const { mountSettings } = await import(ui + 'js/views/settings.js');
 const { loadFriendsCfg } = await import(ui + 'js/friends.js');
@@ -98,6 +99,39 @@ test('links to a page that was dissolved lead to its rows', async () => {
   const rows = await rowsOf('extras');
   assert.ok(rows.some((r) => r.key === 'steam-key') && rows.some((r) => r.key === 'ach'));
   assert.equal(findSettings('howlongtobeat')[0].page, 'net');
+});
+
+test('with the overlay of Hex the switch of its numbers stands on its page', async () => {
+  const was = state.platform, view = { offered: true, on: true, call: 'both', counter: true, corner: 'topLeft' };
+  state.platform = { ...was, features: { ...was.features, ingame: true } };
+  api.ingameView = async () => view;
+  const screen = await rowsOf('screen'), own = await rowsOf('ingame');
+  assert.ok(screen.length <= 7 && screen.some((r) => r.key === 'nav-ingame'));
+  assert.deepEqual(own.map((r) => r.key), ['on', 'call', 'frames', 'counter', 'corner']);
+  for (const r of own) assert.equal(r.label, t(ROWS.ingame[r.key][0]));
+  state.platform = was;
+});
+
+test('while the overlay of Hex is off nothing leads to it, in any language, and its words change nothing', async () => {
+  const was = state.platform, rows = ['ingame', 'nav-ingame'], ask = api.ingameView, now = lang(), asked = [];
+  api.ingameView = async () => { asked.push(1); return { offered: false, on: true, call: 'both', counter: true, corner: 'topLeft' }; };
+  // switched off, and an answer that never came: main.js goes on without one
+  for (const platform of [{ ...was, features: { ...was.features, ingame: false } }, null]) {
+    state.platform = platform;
+    await learn();
+    const screen = await rowsOf('screen');
+    assert.ok(screen.some((r) => r.key === 'frames') && !screen.some((r) => r.key === 'nav-ingame'), 'the switch of "How games run" stays where it was');
+    for (const l of LANGS.map((x) => x.id)) {
+      await loadLang(l);
+      for (const key of Object.keys(i18nTables().en).filter((k) => k.startsWith('ing.') || k === 'set.cat.ingame')) {
+        assert.ok(!findSettings(t(key), 50).some((r) => r.page === 'ingame' || rows.includes(r.key)), l + ': ' + key);
+      }
+    }
+    await loadLang('ru');
+    for (const q of ['оверлей', 'overlay', 'ingame', 'оверлей звук', 'overlay sound']) assert.deepEqual(findSettings(q), [], q);
+  }
+  assert.deepEqual(asked, [], 'and the backend is not asked');
+  state.platform = was; await loadLang(now); api.ingameView = ask;
 });
 
 test('at most seven rows a page', async () => {

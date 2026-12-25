@@ -11,6 +11,7 @@ import { awayRows, createRows } from '../parts/rows.js';
 import { plainError } from '../util.js';
 import { toast } from '../parts/toast.js';
 import { framesRow } from '../parts/framesrow.js';
+import { ingamePage, askIngame } from '../parts/ingamerow.js';
 import { THEMES, ACCENTS, CONTRASTS } from '../theme.js';
 import { placeTiles, offerRows, offerSeen } from '../parts/places.js';
 import { loadNotes, noteText, noteAge, openNote, markAllRead, clearNotes } from '../system.js';
@@ -86,6 +87,7 @@ export function mountSettings(root) {
     render();
   };
   const partRow = (p, k, label) => (parts.has(k) ? [{ key: 'part-' + k, kind: 'action', label, desc: t('set.partFail'), value: t(reading.has(p) ? 'store.loading' : 'cat.retry'), run: () => read(p) }] : []);
+  const loadFrames = () => (feature('frames') && !isChild() ? [part('frames', frames.load)] : []);
   // A loader answers false when the read failed. `lost` keeps those pages, `reading` the ones whose answer is still on its way.
   const load = {
     gamepad: async () => {
@@ -94,7 +96,8 @@ export function mountSettings(root) {
     },
     stream: () => away.load(),
     devices: async () => { if (!isChild()) await Promise.all([sync.load(), signins.load()]); },
-    screen: async () => { await Promise.all([askDisplays(), ...(feature('frames') && !isChild() ? [part('frames', frames.load)] : [])]); render(); },
+    screen: async () => { await Promise.all([askDisplays(), ...(feature('ingame') ? [] : loadFrames())]); render(); },
+    ingame: () => Promise.all([ingame.load(), ...loadFrames()]).catch((e) => { console.error(e); return false; }),
     shots: async () => { try { const l = (await loadMedia()).items.filter((x) => !x.clip); data.hasShots = !isChild() && l.length > 0; data.hasFavs = l.some((x) => x.fav && x.game); render(); } catch (e) { console.warn('shots', e); } },   // no screenshots: no switch for them
     profiles: () => fp.load(),
     notifications: () => loadNotes(),
@@ -120,7 +123,7 @@ export function mountSettings(root) {
     if (state.overlay === 'settings' && page === p) render();
   }
   // pages that say nothing true before their data is there
-  const blank = { mcp: () => !data.mcp, mcplog: () => !data.mcpLog, phone: () => !phone.ready(), profiles: () => !fp.loaded() };
+  const blank = { mcp: () => !data.mcp, mcplog: () => !data.mcpLog, phone: () => !phone.ready(), profiles: () => !fp.loaded(), ingame: () => !ingame.ready() };
   const pageLost = (p, text) => lostRows(text, () => read(p), reading.has(p));
   const blankRows = (p) => (reading.has(p) && !lost.has(p) ? [{ key: 'wait', kind: 'info', quiet: true, label: t('store.loading') }] : pageLost(p, t('set.loadFail')));
   // the assistant side changed something (a call was logged, "always allow" was stored): refresh the page that shows it
@@ -173,7 +176,9 @@ export function mountSettings(root) {
 
   /** What the pages in files of their own work with: parts/storepages.js says what it is. */
   const shared = { rl, nav, show: (p, key) => open(p, key), back: () => goBack(), rerender: () => { if (state.overlay === 'settings') render(); }, current: () => page, read: (p) => read(p), confirm, data, part, partRow };
-  const frames = framesRow(rl, shared.rerender);
+  // the counter over a game comes and goes with this switch
+  const frames = framesRow(rl, () => { shared.rerender(); askIngame().then(shared.rerender, (e) => console.error(e)); });
+  const ingame = ingamePage((k) => rl.el(k), shared.rerender, () => [...frames.rows(), ...partRow('ingame', 'frames', t('ran.row'))]);
   const modules = [createStorePages(shared), createSystemPages(shared)];
   for (const m of modules) { Object.assign(load, m.load); Object.assign(blank, m.blank); }
 
@@ -243,8 +248,9 @@ export function mountSettings(root) {
       { key: 'motion', kind: 'toggle', on: !!state.settings.reduceMotion, run: () => patchSettings({ reduceMotion: !state.settings.reduceMotion }) },
       { key: 'read', kind: 'toggle', desc: t(state.settings.readAloud && state.noVoice ? 'set.w.readNone' : 'set.w.readHint'), on: !!state.settings.readAloud, run: () => patchSettings({ readAloud: !state.settings.readAloud }) },
       { key: 'edges', kind: 'nav', desc: t('set.w.edgesHint'), value: edgeText(state.settings.screenEdges), run: () => openEdges({ page: 'screen', key: 'edges' }) },
-      ...frames.rows(), ...partRow('screen', 'frames', t('ran.row')),
+      ...(!feature('ingame') ? [...frames.rows(), ...partRow('screen', 'frames', t('ran.row'))] : !isChild() ? [nav('ingame', 'set.cat.ingame', 'ing.pageHint')] : []),
     ],
+    ingame: () => ingame.rows(),
 
     gamepad: () => {
       const s = state.settings, v = s.vibration || 'soft', lb = s.lightBar || 'keep', yes = s.padConfirm || 'auto';
