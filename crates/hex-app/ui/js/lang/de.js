@@ -2629,7 +2629,7 @@ export const texts = {
   'dsk.temp': 'Temporäre Dateien',
   'soc.mutedMenu': 'Wieder zu allen melden, wenn ich beitreten kann ({n})',
   'ran.row': 'Darauf achten, wie flüssig Spiele laufen',
-  'ran.rowHint': 'Nach dem Spielen steht es in einer Zeile auf der Seite des Spiels. Das Spiel selbst bleibt unberührt',
+  'ran.rowHint': 'Danach steht es in einer Zeile auf der Seite des Spiels. Das Spiel bleibt unberührt',
   'ran.rowSoon': 'Funktioniert nach der nächsten Anmeldung bei Windows',
   'ran.noRight': 'Windows lässt dieses Konto die Bilder von Spielen noch nicht sehen',
   'ran.allowAsk': 'Darf Hex die Bilder von Spielen sehen?',
