@@ -214,7 +214,7 @@ const BLUR = `(async () => {
 
 async function main() {
   const routes = list('routes', [...new Set([...ROUTES, ...MORE])].join(',')), langs = list('langs', 'ru,en'), jobs = +arg('jobs', spare(6)), at = +arg('port', 0), sys = system(arg('os')), t0 = Date.now();
-  const srv = await serve(path.join(ROOT, 'crates/hex-app/ui'), { port: at, base: '/' }), port = srv.address().port;
+  const srv = await serve(arg('ui', path.join(ROOT, 'crates/hex-app/ui')), { port: at, base: '/' }), port = srv.address().port;
   // Russian and English share the logic, so each route is walked in one of them unless --langs asks for less
   const both = langs.length > 1, todo = routes.filter((r) => !r.includes('fakepad')).map((route, i) => ({ route, lang: both ? langs[i % 2] : langs[0] }));
   const report = new Map();

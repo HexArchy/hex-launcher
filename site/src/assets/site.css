@@ -150,6 +150,14 @@ a { color: inherit; }
   .brand-name { display: none; }
   .dl-menu { position: fixed; left: 12px; right: 12px; bottom: calc(var(--dock) + 10px); min-width: 0; }
 }
+@media (max-width: 820px), (pointer: coarse) {
+  .foot-links { gap: 0 26px; }
+  .foot-links a, .fine a { display: inline-block; padding: 11px 0; }   /* a finger needs about 44 px */
+}
+/* a phone on its side: the demo gets the whole height, the dock looks out from under it to pull the page by */
+@media (max-height: 520px) and (orientation: landscape) {
+  .hero.started { height: calc(100svh + var(--dock) - 26px); min-height: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

@@ -47,7 +47,7 @@
     'm7.t': 'Скриншоты и клипы', 'm7.p': 'Все ваши игры в одной галерее.',
     'm8.t': 'Трофеи, друзья, статистика', 'm8.p': 'Что вы получили, кто в сети и сколько вы играли по дням и играм.',
     'm9.t': 'Удобно читать', 'm9.p': 'Крупный текст, высокий контраст, меньше движения, подписи для экранных дикторов.',
-    'm10.t': 'Дополнения и ИИ-ассистенты', 'm10.p': 'Темы и магазины от других авторов и MCP-сервер. Всё только с вашего разрешения.',
+    'm10.t': 'Дополнения и ИИ-ассистенты', 'm10.p': 'Темы и магазины от других авторов, а в Windows ещё и MCP-сервер. Всё только с вашего разрешения.',
     'early.title': 'Новое, ещё не обкатанное', 'early.p': 'Наши проверки это проходит, но настоящих устройств видело пока немного. Расскажите, как работает у вас.',
     'e1.t': 'Телефон как пульт', 'e1.p': 'Страница в домашней сети, без приложения.',
     'e2.t': 'Игра с другого ПК', 'e2.p': 'Через Moonlight и Sunshine.',
@@ -59,7 +59,7 @@
     'f1.t': 'Прежде всего Windows', 'f1.p': 'Hex делают и каждый день используют на Windows. Приложения для macOS и Linux собраны из того же кода и умеют то, что позволяет система.',
     'f2.t': 'Приватно', 'f2.p': 'Без рекламы, без телеметрии, без нашего аккаунта. Входы в магазины остаются на вашем компьютере.',
     'f3.t': 'Свободно и открыто', 'f3.p': 'GPL-3.0, написан на Rust и Tauri 2. Можно прочитать, собрать и изменить.',
-    'get.title': 'Скачать Hex Launcher', 'get.lede': 'Бесплатно, для любой системы, на шести языках.',
+    'get.title': 'Скачать Hex Launcher', 'get.lede': 'Бесплатно, для любой системы, на двенадцати языках.',
     'get.win': 'Windows 10 и 11, 64-бит', 'get.installer': 'Установщик (.exe)', 'get.mac': 'macOS 11 и новее',
     'get.macArm': 'Apple silicon (.dmg)', 'get.macIntel': 'Intel (.dmg)', 'get.linux': 'x86-64; AppImage обновляется сам',
     'get.all': 'Все файлы и контрольные суммы', 'get.changes': 'Что нового', 'get.readme': 'Описание',
@@ -86,6 +86,7 @@
   function startDemo() {
     if (started) return;
     started = true;
+    $('demo').classList.add('started');
     intro.hidden = true;
     var v = $('introVideo'); if (v) { try { v.pause(); } catch (e) { /* none */ } }
     app.addEventListener('load', function () {
@@ -113,6 +114,7 @@
     // a short film behind the text: it loads when the visitor asks for it, until then there is one picture
     var film = $('introVideo');
     if (film) {
+      film.poster = 'assets/hero-poster.webp';   // set here: in the page it would load for everybody who gets the demo instead
       var pb = $('introPause');
       var sync = function () { pb.textContent = film.paused ? tr('intro.play', 'Play the film') : tr('intro.pause', 'Pause the film'); };
       pb.hidden = false; sync();
@@ -250,6 +252,7 @@
     else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
   });
+  menu.addEventListener('focusout', function (e) { if (!menu.hidden && e.relatedTarget && e.relatedTarget !== more && !menu.contains(e.relatedTarget)) openMenu(false); });   // Tab went on
   window.addEventListener('blur', function () { if (!menu.hidden) openMenu(false); });
 
   // ---------------------------------------------------------------- sections come in as they reach the screen

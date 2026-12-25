@@ -7,7 +7,8 @@
 (function () {
   document.documentElement.classList.add('demo');
   window.addEventListener('focus', function (e) {
-    if (window.__hexDemoPlaying) e.stopImmediatePropagation();
+    // also before it is shown: Mah takes the focus while it loads, and getting it back closed the game after two seconds
+    if (window.__hexDemoPlaying || document.querySelector('.demo-game')) e.stopImmediatePropagation();
   }, true);
   ['keydown', 'keyup'].forEach(function (type) {
     window.addEventListener(type, function (e) {
