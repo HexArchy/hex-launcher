@@ -126,7 +126,8 @@ fn stamp(dir: &Path) -> Option<Stamp> {
     let rd = std::fs::read_dir(dir).ok()?;
     let (mut files, mut bytes, mut newest) = (0usize, 0u64, None::<SystemTime>);
     for e in rd.flatten() {
-        let Ok(m) = e.metadata() else { continue };
+        // asked by name: a listing of Windows says the old size and time of a file as long as somebody, here Hydra, has it open
+        let Ok(m) = std::fs::metadata(e.path()) else { continue };
         if !m.is_file() || e.file_name() == "LOCK" {
             continue;
         }
@@ -151,6 +152,17 @@ fn copy_db(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 struct Scratch(PathBuf);
+impl Scratch {
+    /// Two reads at once never share a folder: a copy that writes into the files of another one fails or reads its games. A clock in the
+    /// name did not keep them apart.
+    fn new() -> Scratch {
+        static NR: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!("hex-hydra-{}-{}", std::process::id(), NR.fetch_add(1, Ordering::Relaxed)));
+        // left behind by a program that ended in the middle and had the same number
+        let _ = std::fs::remove_dir_all(&dir);
+        Scratch(dir)
+    }
+}
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -185,8 +197,7 @@ fn read_prefix(db: &mut DB, prefix: &[u8]) -> Result<Vec<(String, Vec<u8>)>, Sou
 
 /// The rows, read from a private copy of the database.
 fn read_games(db_dir: &Path) -> Result<Rows, SourceError> {
-    let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
-    let scratch = Scratch(std::env::temp_dir().join(format!("hex-hydra-{}-{nanos}", std::process::id())));
+    let scratch = Scratch::new();
     copy_db(db_dir, &scratch.0).map_err(|e| SourceError::Io(format!("copy of Hydra's database: {e}")))?;
     let opts = Options { create_if_missing: false, ..Options::default() };
     let mut db = DB::open(&scratch.0, opts).map_err(|e| SourceError::Parse(format!("Hydra's database: {e}")))?;
@@ -448,7 +459,7 @@ mod tests {
             .unwrap()
             .flatten()
             .map(|e| {
-                let m = e.metadata().unwrap();
+                let m = std::fs::metadata(e.path()).unwrap();
                 (e.file_name().to_string_lossy().into_owned(), m.len(), m.modified().ok())
             })
             .collect();
@@ -563,6 +574,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Hydra keeps its log open for as long as it runs and adds to it: playtime, the last start.
+    #[test]
+    fn what_is_added_to_an_open_file_changes_the_stamp() {
+        use std::io::Write;
+        let root = tmp("stamp");
+        let mut log = std::fs::File::create(root.join("000003.log")).unwrap();
+        log.write_all(&[1; 100]).unwrap();
+        let before = stamp(&root).unwrap();
+        log.write_all(&[1; 50]).unwrap();
+        let after = stamp(&root).unwrap();
+        assert_eq!((before.bytes, after.bytes), (100, 150));
+        drop(log);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn no_database_means_not_installed_and_nothing_to_show() {
         let root = tmp("none");
@@ -576,9 +602,12 @@ mod tests {
     #[test]
     fn the_most_recently_changed_database_wins() {
         let (a, b) = (tmp("win-a"), tmp("win-b"));
-        let da = fixture(&a, &[]);
-        std::thread::sleep(std::time::Duration::from_millis(30));
-        let db = fixture(&b, &[]);
+        let (da, db) = (fixture(&a, &[]), fixture(&b, &[]));
+        // the other one is a minute old
+        for f in std::fs::read_dir(&da).unwrap().flatten().filter(|f| f.path().is_file()) {
+            let f = std::fs::File::options().write(true).open(f.path()).unwrap();
+            f.set_modified(SystemTime::now() - std::time::Duration::from_secs(60)).unwrap();
+        }
         assert_eq!(HydraSource::with_dirs(vec![da, db.clone()]).db_dir(), Some(db));
         let _ = std::fs::remove_dir_all(&a);
         let _ = std::fs::remove_dir_all(&b);
