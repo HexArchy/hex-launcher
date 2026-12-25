@@ -188,8 +188,11 @@ fn keep_scan(st: &mut hex_store::Store, reports: Vec<hex_sources::ScanReport>) -
     if !st.settings().setup_done {
         return Ok(Found::default()); // the first setup: everything is new, and it fetches the pictures itself
     }
-    let games: Vec<_> = st.library().games.into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect();
-    Ok(Found { news: crate::notify::new_games(&before, &games), fresh: st.copy_ids().iter().any(|id| !before.contains(id)) })
+    if st.copy_ids().iter().all(|id| before.contains(id)) {
+        return Ok(Found::default()); // nearly every scan; the tiles of a big library are not put together to say so
+    }
+    let games: Vec<_> = st.shown_games().into_iter().map(|g| (g.id, g.title, g.added_at.is_some())).collect();
+    Ok(Found { news: crate::notify::new_games(&before, &games), fresh: true })
 }
 
 /// The one way on after every look at the launchers, whoever asked for it. True: the page was sent another library.
@@ -331,7 +334,9 @@ pub(crate) fn play_impl(app: &AppHandle, id: &str) -> CmdResult<()> {
     if let (true, Some(native), false) = (out.is_ok(), riot_native, crate::devenv::is_set("HEX_DRY_RUN")) {
         riot_nudge(state.launch.clone(), game.id, native, cmd, riot_was_running);
     } else if out.is_ok() && bnet_cold && !crate::devenv::is_set("HEX_DRY_RUN") {
-        bnet_nudge(state.launch.clone(), game.id, cmd);
+        // "asking again" is only opening the page again: once for a client that dropped the first, more would disturb the user who reads there
+        let tries = if hex_sources::battlenet::page_only(game.native_id()) { 1 } else { 4 };
+        bnet_nudge(state.launch.clone(), game.id, cmd, tries);
     } else if let (true, Some(direct), Some((before, cold)), false) = (out.is_ok(), gog_direct, gog_before, crate::devenv::is_set("HEX_DRY_RUN")) {
         crate::gogstart::watch(app.clone(), state.launch.clone(), game.id, direct, before, cold);
     }
@@ -353,10 +358,10 @@ fn asked_enough(launch: &hex_store::launch::LaunchService, id: &str, mine: Optio
 
 /// A Battle.net client that is still starting (or waits for its update or the sign-in) drops the start it was given, so it is asked
 /// again a few times. Stops once a process of the game runs or the user stopped waiting. A client that was already up needs none.
-fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd) {
+fn bnet_nudge(launch: std::sync::Arc<hex_store::launch::LaunchService>, id: String, cmd: hex_core::LaunchCmd, tries: usize) {
     let mine = launch.waited_for(&id);
     let _ = std::thread::Builder::new().name("hex-bnet-nudge".into()).spawn(move || {
-        for (n, wait) in [15u64, 15, 20, 30].into_iter().enumerate() {
+        for (n, wait) in [15u64, 15, 20, 30].into_iter().take(tries).enumerate() {
             std::thread::sleep(std::time::Duration::from_secs(wait));
             if asked_enough(&launch, &id, mine) {
                 return;
@@ -509,11 +514,12 @@ pub fn game_note(state: State<'_, AppState>, id: String) -> CmdResult<Option<Str
 
 #[tauri::command(async)]
 pub fn set_game_note(state: State<'_, AppState>, id: String, note: String) -> CmdResult<()> {
-    {
+    let save = {
         let mut st = state.store.lock().map_err(err)?;
         st.set_note(&id, &note).map_err(err)?;
-        st.flush().map_err(err)?;
-    }
+        st.flush_later()
+    };
+    save.map_or(Ok(()), |s| s.write()).map_err(err)?;
     crate::phone::poke();
     Ok(())
 }
@@ -638,6 +644,7 @@ pub(crate) fn settings_changed(app: &AppHandle, before: &Settings, after: &Setti
     state.shop.set_ui_lang(crate::texts::lang(app));
     if before.tray != after.tray || before.language != after.language {
         crate::sysmod::sync_tray(app, after.tray);
+        crate::menubar::sync(app);
     }
     if before.full_screen_on != after.full_screen_on {
         crate::fullscreen::chosen(app, after.full_screen_on.as_ref());

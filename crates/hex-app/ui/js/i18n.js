@@ -484,6 +484,7 @@ const ru = {
   'dl.pauseNote': 'На время паузы {app} закрыт',
   'pr.h.admin': 'Решаете только вы, в окне macOS. Оно открыто поверх остальных.',
   'md.reveal': 'Показать в Finder',
+  'upd.refusedText': 'Без разрешения macOS версию {v} не поставить. У вас остался Hex {c}, он работает как раньше.',
 };
 const en = {
   'launch.why.denied': 'macOS did not allow the start',
@@ -499,13 +500,14 @@ const en = {
   'dl.pauseNote': '{app} stays closed while paused',
   'pr.h.admin': 'Only you decide, in the window of macOS. It is above all the others.',
   'md.reveal': 'Show in Finder',
+  'upd.refusedText': 'Version {v} needs the permission of macOS. You still have Hex {c} and it works as before.',
 };
 // this computer is a Mac, another one may be anything
 const FIX = [
-  [/((?:^|[^А-Яа-яЁё])(?:[Ээ]тот|[Ээ]том|[Ээ]того|одном|на|моём) )ПК(?![А-Яа-яЁё])/g, '$1Mac'], [/\b([Tt]his|[Mm]y|one|the) PC\b/g, '$1 Mac'],
+  [/((?:^|[^А-Яа-яЁё])(?:[Ээ]тот|[Ээ]том|[Ээ]того|одном|на|моём) )ПК(?![А-Яа-яЁё])/g, '$1Mac'], [/\b([Tt]his|[Mm]y|one) PC\b/g, '$1 Mac'],
   [/ПК с этой/g, 'Компьютеры с этой'], [/между ПК/g, 'между компьютерами'], [/ругой ПК/g, 'ругой компьютер'], [/ругого ПК/g, 'ругого компьютера'], [/(ругом|втором) ПК/g, '$1 компьютере'],
-  [/ругих ПК/g, 'ругих компьютеров'], [/ругие ПК/g, 'ругие компьютеры'], [/всех ваших ПК/g, 'всех ваших компьютерах'], [/ваших ПК/g, 'ваших компьютеров'],
-  [/^PCs\b/g, 'Computers'], [/\bPCs\b/g, 'computers'], [/\bPC\b/g, 'computer'],
+  [/ругих ПК/g, 'ругих компьютеров'], [/ругие ПК/g, 'ругие компьютеры'], [/всех ваших ПК/g, 'всех ваших компьютерах'], [/на ваших ПК/g, 'на ваших компьютерах'], [/ваших ПК/g, 'ваших компьютеров'],
+  [/^PCs\b/g, 'Computers'], [/\bPCs\b/g, 'computers'], [/\bPC\b(?! version)/g, 'computer'],
 ];
 const KEYS = [
   [/\bF11\b/g, '⌃⌘F'], [/\bF2\b/g, '⌥⌘F'], [/\bF10\b/g, '⇧⌘M'], [/\bCtrl ?\+ ?/g, '⌘'],
@@ -536,6 +538,7 @@ const ru = {
   'sv.registry': 'Часть сохранений эта игра держит в реестре Wine. Их Hex не копирует.', 'sv.regOnlyHint': 'Игра держит их в реестре Wine',
   'pr.h.admin': 'Решаете только вы. Если окна разрешения не видно, оно под окном Hex: «Показать окно» свернёт Hex.',
   'sync.rowHint': 'Hex одинаковый на всех ваших ПК, через вашу папку: Nextcloud, Syncthing, Dropbox, сетевой диск',
+  'upd.refusedText': 'Система не разрешила заменить файл Hex, поэтому версия {v} не установлена. У вас остался Hex {c}, он работает как раньше.',
 };
 const en = {
   'set.lang.auto': 'Same as the system', 'set.w.autostart': 'Start with the system', 'wz.win.auto': 'Start with the system',
@@ -553,6 +556,7 @@ const en = {
   'sv.registry': 'This game keeps some of its saves in the Wine registry. Hex does not back those up.', 'sv.regOnlyHint': 'The game keeps them in the Wine registry',
   'pr.h.admin': 'Only you decide. If you cannot see the permission window, it is behind Hex: "Show the window" minimises Hex.',
   'sync.rowHint': 'The same Hex on all your PCs, through your own folder: Nextcloud, Syncthing, Dropbox, a network drive',
+  'upd.refusedText': 'The system did not allow Hex to replace its own file, so version {v} is not installed. You still have Hex {c} and it works as before.',
 };
 return { ru, en };
 })();
@@ -734,9 +738,9 @@ const ru = {
   'sm.stage': 'Подключаюсь к {pc}...',
   'sm.look': 'Ищу {pc}', 'sm.wake': 'Бужу {pc}', 'sm.wakeHint': 'Обычно это занимает меньше минуты. Как только ПК ответит, подключение начнётся само.', 'sm.stop': 'Не ждать',
   'sm.silent': '{pc} не отвечает', 'sm.lateHint': 'Две минуты прошли, а ответа нет. Проверьте, что ПК включён, подключён к той же сети и что на нём разрешено пробуждение по сети.',
-  'sm.silentHint': 'Включите его сами. Чтобы Hex мог будить этот ПК, укажите адрес его сетевой карты в разделе «Игра с другого ПК».', 'sm.try': 'Всё равно подключиться',
+  'sm.silentHint': 'Включите его сами. Чтобы Hex мог его будить, укажите адрес его сетевой карты в разделе «Игра с другого ПК».', 'sm.try': 'Всё равно подключиться',
   'sm.steamHint': 'Открываю игру в Steam. Нажмите там «Транслировать» и выберите {pc}', 'sm.opening': 'Открываю {pc}', 'sm.openingApp': 'Открываю Moonlight',
-  'sm.e.noMoonlight': 'Moonlight на этом компьютере не найден', 'sm.e.notPaired': 'Moonlight ещё не связан с {pc}. Откройте Moonlight и выберите этот ПК',
+  'sm.e.noMoonlight': 'Moonlight на этом компьютере не найден', 'sm.e.notPaired': 'Moonlight ещё не связан с {pc}. Откройте Moonlight и выберите его там',
   'sm.e.gone': '{pc} больше не предлагает это. Откройте Moonlight, чтобы обновить его список', 'sm.e.failed': 'Не удалось подключиться к {pc}',
   'sm.intro': 'Игра работает на мощном ПК, а картинка, звук и управление здесь. На том ПК нужны Sunshine, Apollo или Vibepollo.',
   'sm.here': 'Играть здесь', 'sm.site': 'Открыть сайт Moonlight', 'sm.siteHint': 'Для игры с другого ПК нужна эта бесплатная программа. Здесь её пока нет',
@@ -764,9 +768,9 @@ const en = {
   'sm.stage': 'Connecting to {pc}...',
   'sm.look': 'Looking for {pc}', 'sm.wake': 'Waking {pc}', 'sm.wakeHint': 'This usually takes less than a minute. It connects by itself as soon as the PC answers.', 'sm.stop': 'Stop waiting',
   'sm.silent': '{pc} does not answer', 'sm.lateHint': 'Two minutes have passed without an answer. Check that the PC has power, is on the same network and may be woken over the network.',
-  'sm.silentHint': 'Turn it on yourself. To let Hex wake this PC, enter the address of its network card under "Playing from another PC".', 'sm.try': 'Connect anyway',
+  'sm.silentHint': 'Turn it on yourself. To let Hex wake it, enter the address of its network card under "Playing from another PC".', 'sm.try': 'Connect anyway',
   'sm.steamHint': 'Opening the game in Steam. Press Stream there and choose {pc}', 'sm.opening': 'Opening {pc}', 'sm.openingApp': 'Opening Moonlight',
-  'sm.e.noMoonlight': 'Moonlight was not found on this computer', 'sm.e.notPaired': 'Moonlight is not paired with {pc} yet. Open Moonlight and choose this PC',
+  'sm.e.noMoonlight': 'Moonlight was not found on this computer', 'sm.e.notPaired': 'Moonlight is not paired with {pc} yet. Open Moonlight and choose it there',
   'sm.e.gone': '{pc} does not offer this any more. Open Moonlight to refresh its list', 'sm.e.failed': 'Could not connect to {pc}',
   'sm.intro': 'The game runs on a strong PC; picture, sound and controls are here. That PC needs Sunshine, Apollo or Vibepollo.',
   'sm.here': 'Play here', 'sm.site': 'Open the Moonlight site', 'sm.siteHint': 'Playing from another PC needs this free program. It is not installed here yet',
@@ -892,7 +896,7 @@ const ru = {
   'phone.public': 'Телефон не найдёт этот компьютер, пока Windows считает вашу домашнюю сеть общедоступной.',
   'phone.netOpen': 'Сделать сеть частной в параметрах Windows', 'phone.netOpenHint': 'Свойства сети, затем «Частная сеть». Hex заметит это сам',
   'phone.netFail': 'Параметры не открылись. «Параметры», «Сеть и Интернет», «Свойства».',
-  'phone.none': 'ПК сейчас не в домашней сети. Подключите его к тому же Wi-Fi или роутеру, что и телефон.',
+  'phone.none': 'Этот ПК сейчас не в домашней сети. Подключите его к тому же Wi-Fi или роутеру, что и телефон.',
   'phone.busy': 'Не получилось открыть порт: он занят другой программой. Перезапустите Hex.',
   'phone.qr': 'QR-код для телефона', 'phone.scan': 'Наведите камеру телефона на код. Телефон должен быть в той же сети.',
   'phone.orType': 'Или откройте на телефоне адрес и введите код:', 'phone.life': 'Код на три минуты и для одного телефона.',
@@ -1483,7 +1487,7 @@ const ru = {
   'night.title': 'Больше ничего не загружается', 'night.sleep': 'Компьютер уснёт через {n} с', 'night.shutdown': 'Компьютер выключится через {n} с', 'night.any': 'Любая кнопка отменит это',
   'night.off.sleep': 'Компьютер не уснёт', 'night.off.shutdown': 'Компьютер не выключится',
   'note.done': 'Загружено, можно играть: {title}', 'note.doneMore': 'Загружено, можно играть: {title} и ещё {n}', 'note.doneOne': 'Загружено, можно играть', 'note.doneMany': 'Загружено несколько игр, можно играть',
-  'set.n.updates': 'Сообщать и об обновлениях игр',
+  'set.n.updates': 'Сообщать об обновлениях игр',
   'cut.row': 'Ярлык на рабочем столе', 'cut.hint': 'Запускает игру через Hex Launcher', 'cut.made': 'На рабочем столе появился ярлык «{name}»', 'cut.fail': 'Не удалось создать ярлык', 'cut.gone': 'Этой игры больше нет в библиотеке',
   // "install the launcher of this store" (getlauncher.js)
   'gl.need': 'Для этой игры нужен {app}. Установить?', 'gl.ask': 'Установить {app}?', 'gl.needPage': 'Нужен {app}. Открыть его сайт?',
@@ -1517,7 +1521,7 @@ const en = {
   'night.title': 'Nothing is downloading any more', 'night.sleep': 'The computer sleeps in {n} s', 'night.shutdown': 'The computer shuts down in {n} s', 'night.any': 'Any button stops it',
   'night.off.sleep': 'The computer stays awake', 'night.off.shutdown': 'The computer stays on',
   'note.done': 'Ready to play: {title}', 'note.doneMore': 'Ready to play: {title} and {n} more', 'note.doneOne': 'A download is finished, ready to play', 'note.doneMany': 'Several games are ready to play',
-  'set.n.updates': 'Tell me about game updates too',
+  'set.n.updates': 'Tell me about game updates',
   'cut.row': 'Shortcut on the desktop', 'cut.hint': 'Starts the game through Hex Launcher', 'cut.made': 'The shortcut "{name}" is on the desktop', 'cut.fail': 'Could not make the shortcut', 'cut.gone': 'This game is no longer in the library',
   // "install the launcher of this store" (getlauncher.js)
   'gl.need': '{app} is needed for this game. Install it?', 'gl.ask': 'Install {app}?', 'gl.needPage': '{app} is needed. Open its site?',
@@ -1579,7 +1583,7 @@ const ru = {
   'play.play': 'Играть', 'play.install': 'Установить', 'play.launching': 'Запускаю...', 'play.running': 'В игре', 'play.closing': 'Закрываю...', 'play.waitFor': 'Ждём {app}...', 'play.stuck': 'Не запускается?', 'launch.openApp': 'Открыть {app}', 'launch.stopWaiting': 'Перестать ждать', 'launch.close': 'Закрыть', 'err.retry': 'Повторить', 'err.getApp': 'Скачать {app}', 'launch.failTitle': 'Не удалось запустить «{t}»', 'launch.stuckTitle': 'Игра так и не появилась', 'launch.never': 'Игра «{t}» так и не запустилась',
   'launch.why.launcher': 'Лаунчер этой игры не установлен', 'launch.why.saves': 'Сейчас восстанавливаются сохранения: подождите минуту', 'launch.why.unknown': 'Hex не знает, чем её запустить: откройте игру в её лаунчере', 'launch.why.file': 'Файл игры не найден: диск отключён или игру удалили', 'launch.why.denied': 'Windows не разрешила запуск',
   'stage.label': 'Запуск «{t}»', 'stage.needsYou': '{app} ждёт вас: его окно открыто', 'stage.welcome': 'С возвращением · {time} в игре',
-  'stage.preGame': 'Нажмите «Играть» в лаунчере игры', 'stage.preSteam': 'Подтвердите запуск в окне Steam',
+  'stage.preGame': 'Нажмите «Играть» в лаунчере игры', 'stage.preSteam': 'Подтвердите запуск в окне Steam', 'stage.prePlay': 'Нажмите «Играть» в {app}',
   // info
   'info.time': 'Время в игре', 'info.timeHex': 'Сыграно через Hex', 'info.timeIn': 'Время в {s}', 'info.timePlaynite': 'Playnite и Hex', 'info.last': 'Последний запуск', 'info.size': 'Размер', 'info.mac': 'На Mac', 'mac.native': 'Нативно', 'mac.crossover': 'Через CrossOver', 'mac.maybe': 'С оговорками', 'mac.no': 'Не пойдёт', 'info.launcher': 'Лаунчер', 'info.hltb': 'Прохождение', 'page.friendsIn': 'Сейчас играют: {names}',
   'info.notInstalled': 'Не установлена', 'info.details': 'Сведения',
@@ -2164,7 +2168,7 @@ const en = {
   'play.play': 'Play', 'play.install': 'Install', 'play.launching': 'Launching...', 'play.running': 'In game', 'play.closing': 'Closing...', 'play.waitFor': 'Opening {app}...', 'play.stuck': 'Not starting?', 'launch.openApp': 'Open {app}', 'launch.stopWaiting': 'Stop waiting', 'launch.close': 'Close', 'err.retry': 'Try again', 'err.getApp': 'Get {app}', 'launch.failTitle': 'Could not start "{t}"', 'launch.stuckTitle': 'The game did not start', 'launch.never': '"{t}" did not start',
   'launch.why.launcher': 'The launcher of this game is not installed', 'launch.why.saves': 'Saves are being restored: wait a minute', 'launch.why.unknown': 'Hex does not know what starts it: open the game in its launcher', 'launch.why.file': 'The game file was not found: the drive is not connected or the game was removed', 'launch.why.denied': 'Windows did not allow the start',
   'stage.label': 'Starting "{t}"', 'stage.needsYou': '{app} needs you: its window is open', 'stage.welcome': 'Welcome back · {time} played',
-  'stage.preGame': 'Press Play in the game\'s launcher', 'stage.preSteam': 'Confirm the launch in Steam\'s window',
+  'stage.preGame': 'Press Play in the game\'s launcher', 'stage.preSteam': 'Confirm the launch in Steam\'s window', 'stage.prePlay': 'Press Play in {app}',
   'info.time': 'Time played', 'info.timeHex': 'Played via Hex', 'info.timeIn': 'Time in {s}', 'info.timePlaynite': 'Playnite and Hex', 'info.last': 'Last played', 'info.size': 'Size', 'info.mac': 'On Mac', 'mac.native': 'Native', 'mac.crossover': 'Via CrossOver', 'mac.maybe': 'With issues', 'mac.no': "Won't run", 'info.launcher': 'Launcher', 'info.hltb': 'To beat', 'page.friendsIn': 'Playing now: {names}',
   'info.notInstalled': 'Not installed', 'info.details': 'Details',
   'fmt.never': 'Never played', 'fmt.neverLaunched': 'Not launched yet', 'fmt.justNow': 'Just now', 'fmt.minAgo': '{n} min ago',
@@ -2775,7 +2779,7 @@ Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, offline.ru); Object.assign(en, offline.en);
 Object.assign(ru, dlwake.ru); Object.assign(en, dlwake.en);
 Object.assign(ru, leftovers.ru); Object.assign(en, leftovers.en);
-export const IS_MAC = OS === 'mac';
+export const IS_MAC = OS === 'mac', IS_LINUX = OS === 'linux';
 Object.assign(ru, controller.ru); Object.assign(en, controller.en);
 Object.assign(ru, cloudpad.ru); Object.assign(en, cloudpad.en);
 if (OS === 'linux') { Object.assign(ru, linux.ru); Object.assign(en, linux.en); }

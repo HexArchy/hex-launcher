@@ -8,7 +8,8 @@ use crate::reg::{self, Hive, Uninstall};
 use crate::report;
 use crate::util::{copy_of_other_store, exe_from_command, kept, win_path};
 use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source, SourceError};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 const INSTALLS: [&str; 2] = [r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs", r"SOFTWARE\Ubisoft\Launcher\Installs"];
 
@@ -22,8 +23,8 @@ impl UbisoftSource {
 
     fn exe() -> Option<PathBuf> {
         let from_handler = reg::protocol_command("uplay").and_then(|c| exe_from_command(&c));
-        let from_key = reg::string(Hive::Lm, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher", "InstallDir").map(|d| win_path(&d).join("UbisoftConnect.exe"));
-        let default = crate::util::program_files_x86().map(|p| p.join("Ubisoft").join("Ubisoft Game Launcher").join("UbisoftConnect.exe"));
+        let from_key = registered_dir().map(|d| d.join("UbisoftConnect.exe"));
+        let default = default_dir().map(|d| d.join("UbisoftConnect.exe"));
         let from_un = reg::uninstall_entries().into_iter().find(|u| u.key == "Uplay").and_then(|u| u.location).map(|l| win_path(&l).join("UbisoftConnect.exe"));
         from_handler.into_iter().chain(from_key).chain(from_un).chain(default).find(|p| p.is_file())
     }
@@ -77,13 +78,40 @@ pub fn collect(installs: Vec<(String, String)>, uninstall: &[Uninstall], dir_exi
     out
 }
 
+fn registered_dir() -> Option<PathBuf> {
+    reg::string(Hive::Lm, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher", "InstallDir").map(|s| win_path(&s))
+}
+fn default_dir() -> Option<PathBuf> {
+    crate::util::program_files_x86().map(|p| p.join("Ubisoft").join("Ubisoft Game Launcher"))
+}
+/// The folder of Ubisoft Connect.
+fn launcher_dir() -> Option<PathBuf> {
+    registered_dir().or_else(default_dir)
+}
+
+/// At most this many files of one save folder are looked at.
+const SAVES_MAX: usize = 500;
+/// 1 January 2009: older dates are no dates of a save.
+const FIRST_SAVE: i64 = 1_230_768_000;
+
+/// When the game was last saved: the newest file in `savegames\<account>\<id>`, whichever account it is of. Only the dates are read.
+/// The folders are named after accounts, so no report may name one.
+fn last_saved(root: &Path, id: &str, now: i64) -> Option<i64> {
+    let folders = |p: &Path| std::fs::read_dir(p).into_iter().flatten().flatten();
+    let accounts = folders(&root.join("savegames")).filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+    let saves = accounts.map(|a| a.path().join(id)).filter(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()));
+    saves
+        .flat_map(|s| folders(&s).take(SAVES_MAX))
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| i64::try_from(e.metadata().ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok())
+        .filter(|t| (FIRST_SAVE..=now + 86_400).contains(t))
+        .max()
+}
+
 /// `<launcher>\games` and the `game_installation_path` of `%LocalAppData%\Ubisoft Game Launcher\settings.yml`.
 fn game_roots() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    let launcher = reg::string(Hive::Lm, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher", "InstallDir")
-        .map(|s| win_path(&s))
-        .or_else(|| crate::util::program_files_x86().map(|p| p.join("Ubisoft").join("Ubisoft Game Launcher")));
-    v.extend(launcher.map(|l| l.join("games")));
+    v.extend(launcher_dir().map(|l| l.join("games")));
     if let Some(l) = std::env::var_os("LOCALAPPDATA") {
         let yml = PathBuf::from(l).join("Ubisoft Game Launcher").join("settings.yml");
         match crate::util::read_text(&yml) {
@@ -148,7 +176,11 @@ impl LibrarySource for UbisoftSource {
         if installs.is_empty() && known > 0 {
             report::problem("registry list of Ubisoft Connect's installs", format!("empty, but Windows lists {known} of its games"));
         }
-        let out = collect(installs, &un, |p| kept(p));
+        let mut out = collect(installs, &un, |p| kept(p));
+        if let Some(root) = launcher_dir().filter(|d| crate::util::there(d)) {
+            let now = crate::now();
+            out.iter_mut().for_each(|g| g.last_played = last_saved(&root, &g.native_id, now));
+        }
         // folders under the launcher's game folders that no entry above names: a reinstalled Windows or a game copied over
         // (Ubisoft Connect lists them only after "Locate installed game"); no id is known for them, so they are only reported
         for root in game_roots() {
@@ -192,6 +224,32 @@ mod tests {
         let g = make_game("1", fc6, &[], |_| true).unwrap();
         assert_eq!(g.title, "Far Cry 6");
         assert!(make_game("1", r"D:\x", &[], |_| false).is_none());
+    }
+
+    #[test]
+    fn the_newest_save_of_any_account_says_when_it_was_played() {
+        let root = std::env::temp_dir().join(format!("hex-ubi-saves-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let now = 1_900_000_000;
+        let save = |rel: &str, at: i64| {
+            let p = root.join("savegames").join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            let f = std::fs::File::create(p).unwrap();
+            f.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(at as u64)).unwrap();
+        };
+        assert_eq!(last_saved(&root, "5059", now), None, "no folder");
+        save("invented-account-1/5059/1.save", 1_700_000_000);
+        save("invented-account-2/5059/1.save", 1_800_000_000);
+        save("invented-account-2/5059/2.save", 1_600_000_000);
+        save("invented-account-2/5059/future.save", now + 90_000);
+        save("invented-account-2/5059/deeper/3.save", 1_850_000_000);
+        save("invented-account-1/635/1.save", 1_860_000_000);
+        save("invented-account-1/7/old.save", 1_000_000_000);
+        let mut got = Vec::new();
+        let lines = report::lines_of(|| got = ["5059", "7", "1"].map(|id| last_saved(&root, id, now)).to_vec());
+        assert_eq!(got, [Some(1_800_000_000), None, None]);
+        assert!(!lines.iter().any(|l| l.contains("invented-account")), "{lines:?}");
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

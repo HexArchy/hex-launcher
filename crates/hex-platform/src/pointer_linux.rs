@@ -171,7 +171,7 @@ impl PointerControl for XtestPointer {
             let missing = || PlatformError::unsupported(Capability::Pointer, Reason::MissingDependency);
             let exe = KEYBOARDS.iter().find_map(|n| crate::linux::which(n)).ok_or_else(missing)?;
             *k = Some(
-                std::process::Command::new(exe)
+                crate::host::host_command(exe)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())

@@ -138,7 +138,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
 
 ## Files of other programs
 
-Hex reads the library files of the other launchers. It changes them only for something you asked for:
+Hex reads the library files of the other launchers (of Ubisoft Connect's saves only the dates, to say when a game was last played). It changes them only for something you asked for:
 
 | you ask for | what changes |
 |---|---|
