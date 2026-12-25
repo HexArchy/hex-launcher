@@ -153,9 +153,10 @@ fn hands_off() -> io::Result<()> {
     Ok(())
 }
 
-/// A game, not one of Steam's helpers (a wallpaper, SteamVR) that can run all day.
+/// A game, not one of Steam's helpers (a wallpaper, SteamVR) that can run all day. Behind Steam's test app (480) is a game that borrows
+/// its number, never a helper.
 fn is_game(steam_app: u32) -> bool {
-    steam_app != 0 && !hex_accounts::steam::is_tool_appid(steam_app)
+    steam_app == 480 || steam_app != 0 && !hex_accounts::steam::is_tool_appid(steam_app)
 }
 
 /// The name for "Starts when you close ...". A game the user hid is not named, and nothing is in a child's or a locked profile.
@@ -553,7 +554,7 @@ mod tests {
 
     #[test]
     fn a_helper_is_no_game_and_a_hidden_game_is_not_named() {
-        assert!(is_game(570) && !is_game(0));
+        assert!(is_game(570) && is_game(480) && !is_game(0));
         assert!(!is_game(431_960) && !is_game(250_820), "a wallpaper, SteamVR");
         let name = |_: &str| Some(" Some Game ".to_string());
         assert_eq!(may_name("steam:1", || false, false, name).as_deref(), Some("Some Game"));
