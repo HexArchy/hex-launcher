@@ -814,6 +814,13 @@ fn xbox_profile(app: &AppHandle) -> PathBuf {
     app.state::<AppState>().friends.dir.join("webview").join("friends-xbox")
 }
 
+/// The Microsoft session of the sign-in window goes. `false`: still there, and the next sign-in tries again before it opens.
+fn drop_xbox_session(app: &AppHandle) -> bool {
+    let profile = xbox_profile(app);
+    crate::webprofile::forget(app, &profile, &|host| hex_accounts::hosts::Provider::Xbox.owns(host))
+        && hex_accounts::accounts::remove_session_dir(&profile).is_ok()
+}
+
 fn xbox_sign_in_blocking(app: &AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     if st.friends.xbox_busy.swap(true, Ordering::SeqCst) {
@@ -902,6 +909,10 @@ fn xbox_code(app: &AppHandle, visible: bool) -> Result<Option<String>, String> {
 fn xbox_window(app: &AppHandle) -> Result<(), String> {
     use hex_accounts::xbox as xb;
     let st = app.state::<AppState>();
+    // A session left behind by an earlier sign-out would sign the old account straight back in.
+    if st.accounts.named_credential(xb::VAULT_KEY).is_none() && !drop_xbox_session(app) {
+        return Err("profile-locked".into());
+    }
     let Some(code) = xbox_code(app, true)? else { return Ok(()) };
     let http = UreqHttp::for_hosts(xb::API_HOSTS).map_err(|e| e.to_string())?;
     let cred = xb::exchange_code(&http, &code).map_err(|e| status_code(&e).to_string())?;
@@ -1095,14 +1106,16 @@ pub async fn friends_xbox_sign_out(app: AppHandle) -> CmdResult<ConfigView> {
         let _ = st.accounts.remove_named(hex_accounts::xbox::VAULT_KEY);
         *lock(&st.friends.xsts) = None;
         st.friends.forget("xbox");
-        // the Microsoft session of the sign-in window goes too
-        let profile = xbox_profile(&a2);
-        crate::webprofile::forget(&a2, &profile, &|host| hex_accounts::hosts::Provider::Xbox.owns(host));
-        let _ = std::fs::remove_dir_all(profile);
+        let gone = drop_xbox_session(&a2);
         let _ = a2.emit(EVENT, st.friends.count());
+        if gone {
+            Ok(())
+        } else {
+            Err("profile-locked".to_string())
+        }
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())??;
     Ok(config_view(&app))
 }
 
