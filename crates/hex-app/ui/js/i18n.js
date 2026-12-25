@@ -452,7 +452,7 @@ const ru = {
   'ed.saved': 'Сохранено', 'ed.resetDone': 'Исходное возвращено',
   'ed.e.not-image': 'Нужна картинка PNG или JPG либо иконка ICO или ICNS', 'ed.e.too-big': 'Картинка слишком большая: до 40 МБ и 16 384 точек по стороне', 'ed.e.too-small': 'Картинка слишком маленькая',
   'ed.e.network': 'Скопируйте картинку на этот компьютер: сетевые папки Hex не открывает', 'ed.e.full': 'Своих картинок уже на 1 ГБ. Верните часть исходных', 'ed.e.none': 'У этой игры в Steam нет такой картинки',
-  'ed.e.offline': 'Нет сети. Попробуйте позже',
+  'ed.e.offline': 'Нет связи. Попробуйте позже',
 };
 const en = {
   'ed.title': 'Name and pictures',
@@ -467,7 +467,7 @@ const en = {
   'ed.saved': 'Saved', 'ed.resetDone': 'The original is back',
   'ed.e.not-image': 'Choose a PNG or JPG picture, or an ICO or ICNS icon', 'ed.e.too-big': 'The picture is too big: at most 40 MB and 16,384 pixels a side', 'ed.e.too-small': 'The picture is too small',
   'ed.e.network': 'Copy the picture to this computer: Hex does not open network folders', 'ed.e.full': 'Your pictures already take 1 GB. Bring some originals back', 'ed.e.none': 'This game has no such picture on Steam',
-  'ed.e.offline': 'No network. Try again later',
+  'ed.e.offline': 'No connection. Try again later',
 };
 return { ru, en };
 })();
@@ -1279,7 +1279,7 @@ const ru = {
   'acc.removeIt': 'Убрать «{name}» из Hex', 'acc.removeDo': 'Убрать', 'prof.deleteIt': 'Удалить профиль «{name}»', 'fam.endIt': 'Снять ограничения с профиля «{name}»',
   'addon.removeIt': 'Удалить дополнение «{n}»', 'addon.menu.on': 'Включить', 'addon.menu.off': 'Выключить', 'set.n.clearIt': 'Очистить список уведомлений', 'set.mcp.revokeAll': 'Отозвать доступ у всех ассистентов', 'set.mcp.off2': 'Закрыть доступ',
   'fam.add.kid': 'Добавить детский профиль…', 'fam.add.kidHint': 'Родительский контроль: какие игры видны, сколько времени и до какого часа',
-  'upd.check': 'Проверить обновления', 'upd.checking': 'Проверяю…', 'upd.to': 'Обновить до {v}', 'upd.is.newest': 'самая новая версия', 'upd.is.offline': 'нет сети',
+  'upd.check': 'Проверить обновления', 'upd.checking': 'Проверяю…', 'upd.to': 'Обновить до {v}', 'upd.is.newest': 'самая новая версия', 'upd.is.offline': 'нет связи',
   'upd.is.failed': 'проверить не получилось', 'upd.afterGame': 'Hex спросит, когда закончится игра', 'upd.none': 'эта сборка не обновляется сама',
   'ed.move': 'Сдвинуть углы', 'search.inSettings': 'Настройки и действия',
 };
@@ -1307,7 +1307,7 @@ const en = {
   'acc.removeIt': 'Remove "{name}" from Hex', 'acc.removeDo': 'Remove', 'prof.deleteIt': 'Delete the profile "{name}"', 'fam.endIt': 'Remove the limits of "{name}"',
   'addon.removeIt': 'Remove the add-on "{n}"', 'addon.menu.on': 'Turn on', 'addon.menu.off': 'Turn off', 'set.n.clearIt': 'Clear the list of notifications', 'set.mcp.revokeAll': 'Revoke access for all assistants', 'set.mcp.off2': 'Close the access',
   'fam.add.kid': 'Add a child profile…', 'fam.add.kidHint': 'Parental controls: which games are shown, how long and until what hour',
-  'upd.check': 'Check for updates', 'upd.checking': 'Checking…', 'upd.to': 'Update to {v}', 'upd.is.newest': 'the newest version', 'upd.is.offline': 'no network',
+  'upd.check': 'Check for updates', 'upd.checking': 'Checking…', 'upd.to': 'Update to {v}', 'upd.is.newest': 'the newest version', 'upd.is.offline': 'no connection',
   'upd.is.failed': 'the check did not work', 'upd.afterGame': 'Hex asks when the game has ended', 'upd.none': 'this build does not update itself',
   'ed.move': 'Move the corners', 'search.inSettings': 'Settings and actions',
 };
@@ -1828,13 +1828,13 @@ const ru = {
   'store.age': 'обновлено {n} {u} назад', 'store.ageNow': 'обновлено только что', 'au.min': 'мин', 'au.h': 'ч', 'au.d': 'дн',
   'store.rates': '≈, курс ЦБ от {date}', 'store.sellerGood': '{p}% положит.', 'store.regionsOf': 'регион: {r}', 'store.regionUnknown': 'регион не указан',
   'store.addWish': 'В желаемое', 'store.removeWish': 'Убрать из желаемого',
-  'store.offline': 'Нет связи: показаны сохранённые данные', 'store.loading': 'Загружаю...', 'bk.listFail': 'Не удалось прочитать папку копий', 'store.pageFail': 'Не удалось загрузить страницу игры',
+  'store.offline': 'Нет связи с магазином: показаны сохранённые данные', 'store.loading': 'Загружаю...', 'bk.listFail': 'Не удалось прочитать папку копий', 'store.pageFail': 'Не удалось загрузить страницу игры',
   'store.free0': 'Бесплатно', 'store.discount': '-{n}%', 'store.lowNote': 'Минимум',
   'store.menu.open': 'Страница игры', 'store.menu.web': 'Открыть в магазине ↗', 'store.menu.epic': 'Забрать в Epic ↗',
   'store.openFail': 'Не удалось открыть ссылку', 'store.wishAdded': 'Добавлено в желаемое', 'store.wishRemoved': 'Убрано из желаемого',
   'search.guess': 'Возможно, вы искали',
   'search.inLibrary': 'В библиотеке', 'search.inStore': 'В магазине', 'search.storeNone': 'В магазине ничего нет', 'search.storeLoading': 'Ищу в магазине...',
-  'set.shop.region': 'Регион магазина', 'set.shop.currency': 'Показывать цены в', 'set.shop.currencyHint': 'Пересчёт по курсу ЦБ, со знаком ≈', 'set.shop.curAuto': 'Как в Steam ({cur})', 'set.shop.curOffline': 'Курсы валют пока не загрузились: нет сети', 'set.shop.find': 'Найти', 'set.shop.findHint': 'Название или код', 'set.shop.findNone': 'Ничего не нашлось. Искать ещё',
+  'set.shop.region': 'Регион магазина', 'set.shop.currency': 'Показывать цены в', 'set.shop.currencyHint': 'Пересчёт по курсу ЦБ, со знаком ≈', 'set.shop.curAuto': 'Как в Steam ({cur})', 'set.shop.curOffline': 'Курсы валют пока не загрузились: нет связи', 'set.shop.find': 'Найти', 'set.shop.findHint': 'Название или код', 'set.shop.findNone': 'Ничего не нашлось. Искать ещё',
   'set.shop.riskyHint': 'Продавцы с низкой долей положительных отзывов и аккаунты вместо ключей не показываются',
   // store catalog
   'store.catalog': 'Каталог', 'cat.topSellers': 'Топ продаж', 'cat.new': 'Новинки', 'cat.soon': 'Скоро выйдут', 'cat.genres': 'Жанры', 'cat.all': 'Все',
@@ -1990,7 +1990,7 @@ const ru = {
   'cg.add': 'Добавить игру…', 'cg.pickTitle': 'Выберите игру', 'cg.pickFilter': 'Игры и ярлыки (*.exe, *.lnk, *.url)',
   'cg.added': 'Добавлено: {title}', 'cg.artAsk': 'Картинки Hex ищет по названию в Steam, Microsoft Store и PlayStation Store', 'cg.confirmAsk': 'Добавить ярлык с аргументами?\n\n{cmd}', 'cg.confirmAdd': 'Добавить', 'cg.exists': '«{title}» уже в библиотеке', 'cg.addedMany': 'Добавлено игр: {n}', 'cg.fail': 'Не удалось добавить игру',
   'cg.err.missing': 'файл не найден', 'cg.err.kind': 'нужен .exe, ярлык или ссылка на игру', 'cg.err.lnk': 'у ярлыка нет программы', 'cg.err.other': 'что-то пошло не так',
-  'cg.dropRejected': 'Перетащите .exe, ярлык или ссылку на игру', 'cg.artOffline': 'Нет сети: картинки появятся позже',
+  'cg.dropRejected': 'Перетащите .exe, ярлык или ссылку на игру', 'cg.artOffline': 'Нет связи: картинки появятся позже',
   'cg.artNone': 'Картинки не нашлись. Их можно выбрать в «Управление игрой»', 'cg.saved': 'Сохранено', 'cg.removed': '«{title}» убрана из библиотеки', 'cg.running': 'Игра запущена',
   'cg.sec': 'Игра в библиотеке', 'cg.file': 'Файл запуска',
   'cg.remove': 'Убрать из библиотеки', 'cg.removeHint': 'Файл игры не удаляется', 'cg.removeAsk': 'Убрать «{title}» из библиотеки?', 'cg.removeYes': 'Убрать',
@@ -2408,13 +2408,13 @@ const en = {
   'store.age': 'updated {n} {u} ago', 'store.ageNow': 'updated just now', 'au.min': 'min', 'au.h': 'h', 'au.d': 'd',
   'store.rates': '≈, CBR rate of {date}', 'store.sellerGood': '{p}% positive', 'store.regionsOf': 'region: {r}', 'store.regionUnknown': 'region not stated',
   'store.addWish': 'Add to wishlist', 'store.removeWish': 'Remove from wishlist',
-  'store.offline': 'No connection: showing saved data', 'store.loading': 'Loading...', 'bk.listFail': 'Could not read the backup folder', 'store.pageFail': 'Could not load the game page',
+  'store.offline': 'Cannot reach the store: showing saved data', 'store.loading': 'Loading...', 'bk.listFail': 'Could not read the backup folder', 'store.pageFail': 'Could not load the game page',
   'store.free0': 'Free', 'store.discount': '-{n}%', 'store.lowNote': 'Low',
   'store.menu.open': 'Game page', 'store.menu.web': 'Open in the store ↗', 'store.menu.epic': 'Claim on Epic ↗',
   'store.openFail': 'Could not open the link', 'store.wishAdded': 'Added to the wishlist', 'store.wishRemoved': 'Removed from the wishlist',
   'search.guess': 'Perhaps you meant',
   'search.inLibrary': 'In your library', 'search.inStore': 'In the store', 'search.storeNone': 'Nothing in the store', 'search.storeLoading': 'Searching the store...',
-  'set.shop.region': 'Store region', 'set.shop.currency': 'Show prices in', 'set.shop.currencyHint': 'Converted at the CBR rate, marked ≈', 'set.shop.curAuto': 'As in Steam ({cur})', 'set.shop.curOffline': 'Exchange rates have not loaded yet: no network', 'set.shop.find': 'Search', 'set.shop.findHint': 'Name or code', 'set.shop.findNone': 'Nothing found. Search again',
+  'set.shop.region': 'Store region', 'set.shop.currency': 'Show prices in', 'set.shop.currencyHint': 'Converted at the CBR rate, marked ≈', 'set.shop.curAuto': 'As in Steam ({cur})', 'set.shop.curOffline': 'Exchange rates have not loaded yet: no connection', 'set.shop.find': 'Search', 'set.shop.findHint': 'Name or code', 'set.shop.findNone': 'Nothing found. Search again',
   'set.shop.riskyHint': 'Sellers with few positive reviews, and accounts instead of keys, are not shown',
   // store catalog
   'store.catalog': 'Catalog', 'cat.topSellers': 'Top sellers', 'cat.new': 'New releases', 'cat.soon': 'Coming soon', 'cat.genres': 'Genres', 'cat.all': 'All',
@@ -2570,7 +2570,7 @@ const en = {
   'cg.add': 'Add a game…', 'cg.pickTitle': 'Choose a game', 'cg.pickFilter': 'Games and shortcuts (*.exe, *.lnk, *.url)',
   'cg.added': 'Added: {title}', 'cg.artAsk': 'Pictures are looked up by title in Steam, the Microsoft Store and the PlayStation Store', 'cg.confirmAsk': 'Add a shortcut with arguments?\n\n{cmd}', 'cg.confirmAdd': 'Add', 'cg.exists': '"{title}" is already in the library', 'cg.addedMany': 'Games added: {n}', 'cg.fail': 'Could not add the game',
   'cg.err.missing': 'file not found', 'cg.err.kind': 'pick an .exe, a shortcut or a game link', 'cg.err.lnk': 'the shortcut has no program', 'cg.err.other': 'something went wrong',
-  'cg.dropRejected': 'Drop an .exe, a shortcut or a game link', 'cg.artOffline': 'No network: pictures will be found later',
+  'cg.dropRejected': 'Drop an .exe, a shortcut or a game link', 'cg.artOffline': 'No connection: pictures will be found later',
   'cg.artNone': 'No pictures found. Pick them in "Manage game"', 'cg.saved': 'Saved', 'cg.removed': '"{title}" removed from the library', 'cg.running': 'The game is running',
   'cg.sec': 'Game in the library', 'cg.file': 'Launch file',
   'cg.remove': 'Remove from library', 'cg.removeHint': 'The game file is not deleted', 'cg.removeAsk': 'Remove "{title}" from the library?', 'cg.removeYes': 'Remove',

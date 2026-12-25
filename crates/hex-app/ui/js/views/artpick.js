@@ -73,7 +73,7 @@ export function mountArtPick(root) {
     if (busy && !choice) return { title: t('ap.searching'), wait: true };
     if (failed || !choice) return { title: t('ap.loadFail'), acts: [again, byName] };
     if (choice.candidates.length || choice.current && !field) return null;
-    return choice.offline ? { title: t('ap.offline'), acts: [again] } : { title: t('ap.none', { q: choice.query }), acts: [byName] };
+    return choice.offline ? { title: t(state.offline ? 'ap.offline' : 'ed.e.offline'), acts: [again] } : { title: t('ap.none', { q: choice.query }), acts: [byName] };
   }
 
   function rowsOf() {
