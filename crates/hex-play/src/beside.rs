@@ -236,7 +236,8 @@ impl<'a> Beside<'a> {
         if ready {
             self.due = None;
         }
-        if called && self.open.is_some() || self.front.is_none() {
+        let aside = self.open.is_some() && keys.contains(&Key::Aside);
+        if aside || called && self.open.is_some() || self.front.is_none() {
             self.close();
         } else if (called || ready) && self.setup.open && self.due.is_none() {
             self.show(live, pads.first().filter(|_| !by_key && !ready), say);
@@ -292,7 +293,7 @@ impl<'a> Beside<'a> {
     fn steer(&mut self, now: Instant, keys: &[Key], pads: &[(Press, hex_platform::padread::PadFamily)], say: &mut dyn FnMut(Said)) {
         let keys = keys.iter().filter_map(|k| {
             Some(match k {
-                Key::Call => return None,
+                Key::Call | Key::Aside => return None,
                 Key::Left => Press::Left,
                 Key::Right => Press::Right,
                 Key::Up => Press::Up,
@@ -512,6 +513,18 @@ mod tests {
             r.key(Key::No);
             assert_eq!(r.counts(), (2, 0, 0, 0));
             assert!(!r.desk.desk().steer, "the arrows are the game's again");
+        });
+    }
+
+    #[test]
+    fn the_key_of_steams_overlay_closes_ours_and_never_opens_it() {
+        room(on(), |r| {
+            r.key(Key::Call);
+            assert!(r.b.is_open());
+            for _ in 0..2 {
+                r.key(Key::Aside);
+                assert!(!r.b.is_open() && !r.desk.desk().steer, "it gives way to Steam's");
+            }
         });
     }
 

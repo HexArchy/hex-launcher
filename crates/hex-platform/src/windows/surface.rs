@@ -49,7 +49,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CreateEventW, GetCurrentThread, SetEvent, SetThreadPriority, INFINITE, THREAD_PRIORITY_HIGHEST};
 use windows::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP,
+    RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::Shell::{SHCreateMemStream, SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -645,13 +645,14 @@ impl Drop for Window {
 
 // ---- keys
 
-const STEER: [(i32, u16, Key); 6] = [
+const STEER: [(i32, u16, Key); 7] = [
     (2, VK_LEFT.0, Key::Left),
     (3, VK_RIGHT.0, Key::Right),
     (4, VK_UP.0, Key::Up),
     (5, VK_DOWN.0, Key::Down),
     (6, VK_RETURN.0, Key::Yes),
     (7, VK_ESCAPE.0, Key::No),
+    (8, VK_TAB.0, Key::Aside),
 ];
 const CALL: i32 = 1;
 
@@ -659,6 +660,7 @@ const CALL: i32 = 1;
 fn held(k: Key) -> HOT_KEY_MODIFIERS {
     match k {
         Key::Yes | Key::No => MOD_NOREPEAT,
+        Key::Aside => MOD_SHIFT | MOD_NOREPEAT,
         _ => HOT_KEY_MODIFIERS(0),
     }
 }
@@ -857,8 +859,8 @@ mod tests {
 
     #[test]
     fn a_key_that_is_held_chooses_once() {
-        let once: Vec<Key> = STEER.iter().map(|k| k.2).filter(|k| held(*k) == MOD_NOREPEAT).collect();
-        assert_eq!(once, [Key::Yes, Key::No]);
+        let once: Vec<Key> = STEER.iter().map(|k| k.2).filter(|k| held(*k).contains(MOD_NOREPEAT)).collect();
+        assert_eq!(once, [Key::Yes, Key::No, Key::Aside]);
     }
 
     /// Made and never shown: Windows would keep it invisible for good without an opacity.

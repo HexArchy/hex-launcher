@@ -163,12 +163,14 @@ pub enum Key {
     Down,
     Yes,
     No,
+    /// Shift+Tab, the key of Steam's overlay: Hex gives way. Steam sees the press all the same and opens or closes its own (tried).
+    Aside,
 }
 
 /// Keys the system hands to Hex instead of the program in front. Lives on the thread that made it, which has to call `take` often: windows
 /// of this thread are served there as well.
 pub trait Keys {
-    /// Also arrows, Enter and Escape, as long as the overlay is open.
+    /// Also arrows, Enter, Escape and Shift+Tab, as long as the overlay is open.
     fn steer(&mut self, on: bool);
     fn take(&mut self) -> Vec<Key>;
     /// Sleeps until there may be something to take, the bell rings or the time is over. `None`: as long as it takes.
