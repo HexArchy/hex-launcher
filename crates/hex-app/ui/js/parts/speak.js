@@ -51,14 +51,14 @@ const nameOf = (el) => el.getAttribute('aria-label') || clean((document.getEleme
 /** The name of a layer: its own, or that of the menu or the dialog inside it, which is the question it asks. */
 export const titleOf = (layer) => { const box = !nameOf(layer) && layer.querySelector('[role=menu], [role=dialog]'); return cut(clean(nameOf(box || layer))); };
 /** What is said about an element: at once, and after a pause. */
-function about(el) {
+export function about(el) {
   if (el.matches('.st-row')) {
     const part = (c) => { const e = el.querySelector(c); return e && !e.hidden ? e.textContent : ''; };
     return [phrase({ name: part('.st-l'), value: part('.st-v'), stateText: stateOf(el) }), part('.st-d')];
   }
   const field = el.matches('input, textarea');
   const text = nameOf(el) || (el.matches('[role=dialog], .screen, .overlay') ? '' : wordsOf(el));
-  return [phrase({ name: text, value: field ? el.value : '', stateText: stateOf(el), pos: posOf(el) }), el.getAttribute('aria-description') || ''];
+  return [phrase({ name: text, value: field ? el.value : '', stateText: stateOf(el), pos: posOf(el) }), el.getAttribute('aria-description') || (el.title && clean(el.title) !== clean(text) ? el.title : '')];   // the clock and the trophies show numbers only
 }
 
 let on = false, quiet = false, native = false, voice = null, timer = 0, later = 0, layerNow = null, titleNow = '';

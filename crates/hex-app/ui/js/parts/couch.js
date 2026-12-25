@@ -167,7 +167,10 @@ function mainRows() {
     v.addEventListener('wheel', (e) => setVolume(s.audio.volume + (e.deltaY < 0 ? STEP : -STEP)), { passive: true });
     rows.push({ key: 'volume', el: v, run: toggleMute, side: (d) => setVolume(status.audio.volume + d * STEP) });
     const outs = s.audio.outputs, now = outs.findIndex((o) => o.current);
-    if (outs.length > 1) rows.push(row('output', 'speaker', now >= 0 ? outputNames(outs.map((o) => o.name))[now] : t('couch.output'), () => show('output'), h('span', { class: 'cm-go' }, ico('chevron'))));
+    if (outs.length > 1) {
+      rows.push(row('output', 'speaker', now >= 0 ? outputNames(outs.map((o) => o.name))[now] : t('couch.output'), () => show('output'), h('span', { class: 'cm-go' }, ico('chevron'))));
+      if (now >= 0) rows.at(-1).el.setAttribute('aria-description', t('couch.output'));   // the row shows only the name of a device
+    }
   }
   const p = s.power || {};
   // Sleep keeps its distance from what ends the session
