@@ -86,7 +86,7 @@ fn decode_entities(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
-        let end = rest.find(';').filter(|e| *e <= 10);
+        let end = rest.bytes().take(11).position(|b| b == b';');
         let decoded = end.and_then(|e| {
             let name = &rest[1..e];
             let ch = match name {
@@ -135,9 +135,8 @@ pub fn html_to_paragraphs(html: &str) -> Vec<String> {
             let name: String = tag.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
             i += rel + 1;
             if (name == "script" || name == "style") && !html[..i].ends_with("/>") && !closing {
-                let close = format!("</{name}");
-                let low = html[i..].to_ascii_lowercase();
-                i = low.find(&close).map_or(b.len(), |p| i + p);
+                let ends = |p: usize| html.get(p + 2..p + 2 + name.len()).is_some_and(|n| n.eq_ignore_ascii_case(&name));
+                i = html[i..].match_indices("</").map(|(p, _)| i + p).find(|p| ends(*p)).unwrap_or(b.len());
                 continue;
             }
             match name.as_str() {
@@ -1209,6 +1208,15 @@ mod tests {
         let p = html_to_paragraphs(h);
         assert_eq!(p, vec!["\u{130}\u{130}\u{130}", "\u{130}ok", "\u{130}"]);
         assert!(html_to_paragraphs("<script>\u{130}\u{130}</script>tail").join("").contains("tail"));
+    }
+
+    /// A publisher writes this text: what is in it must not make the reading slower than its length.
+    #[test]
+    fn a_text_full_of_scripts_or_signs_is_read_in_one_pass() {
+        let at = std::time::Instant::now();
+        assert_eq!(html_to_paragraphs(&("<script>x</script>".repeat(30_000) + "<STYLE>a</Style>end")), ["end"]);
+        assert_eq!(html_to_paragraphs(&"&".repeat(500_000))[0].len(), 500_000);
+        assert!(at.elapsed() < std::time::Duration::from_secs(2), "{:?}", at.elapsed());
     }
 
     #[test]

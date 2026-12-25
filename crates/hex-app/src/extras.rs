@@ -286,41 +286,39 @@ fn state_of(v: Option<&String>) -> Option<String> {
     matches!(v.as_str(), "true" | "false" | "hackable" | "limited").then_some(v)
 }
 
-/// Inner text of every `{{head ...}}` template, nesting respected.
+/// Inner text of every `{{head ...}}` template, also of one inside another template; of one inside its own kind only the outer.
+/// One pass: anybody can edit the page.
 pub(crate) fn templates<'a>(wt: &'a str, head: &str) -> Vec<&'a str> {
     let b = wt.as_bytes();
-    let head = head.to_ascii_lowercase();
-    let mut out = Vec::new();
-    let mut i = 0;
+    let (mut open, mut found, mut i) = (Vec::new(), Vec::new(), 0);
     while i + 1 < b.len() {
-        if b[i] == b'{' && b[i + 1] == b'{' {
-            let (mut depth, mut j, mut end) = (0i32, i, None);
-            while j + 1 < b.len() {
-                if b[j] == b'{' && b[j + 1] == b'{' {
-                    depth += 1;
-                    j += 2;
-                } else if b[j] == b'}' && b[j + 1] == b'}' {
-                    depth -= 1;
-                    j += 2;
-                    if depth == 0 {
-                        end = Some(j);
-                        break;
+        match (b[i], b[i + 1]) {
+            (b'{', b'{') => open.push(i + 2),
+            (b'}', b'}') => {
+                if let Some(inner) = open.pop().and_then(|from| wt.get(from..i)) {
+                    if inner.get(..head.len()).is_some_and(|h| h.eq_ignore_ascii_case(head)) {
+                        found.push(inner);
                     }
-                } else {
-                    j += 1;
                 }
             }
-            let Some(e) = end else { break };
-            let inner = &wt[i + 2..e - 2];
-            if inner.len() >= head.len() && inner.is_char_boundary(head.len()) && inner[..head.len()].eq_ignore_ascii_case(&head) {
-                out.push(inner);
+            _ => {
+                i += 1;
+                continue;
             }
-            i += 2;
-        } else {
-            i += 1;
         }
+        i += 2;
     }
-    out
+    let start = |s: &str| s.as_ptr() as usize;
+    found.sort_by_key(|s| start(s));
+    let mut end = 0;
+    found.retain(|s| {
+        let outer = start(s) >= end;
+        if outer {
+            end = start(s) + s.len();
+        }
+        outer
+    });
+    found
 }
 
 /// Top-level `|` split of a template body.
@@ -954,6 +952,20 @@ mod tests {
 {{Input\n|controller support        = true\n|full controller support   = true\n}}\n\
 {{Save game cloud syncing\n|discord                   = \n|epic games launcher       = false\n|gog galaxy                = n/a\n|origin                    = \n|steam cloud               = true\n}}\n\
 ===Save game data location===\n{{Game data|\n{{Game data/saves|Windows|{{P|appdata}}\\EldenRing\\{{P|uid}}}}\n{{Game data/saves|Linux|{{P|steam}}/x}}\n{{Game data/saves|Microsoft Windows|{{P|userprofile\\documents}}\\Saves}}\n}}\n";
+
+    /// PCGamingWiki is written by everybody. Reading a page costs one pass however deep somebody nests it.
+    #[test]
+    fn a_page_of_nested_templates_is_read_in_one_pass() {
+        let row = "{{Game data/saves|Windows|";
+        let wt = format!("{}x{} {{{{Infobox|{{{{Game data/saves|Linux|/y}}}}}}}}", row.repeat(20_000), "}}".repeat(20_000));
+        let at = std::time::Instant::now();
+        let t = templates(&wt, "Game data/saves");
+        assert_eq!((t.len(), t[1]), (2, "Game data/saves|Linux|/y"), "the outer row, and the one inside another template");
+        parse_pcgw("X", &wt);
+        assert!(at.elapsed() < std::time::Duration::from_secs(2), "{:?}", at.elapsed());
+        // an end that is missing or too many hides nothing
+        assert_eq!(templates("}} {{Infobox| {{Row|1}} {{row|{{P|2}}}}", "row"), ["Row|1", "row|{{P|2}}"]);
+    }
 
     #[test]
     fn pcgw_facts_from_wikitext() {
