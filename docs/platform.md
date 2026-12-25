@@ -73,7 +73,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | `pointer` | Full on X11 (XTEST), Unsupported on Wayland and in Game Mode; the keyboard is `onboard` or `florence` when installed | Partial: needs the Accessibility permission; Keyboard Viewer |
 | `tray` | Partial; Unsupported in Game Mode | Full |
 | `streamingHost`, `userFolders`, `cloudFolders` | Full | Full |
-| `vendorSetups` | Unsupported (`NotOnThisOs`): Hex opens the page of the distribution's or Flathub's program | Full: disk images, `codesign` and `spctl`; never tried on a Mac |
+| `vendorSetups` | Unsupported (`NotOnThisOs`): Hex opens the page of the distribution's or Flathub's program | Full: disk images, `codesign` and `spctl`; both images were checked on a Mac, neither was opened in Finder ([launchers.md](launchers.md#macos)) |
 | `frames` | Unsupported (`NotImplemented`): MangoHud would have to be loaded into the game | Unsupported (`NotOnThisOs`): Metal tells nobody but the game's own picture |
 | `bluetoothPage` | Full with the settings of GNOME, Plasma, COSMIC or Budgie, or with `blueman-manager` or `blueberry`, else `MissingDependency`; Unsupported in Game Mode | Full: System Settings |
 | `streamClient` | Full: PATH, Flatpak, Snap; `Moonlight.conf` | Full: `/Applications`; the preferences file |
@@ -229,21 +229,21 @@ At start the UI calls `platform_capabilities` and keeps the answer. Anything tha
 
 | Capability or condition | What happens in the UI |
 |---|---|
-| `display_info` finds nothing to choose from (one display with one mode and no HDR, one output, one power plan), or the end of the game cannot be seen | the row "Экран и звук" of "Управление игрой" is not there; on the page each choice hides by itself |
+| `display_info` finds nothing to choose from (one display with one mode and no HDR, one output, one power plan), or the end of the game cannot be seen | the row "Screen and sound" of "Manage game" is not there; on the page each choice hides by itself |
 | `gamepad` unsupported (`features.haptics`) | the vibration row in Settings > Controller hides. A pad Hex cannot drive itself (`haptic` answers `false`) still rumbles through the browser's `vibrationActuator` |
-| `pointer`, `padReader` or `clientWindows` unsupported (`pad_mouse_view.usable`) | the row "Геймпад вместо мыши" hides, and a store's question says that its window needs a mouse |
-| `notifier` unsupported | the "Уведомления системы" toggle hides (the notification centre stays) |
+| `pointer`, `padReader` or `clientWindows` unsupported (`pad_mouse_view.usable`) | the row "Controller instead of a mouse" hides, and a store's question says that its window needs a mouse |
+| `notifier` unsupported | the "System notifications" row hides (the notification centre stays) |
 | `tray` unsupported, or no tray on this desktop | the tray toggle hides |
 | `phone` false (no secret store) | the Phone row in Settings hides |
 | `windowed` false (Steam Deck's Game Mode) | the full-screen button and F11, full screen at start, start with the system, start minimised and big screen toggles hide |
 | `shortcuts` false (Game Mode) | the row "Shortcut on the desktop" of "Manage game" hides |
 | `keepAwake` unsupported (Linux without logind) | nothing changes in the UI: the computer sleeps as its own settings say; the reason is in the log |
 | `steamSwitch` false (Steam runs the session or started Hex) | no switching between Steam accounts |
-| `frames` false | the switch "How games run" and the line on a game's page are not there |
+| `frames` false | the switch "Watch how smoothly games run" and the line on a game's page are not there |
 | `bluetooth` false | "Connect a controller" in Settings hides |
 | `padWatch` false | "big screen when a controller connects" hides |
 | `streamingHost` not found or unsupported | the Moonlight section hides; the label is the product name (Vibepollo / Sunshine) |
-| `mcp` false; `windowsGames` false | the page for AI assistants hides; "Управление игрой" offers another program only when it found some |
+| `mcp` false; `windowsGames` false | the page for AI assistants hides; "Manage game" offers another program only when it found some |
 | Windows-only items | Playnite import shows when `detect_playnite.found`; WebView2 repair and its help only exist on Windows |
 | Texts | i18n keys that say "Windows" have per-OS variants (`set.w.autostart`, `set.lang.auto`, `acc.privacy`, `set.n.toast`) |
 
