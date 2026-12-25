@@ -1087,7 +1087,7 @@ mod tests {
             avatar: None,
             state,
             game: game.map(|t| FriendGame { title: t.into(), appid: None }),
-            lobby: None,
+            ..Friend::default()
         }
     }
 

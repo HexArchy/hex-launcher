@@ -395,6 +395,7 @@ mod tests {
             state: Presence::Online,
             game: Some(FriendGame { title: "Deep Rock Galactic".into(), appid: Some(appid) }),
             lobby,
+            ..Friend::default()
         }
     }
     fn game(id: &str, title: &str, source: Source, played: Option<i64>) -> Game {

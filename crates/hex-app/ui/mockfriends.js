@@ -1,6 +1,6 @@
 // Mock of the friends commands (see crates/hex-app/src/friends.rs; the merge mirrors hex-accounts/src/friends.rs).
 // Design-time: #...&nofriends (switched off), #...&nofacc (nothing connected), #...&fempty (no friends),
-// #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmock (use this mock inside the real app),
+// #...&ferr (Epic key expired, Xbox offline), #...&nosteam / &noepic / &noea / &noxbox (that account is not connected), #...&viakey (Steam not signed in, the Web API key sees the list), #...&floading (slow first answer), #...&fmany (200 more people), #...&fmock (use this mock inside the real app),
 // #...&social (invitations are on), &joincard (a friend can be joined), &privgames (Steam hides the friend's games), &joingone (the session is over), &nowait (answers at once), &noclient (the apps of Epic Games and EA are not on this PC).
 
 const H = location.hash;
@@ -36,7 +36,8 @@ function avatarFor(name) {
 const ART = { 'Halo Infinite': 1240440, 'Forza Horizon 5': 1551360, 'Apex Legends': 1172470 };
 
 const G = (title, appid) => ({ title, appid: appid || null });
-// [platform, id, name, state, game]
+const ago = (h) => Math.floor(Date.now() / 1000 - h * 3600);
+// [platform, id, name, state, game, { lastSeen, nick }]
 const RAW = [
   ['steam', '76561198000000011', 'Артём', 'online', G('Dota 2', 570)],
   ['steam', '76561198000000012', 'Maria', 'online', G('Counter-Strike 2', 730)],
@@ -44,8 +45,8 @@ const RAW = [
   ['steam', '76561198000000014', 'Kate', 'away', G('ELDEN RING', 1245620)],
   ['steam', '76561198000000015', 'Дима', 'online', null],
   ['steam', '76561198000000016', 'Sasha', 'away', null],
-  ['steam', '76561198000000017', 'Ivan', 'offline', null],
-  ['steam', '76561198000000018', 'Olga', 'offline', null],
+  ['steam', '76561198000000017', 'Ivan', 'offline', null, { lastSeen: ago(3) }],
+  ['steam', '76561198000000018', 'Olga', 'offline', null, { lastSeen: ago(30) }],
   ['steam', '76561198000000019', 'Pavel', 'offline', null],
   ['xbox', '2535400000000021', 'Артём', 'online', G('Forza Horizon 5', null)],
   ['xbox', '2535400000000022', 'HaloFan', 'online', G('Halo Infinite', null)],
@@ -58,6 +59,9 @@ const RAW = [
   ['ea', '1000412911', 'Vik_Storm', 'online', G('Apex Legends', null)],
   ['ea', '1000412915', 'Dmitry R', 'offline', null],
 ];
+
+// &fmany: a list too long to walk through
+if (flag('fmany')) for (let i = 0; i < 200; i++) RAW.push(['steam', String(76561198000001000n + BigInt(i)), `Player ${i + 1}`, i % 20 ? 'offline' : 'online', null, i % 20 ? { lastSeen: ago(i * 7) } : {}]);
 
 const JOINABLE = { key: 'steam:76561198000000013', name: 'neon_fox', title: "Baldur's Gate 3", platform: 'steam', gameId: 'steam:1086940' };
 
@@ -107,19 +111,20 @@ export function makeFriendsCommands({ emit, games = () => [] }) {
         key: key(g[0]), name: g[0].name, avatar: g.find((f) => f.avatar)?.avatar || null,
         state: g.map((f) => f.state).sort((a, b) => rank[b] - rank[a])[0],
         game: shown ? shown.game : null, gamePlatform: shown ? shown.platform : null,
+        lastSeen: shown || g.some((f) => ['online', 'away'].includes(f.state)) ? null : Math.max(0, ...g.map((f) => f.lastSeen || 0)) || null,
         accounts: g.map((f) => ({ platform: f.platform, id: f.id, name: f.name, canChat: !!CHAT[f.platform], canProfile: !!PROFILE[f.platform], canClient: !flag('noclient') && (f.platform === 'epic' || f.platform === 'ea') })),
         join: social.on && g.some((f) => `${f.platform}:${f.id}` === JOINABLE.key) ? JOINABLE.key : null,
       };
     });
     const tier = (p) => (p.game ? 0 : ['online', 'away'].includes(p.state) ? 1 : 2);
-    return people.sort((a, b) => tier(a) - tier(b) || (a.game && b.game ? norm(a.game.title).localeCompare(norm(b.game.title)) : 0) || norm(a.name).localeCompare(norm(b.name)));
+    return people.sort((a, b) => tier(a) - tier(b) || (a.game && b.game ? norm(a.game.title).localeCompare(norm(b.game.title)) : 0) || (b.lastSeen || 0) - (a.lastSeen || 0) || norm(a.name).localeCompare(norm(b.name)));
   }
 
-  const friends = () => (flag('fempty') ? [] : RAW.filter(([p]) => live(p) && !cfg.off.includes(p)).map(([platform, id, name, state, game]) => {
+  const friends = () => (flag('fempty') ? [] : RAW.filter(([p]) => live(p) && !cfg.off.includes(p)).map(([platform, id, name, state, game, more]) => {
     // a failing platform keeps its (stale) list
     let st = state, g = game;
     if (platform === 'steam' && flag('fempty')) { st = 'offline'; g = null; }
-    return { platform, id, name, state: st, game: g && { ...g, appid: g.appid || ART[g.title] || null }, avatar: avatarFor(name) };
+    return { platform, id, name, state: st, game: g && { ...g, appid: g.appid || ART[g.title] || null }, avatar: avatarFor(name), ...more };
   }));
 
   const view = () => {

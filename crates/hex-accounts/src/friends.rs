@@ -48,7 +48,7 @@ pub struct FriendGame {
 }
 
 /// One friend on one platform.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Friend {
     pub platform: String,
@@ -57,6 +57,9 @@ pub struct Friend {
     pub avatar: Option<String>,
     pub state: Presence,
     pub game: Option<FriendGame>,
+    /// When the friend was last online (Steam only).
+    #[serde(default)]
+    pub last_seen: Option<i64>,
     /// Steam lobby the friend is in and lets friends join. Good for minutes only: never written to the disk or sent to the page.
     #[serde(skip)]
     pub lobby: Option<u64>,
@@ -186,6 +189,7 @@ pub fn parse_steam_summaries(json: &str) -> Result<Vec<Friend>> {
                 state,
                 lobby: game.as_ref().and(appid).and_then(|_| p.get("lobbysteamid")?.as_str()?.parse::<u64>().ok()).filter(|l| *l != 0),
                 game,
+                last_seen: p.get("lastlogoff").and_then(|t| t.as_u64()).and_then(|t| i64::try_from(t).ok()).filter(|t| *t > 0 && *t <= now_unix()),
             })
         })
         .collect())
@@ -309,7 +313,7 @@ pub fn parse_local_steam_friends(text: &str) -> Vec<Friend> {
                 .get_str("avatar")
                 .filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit()))
                 .map(|h| format!("https://avatars.steamstatic.com/{}_full.jpg", h.to_ascii_lowercase()));
-            Some(Friend { platform: "steam".into(), id: (STEAM64_BASE + id32).to_string(), name, avatar, state: Presence::Unknown, game: None, lobby: None })
+            Some(Friend { platform: "steam".into(), id: (STEAM64_BASE + id32).to_string(), name, avatar, ..Friend::default() })
         })
         .collect()
 }
@@ -366,7 +370,7 @@ pub fn fetch_epic(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
         .into_iter()
         .map(|(id, alias)| {
             let name = names.get(&id).cloned().or(alias.clone()).unwrap_or_else(|| "Epic".to_string());
-            Friend { platform: "epic".into(), id, name, avatar: None, state: Presence::Unknown, game: None, lobby: None }
+            Friend { platform: "epic".into(), id, name, ..Friend::default() }
         })
         .collect())
 }
@@ -414,7 +418,7 @@ pub fn parse_ea_friends(json: &str) -> Result<Vec<Friend>> {
                 avatar: clean_avatar(ea_text(it, &["/player/avatar/medium/path", "/player/avatar/large/path", "/avatar/medium/path", "/avatar"])),
                 state,
                 game,
-                lobby: None,
+                ..Friend::default()
             })
         })
         .collect())
@@ -448,6 +452,9 @@ pub struct Person {
     pub game: Option<FriendGame>,
     /// Platform the shown game was seen on.
     pub game_platform: Option<String>,
+    /// The latest time on any account; nothing while they are online.
+    #[serde(default)]
+    pub last_seen: Option<i64>,
     pub accounts: Vec<PersonAccount>,
     /// Account key of the friend whose session can be joined right now.
     #[serde(default)]
@@ -533,6 +540,7 @@ pub fn merge(friends: &[Friend], links: &[Vec<String>], apart: &[String]) -> Vec
         tier(a)
             .cmp(&tier(b))
             .then_with(|| if let (Some(ga), Some(gb)) = (&a.game, &b.game) { norm(&ga.title).cmp(&norm(&gb.title)) } else { std::cmp::Ordering::Equal })
+            .then_with(|| b.last_seen.cmp(&a.last_seen)) // only people who are not online have one
             .then_with(|| norm(&a.name).cmp(&norm(&b.name)))
     });
     people
@@ -550,6 +558,7 @@ fn person_of(mut g: Vec<&Friend>) -> Person {
         state,
         game: shown.and_then(|f| f.game.clone()),
         game_platform: shown.map(|f| f.platform.clone()),
+        last_seen: g.iter().filter_map(|f| f.last_seen).max().filter(|_| !state.is_up() && shown.is_none()),
         join: g.iter().find(|f| f.join_link().is_some()).map(|f| f.key()),
         accounts: g
             .iter()
@@ -612,7 +621,7 @@ mod tests {
             avatar: None,
             state,
             game: game.map(|t| FriendGame { title: t.into(), appid: None }),
-            lobby: None,
+            ..Friend::default()
         }
     }
 
@@ -631,6 +640,35 @@ mod tests {
         assert!(p.iter().find(|x| x.id == "76561198000000004").unwrap().avatar.is_none());
         assert!(parse_steam_summaries("<html>").is_err());
         assert!(parse_steam_friend_ids(r#"{"x":1}"#).is_err());
+    }
+
+    #[test]
+    fn last_seen_is_read_and_orders_only_those_who_are_not_there() {
+        let read = |x: &str| {
+            let j = format!(r#"{{"response":{{"players":[{{"steamid":"76561198000000002","personaname":"Anna","personastate":0{x}}}]}}}}"#);
+            parse_steam_summaries(&j).unwrap().remove(0).last_seen
+        };
+        assert_eq!(read(r#","lastlogoff":1700000000"#), Some(1_700_000_000));
+        for none in
+            ["", r#","lastlogoff":0"#, r#","lastlogoff":-5"#, r#","lastlogoff":"x""#, r#","lastlogoff":99999999999"#, r#","lastlogoff":18446744073709551615"#]
+        {
+            assert_eq!(read(none), None, "{none}");
+        }
+        let at = |mut x: Friend, t: i64| {
+            x.last_seen = Some(t);
+            x
+        };
+        let all = [
+            f("steam", "1", "Adam", Presence::Offline, None),
+            at(f("steam", "2", "Boris", Presence::Offline, None), 100),
+            at(f("steam", "3", "Clara", Presence::Offline, None), 300),
+            at(f("steam", "4", "Yuri", Presence::Online, None), 5),
+            at(f("steam", "5", "Xenia", Presence::Online, None), 900),
+            at(f("xbox", "x", "Boris", Presence::Offline, None), 400),
+        ];
+        let p = merge(&all, &[], &[]);
+        assert_eq!(p.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Xenia", "Yuri", "Boris", "Clara", "Adam"]);
+        assert_eq!(p.iter().map(|p| p.last_seen).collect::<Vec<_>>(), [None, None, Some(400), Some(300), None], "the latest of two accounts");
     }
 
     #[test]
