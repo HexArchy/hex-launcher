@@ -8,7 +8,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function makeSigninCommands({ emit, NOW }) {
   const D = 86400, offers = mockOffers(), one = offers[0].path;
-  const item = (store, name) => ({ store, name, userId: null });
+  const item = (store, name = null) => ({ store, name, userId: null });
   const link = (id, label, gave, items, more) => ({ id, label, at: NOW - 3 * D, gave, items, leaving: false, ...more });
   const on = ['sgon', 'sgask', 'sgcode', 'sgdone', 'sgbye', 'sgfail'].some(flag);
   const pending = () => ({ code: '7KQ2-9XWM-3TFA', until: NOW + 3 * D });
