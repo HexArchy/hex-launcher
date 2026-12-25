@@ -280,6 +280,16 @@ impl LibrarySource for BattleNetSource {
 
 // ---- product.db (protobuf) ----
 
+/// What the client does with a product.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operation {
+    Update,
+    Backfill,
+    Repair,
+    /// Nothing: whatever is left to load stands still.
+    Idle,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Product {
     pub uid: String,
@@ -289,6 +299,8 @@ pub struct Product {
     pub complete: bool,
     pub total: u64,
     pub remaining: u64,
+    /// `None`: the file does not say, or says something new.
+    pub operation: Option<Operation>,
 }
 
 enum Field<'a> {
@@ -335,12 +347,14 @@ fn sub<'a>(f: &[(u64, Field<'a>)], n: u64) -> Option<&'a [u8]> {
         _ => None,
     })
 }
-fn num(f: &[(u64, Field<'_>)], n: u64) -> u64 {
-    let hit = f.iter().find_map(|(k, v)| match v {
+fn maybe_num(f: &[(u64, Field<'_>)], n: u64) -> Option<u64> {
+    f.iter().find_map(|(k, v)| match v {
         Field::Num(x) if *k == n => Some(*x),
         _ => None,
-    });
-    hit.unwrap_or(0)
+    })
+}
+fn num(f: &[(u64, Field<'_>)], n: u64) -> u64 {
+    maybe_num(f, n).unwrap_or(0)
 }
 
 pub fn parse_product_db(data: &[u8]) -> Option<Vec<Product>> {
@@ -354,6 +368,14 @@ pub fn parse_product_db(data: &[u8]) -> Option<Vec<Product>> {
         let Some(cached) = sub(&p, 4).and_then(fields) else { continue };
         let base = sub(&cached, 1).and_then(fields).unwrap_or_default();
         let up = sub(&cached, 4).and_then(fields).unwrap_or_default();
+        let operation = sub(&p, 5).and_then(fields).and_then(|o| maybe_num(&o, 1)).and_then(|n| match n {
+            0 => Some(Operation::Update),
+            1 => Some(Operation::Backfill),
+            2 => Some(Operation::Repair),
+            // -1
+            u64::MAX => Some(Operation::Idle),
+            _ => None,
+        });
         out.push(Product {
             uid,
             dir,
@@ -362,6 +384,7 @@ pub fn parse_product_db(data: &[u8]) -> Option<Vec<Product>> {
             complete: num(&base, 3) != 0,
             total: num(&up, 4),
             remaining: num(&up, 5),
+            operation,
         });
     }
     Some(out)
@@ -507,6 +530,13 @@ mod tests {
         let v = parse_product_db(&b(1, &p)).unwrap();
         let want = Product { uid: "prometheus".into(), dir: Some("D:/OW".into()), total: 5_000_000_000, remaining: 1_000_000_000, ..Default::default() };
         assert_eq!(v, vec![want]);
+        let with = |field5: &[u8]| parse_product_db(&b(1, &[&p[..], field5].concat())).unwrap()[0].operation;
+        for (n1, want) in
+            [(0, Some(Operation::Update)), (1, Some(Operation::Backfill)), (2, Some(Operation::Repair)), (u64::MAX, Some(Operation::Idle)), (9, None)]
+        {
+            assert_eq!(with(&b(5, &n(1, n1))), want, "{n1}");
+        }
+        assert_eq!((with(&b(5, &n(2, 1))), with(&b(5, b"\xff"))), (None, None));
         assert!(parse_product_db(b"\x0a\xff\xff").is_none());
         assert!(parse_product_db(b"").unwrap().is_empty());
     }
