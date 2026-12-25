@@ -1198,7 +1198,6 @@ export const texts = {
   'tro.noAccount': '트로피는 Steam에서 가져옵니다',
   'tro.noAccountHint': '이 컴퓨터에서 Steam을 열거나 설정에서 로그인하세요',
   'tro.openAccounts': 'Steam 설정',
-  'gtro.title': '트로피 · {g}',
   'gtro.all': '전체',
   'gtro.earned': '획득함',
   'gtro.locked': '획득하지 않음',

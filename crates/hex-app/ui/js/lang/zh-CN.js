@@ -1198,7 +1198,6 @@ export const texts = {
   'tro.noAccount': '奖杯来自 Steam',
   'tro.noAccountHint': '请在这台电脑上打开 Steam，或在设置中登录',
   'tro.openAccounts': 'Steam 设置',
-  'gtro.title': '奖杯 · {g}',
   'gtro.all': '全部',
   'gtro.earned': '已获得',
   'gtro.locked': '未获得',

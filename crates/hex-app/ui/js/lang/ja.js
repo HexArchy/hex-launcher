@@ -1198,7 +1198,6 @@ export const texts = {
   'tro.noAccount': 'トロフィーはSteamから取得します',
   'tro.noAccountHint': 'このコンピューターでSteamを開くか、設定でサインインしてください',
   'tro.openAccounts': 'Steamの設定',
-  'gtro.title': 'トロフィー · {g}',
   'gtro.all': 'すべて',
   'gtro.earned': '獲得済み',
   'gtro.locked': '未獲得',

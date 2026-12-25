@@ -1197,7 +1197,6 @@ export const texts = {
   'tro.noAccount': 'Kupalar Steam\'den gelir',
   'tro.noAccountHint': 'Bu bilgisayarda Steam\'i aç veya ayarlardan Steam\'e giriş yap',
   'tro.openAccounts': 'Steam ayarları',
-  'gtro.title': 'Kupalar · {g}',
   'gtro.all': 'Tümü',
   'gtro.earned': 'Kazanılan',
   'gtro.locked': 'Kazanılmayan',

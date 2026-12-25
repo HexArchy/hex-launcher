@@ -318,7 +318,7 @@ export function mountPage(root) {
     colTime.firstChild.textContent = pt.label;
     v.time.textContent = pt.text;
     colTime.hidden = !pt.text;
-    v.last.textContent = fmtLast(g);
+    v.last.textContent = state.running[g.id] === 'running' ? t('dl.now') : fmtLast(g);
     colLast.hidden = !v.last.textContent;
     fillSize(g);
     colFrom.firstChild.textContent = t(g.system ? 'emu.system' : 'info.launcher');

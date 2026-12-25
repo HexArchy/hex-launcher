@@ -1195,7 +1195,6 @@ ui:tro.noneHint da6596
 ui:tro.noAccount f68b8b
 ui:tro.noAccountHint 0b095c
 ui:tro.openAccounts d76552
-ui:gtro.title 841d6f
 ui:gtro.all a52ace
 ui:gtro.earned 63e397
 ui:gtro.locked 83a83e

@@ -1197,7 +1197,6 @@ export const texts = {
   'tro.noAccount': 'Трофеї беруться зі Steam',
   'tro.noAccountHint': 'Відкрийте Steam на цьому комп\'ютері або ввійдіть у нього в налаштуваннях',
   'tro.openAccounts': 'Налаштування Steam',
-  'gtro.title': 'Трофеї · {g}',
   'gtro.all': 'Усі',
   'gtro.earned': 'Отримані',
   'gtro.locked': 'Не отримані',

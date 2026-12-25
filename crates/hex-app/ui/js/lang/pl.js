@@ -1197,7 +1197,6 @@ export const texts = {
   'tro.noAccount': 'Trofea pochodzą ze Steam',
   'tro.noAccountHint': 'Otwórz Steam na tym komputerze albo zaloguj się do niego w ustawieniach',
   'tro.openAccounts': 'Ustawienia Steam',
-  'gtro.title': 'Trofea · {g}',
   'gtro.all': 'Wszystkie',
   'gtro.earned': 'Zdobyte',
   'gtro.locked': 'Niezdobyte',
