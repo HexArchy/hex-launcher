@@ -67,6 +67,7 @@ pub const CHILD: &[(&str, Arg)] = &[
     ("game_end_now", Arg::Game),
     ("launch_give_up", Arg::Game),
     ("play_direct", Arg::Game),
+    ("xbox_trouble", Arg::Game),
     ("third_party_groups", Arg::Free),
     ("third_party_play", Arg::Group),
     // without the licence of an itch.io game it cannot start
@@ -263,6 +264,7 @@ mod tests {
         "sign_out",
         "sync_account",
         "open_store_download",
+        "open_gaming_services",
         "launcher_setup_info",
         "launcher_setup_view",
         "launcher_setup_start",

@@ -100,6 +100,8 @@ mod webview_rt;
 mod wikiinfo;
 mod winstate;
 mod workers;
+mod xboxhelp;
+mod xboxinstall;
 mod yearreview;
 
 use state::AppState;
@@ -631,6 +633,8 @@ fn main() {
             commands::library_heard,
             commands::play,
             gogstart::play_direct,
+            xboxhelp::xbox_trouble,
+            xboxhelp::open_gaming_services,
             commands::install,
             commands::open_launcher,
             commands::open_folder,
