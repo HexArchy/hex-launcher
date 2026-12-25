@@ -2097,7 +2097,7 @@ export const texts = {
   'pr.h.signIn': 'Melde dich in dem Fenster an. Passwort und Code sieht nur {app}.',
   'pr.h.admin': 'Nur du entscheidest. Siehst du das Fenster nicht, blinkt es unter den offenen Programmen.',
   'pr.h.silent': 'Öffne {app} und schau nach, ob du dort etwas auswählen musst.',
-  'pr.pad': 'Dieses Fenster braucht Maus oder Tastatur: Ein Controller funktioniert darin nicht.',
+  'pr.pad': 'Das Fenster braucht Maus oder Tastatur: Ein Controller funktioniert darin nicht.',
   'pr.show': 'Fenster zeigen',
   'pr.open': '{app} öffnen',
   'pr.stop': 'Nicht mehr warten',
