@@ -577,6 +577,10 @@ const THROUGH_START: Duration = Duration::from_secs(20);
 pub struct Matcher {
     /// Windows: lowercase, backslash-separated. Unix: as the kernel reports it (case-sensitive, `/`). No trailing separator.
     dir: Option<String>,
+    /// Off Windows: `dir` as a Windows program in a bottle or in Proton is told where it lies ([`windows_forms`]).
+    win: Vec<String>,
+    /// Off Windows: `dir` is a whole bottle, so any program of its drive C that is not Windows' own.
+    prefix: Option<PathBuf>,
     /// Lowercase file name or relative path, with the separator of this OS.
     hint: Option<String>,
     /// May the whole folder be used to pick processes to close? False for a drive root, a shallow or shared folder
@@ -756,6 +760,25 @@ fn hint_matches(img: &str, hint: &str) -> bool {
     }
 }
 
+/// How a program running under Wine may be named in the list of programs: `dir` in Windows' words, lowercase, with `/`. Drive C of a bottle
+/// is its `drive_c`; Proton gives a game the Steam library (or what is in its `steamapps`) as drive S.
+fn windows_forms(dir: &str) -> Vec<String> {
+    let low = dir.replace('\\', "/").to_lowercase();
+    let parts: Vec<&str> = low.split('/').filter(|s| !s.is_empty()).collect();
+    let after = |name: &str| parts.iter().rposition(|p| *p == name).map(|i| parts[i + 1..].join("/")).filter(|rest| !rest.is_empty());
+    let mut out: Vec<String> = after("drive_c").map(|rest| format!("c:/{rest}")).into_iter().collect();
+    if let Some(rest) = after("steamapps") {
+        out.extend([format!("s:/steamapps/{rest}"), format!("s:/{rest}")]);
+    }
+    out
+}
+
+/// A Windows path (`C:\Games\x.exe`) with `/`, its case kept.
+fn windows_path(img: &str) -> Option<String> {
+    let drive = img.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) && img[1..].starts_with(":\\");
+    drive.then(|| img.replace('\\', "/"))
+}
+
 /// `img` lies inside `dir` (a whole path component, so `/g/Foobar` is not in `/g/Foo`).
 fn inside(img: &str, dir: &str) -> bool {
     img.starts_with(dir) && img[dir.len()..].starts_with(SEP)
@@ -765,7 +788,9 @@ impl Matcher {
     pub fn new(dir: Option<&Path>, hint: Option<&str>) -> Matcher {
         let real = dir.map(hex_platform::gamefiles::process_path);
         let dir = real.as_deref();
-        Matcher {
+        let m = Matcher {
+            win: Vec::new(),
+            prefix: None,
             dir: dir.map(|d| norm_path(&d.to_string_lossy())).filter(|d| !d.is_empty()),
             hint: hint.map(norm_hint).filter(|h| !h.is_empty()),
             dir_trusted: dir.is_some_and(|d| !is_shared_dir(&norm_path(&d.to_string_lossy()))),
@@ -777,7 +802,39 @@ impl Matcher {
             java: None,
             one_java: Arc::default(),
             wary: None,
+        };
+        match dir {
+            Some(d) if hex_platform::Os::current() != hex_platform::Os::Windows => m.under_wine(d),
+            _ => m,
         }
+    }
+
+    fn under_wine(mut self, dir: &Path) -> Matcher {
+        self.win = windows_forms(&dir.to_string_lossy());
+        self.prefix = dir.join("drive_c").is_dir().then(|| dir.to_path_buf());
+        self
+    }
+
+    /// The program's path in the form the hints have, when it lies in the game's folder.
+    fn in_dir(&self, img: &Path) -> Option<String> {
+        let raw = img.to_string_lossy();
+        let img = norm_path(&raw);
+        if inside(&img, self.dir.as_deref()?) {
+            return Some(img);
+        }
+        if self.win.is_empty() && self.prefix.is_none() {
+            return None;
+        }
+        let path = windows_path(&raw)?;
+        let low = path.to_lowercase();
+        let named = self.win.iter().any(|d| low.strip_prefix(d.as_str()).is_some_and(|rest| rest.starts_with('/')));
+        // every bottle has a drive C, so the file has to be in this one
+        let in_bottle = |p: &Path| {
+            let rest = low.strip_prefix("c:/").filter(|r| !r.starts_with("windows/"));
+            let own = !crate::quit::is_side_process(low.rsplit('/').next().unwrap_or_default());
+            rest.is_some() && own && p.join("drive_c").join(&path[3..]).is_file()
+        };
+        (named || self.prefix.as_deref().is_some_and(in_bottle)).then(|| low.replace('/', std::path::MAIN_SEPARATOR_STR))
     }
 
     /// A Java that runs before the launch (`procs`) is something else, unless the launcher itself is written in it.
@@ -856,8 +913,7 @@ impl Matcher {
     /// The image lies in the game's folder, or in that of its copy in another store.
     fn in_folder(&self, p: &ProcInfo) -> bool {
         let Some(img) = &p.image else { return false };
-        let img = norm_path(&img.to_string_lossy());
-        self.dir.iter().chain(&self.also).any(|d| inside(&img, d))
+        self.in_dir(img).is_some() || self.in_others(p)
     }
 
     fn in_others(&self, p: &ProcInfo) -> bool {
@@ -873,6 +929,10 @@ impl Matcher {
         if game.source == hex_core::Source::Xbox {
             let package = package_of(cmd).or_else(|| package_of_family(game.native_id()));
             return Matcher { package, ..Matcher::new(game.install_dir.as_deref(), game.exe_hint.as_deref()) };
+        }
+        // started by CrossOver's or Whisky's own program, which lies among all others (`/usr/bin`): its folder says nothing about the game
+        if game.source == hex_core::Source::Crossover && game.install_dir.is_none() {
+            return Matcher::new(None, None);
         }
         if let (hex_core::Source::Epic | hex_core::Source::Gog, Some(d)) = (game.source, game.install_dir.as_deref()) {
             return Matcher::store_dir(d, game.exe_hint.as_deref());
@@ -933,11 +993,7 @@ impl Matcher {
         if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.in_java(p) {
             return true;
         }
-        let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
-        let img = norm_path(&img.to_string_lossy());
-        if !inside(&img, dir) {
-            return false;
-        }
+        let Some(img) = p.image.as_deref().and_then(|i| self.in_dir(i)) else { return false };
         if self.dir_trusted {
             return true;
         }
@@ -959,11 +1015,7 @@ impl Matcher {
         if self.in_package(p) || self.in_others(p) || self.in_names(p) || self.java == Some(true) && self.in_java(p) {
             return true;
         }
-        let (Some(dir), Some(img)) = (&self.dir, &p.image) else { return false };
-        let img = norm_path(&img.to_string_lossy());
-        if !inside(&img, dir) {
-            return false;
-        }
+        let Some(img) = p.image.as_deref().and_then(|i| self.in_dir(i)) else { return false };
         match &self.hint {
             None => true,
             Some(h) => hint_matches(&img, h),
@@ -1379,6 +1431,69 @@ mod tests {
         assert!(m.matches(&proc(1, p("C:\\Games\\Foo\\x64\\GAME.exe"))));
         assert!(!m.matches(&proc(1, p("C:\\Games\\Foo\\x64\\game.exe.bak"))));
         assert!(!Matcher::new(None, Some("game.exe")).can_track());
+    }
+
+    #[test]
+    fn a_folder_in_the_words_of_a_windows_program() {
+        for (dir, forms) in [
+            ("/Users/x/Library/Application Support/CrossOver/Bottles/One/drive_c/GOG Games/Hades/", vec!["c:/gog games/hades"]),
+            ("/home/x/Games/hades/drive_c/Program Files/Hades", vec!["c:/program files/hades"]),
+            ("/home/x/.local/share/Steam/steamapps/common/Hades", vec!["s:/steamapps/common/hades", "s:/common/hades"]),
+            ("/home/x/Games/Hades", vec![]),
+            ("/home/x/Games/hades/drive_c", vec![]),
+        ] {
+            assert_eq!(windows_forms(dir), forms, "{dir}");
+        }
+    }
+
+    #[test]
+    fn a_game_in_a_bottle_is_known_by_its_windows_path() {
+        let win = |path: &str| proc(1, path);
+        let dir = Path::new("/home/x/bottle/drive_c/Games/Hades");
+        let m = Matcher::new(Some(dir), None).under_wine(dir);
+        for (path, yes) in [
+            ("C:\\Games\\Hades\\x64\\Hades.exe", true),
+            ("c:\\games\\hades\\Hades.exe", true),
+            ("C:\\windows\\system32\\services.exe", false),
+            ("C:\\Program Files (x86)\\Steam\\steam.exe", false),
+            ("C:\\Games\\Hades II\\Hades2.exe", false),
+            ("D:\\Games\\Hades\\Hades.exe", false),
+            ("Hades.exe", false),
+            ("", false),
+            ("\u{416}:\\Games\\Hades\\Hades.exe", false),
+        ] {
+            assert_eq!((m.matches(&win(path)), m.matches_dir(&win(path)), m.in_folder(&win(path))), (yes, yes, yes), "{path}");
+        }
+        let hinted = Matcher::new(Some(dir), Some("x64\\Hades.exe")).under_wine(dir);
+        assert!(hinted.matches(&win("C:\\Games\\Hades\\x64\\Hades.exe")) && !hinted.matches(&win("C:\\Games\\Hades\\Tool.exe")));
+    }
+
+    #[test]
+    fn a_whole_bottle_stands_for_the_files_that_are_in_it() {
+        let bottle = std::env::temp_dir().join(format!("hex-bottle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&bottle);
+        for f in ["Games/Hades/Hades.exe", "Program Files (x86)/Steam/steam.exe", "windows/system32/services.exe"] {
+            let f = bottle.join("drive_c").join(f);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "").unwrap();
+        }
+        let m = Matcher::new(Some(&bottle), None).under_wine(&bottle);
+        for (path, yes) in [
+            ("C:\\Games\\Hades\\Hades.exe", true),
+            ("C:\\Games\\Other\\Other.exe", false),
+            ("C:\\windows\\system32\\services.exe", false),
+            ("C:\\Program Files (x86)\\Steam\\steam.exe", false),
+        ] {
+            assert_eq!((m.matches(&proc(1, path)), m.matches_dir(&proc(1, path))), (yes, yes), "{path}");
+        }
+        let _ = std::fs::remove_dir_all(&bottle);
+    }
+
+    #[test]
+    fn a_bottle_game_without_a_folder_is_not_every_program_beside_its_starter() {
+        let g = Game::merge(ScannedGame::new(Source::Crossover, "whisky/one", "Hades", true), &UserState::default());
+        let m = Matcher::for_game(&g, &exe_cmd("/usr/bin/open"));
+        assert!(!m.can_track() && !m.matches(&proc(7, "/usr/bin/ssh-agent")) && !m.matches_dir(&proc(7, "/usr/bin/open")));
     }
 
     fn exe_cmd(exe: &str) -> LaunchCmd {
