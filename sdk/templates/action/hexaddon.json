@@ -1,0 +1,15 @@
+{
+  "$schema": "./hexaddon.schema.json",
+  "id": "dev.example.my-addon",
+  "name": "My add-on",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "author": "Your name",
+  "description": "Looks a game up on the web, and picks one for tonight",
+  "entry": "main.js",
+  "permissions": ["game.actions", "commands", "games.read"],
+  "contributes": {
+    "gameActions": [{ "id": "wiki", "title": "Look it up" }],
+    "commands": [{ "id": "pick", "title": "Pick a game for me" }]
+  }
+}

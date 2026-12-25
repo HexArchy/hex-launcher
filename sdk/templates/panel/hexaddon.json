@@ -1,0 +1,14 @@
+{
+  "$schema": "./hexaddon.schema.json",
+  "id": "dev.example.my-addon",
+  "name": "My add-on",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "author": "Your name",
+  "description": "A note about each game",
+  "entry": "main.js",
+  "permissions": ["game.panels", "games.read", "storage"],
+  "contributes": {
+    "gamePanels": [{ "id": "progress", "title": "My progress" }]
+  }
+}

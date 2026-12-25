@@ -91,27 +91,27 @@ pub struct Checked {
 /// Validates the url of one fetch against the granted `net:` rules. Returns the normalised url and its host.
 pub fn check_url(raw: &str, rules: &[String]) -> Result<Checked, String> {
     if raw.len() > MAX_URL || raw.chars().any(|c| c.is_control() || c == ' ') {
-        return Err("bad url".into());
+        return Err(format!("the url has spaces, control characters, or more than {MAX_URL} characters: put values into it with encodeURIComponent"));
     }
-    let u = Url::parse(raw).map_err(|_| "bad url".to_string())?;
+    let u = Url::parse(raw).map_err(|_| "this is not a url: write the whole address, https://...".to_string())?;
     if u.scheme() != "https" {
-        return Err("only https".into());
+        return Err("only https: the url has to start with https://".into());
     }
     if !u.username().is_empty() || u.password().is_some() {
-        return Err("no credentials in the url".into());
+        return Err("no login in the url: send it as the header Authorization".into());
     }
     if u.port().is_some_and(|p| p != 443) {
         return Err("only port 443".into());
     }
     let host = match u.host() {
         Some(Host::Domain(d)) => d.to_ascii_lowercase(),
-        _ => return Err("host must be a name".into()),
+        _ => return Err("the host must be a name, not an address".into()),
     };
     if host.ends_with('.') || !valid_host_rule(&host) {
-        return Err("host not allowed".into());
+        return Err(format!("{host} is a local name, and add-ons do not reach the user's own network"));
     }
     if !rules.iter().any(|r| host_matches(r, &host)) {
-        return Err("host not declared".into());
+        return Err(format!("{host} is not declared or not allowed by the user: add \"net:{host}\" to \"permissions\" of hexaddon.json"));
     }
     Ok(Checked { url: u.to_string(), host })
 }
