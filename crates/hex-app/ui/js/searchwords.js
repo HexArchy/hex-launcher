@@ -40,7 +40,6 @@ export const WORDS = {
   'ran.row': 'низкий low фпс fps кадры кадров статтеры рывки фризы лаги тормозит дёргается плавность производительность статистика frames stutter lag smooth performance statistics fps_counter',
   'set.d.outside': 'замечать слежение notice outside track count time',
   // friends
-  'soc.set': '=приглашения =invitations пригласить позвать совместная вместе сессия карточка invite together session card',
   'wz.f.master': 'список онлайн друг list online friend',
   'soc.set': 'share позвать пригласить карточка присоединиться invite card join',
   // look

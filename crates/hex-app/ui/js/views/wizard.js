@@ -44,7 +44,7 @@ export function mountWizard(root) {
   let prepStarted = false;
   let aiNote = null;                             // 'cancelled' after the user stopped a download
   const draft = { language: null, disabled: new Set(), downloadArt: true, ai: false, fullscreen: false, autostart: false };
-  const fd = { init: false, enabled: true, off: new Set(), seen: false };   // the friends step: applied in commit() only when the step was visited
+  const fd = { init: false, enabled: true, off: new Set(), seen: false, before: null };   // `before`: were friends on when the setup was opened. The friends step: applied in commit() only when the step was visited
   let bySofa = false, sofaFull = true;           // a first start done with a gamepad ends with one switch: full screen
   let lastSig = '';
 
@@ -374,7 +374,7 @@ export function mountWizard(root) {
   }
 
   async function commit() {
-    const c = comp(), first = !isOnboarded();
+    const c = comp();
     const patchObj = mode === 'more' ? {} : {   // two pages about accounts and friends change nothing else
       setupDone: true, downloadArt: draft.downloadArt, autostart: draft.autostart,
       disabledSources: [...draft.disabled], aiUpscale: !!(draft.ai && c && c.state === 'ready'),
@@ -389,8 +389,9 @@ export function mountWizard(root) {
       const any = !!cfg && cfg.platforms.some((p) => p.connected), on = fd.enabled && any;
       for (const p of cfg ? cfg.platforms : []) if (p.connected && p.on === fd.off.has(p.platform)) await setFriendsCfg({ platform: p.platform, on: !fd.off.has(p.platform) });
       // switching off deletes the friends: never only because no account answers now (an expired sign-in) or the answer is not here yet
-      // the first setup: a sign-in on the step before may have switched them on already, the page with the text is agreed to all the same
-      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on || (first && on && !cfg.social))) await switchFriends(on);
+      // a sign-in on this very page switched them on: its text about invitations is agreed to all the same. Who had them on before is asked by the
+      // first invitation (an older Hex had a "no" to them)
+      if ((any || !fd.enabled) && (!cfg || cfg.enabled !== on || (on && !cfg.social && fd.before === false))) await switchFriends(on);
     }
     if (patchObj.autostart && !state.settings.autostart) toast(t('toast.autostartFail'));
     if (draft.winPicked && draft.fullscreen !== state.fullscreen) toggleFullscreen(draft.fullscreen);
@@ -500,13 +501,13 @@ export function mountWizard(root) {
     pn = { phase: 'idle', n: 0 }; prepStarted = false; aiNote = null; det = null; detBusy = false; hereSig = ''; bySofa = false; sofaFull = true;
     mode = state.wizardMore ? 'more' : isOnboarded() || (state.wizardStart && !['launchers', 'prepare'].includes(state.wizardStart)) ? 'all' : 'first'; state.wizardMore = false;
     playnite = null; rebuildOrder(); step = order[0]; fr = fc = 0; seen.clear();
-    fd.init = false; fd.seen = false; fd.off = new Set();
+    fd.before = null; fd.init = false; fd.seen = false; fd.off = new Set();
     const first = state.wizardStart;
     if (state.wizardStart && order.includes(state.wizardStart)) step = state.wizardStart;
     state.wizardStart = null;
     set({ prepare: null });
     bring.find().then(() => { if (first === 'bring' && bring.shown()) go('bring'); });
-    loadAccounts(); loadFriendsCfg();
+    loadAccounts(); loadFriendsCfg().then(() => { fd.before = state.friendsCfg ? state.friendsCfg.enabled : null; });
     loadComponents().then(() => { const c = comp(); if (c && (c.state === 'downloading' || (c.state === 'ready' && !isOnboarded()))) draft.ai = true; if (step === 'quality') render(false); });
     api.detectPlaynite()
       .then((p) => { playnite = p && p.found ? p : { found: false }; rebuildOrder(); if (state.overlay === 'wizard') render(false); })

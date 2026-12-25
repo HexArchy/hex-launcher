@@ -1161,6 +1161,6 @@ mod tests {
         assert!(!c.switch(true, false) && c.social.on, "on already");
         assert!(!c.switch(false, true) && !c.enabled && !c.social.on);
         assert!(c.switch(true, false) && c.enabled && !c.social.on, "a sign-in is no consent");
-        assert!(!c.switch(true, true) && c.social.on, "friends that came on by a sign-in, then the switch of the setup");
+        assert!(!c.switch(true, true) && c.social.on, "friends that came on by a sign-in, then the page of the setup");
     }
 }
