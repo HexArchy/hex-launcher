@@ -175,7 +175,7 @@ A short wizard opens on the first run on every system. Every step can be skipped
 > System Settings > **Privacy & Security**, scroll down to Security and click **Open Anyway**. The button is there for about an hour. Apple also warns that such an app
 > can be harmful, so compare the file with `SHA256SUMS.txt` from the release first: `shasum -a 256 HexLauncher-*.dmg`.
 
-**Windows games on a Mac.** Install [CrossOver](https://www.codeweavers.com/crossover) or [Whisky](https://getwhisky.app), put a game (or Steam for Windows) into a bottle, and Hex Launcher shows it in the library with one-click start.
+**Windows games on a Mac.** Install [CrossOver](https://www.codeweavers.com/crossover), put a game (or Steam for Windows) into a bottle, and Hex Launcher shows it in the library with one-click start. Bottles of Whisky, which is no longer developed, show up too.
 Each game also gets an **"On Mac"** label: *native*, *via CrossOver*, *with issues* or *won't run*, from Steam and ProtonDB data. With CrossOver installed, Home also lists the Windows games that run well in it.
 Home on a Mac shows the games that can run there; the rest stay in the Library.
 

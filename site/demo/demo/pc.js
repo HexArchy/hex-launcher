@@ -27,6 +27,9 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     saves_pick_folder: async () => { say('files'); return false; },
   };
 
+  // ---- the temporary files of the launcher, on the page Disk space
+  const temp = { storeBytes: 38 << 20, artBytes: 412 << 20 };
+
   // ---- gallery: the demo games' own screenshots, dated by the demo's play log
   const favs = new Set();
   const shots = () => {
@@ -74,17 +77,21 @@ export function makePc({ find, emit, NOW, ru, abs, playables, log, setHero }) {
     folder_list: async () => [],
     folder_scan_state: async () => ({ phase: 'idle', root: '', done: 0, total: 0, rows: [], skipped: {}, capped: null, error: null, added: 0 }),
     folder_scan_cancel: async () => {},
+    cache_info: async () => ({ ...temp }),
+    clear_cache: async ({ kind }) => { temp[kind === 'store' ? 'storeBytes' : 'artBytes'] = 0; return { ...temp }; },
+    bluetooth_open: async () => { say('bluetooth'); },
     screen_reader: async () => false, speak_aloud: async () => false,
     platform_capabilities: async () => ({
       os: OS, capabilities: [],
-      features: { display: OS !== 'macos', frames: false, haptics: false, notifications: false, tray: false, streaming: false, phone: true, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false },
+      features: { display: OS !== 'macos', frames: false, haptics: false, notifications: false, tray: false, streaming: false, phone: true, mcp: false, playnite: false, webviewRepair: false, windowsGames: OS === 'windows', accounts: false, steamSwitch: false, trophies: false, padWatch: false, bluetooth: true, dialogs: true, windowed: true, shortcuts: false },
     }),
   };
 }
 
 /** Rows of Settings and "Manage game" that need the installed launcher. A section title left without rows goes with them. */
-const GONE = new Set(['add', 'friends', 'ach', 'steam-key', 'nav-friends', 'nav-friends-list', 'nav-addons', 'nav-trophies', 'nav-backups', 'nav-start', 'notices', 'updates', 'bug', 'master', 'social', 'art', 'outside', 'nav-setup', 'nav-devices', 'start', 'update', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'bigpad', 'steam', 'ai', 'comp', 'verify', 'app', 'exe', 'fire']);
+const GONE = new Set(['add', 'friends', 'part-net-friends', 'ach', 'steam-key', 'nav-addons', 'nav-backups', 'nav-start', 'notices', 'updates', 'bug', 'master', 'social', 'art', 'outside', 'nav-stream', 'nav-sync', 'nav-signins', 'start', 'update', 'quit', 'report', 'autostart', 'tray', 'mini', 'big', 'steam', 'ai', 'comp', 'verify', 'app', 'exe', 'fire']);
 const GONE_CUSTOM = new Set(['disp', 'cfile', 'set', 'cremove', 'args', 'folder', 'reset', 'saves']);   // of a game that plays in the page
+export const GONE_KEYS = [...GONE, ...GONE_CUSTOM];   // for tools/site/check-demo.mjs
 export function visibleRows(rows) {
   const custom = rows.some((r) => r.key === 'cfile' || r.key === 'set');
   const left = rows.filter((r) => !GONE.has(r.key) && !/^(vp-|vib-|h-vib|test$|light$|sandbox$)/.test(r.key) && !(custom && GONE_CUSTOM.has(r.key)) && !(r.key === 'auto' && rows.some((x) => x.key === 'fs')));
