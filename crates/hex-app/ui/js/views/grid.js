@@ -45,7 +45,7 @@ export function cellFor(game, { showSource = false, sourceFor = null } = {}) {
   return h('button', { class: 'lcell' + (isReady(game) ? '' : ' ni') + (twin ? ' twin' : ''), type: 'button', tabindex: '-1', role: 'option', dataset: { id: game.id }, 'aria-label': game.title,
     'aria-description': [game.addon ? '' : sourceName(game.source), isAway(game) ? t('emu.away') : game.installed ? '' : t('a11y.notInstalled')].filter(Boolean).join(', ') || null },
     face, h('span', { class: 'lname' },
-      showSource || twin ? launcherMark(game.addon ? 'addon' : game.source, 'src') : null,   // where it is from: the library, and search results with the same title
+      (showSource || twin) && (game.addon || game.source !== 'custom') ? launcherMark(game.addon ? 'addon' : game.source, 'src') : null,   // where it is from: the library, and search results with the same title. A game added by hand is from nowhere
       h('span', { class: 'ltext' }, game.title)));
 }
 

@@ -3,4 +3,4 @@ import { state, shown, cmpRecent } from './state.js';
 import { searchTitles, warmTitles } from './searchindex.js';
 
 export const warmSearch = () => warmTitles(state.games);
-export const searchGames = (query) => searchTitles(query, state.games.filter(shown), cmpRecent);
+export const searchGames = (query, sureOnly) => searchTitles(query, state.games.filter(shown), cmpRecent, sureOnly);

@@ -129,9 +129,9 @@ function applyFilter(q) {
   if (f.goodFor) loadGoodFor();
 }
 
-/** The one sheet of the library: the order, then the filters. Applies when it closes. */
-export function openLibraryFilters() {
-  wide = false;
+/** The one sheet of the library: the order, then the filters. Applies when it closes. `all`: also the rare ones, for who came from the search looking for one. */
+export function openLibraryFilters(all = false) {
+  wide = all;
   sheet = spec;
   loadGoodFor(true);
   loadGenres({ warm: true });
