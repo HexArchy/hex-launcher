@@ -41,7 +41,7 @@ Modules:
 ### Ownership, regions, rules (implemented in `offers.rs` / `service.rs`)
 - `ShopSettings` (region, currency shown, which price sources are on, risky sellers hidden by default, system notices off by default) is stored in `wishlist.json`, not in the global `Settings`. Region -> Steam `cc` lowercased, Epic `country`, GOG `countryCode`. What an answer costs is in the currency the answer names; it is converted with the CBR rate when it is shown in another one (then `approx=true`).
 - Item key: `StoreKey = "steam:<appid>"` for Steam-known games; `"epic:<offerId>"` for Epic free games; `"gog:<slug>"`. Wishlist is keyed by `steam:<appid>` only (v1); other stores' items are added through search results that carry a steam appid, or Epic free items show only in "Free".
-- Buyable-by-region: Steam price in the user's `cc` is `buyable=true`. Steam prices in other regions are `buyable=false` (reference only) and are never `best`, never in deals. GOG price returned for the user's countryCode is buyable. Plati offer is buyable only if `type in {key,gift}` and the offer's activation regions contain the user's region, or are `GLOBAL`/`РФ+СНГ` aliases covering it (RU -> `RU|CIS|СНГ|РФ|Россия|Global|Worldwide`). If regions cannot be parsed: `regions=[]`, `buyable=false`, shown with "region not stated" and excluded from `best`.
+- Buyable-by-region: Steam price in the user's `cc` is `buyable=true`. No other region is asked. GOG price returned for the user's countryCode is buyable. Plati offer is buyable only if `type in {key,gift}` and the offer's activation regions contain the user's region, or are `GLOBAL`/`РФ+СНГ` aliases covering it (RU -> `RU|CIS|СНГ|РФ|Россия|Global|Worldwide`). If regions cannot be parsed: `regions=[]`, `buyable=false`, shown with "region not stated" and excluded from `best`.
 - Ownership: `shop.rs` builds the owned set from the bought copies in the library (a game the Steam family lends is not owned): ids `steam:<appid>` match `steam:<appid>` directly; for others `normalize_title(g.title) == normalize_title(item.title)`. Result `Ownership { owned: bool, gameId: Option<String>, installed: bool }`. An owned game is not offered for purchase anywhere (no best price; the page has no prices).
 - Currency: `Price { money, rub: Option<i64>, approx: bool, fetchedAt, stale }` — `rub` for non-RUB sources via CBR rate; `approx=true` then; `Rates.date` is returned in `StoreHome.ratesDate` and shown "≈, CBR rate of …". A `stale` price is grey and says "updated … ago" (from `fetchedAt`).
 - Price book (`pricebook.rs`, `<data>/shop/prices.json`): every Steam price Hex looked up, per region and game, as `[since, price, price before the discount]`. At most 1000 games (the longest unseen go first, wishlist games last) and 40 changes each (the lowest is never dropped), 400 days; another currency starts the track again; the first start takes over the wishlist histories. `low`, `verdict`, `history` and `inflated` on tiles and pages come from it. `low` (the lowest of the last 365 days) is null until a second price was seen. `verdict` is `unknown` until there are 2 points and the first is 14 days old; then `atLow` when `current <= low`, `goodPrice` when `current <= low * 1.05`.
@@ -82,18 +82,15 @@ type FreeGame = { key: string; title: string; image: string|null; endsAt: number
                   mystery: boolean /* Epic has not named it yet */ };
 type Deal = { item: StoreItem; discountPercent: number; endsAt: number|null; source: 'steamSpecial'|'wishlist'|'pick';
               realDiscount: number; score: number|null; reason: 'target'|'wishlist'|'low'|'taste'|'rating'|null };
-type StoreHome = { region: string; ratesDate: string|null; hero: Hero|null; badge: boolean;
+type StoreHome = { region: string; ratesDate: string|null; badge: boolean;
                    wishlist: WishItem[]; free: FreeGame[]; deals: Deal[]; steamSignedIn: boolean; updatedAt: number; offline: boolean; failed: Array<'steam'|'epic'> };
-// `hero` is still sent, the UI has no banner for it
-type Hero = { kind: 'wishFree'|'targetHit'|'wishlistDrop'|'yearLow'|'freeGame'; item: StoreItem|null; free: FreeGame|null; text: string /* i18n key + params resolved in UI */ };
 type StorePage = { key: string; title: string; image: string|null; hero: string|null; description: string|null;
                    ownership: Ownership; inWishlist: boolean; ignored: boolean; info: GameInfo|null; target: Money|null;
-                   best: Offer|null;                    // block 2: best buyable offer for the region (never regional/reference)
+                   best: Offer|null;                    // block 2: best buyable offer for the region
                    steam: Offer|null; low: Money|null; lowAt: number|null; verdict: Verdict; inflated: boolean;   // block 3
                    history: Array<{ at: number; minor: number }>; historySeenAt: number; historyCurrency: string|null;   // chart on the second screen
                    plati: { offers: Offer[]; hiddenCount: number; note: 'noData'|'ok'|'unavailable'|'off' };  // block 4 ('off': plati.ru switched off, no block)
                    official: Array<{ store: 'gog'|'epic'|'ea'|'ubisoft'|'xbox'; offer: Offer|null; note: 'noData'|null }>;  // a switched-off source has no row
-                   regions: Array<{ region: string; price: Price }>;    // reference only, not on the page now; filled when `cached` is absent, else ask `shop_page_regions`
                    ratesDate: string|null; settings: ShopSettings;
                    pending: Array<'steam'|'gog'|'epic'|'plati'> /* shops that have not answered yet */ };
 type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: boolean; gogCatalog: boolean; epicCatalog: boolean;
@@ -102,7 +99,7 @@ type ShopSettings = { region: string; hideRiskySellers: boolean; notifyToast: bo
                       active: { steam: boolean; gog: boolean; epic: boolean; plati: boolean } /* in effect now; filled by the backend, ignored on save */ };
 // Price sources by region (hand choices win): Steam and GOG on everywhere; plati.ru on only in the CIS (RU KZ BY AM AZ KG MD TJ TM UZ);
 // Epic on everywhere except RU and BY. A source that is off sends no price request: GOG / Epic / plati.ru: no price or cover look-up, and switched off by hand no catalogue row either (the rows are their own opt-in, so an Epic row picked in RU stays; Epic free games
-// are a separate feature and stay); Steam: only the game page's Steam price and reference regions are skipped (catalogue, search,
+// are a separate feature and stay); Steam: only the game page's Steam price is skipped (catalogue, search,
 // wishlist prices, deals and game facts are built on Steam and stay). Epic's price is found by
 // title through the unofficial store graphql (exact normalised title, cached 6 h, quietly "noData" on failure).
 // First start: the region is the system's country (Windows location / locale, macOS AppleLocale, LC_ALL / LANG), else US.
@@ -123,7 +120,7 @@ All commands `async fn x(app: AppHandle, ...) -> Result<T, String>`, work inside
 |---|---|---|
 | `shop_home` | `{}` | `StoreHome` (cached-first: returns what is on disk at once; data older than 10 min is refreshed in the background, which emits `shop-changed`) |
 | `shop_search` | `{ term: string }` | `StoreItem[]` (Steam storesearch in the region, `ownership` filled, max 12, term >= 2 chars). When Steam has no game of that name: at most three with `guess: true` whose names look like the term, "Perhaps you meant" |
-| `shop_page` | `{ key: string, title?: string, lang?: string, cached?: boolean }` | `StorePage` (`cached`: absent = the whole answer, `false` = without the other regions, `true` = only what is on disk; `key` = `steam:<appid>`; for `gog:`/`epic:` keys: title-driven, fields `steam`/`low` null) |
+| `shop_page` | `{ key: string, title?: string, lang?: string, cached?: boolean }` | `StorePage` (`cached`: absent = the whole answer, `false` = a slow shop comes later (`pending`), `true` = only what is on disk; `key` = `steam:<appid>`; for `gog:`/`epic:` keys: title-driven, fields `steam`/`low` null) |
 | `shop_wishlist_add` | `{ key: string, title: string }` | `WishItem` |
 | `shop_wishlist_remove` | `{ key: string }` | `()` |
 | `shop_wishlist_import_steam` | `{}` | `{ added: number, total: number, status: 'ok'|'notSignedIn'|'privateOrEmpty'|'failed' }` (steamid from `steam_id`; owned games are skipped; `addedAt` is the day of the wish on Steam, the price history starts now) |
@@ -132,7 +129,7 @@ All commands `async fn x(app: AppHandle, ...) -> Result<T, String>`, work inside
 | `shop_rates` | `{}` | `{ date, fetchedAt, perRub: { [code]: number } } \| null` (CBR, RUB per unit; the "show prices in" setting converts with it in the UI) |
 | `shop_mark_seen` | `{}` | `()` clears the badge (called when the Store tab is opened) |
 
-The later commands (catalogue, other regions, target price, import by link, refresh and more) are in the store table of `docs/ARCHITECTURE.md`.
+The later commands (catalogue, target price, import by link, refresh and more) are in the store table of `docs/ARCHITECTURE.md`.
 
 Events (`app.emit`): `shop-changed` (payload `{ what: 'home'|'wishlist'|'rates'|'page', key? }`), `shop-badge` (payload `boolean`), `shop-target-hit` (a wishlist game at its target price or free).
 Background: `shop::start_background(app)` called in `main.rs`: a thread, first run after 20 s, then every 6 h, and for Epic's free games when a giveaway begins or ends (`HEX_NO_SHOP=1` stops this and every request of the store). A pass without a network is made up for when it is back. One pass is `refresh_all_with` of `hex-shop`: free games and specials first (then the home redraws), the catalogue and the wishlist prices for the region (batched, spaced by the rate limits of `net.rs`), and what became cheaper. The badge is kept in `wishlist.json` as `badgeSince`. Price hits go to the notification centre (`docs/system-batch.md`). It waits while the art is being prepared or the first setup is not done (asks again in 1 min), and while a game runs or the window is hidden (5 min).

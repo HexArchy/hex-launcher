@@ -34,6 +34,12 @@ test('words Hex has given up do not come back', () => {
   assert.deepEqual(bad, []);
 });
 
+test('"no network" is this computer without one; whoever does not answer is "no connection"', () => {
+  // each of these is shown only when the system says that there is no network (online.rs)
+  const here = ['ap.offline', 'couch.net.offline', 'fr.line.offlineAt', 'search.noneOffline', 'wp.none.offline'];
+  for (const [l, re] of [['ru', /нет сети/i], ['en', /no network/i]]) assert.deepEqual(Object.keys(src.ui[l]).filter((k) => re.test(src.ui[l][k])).sort(), here, l);
+});
+
 test('"Not now" is only for a countdown', () => {
   for (const [l, re] of [['ru', /^не сейчас$/i], ['en', /^not now$/i]]) assert.deepEqual(Object.keys(src.ui[l]).filter((k) => re.test(src.ui[l][k])), ['night.no'], l);
 });

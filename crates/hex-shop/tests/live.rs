@@ -20,7 +20,6 @@ fn live_smoke() {
         println!("  {:?} {} {:?} buyable={} regions={:?}", o.kind, o.title, o.price.rub, o.buyable, o.regions);
     }
     println!("gog: {:?}", p.official[0].offer.as_ref().map(|o| o.price.rub));
-    println!("regions: {:?}", p.regions.iter().map(|r| (&r.region, r.price.rub)).collect::<Vec<_>>());
     println!("rates: {:?}", p.rates_date);
     let g = s.free_games(&none, true);
     println!("free: {:?}", g.iter().map(|g| (&g.title, g.state, &g.url)).collect::<Vec<_>>());

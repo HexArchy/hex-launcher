@@ -15,11 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
-use std::thread::{Scope, ScopedJoinHandle};
 use std::time::{Duration, Instant};
-
-/// Regions shown for reference on a game page (Steam sells in their own currency there).
-const REFERENCE_REGIONS: [&str; 5] = ["US", "KZ", "PL", "EU", "UA"];
 
 struct NoNet;
 impl Http for NoNet {
@@ -149,24 +145,6 @@ fn page_key(key: &str) -> Result<(&str, &str, Option<u32>), String> {
         ("steam" | "gog" | "epic", id) => Ok((store, rest, id)),
         _ => Err("unknown store".into()),
     }
-}
-
-type RegionJob<'s> = (&'static str, ScopedJoinHandle<'s, Cached<PriceEntry>>);
-
-/// One call to Steam per reference region but the user's own, side by side.
-fn ask_regions<'s, 'e: 's>(sc: &'s Scope<'s, 'e>, ctx: &'e Ctx<'e>, id: u32) -> Vec<RegionJob<'s>> {
-    let other = REFERENCE_REGIONS.into_iter().filter(|r| !r.eq_ignore_ascii_case(&ctx.settings.region));
-    other.map(|r| (r, sc.spawn(move || steam::price_of(ctx, id, r, true)))).collect()
-}
-
-fn region_prices(ctx: &Ctx, jobs: Vec<RegionJob>) -> Vec<RegionPrice> {
-    let price = |(r, job): RegionJob| {
-        let c = job.join().ok()?;
-        // Steam answers in USD for regions it does not price: that is not this region's price
-        let raw = c.value.as_ref()?.price.as_ref().filter(|raw| expected_currency(r).is_some_and(|e| e == raw.currency))?;
-        Some(RegionPrice { region: r.to_string(), price: steam::to_price(raw, ctx, c.fetched_at, c.stale) })
-    };
-    jobs.into_iter().filter_map(price).collect()
 }
 
 impl ShopService {
@@ -610,13 +588,11 @@ impl ShopService {
             let wishlist = self.wish_items(ctx, owned, false);
             let free = self.free_inner(ctx, owned, false);
             let deals = self.deals_inner(ctx, owned, false);
-            let hero = pick_hero(&wishlist, &free);
             let rates_date = ctx.rates.map(|r| r.date.clone()).filter(|d| !d.is_empty());
             let failed = self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
             StoreHome {
                 region: ctx.settings.region.clone(),
                 rates_date,
-                hero,
                 badge: self.badge(),
                 wishlist,
                 free,
@@ -735,15 +711,6 @@ impl ShopService {
         self.game_page_as(PageAsk::Whole, key, title_hint, lang, owned)
     }
 
-    /// What a Steam game costs in the regions people compare with. Empty for a game of another store and with Steam prices off.
-    pub fn regions(&self, key: &str) -> Result<Vec<RegionPrice>, String> {
-        let Some(id) = page_key(key)?.2 else { return Ok(vec![]) };
-        if !self.settings().source_on(Source::Steam) {
-            return Ok(vec![]);
-        }
-        Ok(self.with_ctx(true, |ctx| std::thread::scope(|sc| region_prices(ctx, ask_regions(sc, ctx, id)))))
-    }
-
     pub fn game_page_as(&self, ask: PageAsk, key: &str, title_hint: Option<&str>, lang: &str, owned: &Owned) -> Result<StorePage, String> {
         let lang = hex_core::Lang::from_tag(lang).unwrap_or(hex_core::Lang::Ru).code();
         let (_, rest, appid) = page_key(key)?;
@@ -755,7 +722,7 @@ impl ShopService {
                 let on = |s: Source| ctx.settings.source_on(s);
                 let steam_ids = appid.filter(|_| on(Source::Steam));
                 // independent sources run side by side (Steam starts stay spaced by its rate gate, other hosts are not gated):
-                // the name, the price and the facts start at once, GOG, Epic and plati as soon as the title is known, other regions last
+                // the name, the price and the facts start at once, GOG, Epic and plati as soon as the title is known
                 let steam_job = steam_ids.map(|id| {
                     let region = region.clone();
                     sc.spawn(move || steam::price_of(ctx, id, &region, true))
@@ -776,7 +743,6 @@ impl ShopService {
 
                 // owned game: nothing to buy, so no Epic / plati request at all
                 let shops = [Source::Gog, Source::Epic, Source::Plati].into_iter().filter(|s| on(*s) && (*s == Source::Gog || !ownership.owned)).collect();
-                let region_jobs = steam_ids.filter(|_| ask == PageAsk::Whole).map(|id| ask_regions(sc, ctx, id)).unwrap_or_default();
                 let (quotes, mut pending) = self.ask_shops(ask, ctx, shops, &title, key);
                 let steam_c = steam_job.map(|j| j.join().unwrap_or_else(|_| Cached::none()));
                 let steam_offer = steam_ids.zip(steam_c.as_ref()).and_then(|(id, c)| steam::offer(ctx, id, &title, &region, c));
@@ -810,7 +776,6 @@ impl ShopService {
                 let low = past.low.zip(steam_raw).map(|((m, _), r)| Money::new(m, &r.currency));
                 let official = official_rows(on(Source::Gog).then_some(gog_offer), on(Source::Epic).then_some(epic_offer));
 
-                let regions = region_prices(ctx, region_jobs);
                 let info = info_job.and_then(|j| j.join().ok().flatten());
 
                 let (history, history_currency, history_seen_at) = match self.book().track(&region, key) {
@@ -838,7 +803,6 @@ impl ShopService {
                     inflated: past.judged.is_some_and(|j| j.inflated),
                     plati,
                     official,
-                    regions,
                     rates_date: ctx.rates.map(|r| r.date.clone()).filter(|d| !d.is_empty()),
                     settings: ctx.settings.clone(),
                     info,
@@ -1072,30 +1036,6 @@ pub(crate) fn free_args(ctx: &Ctx) -> (String, &'static str) {
 fn epic_fetched_at(ctx: &Ctx) -> i64 {
     let (country, lang) = free_args(ctx);
     epic::free_cached(ctx, &country, lang, false).fetched_at
-}
-
-/// Hero of the Store tab: a wishlist game that is free now or reached its target price, one that got cheaper, else one at its local yearly low, else the current free game.
-pub fn pick_hero(wish: &[WishItem], free: &[FreeGame]) -> Option<Hero> {
-    let open = |w: &&WishItem| !w.item.ownership.owned;
-    let of = |kind, w: &WishItem, text: &str| Some(Hero { kind, item: Some(w.item.clone()), free: None, text: text.into() });
-    if let Some(w) = wish.iter().filter(open).find(|w| w.free_now.is_some()) {
-        return of(HeroKind::WishFree, w, "store.heroFree");
-    }
-    if let Some(w) = wish.iter().filter(open).find(|w| w.target_hit) {
-        return of(HeroKind::TargetHit, w, "store.heroTarget");
-    }
-    if let Some(w) = wish.iter().filter(open).find(|w| w.dropped) {
-        return of(HeroKind::WishlistDrop, w, "store.heroDrop");
-    }
-    if let Some(w) = wish.iter().filter(open).find(|w| w.verdict == Verdict::AtLow) {
-        return of(HeroKind::YearLow, w, "store.heroLow");
-    }
-    free.iter().find(|g| g.state == FreeState::Now && !g.ownership.owned).map(|g| Hero {
-        kind: HeroKind::FreeGame,
-        item: None,
-        free: Some(g.clone()),
-        text: "store.heroFree".into(),
-    })
 }
 
 #[cfg(test)]

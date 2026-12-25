@@ -75,7 +75,12 @@ pub async fn send_bug_report(text: String, with_diagnostics: bool) -> CmdResult<
 /// ureq brings no TLS of its own here: without this connector every https request fails before it leaves the PC.
 fn agent() -> Result<ureq::Agent, String> {
     let tls = hex_sources::tls::connector().map_err(err)?;
-    Ok(ureq::AgentBuilder::new().tls_connector(std::sync::Arc::new(tls)).timeout(std::time::Duration::from_secs(30)).redirects(0).build())
+    Ok(ureq::AgentBuilder::new()
+        .tls_connector(std::sync::Arc::new(tls))
+        .timeout(std::time::Duration::from_secs(30))
+        .redirects(0)
+        .user_agent(hex_core::USER_AGENT)
+        .build())
 }
 
 fn body(text: &str, with_diagnostics: bool, shown: Option<&Preview>) -> Result<Value, String> {

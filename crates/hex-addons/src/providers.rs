@@ -9,7 +9,7 @@ use crate::content::{check_launch, clean_text, items_of, valid_art, valid_item_k
 use serde::Serialize;
 use serde_json::Value;
 
-/// What an integration can do. Only the first four can be taken over by an addon in API 1 (the rest is planned, see docs/addons.md).
+/// What an integration can do. An addon can take over `Library`, `Launch`, `Art` and `StoreData` in API 1 (see `overridable`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Capability {

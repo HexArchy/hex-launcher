@@ -515,7 +515,7 @@ export function createDetails({ onUp, onOpenItem = null, onNote = null }) {
     // the demo comes as one item, the others as lists
     const lists = rel ? { dlc: rel.dlc || [], demo: rel.demo ? [rel.demo] : [], similar: rel.similar || [], dev: (rel.developer && rel.byDeveloper) || [] } : { dlc: [], demo: [], similar: [], dev: [] };
     for (const k of EXTRA_KEYS) fillExtra(k, lists[k], base, (rel && rel.developer) || '');
-    extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !EXTRA_KEYS.some((k) => lists[k].length) ? t(rel.offline ? 'ap.offline' : 'rel.none') : '';
+    extraNote.textContent = failed ? t('rel.fail') : !rel ? t('rel.loading') : !EXTRA_KEYS.some((k) => lists[k].length) ? t(!rel.offline ? 'rel.none' : state.offline ? 'ap.offline' : 'ed.e.offline') : '';
     extraNote.hidden = !extraNote.textContent;
     refocus();
   }

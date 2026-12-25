@@ -51,7 +51,7 @@ impl UreqHttp {
             .redirects(0)
             .timeout_connect(Duration::from_secs(10))
             .timeout(Duration::from_secs(40))
-            .user_agent("HexLauncher/0.1")
+            .user_agent(hex_core::USER_AGENT)
             .build();
         Ok(UreqHttp { allow, agent })
     }

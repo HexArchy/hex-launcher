@@ -217,7 +217,6 @@ mod tests {
         "shop_title_art",
         "shop_art_search",
         "shop_page",
-        "shop_page_regions",
         "shop_wishlist_add",
         "shop_wishlist_remove",
         "shop_wishlist_import_steam",

@@ -322,7 +322,7 @@ fn public_addresses_of_accounts_and_setups() {
 /// ureq has no TLS of its own in this build: an agent made without a connector fails every https request before it leaves the PC, and one
 /// with a bare connector gets 403 from Cloudflare (`hex_sources::tls`). No test with a server of its own notices.
 #[test]
-fn every_web_client_is_given_its_tls() {
+fn every_web_client_is_given_its_tls_and_the_one_name_of_hex() {
     fn look(dir: &std::path::Path, seen: &mut usize) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             let p = e.path();
@@ -335,6 +335,9 @@ fn every_web_client_is_given_its_tls() {
                     *seen += 1;
                     let until = made.split(".build()").next().unwrap();
                     assert!(until.contains(".tls_connector("), "{}: a web client without TLS", p.display());
+                    // the requests of and about add-ons promise to say nothing about this Hex; the client of Riot is asked on this computer
+                    let own = p.ends_with("hex-addons/src/net.rs") || p.ends_with("hex-sources/src/riot.rs");
+                    assert!(own || until.contains(".user_agent(hex_core::USER_AGENT)"), "{}: a web client with a name of its own", p.display());
                 }
                 assert!(!code.contains("TlsConnector::new()"), "{}: TLS without the name of the protocol", p.display());
                 assert!(
