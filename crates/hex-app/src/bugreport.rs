@@ -51,8 +51,7 @@ pub async fn send_bug_report(text: String, with_diagnostics: bool) -> CmdResult<
     tauri::async_runtime::spawn_blocking(move || {
         let shown = SHOWN.lock().map_err(err)?.clone();
         let body = body(&text, with_diagnostics, shown.as_ref())?;
-        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(30)).redirects(0).build();
-        match agent.post(REPORT_URL).set("Content-Type", "application/json").send_string(&body.to_string()) {
+        match agent()?.post(REPORT_URL).set("Content-Type", "application/json").send_string(&body.to_string()) {
             Ok(r) => {
                 let v: Value = r.into_json().map_err(err)?;
                 let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
@@ -71,6 +70,12 @@ pub async fn send_bug_report(text: String, with_diagnostics: bool) -> CmdResult<
     })
     .await
     .map_err(err)?
+}
+
+/// ureq brings no TLS of its own here: without this connector every https request fails before it leaves the PC.
+fn agent() -> Result<ureq::Agent, String> {
+    let tls = ureq::native_tls::TlsConnector::new().map_err(err)?;
+    Ok(ureq::AgentBuilder::new().tls_connector(std::sync::Arc::new(tls)).timeout(std::time::Duration::from_secs(30)).redirects(0).build())
 }
 
 fn body(text: &str, with_diagnostics: bool, shown: Option<&Preview>) -> Result<Value, String> {
@@ -260,6 +265,21 @@ fn diagnostics_text(app: &AppHandle) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_report_really_goes_out_encrypted() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let to = port.local_addr().unwrap();
+        let first = std::thread::spawn(move || {
+            let mut b = [0u8; 1];
+            std::io::Read::read_exact(&mut port.accept().unwrap().0, &mut b).unwrap();
+            b[0]
+        });
+        assert!(agent().unwrap().post(&format!("https://{to}/")).send_string("{}").is_err(), "nobody answers there");
+        // if nothing came, this plain byte ends the waiting
+        let _ = std::net::TcpStream::connect(to).and_then(|mut c| std::io::Write::write_all(&mut c, b"x"));
+        assert_eq!(first.join().unwrap(), 0x16, "the first byte of a TLS handshake");
+    }
 
     #[test]
     fn settings_say_nothing_about_the_user() {
