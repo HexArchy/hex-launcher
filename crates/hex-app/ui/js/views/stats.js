@@ -352,7 +352,7 @@ export function mountStats(root) {
     if (animate) enter([...body.querySelectorAll('.stt-col, .hist')], 0);
   }
 
-  const toTop = (el) => { scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - parseFloat(getComputedStyle(scroller).paddingTop); };
+  const toTop = (el) => { scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - parseFloat(getComputedStyle(scroller).scrollPaddingTop); };   // clear of the soft edge
   /** Days get their real height only when they come into view: after a long jump the place is taken once more. */
   function settle(place) {
     const stood = lit;

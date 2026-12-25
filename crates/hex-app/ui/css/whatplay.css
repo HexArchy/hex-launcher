@@ -36,6 +36,8 @@ html:not(.kbd) .wp-art:hover .wp-ring { opacity: 1; }
 /* a name stands once: without a picture it is on the card itself. The buttons stay on their line */
 .wp-card:has(.ph) .wp-t { display: none; }
 .wp-card:has(.ph) .wp-w { margin-top: calc(34 * var(--u)); min-height: calc(138 * var(--ut) + 6 * var(--u)); }
+.wp-row:has(.face > img) .wp-card:has(.ph) .wp-t { display: block; visibility: hidden; }   /* beside a card with a picture the reasons stand on one line */
+.wp-row:has(.face > img) .wp-card:has(.ph) .wp-w { margin-top: calc(6 * var(--u)); min-height: calc(88 * var(--ut)); }
 .wp-btns { margin-top: calc(30 * var(--u)); display: flex; gap: calc(28 * var(--u)); visibility: hidden; }
 .wp-card.cur .wp-btns { visibility: visible; }
 .wp-btns .play { width: calc(330 * var(--u)); }
