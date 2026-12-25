@@ -287,6 +287,14 @@ jobs:
           done
           sha256sum "${files[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      - name: The updates are signed with the key that installed versions trust
+        run: |
+          set -euo pipefail
+          keyid() { base64 -d | sed -n 2p | base64 -d | od -An -tx1 -j2 -N8 | tr -d ' \n'; }   # minisign: two bytes of algorithm, eight of key id
+          want=$(jq -r .plugins.updater.pubkey crates/hex-app/tauri.conf.json | keyid)
+          for f in dist/*.sig; do
+            [ "$(keyid < "$f")" = "$want" ] || { echo "::error::$f is signed with another key: no installed Hex would take this update"; exit 1; }
+          done
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
