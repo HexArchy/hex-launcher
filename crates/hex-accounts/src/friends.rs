@@ -200,6 +200,12 @@ pub fn parse_steam_summaries(json: &str) -> Result<Vec<Friend>> {
         .collect())
 }
 
+/// How often is there a session to join at all? (Steam friends in a game with a number, those of them with a lobby.)
+pub fn lobby_stats(friends: &[Friend]) -> (usize, usize) {
+    let playing = || friends.iter().filter(|f| f.platform == "steam" && f.game.as_ref().is_some_and(|g| g.appid.is_some()));
+    (playing().count(), playing().filter(|f| f.lobby.is_some()).count())
+}
+
 /// Friend list + persona states with the user's own access token (no Web API key). Batches of 100 ids.
 pub fn fetch_steam(http: &dyn Http, cred: &Credential) -> Result<Vec<Friend>> {
     let (Some(token), Some(me)) = (cred.access_token.as_deref(), cred.user_id.as_deref()) else { return Err(AccError::Auth("no steam token".into())) };
@@ -687,6 +693,9 @@ mod tests {
         assert!(!serde_json::to_string(&a).unwrap().contains("109775241005993000"));
         let p = merge(std::slice::from_ref(&a), &[], &[]).remove(0);
         assert_eq!(p.join.as_deref(), Some("steam:76561198000000002"));
+        let without = one(r#","gameid":"570","gameextrainfo":"Dota 2""#);
+        let elsewhere = f("xbox", "x", "Boris", Presence::Online, Some("Halo Infinite"));
+        assert_eq!(lobby_stats(&[a.clone(), without, one(""), elsewhere]), (2, 1));
         assert!(!serde_json::to_string(&p).unwrap().contains("109775241005993000"));
         for bad in [
             r#","gameid":"548430","gameextrainfo":"X""#,

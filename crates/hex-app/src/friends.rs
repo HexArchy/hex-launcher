@@ -104,6 +104,8 @@ pub struct Friends {
     cache: Mutex<Cache>,
     last: Mutex<BTreeMap<String, Instant>>,
     run: Mutex<()>,
+    /// The last numbers of `lobby_note`.
+    lobbies: Mutex<(usize, usize)>,
     /// When the background last opened Steam's web profile.
     reread: Mutex<Option<Instant>>,
     xsts: Mutex<Option<hex_accounts::xbox::Xsts>>,
@@ -208,6 +210,7 @@ impl Friends {
             cache: Mutex::new(cache),
             last: Mutex::new(BTreeMap::new()),
             run: Mutex::new(()),
+            lobbies: Mutex::new((0, 0)),
             reread: Mutex::new(None),
             xsts: Mutex::new(None),
             art: Mutex::new(
@@ -278,6 +281,13 @@ impl Friends {
         let off = self.cfg().off;
         let c = lock(&self.cache);
         c.status.keys().any(|p| !off.contains(p) && is_fresh(&c, p))
+    }
+
+    /// For the diagnostics: does Steam say which friends can be joined? Two numbers, no names, no games; nothing when they are the same as before.
+    fn lobby_note(&self, list: &[Friend]) -> Option<String> {
+        let new = fr::lobby_stats(list);
+        let old = std::mem::replace(&mut *lock(&self.lobbies), new);
+        (new.0 > 0 && new != old).then(|| format!("friends steam: {} in a game, {} with a lobby", new.0, new.1))
     }
 
     /// Was a platform that is on not asked for a while? A failed try counts: coming back to Hex ten times does not ask a silent server ten times.
@@ -645,7 +655,12 @@ fn ask(app: &AppHandle, interactive: bool, reread: bool) {
         let epoch = f.epoch();
         let session = interactive || reread && p == "steam" && f.reread_due();
         match fetch_platform(app, p, session, epoch) {
-            Ok(Some((list, note))) => f.apply_at(Some(epoch), p, Ok(list), note),
+            Ok(Some((list, note))) => {
+                if let Some(line) = if p == "steam" { f.lobby_note(&list) } else { None } {
+                    crate::diag::note(&line);
+                }
+                f.apply_at(Some(epoch), p, Ok(list), note);
+            }
             Ok(None) => f.ungate(p), // nothing was read (not signed in, a library sync holds the store): the next try may come soon
             Err(code) => {
                 f.apply_at(Some(epoch), p, Err(code), None);
@@ -1217,6 +1232,19 @@ mod tests {
         assert_eq!(write("ok", now() - 60), 1);
         assert_eq!(write("ok", now() - 3 * 3600), 0);
         assert_eq!(write("network", now() - 60), 0, "nobody knows when it last answered");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_note_about_sessions_holds_two_numbers_and_is_written_once() {
+        let d = tmp("note");
+        let f = on(&d);
+        let mut alone = playing(0);
+        alone.lobby = None;
+        assert_eq!(f.lobby_note(&[fx("steam", "1", "Anna", Presence::Online, None)]), None, "nobody plays");
+        assert_eq!(f.lobby_note(&[playing(7), alone.clone()]).as_deref(), Some("friends steam: 2 in a game, 1 with a lobby"));
+        assert_eq!(f.lobby_note(&[alone.clone(), playing(8)]), None, "the same numbers");
+        assert_eq!(f.lobby_note(&[alone]).as_deref(), Some("friends steam: 1 in a game, 0 with a lobby"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
