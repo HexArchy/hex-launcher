@@ -70,7 +70,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | command | args | returns |
 |---|---|---|
 | `get_library` | none | `LibraryPayload` |
-| `refresh` | none | `null \| true \| LibraryPayload` (rescans all launchers off the UI thread; `null`: nothing new, `true`: the library went out as `library-changed`, `LibraryPayload`: the same for a page that does not listen yet) |
+| `refresh` | none | `null \| true \| LibraryPayload` (rescans all launchers off the UI thread; looks go one after the other, a request that waited for one that began after it does not look again (`scanturn.rs`); `null`: nothing new, `true`: the library went out as `library-changed`, `LibraryPayload`: the same for a page that does not listen yet) |
 | `library_heard` | none | `null` (called once per load of the page, after its `listen('library-changed')` has resolved: events sent before that were lost) |
 | `game_end_now` | `{id, waiting?}` | `boolean` (Play was pressed while the last run of this game is only waited out: `true` when that run was ended now, `false` when nothing was ended. `waiting: true`: the game of that run never came and the user gave it up, so it ends too unless something of the game runs) |
 | `launch_give_up` | `{id}` | `null` ("Stop waiting": the client is not asked for the game again; a game that still comes is followed as ever) |

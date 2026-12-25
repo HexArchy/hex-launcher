@@ -63,6 +63,7 @@ mod pulse;
 mod redeem;
 mod riotinfo;
 mod saves;
+mod scanturn;
 mod scrub;
 #[cfg(target_os = "macos")]
 mod selfshot;
