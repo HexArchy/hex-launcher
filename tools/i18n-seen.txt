@@ -3053,6 +3053,16 @@ ui:svt.e.program 68a313
 ui:svt.e.names b6cf79
 ui:sv.k.before eb36a1
 ui:sv.k.choice da596f
+ui:sh.row 11e9f7
+ui:sh.ask b751cf
+ui:sh.fav 749a9b
+ui:sh.hid 8bb8e1
+ui:sh.coll b60c17
+ui:sh.only 456d84
+ui:sh.partly d53912
+ui:sh.left beb6f5
+ui:sh.done a507a3
+ui:sh.fail fcf532
 ui:sv.by.gog 512f45
 ui:sv.by.epic 357bf2
 ui:sv.xbox d3ae4b

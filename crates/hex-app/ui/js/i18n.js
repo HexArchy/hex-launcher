@@ -1204,14 +1204,14 @@ return { ru, en };
 export const steamshelves = (() => {
 // "Shelves from Steam" on the page of Steam (parts/shelvesrow.js); i18n.js adds them to its two dictionaries.
 const ru = {
-  'sh.row': 'Полки из Steam', 'sh.ask': 'Добавить полки из Steam?', 'sh.fav': 'избранное {n}', 'sh.hid': 'скрытые {n}', 'sh.coll': 'коллекции {n}',
+  'sh.row': 'Коллекции и избранное из Steam', 'sh.ask': 'Добавить коллекции и избранное из Steam?', 'sh.fav': 'избранное {n}', 'sh.hid': 'скрытые {n}', 'sh.coll': 'коллекции {n}',
   'sh.only': 'Hex только добавит. В Steam ничего не меняется', 'sh.partly': 'только добавленные вручную', 'sh.left': 'Нет в библиотеке Hex: {n}',
-  'sh.done': 'Добавлено из Steam: {n}', 'sh.fail': 'Не удалось добавить полки из Steam',
+  'sh.done': 'Добавлено из Steam: {n}', 'sh.fail': 'Не удалось добавить коллекции и избранное из Steam',
 };
 const en = {
-  'sh.row': 'Shelves from Steam', 'sh.ask': 'Add the shelves from Steam?', 'sh.fav': 'favourites {n}', 'sh.hid': 'hidden {n}', 'sh.coll': 'collections {n}',
-  'sh.only': 'Hex only adds. Nothing changes in Steam', 'sh.partly': 'only games added by hand', 'sh.left': 'Not in the library of Hex: {n}',
-  'sh.done': 'Added from Steam: {n}', 'sh.fail': 'Could not add the shelves from Steam',
+  'sh.row': 'Collections and favourites from Steam', 'sh.ask': 'Add the collections and favourites from Steam?', 'sh.fav': 'favourites {n}', 'sh.hid': 'hidden {n}', 'sh.coll': 'collections {n}',
+  'sh.only': 'Hex only adds. Nothing changes in Steam', 'sh.partly': 'only games added by hand', 'sh.left': 'Not in your Hex library: {n}',
+  'sh.done': 'Added from Steam: {n}', 'sh.fail': 'Could not add the collections and favourites from Steam',
 };
 return { ru, en };
 })();
