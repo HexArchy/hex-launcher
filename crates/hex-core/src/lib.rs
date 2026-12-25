@@ -16,7 +16,7 @@ pub use accounts::{AccountInfo, AccountState};
 pub use art::{ComponentInfo, ComponentState, HeroArt};
 pub use downloads::{
     ActionRoute, ActionSupport, BackendInfo, BackendStep, ControlLevel, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadKind,
-    DownloadPlan, DownloadRequest, DownloadState, DownloadTarget, DownloadVariant, DownloadWait, DownloadsView, FileEdit, ObservedDownload,
+    DownloadPlan, DownloadRequest, DownloadState, DownloadTarget, DownloadVariant, DownloadWait, DownloadsView, FileEdit, InstalledMark, ObservedDownload,
     EVENT_DOWNLOADS_CHANGED,
 };
 pub use game::{trophy_id_ok, CopyRef, Game, GameId, Hours, PlayedFrom, ScannedGame, Session, UserState};

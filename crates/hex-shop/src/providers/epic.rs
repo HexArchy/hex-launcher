@@ -72,6 +72,16 @@ fn free_windows(e: &Value, field: &str) -> Vec<(Option<i64>, Option<i64>)> {
     out
 }
 
+/// A game Epic has not named although its giveaway began. It keeps its place for a day: Epic is asked again meanwhile (`overdue`).
+fn waits(g: &FreeGame, now: i64) -> bool {
+    g.mystery && g.starts_at.is_some_and(|s| (s..s + 86400).contains(&now)) && g.ends_at.is_none_or(|e| e > now)
+}
+
+/// What is free first, then what has begun without a name, then what is announced.
+fn in_order(out: &mut [FreeGame], now: i64) {
+    out.sort_by_key(|g| (g.state == FreeState::Upcoming, !waits(g, now), g.starts_at.unwrap_or(0), g.ends_at.unwrap_or(i64::MAX)));
+}
+
 pub fn parse_free(bytes: &[u8], lang: &str, now: i64) -> Vec<FreeGame> {
     let Ok(v) = serde_json::from_slice::<Value>(bytes) else { return vec![] };
     let Some(els) = v.pointer("/data/Catalog/searchStore/elements").and_then(Value::as_array) else { return vec![] };
@@ -105,34 +115,65 @@ pub fn parse_free(bytes: &[u8], lang: &str, now: i64) -> Vec<FreeGame> {
             free_windows(e, "upcomingPromotionalOffers").into_iter().filter(|(s, _)| s.is_none_or(|s| s > now)).min_by_key(|(s, _)| s.unwrap_or(i64::MAX))
         {
             out.push(base(FreeState::Upcoming, s, en));
+        } else if mystery {
+            let begun = ["promotionalOffers", "upcomingPromotionalOffers"].into_iter().flat_map(|f| free_windows(e, f));
+            out.extend(begun.map(|(s, en)| base(FreeState::Upcoming, s, en)).find(|g| waits(g, now)));
         }
     }
-    out.sort_by_key(|g| (g.state == FreeState::Upcoming, g.starts_at.unwrap_or(0), g.ends_at.unwrap_or(i64::MAX)));
+    in_order(&mut out, now);
     out
 }
 
-/// Re-evaluate cached entries against the clock: finished offers go, an upcoming one that has started is free now.
+/// Re-evaluate cached entries against the clock: finished offers go, an upcoming one that has started is free now, unless nobody knows
+/// yet which game it is.
 fn rederive(list: Vec<FreeGame>, now: i64) -> Vec<FreeGame> {
     let mut out: Vec<FreeGame> = list
         .into_iter()
-        .filter(|g| g.ends_at.is_none_or(|e| e > now))
+        .filter(|g| g.ends_at.is_none_or(|e| e > now) && (!g.mystery || g.starts_at.is_none_or(|s| s > now) || waits(g, now)))
         .map(|mut g| {
-            if g.state == FreeState::Upcoming && g.starts_at.is_none_or(|s| s <= now) {
+            if g.state == FreeState::Upcoming && !g.mystery && g.starts_at.is_none_or(|s| s <= now) {
                 g.state = FreeState::Now;
             }
             g
         })
         .collect();
-    out.sort_by_key(|g| (g.state == FreeState::Upcoming, g.starts_at.unwrap_or(0), g.ends_at.unwrap_or(i64::MAX)));
+    in_order(&mut out, now);
     out
 }
 
-/// Cached 1 h per country; the state (now / upcoming) is re-derived from the stored windows on every read.
+/// The moments a giveaway begins or ends, in the order of the list.
+fn edges(list: &[FreeGame]) -> impl Iterator<Item = i64> + '_ {
+    list.iter().flat_map(|g| [g.starts_at, g.ends_at]).flatten()
+}
+
+/// The latest moment the stored list has no answer to: a giveaway began or ended after it was fetched, or one began without a name.
+pub fn overdue(c: &Cached<Vec<FreeGame>>, now: i64) -> Option<i64> {
+    let list = c.value.as_deref().unwrap_or_default();
+    let unnamed = list.iter().filter(|g| waits(g, now)).filter_map(|g| g.starts_at);
+    edges(list).filter(|t| *t > c.fetched_at && *t <= now).chain(unnamed).max()
+}
+
+/// The next moment a giveaway of the stored list begins or ends.
+pub fn next_edge(c: &Cached<Vec<FreeGame>>, now: i64) -> Option<i64> {
+    edges(c.value.as_deref().unwrap_or_default()).filter(|t| *t > now).min()
+}
+
+fn free_key(country: &str) -> String {
+    format!("free-{country}")
+}
+
+/// The list as it is stored, whatever the clock says now.
+pub fn free_stored(ctx: &Ctx, country: &str) -> Cached<Vec<FreeGame>> {
+    ctx.cache.get(&free_key(&country.to_ascii_uppercase()), TTL_FREE, ctx.now)
+}
+
+/// Cached 1 h per country, but never across the beginning or the end of a giveaway; the state (now / upcoming) is re-derived from the
+/// stored windows on every read.
 pub fn free_cached(ctx: &Ctx, country: &str, lang: &str, network: bool) -> Cached<Vec<FreeGame>> {
     let country = country.to_ascii_uppercase();
-    let mut c = cached_fetch(ctx, &format!("free-{country}"), TTL_FREE, network, || {
-        get_json_with(ctx, &url(&country, lang), ELEMENTS).map(|b| parse_free(&b, lang, ctx.now))
-    });
+    let ttl = if network && overdue(&free_stored(ctx, &country), ctx.now).is_some() { -1 } else { TTL_FREE };
+    let mut c =
+        cached_fetch(ctx, &free_key(&country), ttl, network, || get_json_with(ctx, &url(&country, lang), ELEMENTS).map(|b| parse_free(&b, lang, ctx.now)));
     c.value = c.value.map(|v| rederive(v, ctx.now));
     c
 }
@@ -283,6 +324,64 @@ mod tests {
         let at = rederive(v.clone(), 200);
         assert_eq!((at.len(), at[0].state), (1, FreeState::Now));
         assert!(rederive(v, 300).is_empty());
+    }
+
+    fn giveaway(title: &str, start: &str, end: &str) -> String {
+        let (kind, field, other) = if title.starts_with("Mystery") {
+            ("OTHERS", "upcomingPromotionalOffers", "promotionalOffers")
+        } else {
+            ("BASE_GAME", "promotionalOffers", "upcomingPromotionalOffers")
+        };
+        format!(
+            r#"{{"title":"{title}","id":"{}","offerType":"{kind}","price":{{"totalPrice":{{"discountPrice":0}}}},"promotions":{{"{other}":[],"{field}":[{{"promotionalOffers":[{{"startDate":"{start}","endDate":"{end}","discountSetting":{{"discountPercentage":0}}}}]}}]}}}}"#,
+            title.to_lowercase().replace(' ', "-")
+        )
+    }
+    fn answer(games: &[String]) -> Vec<u8> {
+        format!(r#"{{"data":{{"Catalog":{{"searchStore":{{"elements":[{}]}}}}}}}}"#, games.join(",")).into_bytes()
+    }
+
+    #[test]
+    fn epic_is_asked_again_when_a_giveaway_begins_and_a_nameless_one_is_no_free_game() {
+        let at = |t: &str| parse_iso(&format!("2026-12-20T{t}:00Z")).unwrap();
+        let today = giveaway("Game Of Today", "2026-12-19T16:00:00Z", "2026-12-20T16:00:00Z");
+        let mystery = giveaway("Mystery Game 5", "2026-12-20T16:00:00Z", "2026-12-21T16:00:00Z");
+        let later = giveaway("Mystery Game 6", "2026-12-21T16:00:00Z", "2026-12-22T16:00:00Z");
+        let http = FakeHttp::new().with(&url("KZ", "ru"), answer(&[later.clone(), mystery.clone(), today]));
+        let cache = temp_cache("epic-edge");
+        let s = ShopSettings::default();
+        let ctx = |now| Ctx { http: &http, cache: &cache, now, rates: None, settings: &s };
+        let read = |now, net| {
+            let c = free_cached(&ctx(now), "KZ", "ru", net);
+            c.value.unwrap().into_iter().map(|g| (g.title, g.state)).collect::<Vec<_>>()
+        };
+        use FreeState::{Now, Upcoming};
+        let (m5, m6) = (("Mystery Game 5".to_string(), Upcoming), ("Mystery Game 6".to_string(), Upcoming));
+        assert_eq!(read(at("15:30"), true), [("Game Of Today".to_string(), Now), m5.clone(), m6.clone()]);
+        assert_eq!(next_edge(&free_stored(&ctx(at("15:30")), "KZ"), at("15:30")), Some(at("16:00")));
+        read(at("15:45"), true);
+        assert_eq!(http.count(), 1, "nothing has begun or ended");
+        // without a network the game that ended is gone at once, and the next one is not called free
+        assert_eq!(read(at("16:01"), false), [m5.clone(), m6.clone()]);
+        assert_eq!(overdue(&free_stored(&ctx(at("16:01")), "KZ"), at("16:01")), Some(at("16:00")));
+        // no answer: the same
+        let good = http.map.lock().unwrap().remove(&url("KZ", "ru")).unwrap();
+        assert_eq!(read(at("16:01"), true), [m5.clone(), m6.clone()]);
+        assert_eq!(http.count(), 2);
+        // Epic itself is late: still no name
+        http.set(&url("KZ", "ru"), good);
+        assert_eq!(read(at("16:02"), true), [m5, m6.clone()]);
+        assert_eq!(overdue(&free_stored(&ctx(at("16:02")), "KZ"), at("16:03")), Some(at("16:00")));
+        let named = giveaway("Named At Last", "2026-12-20T16:00:00Z", "2026-12-21T16:00:00Z");
+        http.set(&url("KZ", "ru"), answer(&[named, later]));
+        assert_eq!(read(at("16:04"), true), [("Named At Last".to_string(), Now), m6]);
+        assert_eq!(http.count(), 4);
+        let c = free_stored(&ctx(at("16:05")), "KZ");
+        assert_eq!((overdue(&c, at("16:05")), next_edge(&c, at("16:05"))), (None, Some(at("16:00") + 86400)));
+        read(at("16:05"), true);
+        assert_eq!(http.count(), 4);
+        assert_eq!(overdue(&Cached::none(), 5), None);
+        let _ = std::fs::remove_dir_all(&cache.root);
     }
 
     fn fx() -> Vec<u8> {

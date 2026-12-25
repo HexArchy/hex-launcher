@@ -384,6 +384,7 @@ mod tests {
         "downloads_stores",
         "downloads_plan",
         "downloads_request",
+        "downloads_update_all",
         "downloads_clear",
         "get_store_size",
         "proton_info",
@@ -514,6 +515,7 @@ mod tests {
         "year_picture_copy",
         "year_picture_can_copy",
         "get_game_news",
+        "get_game_post",
         // guides lead to the open web
         "help_places",
         "help_open",
