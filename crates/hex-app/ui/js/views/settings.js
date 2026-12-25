@@ -220,8 +220,8 @@ export function mountSettings(root) {
             ...(state.settings.idleScreen && data.hasShots ? [{ label: t('set.w.idleShots'), sep: true, check: !!state.settings.idleShots, run: () => patchSettings({ idleShots: !state.settings.idleShots, idleFavs: false }) }] : []),
             ...(state.settings.idleScreen && (data.hasFavs || state.settings.idleFavs) ? [{ label: t('set.w.idleFavs'), sep: !data.hasShots, check: !!state.settings.idleFavs, run: () => patchSettings({ idleFavs: !state.settings.idleFavs, idleShots: false }) }] : [])], { title: t('set.w.idle') }) },
         ...partRow('pictures', 'walls', t('set.p.wallList')),
-        // one switch: it downloads the network by itself and stops the download when it is turned off again
-        { key: 'ai', kind: 'toggle', on: aiOn && !noVulkan, bar: busy ? c.progress : null,
+        // one switch: it downloads the network by itself and stops the download when it is turned off again. Its state unknown: only the row that asks again
+        ...(parts.has('comp') ? partRow('pictures', 'comp', t('set.p.ai')) : [{ key: 'ai', kind: 'toggle', on: aiOn && !noVulkan, bar: busy ? c.progress : null,
           desc: noVulkan ? t('set.p.noVulkan') : busy ? t('set.p.busy', { p: Math.round(c.progress * 100) }) : failed ? plainError(c.error) : t(ready ? 'set.p.aiHint' : 'set.p.aiGet', { mb }),
           run: () => {
             if (noVulkan) return;
@@ -229,8 +229,7 @@ export function mountSettings(root) {
             else if (aiOn) patchSettings({ aiUpscale: false });
             else if (ready) patchSettings({ aiUpscale: true });
             else installComponent(AI);
-          } },
-        ...partRow('pictures', 'comp', t('set.p.ai')),
+          } }]),
         { key: 'sounds', kind: 'toggle', on: !!s.uiSounds, run: async () => { const on = !s.uiSounds; await patchSettings({ uiSounds: on }); if (on && await syncSounds()) sound('select'); } },
       ];
       return rows;
