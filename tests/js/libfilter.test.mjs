@@ -10,7 +10,7 @@ const STUBS = {
   './parts/filtersheet.js': 'const x = globalThis.hexLib; export const openFilters = (query, meta, apply, spec) => { x.sheet = { query, apply, spec }; }; export const updateFiltersMeta = () => {}; export const refreshSheet = () => {};',
 };
 registerHooks({ resolve: (s, ctx, next) => (STUBS[s] && /\/js\/(libfilter|libdata|state)\.js$/.test(ctx.parentURL) ? { url: 'data:text/javascript,' + encodeURIComponent(STUBS[s]), shortCircuit: true } : next(s, ctx)) });
-const { state, set, NO_FILTER } = await import('../../crates/hex-app/ui/js/state.js');
+const { state, set, NO_FILTER, libraryGames } = await import('../../crates/hex-app/ui/js/state.js');
 const { openLibraryFilters, filterCount, filterSummary, openedCollection, currentRules, resetLibraryFilters } = await import('../../crates/hex-app/ui/js/libfilter.js');
 
 const choice = (id, label, list, get, put, text) => ({ id, label, options: list, set: put, value: () => text(get()) });
@@ -51,4 +51,12 @@ test('a line about Steam data only with a genre', () => {
   const { spec, query } = x.sheet;
   assert.equal(spec.hintText({ ...query, genre: null }), '');
   assert.notEqual(spec.hintText({ ...query, genre: 3 }), '');
+});
+
+test('one store: also the games whose other copy starts, and among the installed ones only what that store has installed', () => {
+  const { games, segment } = state;
+  state.games = [{ id: 'a', title: 'A', source: 'steam', installed: true, collections: [], copies: [{ id: 'a', source: 'steam', installed: true }, { id: 'a2', source: 'gog', installed: false }] }, { id: 'b', title: 'B', source: 'gog', installed: true, collections: [] }];
+  const ids = (seg, launcher) => { state.segment = seg; return libraryGames(NO_FILTER(), launcher).map((g) => g.id).sort().join(''); };
+  assert.deepEqual([ids('all', null), ids('all', 'gog'), ids('all', 'steam'), ids('all', 'epic'), ids('installed', 'gog')], ['ab', 'ab', 'a', '', 'b']);
+  Object.assign(state, { games, segment });
 });
