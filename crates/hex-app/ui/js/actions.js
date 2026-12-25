@@ -3,7 +3,7 @@ import { api, onBackendEvent, onGameState, onLibraryChanged, onSettingsChanged, 
 import { installHere, downloadOf, launcherOf, updateNow, playButton, openDownloads, loadHexItch, reloadStores, storeInfo } from './downloads.js';
 import { unitPx } from './scale.js';
 import { focusedButton } from './dom.js';
-import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady } from './state.js';
+import { state, set, setLibrary, gameById, savePatch, subscribe, launcherInfo, isChild, isAway, isReady, callHome } from './state.js';
 import { toast, hideToast } from './parts/toast.js';
 import { offerUndo } from './undo.js';
 import { nextGames } from './nextlist.js';
@@ -456,7 +456,7 @@ function gameState({ id: copy, state: st, outside: far }) {
   if (st !== 'launching') untrackLaunch(id);
   const r = { ...state.running };
   if (st === 'stopped') delete r[id]; else r[id] = st;
-  set({ running: r, ...(st === 'running' && !far ? { startedAt: { ...state.startedAt, [id]: Math.floor(Date.now() / 1000) } } : {}) });
+  set({ running: r, ...(st !== 'running' ? {} : far ? callHome(id) : { startedAt: { ...state.startedAt, [id]: Math.floor(Date.now() / 1000) } }) });
 }
 
 /** What ran before this page was there (Hex was in the tray, or the page was loaded again). */

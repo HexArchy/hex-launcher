@@ -19,9 +19,7 @@
 .ar-tile.sq { position: absolute; left: 0; top: 0; width: calc(84 * var(--u)); height: calc(84 * var(--u)); }
 .ar-tile.sq .face { transform-origin: 0 0; transition: transform 320ms var(--ease); }
 .ar-tile.sq.first .face { transform: scale(1.7); }
-/* the tile "Library" and the last game change places */
-.ar-tile.sq { transition: transform 320ms var(--ease), opacity 200ms ease; }
-.ar-tile.off, .ar-tile.lib:not(.first) { opacity: 0; }
+.ar-tile.sq { transition: transform 320ms var(--ease); }
 .ar-tile.lib .face { display: grid; place-items: center; }
 .ar-tile.lib .ico { width: 48%; height: 48%; color: #fff; }
 /* a pinned game: a short white line over its tile */
