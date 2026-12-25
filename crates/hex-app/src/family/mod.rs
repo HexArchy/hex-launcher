@@ -41,6 +41,8 @@ const PARENT_FOR: Duration = Duration::from_secs(10 * 60);
 /// The PIN given on a switch opens the profile after the restart, once and only this long (seconds).
 const PASS_FOR: i64 = 60;
 const MAX_GAMES: usize = 5000;
+/// Names in one line of a child's page.
+const WEEK_GAMES: usize = 4;
 /// Saturday and Sunday.
 const WEEKEND: u8 = 0b110_0000;
 
@@ -670,13 +672,14 @@ impl Family {
         Ok(())
     }
 
-    fn week(&self, id: &str, now: i64, zone: &hex_store::zone::Zone, clock: Instant) -> CmdResult<u64> {
+    fn week(&self, id: &str, now: i64, zone: &hex_store::zone::Zone, clock: Instant) -> CmdResult<Week> {
         self.is_parent(clock)?;
         if !lock(&self.inner).is_child(id) {
             return Err(gate::NO_CHILD.into());
         }
         let theirs = hex_store::Store::open(hex_store::Paths::new(profiles::root_of(&self.base, id))).map_err(|e| e.to_string())?;
-        Ok(crate::stats::build(&theirs.play_log(), now, zone, None).week.secs / 60)
+        let (sum, games) = crate::stats::week(&theirs.play_log(), now, zone, WEEK_GAMES + 1);
+        Ok(Week { minutes: sum.secs / 60, more: games.len() > WEEK_GAMES, games: games.into_iter().take(WEEK_GAMES).collect() })
     }
 
     fn parents_pin(&self, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
@@ -747,6 +750,16 @@ impl Family {
             children,
         }
     }
+}
+
+/// What a child played in the last seven days.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Week {
+    minutes: u64,
+    /// The names, most played first.
+    games: Vec<String>,
+    /// There were others.
+    more: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1078,9 +1091,9 @@ pub fn family_child_end(app: AppHandle, profile: String) -> CmdResult<StateView>
     state_of(&app)
 }
 
-/// Minutes a child played in the last seven days, from the sessions in the child's own library. For its page, so only after the parent's PIN.
+/// What a child played in the last seven days, from the sessions in the child's own library. For its page, so only after the parent's PIN.
 #[tauri::command(async)]
-pub fn family_week(profile: String, tz_offset_min: i32) -> CmdResult<u64> {
+pub fn family_week(profile: String, tz_offset_min: i32) -> CmdResult<Week> {
     get()?.week(&profile, hex_store::now_unix(), &hex_store::zone::Zone::new(Vec::new(), tz_offset_min), Instant::now())
 }
 

@@ -25,7 +25,7 @@ const failed = (e) => { console.error(e); toast(/family:last/.test(String(e)) ? 
 
 /** `rl` = the settings row list; `show(page)` opens a settings page; `rerender()` redraws the open one; `confirm` = the yes / no menu of Settings. */
 export function createFamilyPages({ rl, show, back, rerender, confirm }) {
-  let list = [], cur = null, week = null;   // `week`: { id, min } of the child whose page is open
+  let list = [], cur = null, week = null;   // `week`: { id, got } of the child whose page is open
 
   async function load() {
     const [ps] = await Promise.all([api.profilesList(), loadFamily()]).catch((e) => { console.error(e); return [null]; });
@@ -44,8 +44,8 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
   /** Asked once for each visit of a child's page, as soon as the parent is known. */
   function askWeek(id) {
     if (week && week.id === id) return;
-    const mine = week = { id, min: null };
-    api.familyWeek(id).then((n) => { mine.min = n; if (week === mine) rerender(); }, (e) => { console.error(e); });
+    const mine = week = { id, got: null };
+    api.familyWeek(id).then((w) => { mine.got = w; if (week === mine) rerender(); }, (e) => { console.error(e); });
   }
 
   // ---- the PIN of this profile, or of a child's
@@ -131,7 +131,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     const fresh = (at) => (at && now - at < RECENT ? at : 0);
     const news = k.ahead ? t('fam.ahead', { d: day(k.ahead) }) : ([[fresh(k.backAt), 'fam.back'], [fresh(k.cutAt), 'fam.cut'], [fresh(k.lateAt), 'fam.late'], [fresh(k.zoneAt), 'fam.zone']]
       .filter(([at]) => at).sort((a, b) => b[0] - a[0]).map(([at, key]) => t(key, { d: day(at), n: k.late }))[0] || '');
-    const played = [k.left == null && k.used ? usedText(k) : '', week.min == null ? '' : week.min ? t('fam.week', { w: mins(week.min) }) : t('fam.weekNone')].filter(Boolean).join('  ·  ');
+    const w = week.got, played = [k.left == null && k.used ? usedText(k) : '', !w ? '' : w.minutes ? t('fam.week', { w: mins(w.minutes) }) : t('fam.weekNone'), w ? w.games.join(', ') + (w.more ? '…' : '') : ''].filter(Boolean).join('  ·  ');
     return [
       { key: 'games', kind: 'nav', label: t('fam.games'), value: n ? String(n) : t('fam.gamesNone'), run: () => openKidGames({ profile: p.id, name: profileName(p), rules: r }) },
       limitRow(p, 'minutes'),
