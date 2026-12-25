@@ -3291,6 +3291,7 @@ export const mac = {
   'dl.pauseNote': '暂停期间 {app} 会保持关闭',
   'pr.h.admin': '只有你能决定，请在 macOS 的窗口中操作。它在所有窗口的最前面。',
   'md.reveal': '在访达中显示',
+  'upd.refusedText': '版本 {v} 需要 macOS 的许可。你仍在使用 Hex {c}，一切照常。',
 };
 export const linux = {
   'set.lang.auto': '与系统相同',

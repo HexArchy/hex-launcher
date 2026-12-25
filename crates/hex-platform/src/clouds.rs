@@ -288,7 +288,25 @@ fn subfolders(p: &Path) -> Vec<PathBuf> {
 
 /// The user's own part of Google Drive; nothing can be created beside it. Its name is translated.
 fn my_drive(root: &Path) -> Option<PathBuf> {
-    ["My Drive", "Мой диск", "Meine Ablage", "Mon Drive", "Mi unidad", "Meu Drive"].iter().map(|n| root.join(n)).find(|p| p.is_dir())
+    [
+        "My Drive",
+        "Мой диск",
+        "Meine Ablage",
+        "Mon Drive",
+        "Mi unidad",
+        "Meu Drive",
+        "Mój dysk",
+        "Drive'ım",
+        "Мій диск",
+        "我的云端硬盘",
+        "マイドライブ",
+        "내 드라이브",
+        "Il mio Drive",
+        "Mijn Drive",
+    ]
+    .iter()
+    .map(|n| root.join(n))
+    .find(|p| p.is_dir())
 }
 
 /// Dropbox's `info.json`: `{ "personal": { "path": ... }, "business": { "path": ... } }`. `true`: the work account.

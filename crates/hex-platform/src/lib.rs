@@ -11,6 +11,7 @@
 //! Pure logic (paths, Heroic / Lutris readers, autostart files, gamepad ids, sealing) is compiled on every OS so its
 //! tests run on any machine; only the parts that call the OS are behind `cfg`.
 
+pub mod activation;
 pub mod autostart;
 pub mod awake;
 #[cfg(target_os = "linux")]

@@ -3290,6 +3290,7 @@ export const mac = {
   'dl.pauseNote': '{app} fica fechado durante a pausa.',
   'pr.h.admin': 'Só você decide, na janela do macOS. Ela está acima de todas as outras.',
   'md.reveal': 'Mostrar no Finder',
+  'upd.refusedText': 'A versão {v} precisa da permissão do macOS. Você continua com o Hex {c}, que funciona como antes.',
 };
 export const linux = {
   'set.lang.auto': 'Igual ao sistema',
