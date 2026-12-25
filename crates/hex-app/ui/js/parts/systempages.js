@@ -105,7 +105,7 @@ export function createSystemPages(s) {
   const pages = {
     system: () => [
       isChild() ? { ...nav('region', langInfo(lang())?.name), label: t('set.cat.language') } : nav('region', [langInfo(lang())?.name, regionName(shop().region)].filter(Boolean).join(', ')),
-      nav('start', '', isChild() ? '' : t('sys.startHint')),
+      nav('start', '', isChild() || !feature('windowed') ? '' : t('sys.startHint')),
       nav('backups', bk.count(), t('sys.backupsHint')),
       nav('net', '', t('sys.netHint')),
       { key: 'bug', kind: 'action', chev: true, value: busy ? t('set.d.working') : '', run: bugMenu },

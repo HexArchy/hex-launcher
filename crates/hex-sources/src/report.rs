@@ -104,6 +104,13 @@ pub fn problems_of(f: impl FnOnce()) -> Vec<String> {
     CUR.with(|c| c.borrow_mut().take()).unwrap_or_default().problems
 }
 
+#[cfg(test)]
+pub fn lines_of(f: impl FnOnce()) -> Vec<String> {
+    begin();
+    f();
+    CUR.with(|c| c.borrow_mut().take()).unwrap_or_default().lines.into_iter().map(|l| l.0).collect()
+}
+
 /// Of `all` files of one kind `bad` could not be used.
 pub fn not_understood(file: &str, bad: usize, all: usize) {
     if bad > 0 {

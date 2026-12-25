@@ -2706,13 +2706,13 @@ ui:sm.wakeHint a13374
 ui:sm.stop d4af24
 ui:sm.silent 231f78
 ui:sm.lateHint 50dc75
-ui:sm.silentHint 789918
+ui:sm.silentHint e7f3b9 de=789918 es=789918 fr=789918 ja=789918 ko=789918 pl=789918 pt-BR=789918 tr=789918 uk=789918 zh-CN=789918
 ui:sm.try 3e3d60
 ui:sm.steamHint 4e1a20
 ui:sm.opening 023d1e
 ui:sm.openingApp 683be8
 ui:sm.e.noMoonlight 4a6b60
-ui:sm.e.notPaired 6145dd
+ui:sm.e.notPaired 384f2d de=6145dd es=6145dd fr=6145dd ja=6145dd ko=6145dd pl=6145dd pt-BR=6145dd tr=6145dd uk=6145dd zh-CN=6145dd
 ui:sm.e.gone 9e3fd3
 ui:sm.e.failed 7c4f60
 ui:sm.intro 193e05
@@ -3142,7 +3142,7 @@ ui:note.done d34031
 ui:note.doneMore b22ca3
 ui:note.doneOne 321656
 ui:note.doneMany 4c3053
-ui:set.n.updates 2c85da
+ui:set.n.updates 6c82d1 de=2c85da es=2c85da fr=2c85da ja=2c85da ko=2c85da pl=2c85da pt-BR=2c85da tr=2c85da uk=2c85da zh-CN=2c85da
 ui:cut.row 2a841e
 ui:cut.hint ea7e97
 ui:cut.made 1d45bc
@@ -3281,6 +3281,7 @@ mac:sync.rowHint c8ea1a
 mac:dl.pauseNote 82b5a7
 mac:pr.h.admin 9f96e4
 mac:md.reveal c2a9c7
+mac:upd.refusedText 842f6b
 linux:set.lang.auto 9fe4a7
 linux:set.w.autostart 8df5d2
 linux:wz.win.auto 8df5d2
