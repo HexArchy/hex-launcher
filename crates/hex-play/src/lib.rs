@@ -158,6 +158,7 @@ impl Reading {
         }
     }
 
+    /// None: not one process of the game was ever told.
     fn finish(mut self, of: &[u32]) -> Option<Summary> {
         self.look(of);
         match self {
@@ -233,7 +234,8 @@ fn measure(source: &dyn FrameSource, mut beside: Beside, input: &Mail, look: Dur
             guard.get_or_insert_with(|| guard::Guard::new(|| std::process::exit(3))).beat(beside.is_open());
         }
     }
-    reading.finish(&of)
+    // a game that was over before Hex found its processes was played too short, nothing broke
+    reading.finish(&of).or_else(|| stats.then(|| Summary::unknown(Why::Short, 0)))
 }
 
 fn step(reader: &mut dyn FrameReader, line: &mut Timeline, of: &[u32]) {
@@ -349,6 +351,19 @@ mod tests {
         assert_eq!(read("{\"is\":\"page\",\"cards\":[],\"later\":1}\n"), Some(Line::Tell(Tell::Page(wire::Page::default()))), "a newer Hex");
         for bad in ["", "7", "x\n", "-1\n", "99999999999\n", "{}\n", "{\"is\":\"x\"}\n", &"1 ".repeat(50_000), &format!("{}\n", "1 ".repeat(65))] {
             assert_eq!(read(bad), None, "{bad:.20}");
+        }
+    }
+
+    #[test]
+    fn a_game_whose_processes_were_never_found_was_too_short() {
+        for (setup, why) in [(None, Some(Why::Short)), (Some(true), Some(Why::Short)), (Some(false), None)] {
+            let (f, desk, (tx, rx)) = (FakeFrames::default(), FakeSurface::default(), Post::new(1));
+            if let Some(stats) = setup {
+                tx.send(Line::Tell(Tell::Setup(Box::new(Setup { stats, ..Setup::default() }))));
+            }
+            drop(tx);
+            let end = measure(&f, Beside::new(&desk, &Unsupported(Reason::NotOnThisOs), || 0), &rx, LOOK, &mut |_| panic!("nothing was chosen"));
+            assert_eq!((end.and_then(|s| s.why), desk.desk().surfaces, f.state().open), (why, 0, 0));
         }
     }
 
