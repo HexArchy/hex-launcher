@@ -16,6 +16,9 @@ pub mod captures;
 /// A child module: it works on the store's private library file.
 #[path = "copies.rs"]
 pub mod copies;
+/// A child module: it works on the store's private library file.
+#[path = "installs.rs"]
+mod installs;
 #[path = "playrows.rs"]
 pub mod playrows;
 #[path = "useredits.rs"]
@@ -267,6 +270,8 @@ struct LibraryFile {
     smart_collections: serde_json::Value,
     /// Unix time a game id was first seen (0 = was there before tracking began or came with a new launcher/account: not "new").
     first_seen: BTreeMap<String, i64>,
+    /// When each installed game was installed (see `installs`).
+    installs: BTreeMap<String, installs::Install>,
     /// Launcher -> [`SCAN_RULES`] of its last good scan. Only about this PC, so neither synced nor in a backup.
     scan_rules: BTreeMap<String, u32>,
     /// How each game added by hand starts (`custom:<id>` -> file or link). The game record itself lives in `scanned`.
@@ -941,6 +946,7 @@ impl Store {
         }
         g.square = self.lib.art.get(id).and_then(|a| a.square.clone());
         g.added_at = self.lib.first_seen.get(id).copied().filter(|t| *t > 0);
+        g.installed_at = self.installed_at(id).filter(|_| g.installed);
         Some(g)
     }
 
@@ -1210,6 +1216,7 @@ impl Store {
     /// Apply scan results. A source that failed keeps its previous games. Persists.
     pub fn apply_scan(&mut self, reports: Vec<ScanReport>) -> Result<(), StoreError> {
         self.rev += 1;
+        self.settle_installs();
         let mut fresh: Vec<String> = Vec::new();
         // most scans find what the last one found: then there is nothing to write
         let mut changed = false;
@@ -1251,6 +1258,7 @@ impl Store {
         self.drop_second_reports();
         let seen = self.lib.first_seen.len();
         self.note_seen(&fresh);
+        changed |= self.note_installs(&fresh);
         // the file is written for the first scan too, however little it found
         if changed || self.lib.first_seen.len() != seen || self.is_dirty() || !self.paths.library().is_file() {
             return self.save_library();
@@ -2112,6 +2120,7 @@ fn make_tile(members: &[Game]) -> Game {
     t.hours = tile_hours(members);
     (t.playtime_secs, t.playtime_from) = t.hours.shown();
     t.last_played = members.iter().filter_map(|g| g.last_played).max();
+    t.installed_at = members.iter().filter_map(|g| g.installed_at).max();
     t.favorite = members.iter().any(|g| g.favorite);
     t.owned = members.iter().any(|g| g.owned);
     t.hidden = members.iter().all(|g| g.hidden);
