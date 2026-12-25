@@ -32,7 +32,7 @@ Not tried for real: installs and uninstalls through other stores, running the se
 - **The launcher a game needs.** If it is missing, Hex downloads the maker's setup, checks its signature and opens it: eleven launchers on Windows, Steam and Epic on a Mac. For the others, and on Linux, it opens the official page ([list](docs/launchers.md)).
 - **The PC stays awake while something downloads,** except on battery, and can sleep or shut down afterwards. If a game is running by then, Hex asks first.
 - **Disk space.** What each game takes on each drive, mods included. Uninstall from there, or move Steam games and games of the classic Epic launcher to another drive.
-- **Will it run here?** One sentence before you buy or install, from the game's requirements and your computer. On Windows Hex also says when a game asks for Secure Boot or TPM 2.0 and it seems to be off. On a Steam Deck, a Steam Machine and SteamOS it goes by Valve's own rating.
+- **Will it run here?** One sentence before you buy or install, from the game's requirements and your computer, for VALORANT and League of Legends too. On Windows Hex also says when a game asks for Secure Boot or TPM 2.0 and it seems to be off. On a Steam Deck, a Steam Machine and SteamOS it goes by Valve's own rating.
 
 #### Your library
 - **More launchers.** Xbox app, PC Game Pass and Microsoft Store games, Amazon Games, Rockstar, VK Play, Wargaming, Lesta, HoYoPlay, Humble App, IndieGala, Game Jolt and Legacy Games on Windows; itch.io, Prism Launcher and MultiMC instances and Roblox on all three systems.
