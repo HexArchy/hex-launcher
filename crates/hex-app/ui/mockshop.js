@@ -22,7 +22,7 @@ const byKey = (key) => POOL.find((p) => p.key === key);
 const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9а-я]+/g, ' ').trim();
 
 export function makeShopCommands({ games, art, emit, NOW }) {
-  const settings = { region: 'RU', hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: flag('epiccat'), currency: '', sources: {} };
+  const settings = { region: 'RU', hideRiskySellers: true, notifyToast: false, gogCatalog: true, epicCatalog: flag('epiccat'), currency: '', sources: { steam: null, gog: null, epic: null, plati: null } };
   // a hand choice per price source, else the region's default (plati.ru only in the CIS, Epic not in RU / BY)
   const CIS = ['RU', 'KZ', 'BY', 'AM', 'AZ', 'KG', 'MD', 'TJ', 'TM', 'UZ'];
   const active = () => {
@@ -73,7 +73,7 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     { key: 'epic:cloud-gardens', title: 'Cloud Gardens', image: art(920, 430, 3, 'Cloud Gardens'), endsAt: NOW + (flag('endsoon') ? 0.8 : 7) * DAY, startsAt: NOW - DAY, state: 'now', inWishlist: false, url: 'https://store.epicgames.com/ru/p/cloud-gardens', store: 'epic', ownership: ownership('epic:cloud-gardens', 'Cloud Gardens') },
     { key: 'epic:dysmantle', title: 'Dysmantle', image: art(920, 430, 6, 'Dysmantle'), endsAt: NOW + 7 * DAY, startsAt: NOW - DAY, state: 'now', url: 'https://store.epicgames.com/ru/p/dysmantle', store: 'epic', ownership: ownership('epic:dysmantle', 'Dysmantle') },
     { key: 'epic:mystery', title: 'Mystery Game', image: null, endsAt: NOW + 14 * DAY, startsAt: NOW + 7 * DAY, state: 'upcoming', url: '', store: 'epic', mystery: true, ownership: { owned: false, gameId: null, installed: false } },
-  ];
+  ].map((f) => ({ inWishlist: false, mystery: false, ...f }));
 
   function deals() {
     const steam = [[934700, 3], [1888160, 5], [1282100, 2], [949230, 4], [1623730, 6]].slice(0, 3).map(([id, d]) => {
@@ -95,8 +95,10 @@ export function makeShopCommands({ games, art, emit, NOW }) {
   function comingWishes() {
     const at = (y, m, d) => Date.UTC(y, m, d, 8) / 1000, y = new Date().getFullYear();
     return [[at(y + 1, 11, 31), 'year'], [NOW + 12 * DAY, 'day'], [null, null], [at(y + 1, 5, 30), 'quarter'], [NOW + 1 * DAY, 'day'], [at(y + 1, 4, 31), 'month']].map(([releaseAt, releaseBy], n) => (
-      { ...comingItem(COMING[n], n), releaseAt, releaseBy, inWishlist: true, addedAt: NOW - n * DAY, priceNow: null, low: null, verdict: 'unknown', dropped: false, droppedFrom: null, target: null, targetHit: false }));
+      { ...plain(comingItem(COMING[n], n)), releaseAt, releaseBy, inflated: false, inWishlist: true, addedAt: NOW - n * DAY, priceNow: null, low: null, verdict: 'unknown', dropped: false, droppedFrom: null, target: null, targetHit: false }));
   }
+  /** The entry without what only the wishlist knows, as the hero has it. */
+  const plain = ({ key, title, image, hero, steamAppId, price, free, ownership, inWishlist, comingSoon, releaseAt }) => ({ key, title, image, hero, steamAppId, price, free, ownership, inWishlist, comingSoon, releaseAt });
   function home() {
     const off = flag('offline') && !flag('nonet');
     const wl = off ? [] : [...wish.keys()].map(byKey).filter(Boolean).map(wishItem);
@@ -107,10 +109,10 @@ export function makeShopCommands({ games, art, emit, NOW }) {
     const low = wl.find((w) => w.verdict === 'atLow' && !w.ownership.owned);
     const now = fr.find((g) => g.state === 'now');
     const gift = wl.find((w) => w.freeNow), hit = wl.find((w) => w.targetHit && !w.ownership.owned);
-    if (gift) hero = { kind: 'wishFree', item: gift, free: null, text: 'store.heroFree' };
-    else if (hit) hero = { kind: 'targetHit', item: hit, free: null, text: 'store.heroTarget' };
-    else if (drop) hero = { kind: 'wishlistDrop', item: drop, free: null, text: 'store.heroDrop' };
-    else if (low) hero = { kind: 'yearLow', item: low, free: null, text: 'store.heroLow' };
+    if (gift) hero = { kind: 'wishFree', item: plain(gift), free: null, text: 'store.heroFree' };
+    else if (hit) hero = { kind: 'targetHit', item: plain(hit), free: null, text: 'store.heroTarget' };
+    else if (drop) hero = { kind: 'wishlistDrop', item: plain(drop), free: null, text: 'store.heroDrop' };
+    else if (low) hero = { kind: 'yearLow', item: plain(low), free: null, text: 'store.heroLow' };
     else if (now) hero = { kind: 'freeGame', item: null, free: now, text: 'store.heroFree' };
     return { region: settings.region, ratesDate: '12.12.2026', hero, badge, wishlist: wl, free: fr, deals: deals(), steamSignedIn: steamIn, updatedAt: NOW - age, offline: off || flag('nonet'), failed: off || flag('nonet') ? ['steam', 'epic'] : flag('steamfail') ? ['steam'] : [] };
   }

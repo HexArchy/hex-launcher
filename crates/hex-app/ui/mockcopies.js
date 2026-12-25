@@ -27,7 +27,7 @@ export function makeCopyCommands({ games, find, emit, library }) {
   const done = () => emit('library-changed', library());
   const need = (id) => { const g = find(id); if (!g) throw 'unknown game: ' + id; return g; };
   return {
-    game_copies: async ({ id }) => partsOf(need(id)).map((c, i) => ({ id: c.id, source: c.source, title: c.title, installed: c.installed, installDir: c.installDir, sizeBytes: c.sizeBytes,
+    game_copies: async ({ id }) => partsOf(need(id)).map((c, i) => ({ id: c.id, source: c.source, title: c.title, installed: c.installed, away: false, installDir: c.installDir, sizeBytes: c.sizeBytes,
       playtimeSecs: c.playtimeSecs, playtimeFrom: c.playtimeFrom, lastPlayed: c.lastPlayed, front: i === 0, preferred: chosen.has(c.id) })),
     set_preferred_copy: async ({ id, on }) => {
       const g = need(id), list = partsOf(g);
