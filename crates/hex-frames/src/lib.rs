@@ -38,8 +38,8 @@ pub const GAP: u64 = SEC;
 /// The start of a game: first pictures, menus that appear, everything read for the first time.
 pub const WARM: u64 = 30 * SEC;
 pub const BACK: u64 = 3 * SEC;
-/// How much longer than usual a stutter is at least. Below that few people see it, and at 144 Hz one missed refresh is 7 ms.
-pub const LONGER: u64 = 8 * MS;
+/// How much longer than usual a stutter is at least. Below that few people see it, and one missed refresh is 7 ms at 144 Hz, 8.3 ms at 120.
+pub const LONGER: u64 = 10 * MS;
 /// A frame shorter than this is one of more than fifty a second, however fast the others are: most screens show nothing of it.
 pub const SEEN: u64 = 20 * MS;
 /// Frames in a row up to this long still move, so they are a slower stretch.
@@ -127,8 +127,9 @@ impl Summary {
         if secs < ENOUGH_SECS || n.frames < ENOUGH_FRAMES {
             return Summary::unknown(Why::Short, secs);
         }
-        // a fifth of the time and more, but a game that is that slow all the time is slow
-        if n.still * 5 > n.counted && n.still * 10 < n.counted * 9 {
+        // a fifth of the time and more, and quick in between: a PC that is too weak for a game draws slowly all the time
+        let moving = n.counted - n.still;
+        if n.still * 5 > n.counted && moving * 10 > n.counted && moving < (n.frames - n.still_frames) * IDLE / 2 {
             return Summary::unknown(Why::OnDemand, secs);
         }
         let (counted, frames) = (n.counted as f64, n.frames as f64);

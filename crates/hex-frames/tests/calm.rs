@@ -233,6 +233,44 @@ fn a_cap_is_smooth_wherever_it_stands() {
     }
 }
 
+/// A game that may draw `cap` pictures a second on a screen that shows them at its own beat only.
+fn on_a_screen(cap: f64, hz: f64) -> Summary {
+    let mut g = Game::new();
+    let (mut n, mut shown) = (0.0, 0.0);
+    while g.at < 700 * S {
+        n += 1.0;
+        let next = (n * hz / cap - 1e-6_f64).ceil();
+        let shaky = 0.4 * g.dice.roll() - 0.2;
+        g.frame((next - shown) * 1000.0 / hz + shaky);
+        shown = next;
+    }
+    g.end()
+}
+
+#[test]
+fn a_cap_that_does_not_divide_a_fast_screen() {
+    // one refresh more or less is all the difference: 8.3 ms at 120, 7 ms at 144
+    for (hz, caps) in [(120.0, [40.0, 45.0, 50.0, 70.0]), (144.0, [40.0, 50.0, 60.0, 90.0])] {
+        for cap in caps {
+            smooth(&format!("{cap} on {hz}"), &on_a_screen(cap, hz));
+        }
+    }
+    stutters("50 on 60", &on_a_screen(50.0, 60.0));
+}
+
+#[test]
+fn a_pc_that_is_too_weak_does_not_draw_on_demand() {
+    for ms in [90.0, 110.0] {
+        let mut g = Game::new();
+        while g.at < 900 * S {
+            let by = 0.8 + 0.4 * g.dice.roll();
+            g.frame(ms * by);
+        }
+        let s = g.end();
+        assert_eq!((s.word, s.why), (Some(Word::Slow), None), "around {ms} ms: {s:?}");
+    }
+}
+
 #[test]
 fn a_whole_evening_with_everything_in_it() {
     let mut t = Timeline::default();

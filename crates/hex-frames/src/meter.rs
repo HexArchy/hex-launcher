@@ -32,6 +32,7 @@ pub struct Numbers {
     pub made: u64,
     /// Time in frames of [`IDLE`] and more.
     pub still: u64,
+    pub still_frames: u64,
 }
 
 /// Frame lengths by how often they came: steps of 10 µs up to 100 ms, of 1 ms above.
@@ -197,7 +198,10 @@ impl Meter {
         if counts {
             self.n.counted += dt;
             self.n.frames += 1;
-            self.n.still += if dt >= IDLE { dt } else { 0 };
+            if dt >= IDLE {
+                self.n.still += dt;
+                self.n.still_frames += 1;
+            }
             self.lengths.add(dt);
         }
         self.window.push_back(Frame { at, dt, usual: self.recent.median(), made: false, counts });
@@ -310,7 +314,10 @@ impl Meter {
         for s in c.slow {
             self.lengths.remove(s.dt);
             self.n.counted -= s.dt;
-            self.n.still -= if s.dt >= IDLE { s.dt } else { 0 };
+            if s.dt >= IDLE {
+                self.n.still -= s.dt;
+                self.n.still_frames -= 1;
+            }
             self.n.frames -= 1;
         }
     }
