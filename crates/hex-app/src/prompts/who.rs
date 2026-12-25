@@ -21,9 +21,16 @@ fn programs(s: Source) -> (&'static [&'static str], &'static [&'static str]) {
             (&["steam.exe", "steamwebhelper.exe", "steam_osx", "steam", "steamwebhelper", "steam helper"], &["steam", ".steam", "steam.app", "steam.appbundle"])
         }
         Source::Epic => {
-            (&["epicgameslauncher.exe", "epicwebhelper.exe", "epicgameslauncher", "epicgameslauncher-mac-shipping"], &["epic games", "epic games launcher.app"])
+            // Heroic asks for both stores where it stands in for their clients; its windows count for the one that was asked for
+            (
+                &["epicgameslauncher.exe", "epicwebhelper.exe", "epicgameslauncher", "epicgameslauncher-mac-shipping", "heroic"],
+                &["epic games", "epic games launcher.app", "heroic.app", "heroic"],
+            )
         }
-        Source::Gog => (&["galaxyclient.exe", "galaxyclient helper.exe", "gog galaxy", "gog galaxy helper"], &["gog galaxy", "gog galaxy.app"]),
+        Source::Gog => (
+            &["galaxyclient.exe", "galaxyclient helper.exe", "gog galaxy", "gog galaxy helper", "heroic"],
+            &["gog galaxy", "gog galaxy.app", "heroic.app", "heroic"],
+        ),
         Source::Ea => (&["eadesktop.exe", "ealauncher.exe", "ea app", "eadesktop"], &["ea desktop", "ea app.app"]),
         Source::Ubisoft => (&["upc.exe", "ubisoftconnect.exe", "ubisoftgamelauncher.exe", "uplaywebcore.exe"], &["ubisoft game launcher", "ubisoft connect"]),
         Source::BattleNet => (&["battle.net.exe", "battle.net launcher.exe", "agent.exe", "battle.net"], &["battle.net", "battle.net.app"]),

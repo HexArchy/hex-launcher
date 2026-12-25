@@ -360,7 +360,7 @@ impl LibrarySource for GogSource {
         }
         Self::read(game.native_id()).and_then(|e| launch_from_entry(&e)).ok_or_else(|| SourceError::Unsupported(format!("no launch info for {}", game.id)))
     }
-    /// Windows: Galaxy's install dialog. macOS: the game's page in Galaxy, whose command line is not known there. Heroic has no link for it.
+    /// Windows: Galaxy's install dialog. macOS: the game's page in Galaxy, whose command line is not known there. Where only Heroic is, its question.
     fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
         let id = game.native_id();
         if !Self::is_id(id) {
@@ -371,15 +371,15 @@ impl LibrarySource for GogSource {
         }
         match crate::util::client_app(hex_platform::StoreId::Gog) {
             Some(_) => Self::page_cmd(id).ok_or(SourceError::NotInstalled),
-            None => Err(SourceError::Unsupported("no GOG Galaxy".into())),
+            None => crate::heroic::install_cmd(Source::Gog, id).ok_or_else(|| SourceError::Unsupported("no GOG Galaxy".into())),
         }
     }
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
         if let Some(app) = crate::util::client_app(hex_platform::StoreId::Gog) {
             return Ok(crate::util::open_app(&app));
         }
-        let exe = Self::galaxy_exe().or_else(|| crate::heroic::installed().filter(|p| p.is_file())).ok_or(SourceError::NotInstalled)?;
-        Ok(LaunchCmd::exe(exe.to_string_lossy(), vec![]))
+        let galaxy = Self::galaxy_exe().map(|exe| LaunchCmd::exe(exe.to_string_lossy(), vec![]));
+        galaxy.or_else(crate::heroic::open_cmd).ok_or(SourceError::NotInstalled)
     }
 }
 

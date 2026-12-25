@@ -1,12 +1,12 @@
 // Library filters: genre (from Steam appdetails that are already cached), play status, collection, title text.
 // One sheet (parts/filtersheet.js with a custom spec), one short summary on the screen, one reset. No DOM here except the sheet spec.
-import { state, set, subscribe, NO_FILTER, SORTS, filtersActive, knownGenres, STATUSES, tabLaunchers, persistView, smartById, libraryGames, knownSystems, ruleCtx } from './state.js';
+import { state, set, subscribe, NO_FILTER, SORTS, filtersActive, knownGenres, STATUSES, tabLaunchers, persistView, smartById, libraryGames, knownSystems, ruleCtx, onMac } from './state.js';
 import { sourceShort } from './util.js';
 import { t, numbered, quoted } from './i18n.js';
 import { openFilters, updateFiltersMeta, refreshSheet } from './parts/filtersheet.js';
 import { askText } from './parts/ask.js';
 import { loadGenres, loadGoodFor, loadHours } from './libdata.js';
-import { rulesOf, matcher, GOOD_FOR } from './rules.js';
+import { rulesOf, matcher, GOOD_FOR, MAC_RUN } from './rules.js';
 
 let sheet = null;   // the sheet of this file that was opened last
 subscribe((keys) => { if (keys.has('goodFor')) refreshSheet(sheet); });
@@ -49,6 +49,7 @@ function parts(r) {
   if (r.text) out.push(quoted(r.text));   // the query first: it is what gets cut last
   if (r.source) out.push(sourceShort(r.source));
   if (r.system) out.push(r.system);
+  if (r.mac) out.push(`${t('info.mac')}: ${t('mac.' + r.mac)}`);
   if (r.genre != null) out.push(genreName(r.genre));
   if (r.goodFor) out.push(t('lf.good.' + r.goodFor));
   if (r.status) out.push(statusLabel(r.status));
@@ -99,6 +100,7 @@ function sheetRows(draft, choice, edit) {
   return [
     row('launcher', 'lib.source', tabLaunchers().map((l) => l.source), sourceShort, 'lib.allLaunchers'),
     ...(systems.length || draft.system ? [row('system', 'emu.system', systems, (v) => v, 'lf.anyF')] : []),
+    ...(onMac() || draft.mac ? [row('mac', 'info.mac', MAC_RUN, (v) => t('mac.' + v), 'lf.anyF')] : []),
     ...(edit ? [row('installed', 'lf.installed', [true, false], (v) => t(v ? 'lf.instYes' : 'lf.instNo'), 'lf.anyI')] : []),
     row('genre', 'lf.genre', knownGenres().map((g) => g.id), genreName),
     row('status', 'lf.status', ['open', ...STATUSES], statusLabel),

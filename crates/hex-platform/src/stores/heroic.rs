@@ -10,7 +10,12 @@
 //! - Sideloaded apps: `sideload_apps/library.json` { games: [{ app_name, title, is_installed, folder_name, install: { platform } }] }
 //!
 //! Games start through Heroic's own URI: `heroic://launch?appName=<id>&runner=<legendary|gog|nile|sideload>&gui=false`. Heroic 2.22.0 and
-//! later start the game without showing their window then; older ones do not know the word and ignore it.
+//! later start the game without showing their window then; older ones do not know the word and ignore it. The same link for a game that is
+//! not installed makes Heroic ask whether to install it, and its own dialog follows: it has no way to install without that.
+//!
+//! What it downloads (2.22.4): `store/download-manager.json` { queue: [{ type: install|update, startTime, params: { appName, runner, path,
+//! size, gameInfo: { title } } }] }, the first one is at work; how far that is stands only in the log of the install, where legendary and
+//! gogdl write `Progress: 5.02 `, `Downloaded: 202.32 MiB` and `Download\t- 16.86 MiB/s`.
 
 use super::{now, played_at, uri_component, ExternalGame, StoreId};
 use serde_json::Value;
@@ -208,12 +213,154 @@ pub fn read_library(root: &Path, problem: Problem) -> Vec<ExternalGame> {
     all
 }
 
+/// The link that makes Heroic offer to install the game.
+pub fn install_uri(id: &str, runner: &str) -> String {
+    format!("heroic://launch?appName={}&runner={runner}", uri_component(id))
+}
+
+/// Heroic has this game in the library of an account that is signed in there: it answers a link about any other one with silence.
+pub fn has_in_library(root: &Path, runner: &str, id: &str) -> bool {
+    let files: &[&str] = match runner {
+        "legendary" => &["store_cache/legendary_library.json"],
+        "gog" => &["store_cache/gog_library.json", "gog_store/library.json"],
+        "nile" => &["store_cache/nile_library.json"],
+        _ => return false,
+    };
+    titles(root, files, &mut |_, _| {}).contains_key(id)
+}
+
+/// One entry of Heroic's queue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Queued {
+    pub id: String,
+    pub runner: String,
+    pub title: Option<String>,
+    pub update: bool,
+    /// When Heroic began with it (unix ms). Only the first one is at work.
+    pub started: Option<u64>,
+    pub path: Option<PathBuf>,
+    /// The download, as Heroic rounded it.
+    pub size: Option<u64>,
+}
+
+/// `1.25 GiB`, `700 MB`; `?? MB` is nothing.
+fn size(text: &str) -> Option<u64> {
+    let (n, unit) = text.trim().split_once(char::is_whitespace)?;
+    let n: f64 = n.replace(',', "").parse().ok()?;
+    let step: f64 = if unit.contains('i') { 1024.0 } else { 1000.0 };
+    let power = ["b", "k", "m", "g", "t"].iter().position(|u| unit.to_ascii_lowercase().starts_with(u))?;
+    (n > 0.0).then(|| (n * step.powi(power as i32)) as u64)
+}
+
+/// Heroic's downloads, the one at work first. `None`: the file is there and cannot be read now.
+pub fn queue(root: &Path) -> Option<Vec<Queued>> {
+    let mut bad = false;
+    let v = read_json(root, "store/download-manager.json", &mut |_, _| bad = true);
+    if bad {
+        return None;
+    }
+    let one = |e: &Value| {
+        let p = e.get("params")?;
+        Some(Queued {
+            id: s(p, "appName")?,
+            runner: s(p, "runner")?,
+            title: p.get("gameInfo").and_then(|g| s(g, "title")),
+            update: s(e, "type").as_deref() == Some("update"),
+            started: e.get("startTime").and_then(Value::as_u64).filter(|t| *t > 0),
+            path: s(p, "path").map(PathBuf::from),
+            size: s(p, "size").as_deref().and_then(size),
+        })
+    };
+    Some(v.as_ref().and_then(|v| v.get("queue")).and_then(Value::as_array).into_iter().flatten().filter_map(one).collect())
+}
+
+/// Where Heroic keeps its logs; `root` is its config folder.
+fn logs(root: &Path) -> Option<PathBuf> {
+    // `~/Library/Application Support/heroic`, `~/.config/heroic`, Flatpak `~/.var/app/<id>/config/heroic`
+    let up = root.parent()?;
+    if up.ends_with("Library/Application Support") {
+        return Some(up.parent()?.join("Logs/Heroic Games Launcher"));
+    }
+    Some(up.parent()?.join(".local/state/Heroic/logs"))
+}
+
+/// The log of the install or update that is at work.
+pub fn progress_log(root: &Path, q: &Queued) -> Option<PathBuf> {
+    // the names come out of a file: they stay inside of the folder
+    let plain = |t: &str| !t.is_empty() && !t.contains(['/', '\\']) && t != "..";
+    let kind = if q.update { "update" } else { "install" };
+    (plain(&q.id) && plain(&q.runner)).then(|| Some(logs(root)?.join("games").join(format!("{}_{}", q.id, q.runner)).join(format!("{kind}.log"))))?
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Progress {
+    pub percent: f64,
+    pub done: Option<u64>,
+    pub speed: Option<u64>,
+}
+
+/// The last word of such a log (its end is enough). `None`: it has not begun to count.
+pub fn progress(log: &str) -> Option<Progress> {
+    let last = |mark: &str| {
+        let rest = &log[log.rfind(mark)? + mark.len()..];
+        rest.trim_start().split(|c: char| !(c.is_ascii_digit() || c == '.')).next()?.parse::<f64>().ok()
+    };
+    let mib = |n: f64| (n * 1024.0 * 1024.0) as u64;
+    let percent = last("Progress: ")?.clamp(0.0, 100.0);
+    Some(Progress { percent, done: last("Downloaded: ").map(mib), speed: last("Download\t- ").map(mib) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_queue_and_how_far_it_is() {
+        let r = std::env::temp_dir().join(format!("hexplat-heroicq-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        std::fs::create_dir_all(r.join("store")).unwrap();
+        assert_eq!(queue(&r), Some(vec![]), "nothing was ever downloaded");
+        let f = r.join("store/download-manager.json");
+        std::fs::write(
+            &f,
+            r#"{"queue":[{"type":"install","addToQueueTime":1,"startTime":1798220000000,"endTime":0,"params":{"appName":"Sugar","runner":"legendary","path":"/Users/x/Games/Heroic","size":"1.5 GiB","gameInfo":{"title":"Rocket League"}}},
+                {"type":"update","startTime":0,"params":{"appName":"1207","runner":"gog","size":"?? MB"}},{"params":{}}],"finished":[]}"#,
+        )
+        .unwrap();
+        let q = queue(&r).unwrap();
+        assert_eq!((q.len(), q[0].title.as_deref(), q[0].size, q[0].update), (2, Some("Rocket League"), Some(1_610_612_736), false));
+        assert_eq!((q[1].started, q[1].size, q[1].update), (None, None, true));
+        std::fs::write(&f, "{ half").unwrap();
+        assert_eq!(queue(&r), None);
+        let _ = std::fs::remove_dir_all(&r);
+
+        let mac = Path::new("/Users/x/Library/Application Support/heroic");
+        assert_eq!(progress_log(mac, &q[0]), Some("/Users/x/Library/Logs/Heroic Games Launcher/games/Sugar_legendary/install.log".into()));
+        assert_eq!(progress_log(Path::new("/home/x/.config/heroic"), &q[1]), Some("/home/x/.local/state/Heroic/logs/games/1207_gog/update.log".into()));
+        assert_eq!(progress_log(mac, &Queued { id: "../x".into(), ..q[0].clone() }), None);
+    }
+
+    #[test]
+    fn the_last_numbers_of_the_log_count() {
+        let log = "[DLManager] INFO: = Progress: 5.02% (204/4064), Running for 00:00:12, ETA: 00:03:49\n[DLManager] INFO:  - Downloaded: 202.00 MiB, Written: 465.41 MiB\n\
+                   [DLManager] INFO:  + Download\t- 16.50 MiB/s (raw) / 38.07 MiB/s (decompressed)\n\
+                   [PROGRESS] INFO: = Progress: 6.50 1/2, Running for: 00:00:14, ETA: 00:03:00\n";
+        assert_eq!(progress(log), Some(Progress { percent: 6.5, done: Some(202 << 20), speed: Some(17_301_504) }));
+        assert_eq!(progress("Preparing download"), None);
+        assert_eq!((size("700 MB"), size("?? MB"), size("12"), size("512 KiB")), (Some(700_000_000), None, None, Some(524_288)));
+    }
+
+    #[test]
+    fn a_link_is_only_for_a_game_of_the_account() {
+        let r = fixture();
+        assert!(has_in_library(&r, "gog", "1423049311") && !has_in_library(&r, "gog", "1") && !has_in_library(&r, "legendary", "Fortnite"));
+        assert_eq!(install_uri("a b", "gog"), "heroic://launch?appName=a%20b&runner=gog");
+    }
+
     fn fixture() -> PathBuf {
-        let r = std::env::temp_dir().join(format!("hexplat-heroic-{}", std::process::id()));
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let r = std::env::temp_dir().join(format!("hexplat-heroic-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&r);
         let w = |rel: &str, body: &str| {
             let p = r.join(rel);

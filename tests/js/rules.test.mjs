@@ -42,3 +42,11 @@ test('store: a game owned in two stores is a game of both, whichever copy starts
   const hits = (source) => list.filter(matcher({ source }, { genres: {}, hours: {}, now: 0 })).map((g) => g.id).join('');
   assert.deepEqual([hits('gog'), hits('steam'), hits('epic')], ['ab', 'ac', '']);
 });
+
+test('games by how they run on a Mac', () => {
+  const how = { a: 'native', b: 'crossover', c: 'no' }, list = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
+  const hits = (v, mac) => list.filter(matcher({ mac: v }, { mac })).map((g) => g.id).join('');
+  const run = (g) => how[g.id] || null;
+  assert.deepEqual([hits('native', run), hits('crossover', run), hits('maybe', run), hits('native')], ['a', 'b', '', '']);
+  assert.equal(hits('no such', run), 'abcd', 'a value of another build is ignored');
+});

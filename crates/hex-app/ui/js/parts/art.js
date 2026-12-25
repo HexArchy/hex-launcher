@@ -267,6 +267,19 @@ export const releaseHeroes = () => held.clear();
 
 // Steam logos are 1280x720 canvases with transparent margins: this finds the box of the visible part.
 const logoCache = new Map();
+/** Drawn for a light page (Cult of the Lamb: black with red signs): on the dark pictures of Hex nobody could read it. `d`: its pixels. */
+export function darkLogo(d) {
+  let seen = 0, dark = 0, bright = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 128) continue;
+    const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    seen++;
+    if (l < 60) dark++; else if (l > 150) bright++;
+  }
+  return seen > 0 && dark / seen > 0.6 && bright / seen < 0.08;
+}
+/** What was measured holds only for a picture of that size: a sharper one may have come under the same address. */
+export const logoFits = (box, img) => !!box && box.nw === img.naturalWidth && box.nh === img.naturalHeight && 'dark' in box;
 export async function logoInfo(path) {
   const src = imgUrl(path);
   if (!src) return null;
@@ -275,12 +288,14 @@ export async function logoInfo(path) {
     const img = await loadImg(src);
     const key = 'logo:' + src;
     let box = known(key);
-    if (!box) {
+    if (!logoFits(box, img)) {
+      let dark = false;
       box = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
       try {
         const sc = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
         const w = Math.max(1, Math.round(img.naturalWidth * sc)), hh = Math.max(1, Math.round(img.naturalHeight * sc)), kx = img.naturalWidth / w, ky = img.naturalHeight / hh;
         const d = draw(img, w, hh);
+        dark = darkLogo(d);
         let x0 = w, y0 = hh, x1 = -1, y1 = -1;
         for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
           if (d[(y * w + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -290,7 +305,7 @@ export async function logoInfo(path) {
           box = { x: Math.round(x0 * kx), y: Math.round(y0 * ky), w: Math.round((x1 - x0 + 1) * kx), h: Math.round((y1 - y0 + 1) * ky) };
         }
       } catch { /* tainted canvas: show the whole picture */ }
-      box.nw = img.naturalWidth; box.nh = img.naturalHeight;
+      Object.assign(box, { nw: img.naturalWidth, nh: img.naturalHeight, dark });
       remember(key, box);
     }
     return { src, nw: img.naturalWidth, nh: img.naturalHeight, box };

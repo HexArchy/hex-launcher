@@ -20,6 +20,9 @@ export const GOOD_FOR = ['pad', 'sofa', 'online', 'offline', 'lang'];
 /** The game, or its copy, from this store: a game owned twice is a game of both stores, whichever copy Play starts. */
 export const copyIn = (g, source) => (g.source === source ? g : (g.copies || []).find((c) => c.source === source));
 
+/** How a game runs on a Mac, as `macRun` of state.js says it. */
+export const MAC_RUN = ['native', 'crossover', 'maybe'];
+
 // rule -> [value is readable, (value, ctx) -> (game) -> bool]
 const RULES = {
   source: [str, (v) => (g) => !!copyIn(g, v)],
@@ -28,6 +31,8 @@ const RULES = {
   genre: [num, (v, c) => (g) => (c.genres[g.id] || []).some((x) => x.id === v)],
   /** One of GOOD_FOR. A game nothing is known about does not match; the filter sheet says how many those are. */
   goodFor: [(v) => GOOD_FOR.includes(v), (v, c) => (g) => ((c.goodFor || {})[g.id] || {})[v] === true],
+  /** One of MAC_RUN. Nothing is known (another system, no Steam page): no match. */
+  mac: [(v) => MAC_RUN.includes(v), (v, c) => (g) => !!c.mac && c.mac(g) === v],
   status: [(v) => Object.hasOwn(STATUS, v), (v) => (g) => STATUS[v](g.status)],
   collection: [str, (v) => (g) => (g.collections || []).includes(v)],
   text: [str, (v) => { const q = normalize(v.trim()); return (g) => normalize(g.title).includes(q) || (!!g.originalTitle && normalize(g.originalTitle).includes(q)); }],
@@ -46,7 +51,7 @@ const RULES = {
 
 export const knows = (k, v) => Object.hasOwn(RULES, k) && RULES[k][0](v);
 
-/** One predicate for a rule set. `ctx`: { genres: id -> [{id}], goodFor: id -> { pad, sofa, online, offline, lang }, hours: id -> n, now: unix seconds }. */
+/** One predicate for a rule set. `ctx`: { genres: id -> [{id}], goodFor: id -> { pad, sofa, online, offline, lang }, hours: id -> n, mac: game -> MAC_RUN or null, now: unix seconds }. */
 export function matcher(rules, ctx) {
   const tests = Object.entries(rules || {}).filter(([k, v]) => knows(k, v)).map(([k, v]) => RULES[k][1](v, ctx));
   return (g) => tests.every((f) => f(g));

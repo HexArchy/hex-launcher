@@ -80,6 +80,7 @@ export function createGameBlock({ onPlay, onMore, onTitle = () => {} }) {
     const img = h('img', { alt: game.title, draggable: 'false', crossorigin: CORS ? 'anonymous' : null, src: info.src });   // as logoInfo asked for it: one picture, not two
     const s = scale / dpr;
     Object.assign(img.style, { width: `${info.nw * s}px`, height: `${info.nh * s}px`, marginLeft: `${-b.x * s}px`, marginTop: `${-b.y * s}px` });
+    if (b.dark) img.style.filter = 'invert(1) hue-rotate(180deg)';   // black turns white, a red sign stays red
     const box = h('div', { class: 'logo' }, img);
     Object.assign(box.style, { width: `${dw}px`, height: `${dh}px` });
     art.replaceChildren(box);

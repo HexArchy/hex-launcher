@@ -368,6 +368,35 @@ pub fn to_front(app: &AppHandle) {
     }
 }
 
+/// Hex closes a client or starts it in the tray while the user looks at Hex. On a Mac the client becomes the active program for that, at
+/// times without any window: Hex is still seen, but the keyboard is gone. It comes back a few times, unless the client asks something
+/// or the user went elsewhere.
+pub fn stay_in_front(app: &AppHandle, source: Source) {
+    let me = std::process::id();
+    if off() || windows().support() == Support::Full || !windows().foreground().is_some_and(|f| f.pid == me) {
+        return;
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("hex-stay".into()).spawn(move || {
+        let (from, mut left) = (Instant::now(), 6);
+        while from.elapsed() < Duration::from_secs(40) && left > 0 {
+            std::thread::sleep(Duration::from_millis(400));
+            let asks = with(|d| d.watches.get(source.as_str()).is_some_and(|w| w.window().is_some()));
+            match windows().foreground() {
+                Some(f) if f.pid != me && !asks => {
+                    // anew: the client that was just started is not in a list of a second ago
+                    if !who::roles(source, &windows().procs_now()).contains_key(&f.pid) {
+                        return;
+                    }
+                    left -= 1;
+                    to_front(&app);
+                }
+                _ => {}
+            }
+        }
+    });
+}
+
 /// Hex gets small, so the taskbar with the blinking permission prompt can be reached. [`come_back`] when the prompt is over.
 pub fn make_way(app: &AppHandle) {
     if off() || windows().permission_on_top() {

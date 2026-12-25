@@ -44,3 +44,46 @@ pub fn merge_into(source: Source, scanned: &mut Vec<ScannedGame>) {
     }
     scanned.sort_by_key(|g| g.title.to_lowercase());
 }
+
+/// The name of `source` in Heroic.
+pub fn runner(source: Source) -> Option<&'static str> {
+    match source {
+        Source::Epic => Some("legendary"),
+        Source::Gog => Some("gog"),
+        _ => None,
+    }
+}
+
+/// Heroic's config folder.
+pub fn root() -> Option<std::path::PathBuf> {
+    crate::util::unix_store_root(StoreId::Heroic)
+}
+
+/// Heroic stands in for the store's own client, which is not on this computer.
+pub fn stands_in(source: Source) -> bool {
+    let own = match source {
+        Source::Epic => StoreId::Epic,
+        Source::Gog => StoreId::Gog,
+        _ => return false,
+    };
+    installed().is_some() && crate::util::client_app(own).is_none() && crate::util::unix_store_root(own).is_none()
+}
+
+/// The question whether to install the game, in Heroic's window. A game that Heroic does not know opens Heroic alone: somebody has to sign
+/// in there first. `None`: the store's own client is asked.
+pub fn install_cmd(source: Source, native_id: &str) -> Option<LaunchCmd> {
+    let runner = runner(source).filter(|_| stands_in(source))?;
+    if root().is_some_and(|r| hex_platform::stores::heroic::has_in_library(&r, runner, native_id)) {
+        return Some(LaunchCmd::uri(hex_platform::stores::heroic::install_uri(native_id, runner)));
+    }
+    open_cmd()
+}
+
+/// Opens Heroic.
+pub fn open_cmd() -> Option<LaunchCmd> {
+    let p = installed()?;
+    if p.extension().is_some_and(|e| e == "app") {
+        return Some(crate::util::open_app(&p));
+    }
+    p.is_file().then(|| LaunchCmd::exe(p.to_string_lossy(), vec![]))
+}

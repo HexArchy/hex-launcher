@@ -530,7 +530,25 @@ pub fn picture_of(f: &dyn Fetcher, field: crate::EditField, appid: u32, steam_ro
     Err(FetchError::NotFound)
 }
 
-/// Width and extension of a jpg / png of at least 16x16, else `None`.
+/// One colour nearly everywhere (99 %) and nothing to see through. Steam's servers gave such grey sheets, one with a thin frame, as the
+/// cover and the logo of Battlefield 6 for some days. They compress to next to nothing, so only a very small file is looked into.
+fn is_blank(bytes: &[u8]) -> bool {
+    let small = |(w, h): (u32, u32)| (bytes.len() as u64) < u64::from(w) * u64::from(h) / 50;
+    let dims = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok());
+    if !dims.is_some_and(small) {
+        return false;
+    }
+    let Ok(img) = image::load_from_memory(bytes) else { return false };
+    let img = img.to_rgba8();
+    if img.width() < 8 || img.height() < 8 {
+        return false;
+    }
+    let sheet = *img.get_pixel(img.width() / 3, img.height() / 3);
+    let same = img.pixels().filter(|p| p[3] > 200 && (0..3).all(|c| p[c].abs_diff(sheet[c]) <= 4)).count() as u64;
+    same * 100 >= u64::from(img.width()) * u64::from(img.height()) * 99
+}
+
+/// Width and extension of a jpg / png of at least 16x16 with something on it, else `None`.
 fn sniff(bytes: &[u8]) -> Option<(u32, &'static str)> {
     let r = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     let ext = match r.format()? {
@@ -539,7 +557,7 @@ fn sniff(bytes: &[u8]) -> Option<(u32, &'static str)> {
         _ => return None,
     };
     let (w, h) = r.into_dimensions().ok()?;
-    (w >= 16 && h >= 16).then_some((w, ext))
+    (w >= 16 && h >= 16 && !is_blank(bytes)).then_some((w, ext))
 }
 
 pub(crate) fn write_atomic(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -649,7 +667,13 @@ fn best_local_file(steam_root: Option<&Path>, appid: u32, k: &Kind) -> Option<(u
 }
 
 fn do_kind(cx: &Ctx, appid: u32, dir: &Path, k: &Kind, art: Option<&LibraryArt>, failed: &BTreeSet<String>, rep: &mut Report) -> Got {
-    let existing = find_dest(dir, k.stem);
+    let mut existing = find_dest(dir, k.stem);
+    if existing.as_deref().is_some_and(|p| std::fs::metadata(p).is_ok_and(|m| m.len() < 1 << 16) && std::fs::read(p).is_ok_and(|b| is_blank(&b))) {
+        // taken before such sheets were known, and with it goes what was made from it
+        drop_files(dir, cx.thumbs, &[&format!("{}.jpg", k.stem), &format!("{}.png", k.stem)]);
+        drop_files(dir, cx.thumbs, made_from(k.name));
+        existing = None;
+    }
     let ex_w = existing.as_deref().and_then(width_of).unwrap_or(0);
     let have = |path: PathBuf| Got { path: Some(path), ..Got::default() };
     if let Some(p) = existing.clone().filter(|_| ex_w >= k.want_w) {
@@ -1346,11 +1370,56 @@ mod tests {
     }
 
     fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut img = image::RgbImage::from_pixel(w, h, image::Rgb([9, 9, 9]));
+        // a sheet of one colour is no picture
+        for (x, y) in (0..w).flat_map(|x| (0..h.div_ceil(16)).map(move |y| (x, y))) {
+            img.put_pixel(x, y, image::Rgb([200, 9, 9]));
+        }
+        encoded(img)
+    }
+    fn encoded(img: image::RgbImage) -> Vec<u8> {
         let mut out = Vec::new();
-        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([9, 9, 9])))
-            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
-            .unwrap();
+        image::DynamicImage::ImageRgb8(img).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
         out
+    }
+
+    #[test]
+    fn a_grey_sheet_from_steam_is_no_picture_and_one_that_was_kept_goes() {
+        let mut grey = image::RgbImage::from_pixel(600, 900, image::Rgb([75, 75, 75]));
+        (0..600).for_each(|x| grey.put_pixel(x, 0, image::Rgb([103, 103, 103])));
+        let sheet = encoded(grey);
+        assert!(is_blank(&sheet) && sniff(&sheet).is_none());
+        assert!(!is_blank(&png(600, 900)) && sniff(&png(600, 900)).is_some());
+        let clear = image::RgbaImage::from_pixel(600, 300, image::Rgba([0, 0, 0, 0]));
+        let mut b = Vec::new();
+        image::DynamicImage::ImageRgba8(clear).write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Png).unwrap();
+        assert!(!is_blank(&b), "only what covers the page");
+
+        // Battlefield 6: the sheet was kept as its logo, Steam's own cache has a small real one, the servers still send the sheet
+        struct Grey(Vec<u8>);
+        impl Fetcher for Grey {
+            fn get(&self, _: &str, _: u32, _: &str) -> Result<Vec<u8>, FetchError> {
+                Ok(self.0.clone())
+            }
+            fn get_url(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+                Err(FetchError::NotFound)
+            }
+        }
+        let d = tmp("grey");
+        let (dir, local) = (d.join("art"), d.join("steam/appcache/librarycache/7"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&local).unwrap();
+        std::fs::write(dir.join("art-logo.png"), &sheet).unwrap();
+        std::fs::write(dir.join(crate::squareart::COMPOSED), "made from the sheet").unwrap();
+        std::fs::write(local.join("logo.png"), png(300, 450)).unwrap();
+        let (f, offline, root) = (Grey(sheet), AtomicU32::new(0), d.join("steam"));
+        let cx = Ctx { fetcher: &f, steam_root: Some(&root), delay: Duration::ZERO, offline: &offline, thumbs: &d };
+        let k = KINDS.iter().find(|k| k.name == "logo").unwrap();
+        let got = do_kind(&cx, 7, &dir, k, None, &BTreeSet::new(), &mut Report::default());
+        let p = got.path.unwrap();
+        assert!(got.fresh && width_of(&p) == Some(300) && !is_blank(&std::fs::read(&p).unwrap()));
+        assert!(!dir.join(crate::squareart::COMPOSED).exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// A logo-like PNG: stripes with transparent gaps.

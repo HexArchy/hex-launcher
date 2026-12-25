@@ -9,6 +9,7 @@ use hex_core::{
     ActionRoute, BackendInfo, DownloadAction, DownloadBackend, DownloadIssue, DownloadItem, DownloadPlan, DownloadRequest, DownloadsView, LaunchCmd, Source,
     EVENT_DOWNLOADS_CHANGED,
 };
+use hex_downloads::heroic::HeroicBackend;
 use hex_downloads::official::Official;
 use hex_downloads::service::{DownloadService, Host};
 use hex_downloads::{battlenet::BattleNetBackend, epic::EpicBackend, riot::RiotBackend, steam::SteamBackend};
@@ -203,6 +204,7 @@ impl Host for RealHost {
     }
     fn exit_client(&self, s: Source) -> io::Result<()> {
         hands_off()?;
+        crate::prompts::stay_in_front(&self.app, s);
         match (self.steam(), s) {
             (Some(e), Source::Steam) => e.shutdown(),
             _ => Err(io::Error::other("this client has no exit command")),
@@ -212,6 +214,7 @@ impl Host for RealHost {
         hands_off()?;
         // "in the tray" can still end in a sign-in window
         crate::prompts::expect(&self.app, s, None, Why::Restart);
+        crate::prompts::stay_in_front(&self.app, s);
         match (self.steam(), s) {
             (Some(e), Source::Steam) => e.start(true),
             _ => Ok(()),
@@ -273,7 +276,8 @@ pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
         source,
         installed,
         install: Box::new(move |q| {
-            if let Some(c) = hex_accounts::urls::install_cmd(source, &q.native_id) {
+            let heroic = hex_sources::heroic::install_cmd(source, &q.native_id);
+            if let Some(c) = heroic.or_else(|| hex_accounts::urls::install_cmd(source, &q.native_id)) {
                 return Some(c);
             }
             let st = a.state::<AppState>();
@@ -297,6 +301,22 @@ pub(crate) fn official(app: &AppHandle, source: Source) -> Official {
     }
 }
 
+/// What Heroic downloads for this store is shown as well, where Heroic can be.
+fn with_heroic(s: Source, inner: Box<dyn DownloadBackend>) -> Box<dyn DownloadBackend> {
+    let Some(runner) = hex_sources::heroic::runner(s).filter(|_| hex_sources::heroic::installed().is_some()) else { return inner };
+    let runs = || {
+        let all = crate::platform::get().launcher().processes().unwrap_or_default();
+        all.iter().any(|p| p.name.eq_ignore_ascii_case("heroic"))
+    };
+    Box::new(HeroicBackend {
+        inner,
+        runner,
+        root: Box::new(hex_sources::heroic::root),
+        running: Box::new(runs),
+        installed: Box::new(move || hex_sources::heroic::games(s).into_iter().map(|(g, _)| g.native_id).collect()),
+    })
+}
+
 /// Exhaustive on purpose: a new source does not compile until someone decides how it downloads. `official` is the safe answer.
 fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<Box<dyn DownloadBackend>> {
     Some(match s {
@@ -304,7 +324,7 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
         Source::Epic => {
             let (manifests, installed_dat, user) = hex_sources::EpicSource::new().state_files();
             let official = official(app, s);
-            Box::new(EpicBackend { installed: official.installed, manifests, installed_dat, user, official })
+            with_heroic(s, Box::new(EpicBackend { installed: official.installed, manifests, installed_dat, user, official }))
         }
         Source::Riot => {
             let riot = hex_sources::RiotSource::new();
@@ -316,7 +336,8 @@ fn backend_for(app: &AppHandle, s: Source, steam_root: Option<&Path>) -> Option<
         }
         // with butler once somebody is signed in, until then like the others below
         Source::Itch => Box::new(crate::itch::get(app, || official(app, s))),
-        Source::Gog | Source::Ea | Source::Ubisoft | Source::Xbox | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
+        Source::Gog => with_heroic(s, Box::new(official(app, s))),
+        Source::Ea | Source::Ubisoft | Source::Xbox | Source::Amazon | Source::Rockstar => Box::new(official(app, s)),
         // other launchers' libraries and the user's own files: nothing to download from here
         Source::VkPlay
         | Source::Wargaming

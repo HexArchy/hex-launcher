@@ -896,7 +896,8 @@ pub fn install_game_impl(app: &AppHandle, id: &str) -> Result<&'static str, Stri
     if state.sources.iter().find(|x| x.id() == game.source).is_some_and(|s| !s.detect().installed) {
         return Err("the launcher is not installed".into());
     }
-    let (cmd, kind) = match hex_accounts::urls::install_cmd(game.source, game.native_id()) {
+    let known = hex_sources::heroic::install_cmd(game.source, game.native_id());
+    let (cmd, kind) = match known.or_else(|| hex_accounts::urls::install_cmd(game.source, game.native_id())) {
         Some(c) => (c, "installer"),
         None => {
             let src = state.sources.iter().find(|x| x.id() == game.source).ok_or("no adapter for this launcher")?;

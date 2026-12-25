@@ -812,11 +812,15 @@ impl LibrarySource for EpicSource {
         Ok(LaunchCmd::uri(launch_uri(game.native_id(), path.as_deref())))
     }
     fn install_cmd(&self, game: &Game) -> Result<LaunchCmd, SourceError> {
+        if let Some(c) = crate::heroic::install_cmd(Source::Epic, game.native_id()) {
+            return Ok(c);
+        }
         Ok(LaunchCmd::uri(format!("com.epicgames.launcher://apps/{}?action=install", game.native_id())))
     }
     fn open_launcher_cmd(&self) -> Result<LaunchCmd, SourceError> {
-        match Self::exe().or_else(|| crate::heroic::installed().filter(|p| p.is_file())) {
-            Some(exe) => Ok(LaunchCmd::exe(exe.to_string_lossy(), vec![])),
+        let heroic = || crate::heroic::stands_in(Source::Epic).then(crate::heroic::open_cmd).flatten();
+        match Self::exe().map(|exe| LaunchCmd::exe(exe.to_string_lossy(), vec![])).or_else(heroic) {
+            Some(cmd) => Ok(cmd),
             None => Ok(LaunchCmd::uri("com.epicgames.launcher://apps")),
         }
     }
@@ -1045,6 +1049,9 @@ mod tests {
         let s = EpicSource::new();
         let g = Game::merge(ScannedGame::new(Source::Epic, "Sugar", "Fortnite", true), &UserState::default());
         assert_eq!(s.launch_cmd(&g).unwrap(), LaunchCmd::uri("com.epicgames.launcher://apps/Sugar?action=launch&silent=true"));
-        assert_eq!(s.install_cmd(&g).unwrap(), LaunchCmd::uri("com.epicgames.launcher://apps/Sugar?action=install"));
+        // on a computer with Heroic and without Epic's client the question goes to Heroic
+        if !crate::heroic::stands_in(Source::Epic) {
+            assert_eq!(s.install_cmd(&g).unwrap(), LaunchCmd::uri("com.epicgames.launcher://apps/Sugar?action=install"));
+        }
     }
 }
