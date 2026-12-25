@@ -3262,6 +3262,7 @@ export const texts = {
 
 // what macOS and Linux say otherwise
 export const mac = {
+  'upd.refusedText': 'バージョン{v}にはmacOSの許可が必要です。引き続きHex {c}をこれまでどおり使えます。',
   'set.lang.auto': 'macOSと同じ',
   'set.w.autostart': 'システムと同時に起動',
   'wz.win.auto': 'システムと同時に起動',

@@ -9,6 +9,25 @@ hex_core::lang_texts! {
     tray_open: "Открыть Hex Launcher", "Open Hex Launcher";
     tray_quit: "Выйти", "Quit";
 
+    menu_about: "О программе Hex Launcher", "About Hex Launcher";
+    menu_settings: "Настройки…", "Settings…";
+    menu_hide: "Скрыть Hex Launcher", "Hide Hex Launcher";
+    menu_others: "Скрыть остальные", "Hide Others";
+    menu_all: "Показать все", "Show All";
+    menu_quit: "Завершить Hex Launcher", "Quit Hex Launcher";
+    menu_edit: "Правка", "Edit";
+    menu_undo: "Отменить", "Undo";
+    menu_redo: "Повторить", "Redo";
+    menu_cut: "Вырезать", "Cut";
+    menu_copy: "Скопировать", "Copy";
+    menu_paste: "Вставить", "Paste";
+    menu_select: "Выбрать все", "Select All";
+    menu_window: "Окно", "Window";
+    menu_minimize: "Убрать в Dock", "Minimize";
+    menu_zoom: "Изменить масштаб", "Zoom";
+    menu_full: "На весь экран", "Full Screen";
+    menu_close: "Закрыть окно", "Close Window";
+
     note_price: "Цена достигла цели", "Price target reached";
     note_free: "Бесплатная игра", "Free game";
     note_release: "Игра из желаемого вышла", "A wished game is out";

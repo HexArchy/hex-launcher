@@ -3261,6 +3261,7 @@ export const texts = {
 
 // what macOS and Linux say otherwise
 export const mac = {
+  'upd.refusedText': '{v} sürümü için macOS izni gerekiyor. Hâlâ Hex {c} sürümü var ve eskisi gibi çalışıyor.',
   'set.lang.auto': 'macOS ile aynı',
   'set.w.autostart': 'Sistemle birlikte başlat',
   'wz.win.auto': 'Sistemle birlikte başlat',

@@ -21,6 +21,30 @@ pub(crate) fn run_detached(program: &str, args: &[&std::ffi::OsStr]) -> Result<(
     Ok(())
 }
 
+/// Gives a link to the system's opener and stays long enough to hear that no program takes such links: `open` and `xdg-open` say so
+/// within moments. `no_program`: the exit codes that mean it; others are ignored, for some desktops pass on whatever the program returned.
+pub(crate) fn open_link(opener: &str, uri: &str, no_program: &[i32]) -> Result<()> {
+    const LISTEN: Duration = Duration::from_millis(700);
+    let mut child = host_command(opener).arg(uri).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    let end = Instant::now() + LISTEN;
+    while Instant::now() < end {
+        if let Some(st) = child.try_wait()? {
+            return match st.code() {
+                Some(c) if no_program.contains(&c) => {
+                    let scheme = uri.split_once(':').map_or("", |s| s.0);
+                    Err(PlatformError::Other(format!("the launcher for {scheme}: links is not installed")))
+                }
+                _ => Ok(()),
+            };
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 /// Minutes the local clock is ahead of UTC now. `tzset` first: the zone may have changed since the program started.
 #[allow(unsafe_code)]
 pub(crate) fn utc_offset_min() -> Result<i32> {
@@ -199,6 +223,25 @@ pub(crate) fn language_from_env(get: impl Fn(&str) -> Option<String>) -> &'stati
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_nobody_takes_is_an_error_and_a_slow_or_odd_opener_is_not() {
+        let dir = std::env::temp_dir().join(format!("hex-openers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let opener = |name: &str, body: &str| {
+            use std::os::unix::fs::PermissionsExt;
+            let p = dir.join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            p.to_string_lossy().into_owned()
+        };
+        let e = open_link(&opener("none", "exit 3"), "heroic://x", &[3, 4]).unwrap_err().to_string();
+        assert!(e.contains("launcher") && e.contains("not installed") && e.contains("heroic"), "the page knows these words (actions.js): {e}");
+        assert!(open_link(&opener("odd", "exit 77"), "heroic://x", &[3, 4]).is_ok());
+        assert!(open_link(&opener("slow", "sleep 2; exit 3"), "heroic://x", &[3, 4]).is_ok());
+        assert!(open_link("/nowhere/opener", "heroic://x", &[1]).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn locale_names() {

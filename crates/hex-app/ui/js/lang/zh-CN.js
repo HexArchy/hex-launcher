@@ -3262,6 +3262,7 @@ export const texts = {
 
 // what macOS and Linux say otherwise
 export const mac = {
+  'upd.refusedText': '版本 {v} 需要 macOS 的许可。你仍在使用 Hex {c}，一切照常。',
   'set.lang.auto': '与 macOS 相同',
   'set.w.autostart': '随系统启动',
   'wz.win.auto': '随系统启动',

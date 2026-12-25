@@ -42,6 +42,7 @@ mod launchopts;
 mod macpads;
 mod mcp;
 mod media;
+mod menubar;
 mod mods;
 mod news;
 mod notify;
@@ -473,6 +474,7 @@ fn main() {
             // HEX_TRAY (selftest builds only): the tray behaviour is tested too, although HEX_WINDOW marks a design / test run
             if !dev || crate::devenv::is_set("HEX_TRAY") {
                 sysmod::sync_tray(app.handle(), boot_settings.tray);
+                menubar::sync(app.handle());
                 start_hidden =
                     boot_settings.start_minimized && !came_back && !vibepollo::LAUNCH_BIG.load(std::sync::atomic::Ordering::SeqCst) && !stream::host::waiting();
             }

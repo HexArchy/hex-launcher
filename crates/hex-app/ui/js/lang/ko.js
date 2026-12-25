@@ -3262,6 +3262,7 @@ export const texts = {
 
 // what macOS and Linux say otherwise
 export const mac = {
+  'upd.refusedText': '버전 {v}에는 macOS의 권한이 필요합니다. 지금은 Hex {c} 그대로이며 이전처럼 작동합니다.',
   'set.lang.auto': 'macOS와 동일',
   'set.w.autostart': '시스템 시작 시 실행',
   'wz.win.auto': '시스템 시작 시 실행',

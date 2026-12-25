@@ -3261,6 +3261,7 @@ export const texts = {
 
 // what macOS and Linux say otherwise
 export const mac = {
+  'upd.refusedText': 'Version {v} braucht die Erlaubnis von macOS. Du hast weiterhin Hex {c}, es funktioniert wie bisher.',
   'set.lang.auto': 'Wie in macOS',
   'set.w.autostart': 'Mit dem System starten',
   'wz.win.auto': 'Mit dem System starten',

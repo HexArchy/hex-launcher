@@ -258,7 +258,7 @@ pub fn parse_ps(text: &str) -> Vec<ProcInfo> {
 impl ProcessLauncher for OpenLauncher {
     fn open_uri(&self, uri: &str) -> Result<()> {
         check_uri(uri)?;
-        unix::run_detached("/usr/bin/open", &[OsStr::new(uri)])
+        unix::open_link("/usr/bin/open", uri, &[1])
     }
     fn open_path(&self, path: &Path) -> Result<()> {
         if !is_plain_folder(path) {
