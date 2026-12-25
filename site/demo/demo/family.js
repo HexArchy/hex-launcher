@@ -32,6 +32,7 @@ export function makeFamily({ emit, NOW, ru, games, library }) {
     ...fam.commands,
     profiles_list: async () => profiles.map((p) => ({ ...p })),
     profile_create: async ({ name }) => { create(name); return profiles.map((p) => ({ ...p })); },
+    profile_rename: async ({ id, name, pin }) => { profiles = fam.rename(profiles, id, name, pin); return profiles.map((p) => ({ ...p })); },
     profile_delete: async ({ id, pin }) => {
       const p = profiles.find((x) => x.id === id);
       if (!p || p.id === 'default' || p.active) throw 'cannot delete';

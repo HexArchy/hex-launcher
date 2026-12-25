@@ -772,6 +772,24 @@ fn a_parent_sees_the_week_of_a_child() {
 }
 
 #[test]
+fn who_may_give_a_profile_another_name() {
+    let h = home("rename");
+    let f = h.open();
+    f.unlock("1234", h.clock).unwrap();
+    f.may_rename(DEFAULT_ID, None, h.clock).unwrap();
+    f.may_rename(&h.guest(), None, h.clock).unwrap();
+    assert_eq!(f.may_rename(&h.kid, None, h.clock), Err("family:pin".into()));
+    f.parent("1234", h.clock).unwrap();
+    f.may_rename(&h.kid, None, h.clock).unwrap();
+    // from a profile without a PIN the one of a grown-up asks for it
+    let g = h.open_as(&h.guest());
+    g.unlock("1234", h.clock).unwrap();
+    assert_eq!(g.may_rename(DEFAULT_ID, None, h.clock), Err("family:pin".into()));
+    assert!(g.may_rename(DEFAULT_ID, Some("0000"), h.clock).is_err());
+    g.may_rename(DEFAULT_ID, Some("1234"), h.clock).unwrap();
+}
+
+#[test]
 fn no_pin_and_no_rule_leaves_the_base_folder() {
     let h = home("backup");
     let mut st = library(&h.dir);

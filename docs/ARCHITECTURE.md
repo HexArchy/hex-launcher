@@ -185,7 +185,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `list_wallpapers` / `open_wallpapers_folder` | none | `{name, path}[]` / `null` |
 | `notes_list` | none | `{items[{id, kind, title, body, at, read, key}], unread}`: the notification centre, at most 100 |
 | `notes_read` / `notes_clear` | `{id: number\|null}` (null: all) / none | unread count / `null` |
-| `profiles_list`, `profile_create`, `profile_delete` | none, `{name}`, `{id, pin?}` | `{id, name, active, child}[]`; at most 8, the first profile has an empty name |
+| `profiles_list`, `profile_create`, `profile_rename`, `profile_delete` | none, `{name}`, `{id, name, pin?}`, `{id, pin?}` | `{id, name, active, child}[]`; at most 8, the first profile has an empty name until it gets one |
 | `profile_switch` | `{id, pin?}` | `null`; restarts the launcher |
 | `family_*` (16 commands) | see "Family" | the state of the PINs and child profiles |
 | `cache_info` / `clear_cache` | none / `{kind: "store"\|"art"}` | `{storeBytes, artBytes}` |

@@ -624,6 +624,17 @@ impl Family {
         self.pin(&[profile.to_string()], pin, clock).map(drop)
     }
 
+    /// The name of the open profile is free to change, a child's is a parent's to give, another one with a PIN asks for it.
+    fn may_rename(&self, profile: &str, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
+        if lock(&self.inner).is_child(profile) {
+            return self.as_parent(clock).map(drop);
+        }
+        if profile == self.me || lock(&self.pins).get(profile).is_none() {
+            return Ok(());
+        }
+        self.pin(&[profile.to_string()], pin, clock).map(drop)
+    }
+
     /// May a backup with this tag be looked at and restored here? The one of a profile that has a PIN on this PC asks for it; every
     /// other file (another PC, a profile that is gone, no tag, PINs reset) belongs to nobody who could be asked.
     fn open_backup(&self, tag: Option<&str>, pin: Option<&str>, clock: Instant) -> CmdResult<()> {
@@ -1148,6 +1159,12 @@ fn delete_with(f: &Family, id: &str, pin: Option<&str>) -> CmdResult<()> {
     // the rules go last: what is left of a profile that could not be deleted keeps them
     f.gone(id);
     Ok(())
+}
+
+pub fn rename_profile(id: &str, name: &str, pin: Option<&str>) -> CmdResult<()> {
+    let f = get()?;
+    f.may_rename(id, pin, Instant::now())?;
+    profiles::rename(&f.base, id, name)
 }
 
 pub fn created_profile(id: &str) {

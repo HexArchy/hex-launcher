@@ -769,6 +769,7 @@ fn main() {
             sysmod::profiles_list,
             sysmod::profile_create,
             sysmod::profile_delete,
+            sysmod::profile_rename,
             sysmod::profile_switch,
             sysmod::display_info,
             sysmod::display_set_pref,

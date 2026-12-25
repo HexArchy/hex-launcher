@@ -119,6 +119,13 @@ export function makeFamilyCommands({ emit, profiles, library, NOW }) {
     },
     /** Before a switch or a removal. */
     allow(id, pin) { if (asks(id)) pass(pin, f.pins.has(id) ? [id] : adults()); },
+    rename(list, id, name, pin) {
+      const n = String(name).split(/\s+/).filter(Boolean).join(' ').slice(0, 30);
+      if (f.kids.has(id)) parent(); else if (id !== me() && f.pins.has(id)) pass(pin, [id]);
+      if (!n && id !== 'default') throw 'empty profile name';
+      if (n && list.some((p) => p.id !== id && p.name.toLowerCase() === n.toLowerCase())) throw 'a profile with this name exists';
+      return list.map((p) => ({ ...p, name: p.id === id ? n : p.name }));
+    },
     remove(id, pin) { if (f.kids.has(id)) { parent(); f.kids.delete(id); } else if (f.pins.has(id)) pass(pin, [id]); f.pins.delete(id); },
   };
 }

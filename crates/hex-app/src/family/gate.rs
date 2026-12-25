@@ -200,6 +200,7 @@ mod tests {
         // the way out: other people's profiles and the rules themselves
         "profile_create",
         "profile_delete",
+        "profile_rename",
         "family_pin_set",
         "family_pin_asks",
         "family_parent",

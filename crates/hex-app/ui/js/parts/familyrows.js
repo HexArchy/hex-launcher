@@ -80,17 +80,27 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
   const switchTo = (p, key) => switchProfile(p, (go) => confirm(rl.el(key), t('prof.switchAsk', { name: profileName(p) }), t('prof.switchDo'), go));
   const deleteRow = (p) => ({ key: 'delete', label: t('prof.deleteIt', { name: profileName(p) }), run: () => confirm(rl.el('delete'), t('prof.deleteAsk', { name: profileName(p) }), t('prof.deleteDo'), async () => {
     try {
-      const own = !isKid(p.id) && fam().pins.includes(p.id);
-      const l = own ? await askPin({ title: t('pin.enter', { name: profileName(p) }), run: (pin) => api.profileDelete(p.id, pin) }) : await asParent(() => api.profileDelete(p.id, null));
+      const l = await asOwner(p, (pin) => api.profileDelete(p.id, pin));
       if (!l) return;
       list = l; await loadFamily(); back();
     } catch (e) { failed(e); }
   }) });
 
+  const taken = (name, but = null) => list.some((p) => p.id !== but && profileName(p).toLowerCase() === name.toLowerCase());
+  /** What only the grown-up owner of this profile, or a parent for a child's, may do: the PIN is asked when there is one. */
+  const asOwner = (p, call) => (!p.active && !isKid(p.id) && fam().pins.includes(p.id) ? askPin({ title: t('pin.enter', { name: profileName(p) }), run: call }) : asParent(() => call(null)));
+  const nameRow = (p) => ({ key: 'name', kind: 'action', chev: true, label: t('prof.placeholder'), value: profileName(p), run: async () => {
+    const main = p.id === 'default';   // without a name of its own it is "Main" again
+    const name = await askText({ title: t('prof.placeholder'), placeholder: main ? t('prof.main') : t('prof.placeholder'), okLabel: t('lo.save'), maxLength: 30, value: p.name, empty: main });
+    if (name == null || name === p.name) return;
+    if (name && taken(name, p.id)) { toast(t('prof.exists')); return; }
+    try { const l = await asOwner(p, (pin) => api.profileRename(p.id, name, pin)); if (l) { list = l; rerender(); } } catch (e) { failed(e); }
+  } });
+
   async function add(child) {
     const name = await askText({ title: t(child ? 'fam.nameTitle' : 'prof.addTitle'), hint: t('prof.addHint'), placeholder: t('prof.placeholder'), okLabel: t('prof.create'), maxLength: 30 });
     if (!name) return;
-    if (list.some((p) => profileName(p).toLowerCase() === name.toLowerCase())) { toast(t('prof.exists')); return; }
+    if (taken(name)) { toast(t('prof.exists')); return; }
     try { if (child && !(await becomeParent())) return; } catch (e) { failed(e); return; }   // the PIN last: whoever leaves before the end leaves nothing behind
     const before = new Set(list.map((p) => p.id));
     try {
@@ -131,13 +141,14 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
     const fresh = (at) => (at && now - at < RECENT ? at : 0);
     const news = k.ahead ? t('fam.ahead', { d: day(k.ahead) }) : ([[fresh(k.backAt), 'fam.back'], [fresh(k.cutAt), 'fam.cut'], [fresh(k.lateAt), 'fam.late'], [fresh(k.zoneAt), 'fam.zone']]
       .filter(([at]) => at).sort((a, b) => b[0] - a[0]).map(([at, key]) => t(key, { d: day(at), n: k.late }))[0] || '');
-    const w = week.got, played = [k.left == null && k.used ? usedText(k) : '', !w ? '' : w.minutes ? t('fam.week', { w: mins(w.minutes) }) : t('fam.weekNone'), w ? w.games.join(', ') + (w.more ? '…' : '') : ''].filter(Boolean).join('  ·  ');
+    const w = week.got, played = [k.left == null && k.used ? usedText(k) : '', !w ? '' : w.minutes ? t('fam.week', { w: mins(w.minutes) }) : t('fam.weekNone'), w ? w.games.join(', ') + (w.more ? ', …' : '') : ''].filter(Boolean).join('  ·  ');
     return [
       { key: 'games', kind: 'nav', label: t('fam.games'), value: n ? String(n) : t('fam.gamesNone'), run: () => openKidGames({ profile: p.id, name: profileName(p), rules: r }) },
       limitRow(p, 'minutes'),
       limitRow(p, 'until'),
       ...(k.left != null ? [{ key: 'today', kind: 'action', chev: true, label: t('fam.today'), desc: usedText(k), run: () => moreTime(rl.el('today'), rerender, p.id) }] : []),
       pinRow(p, t('fam.childPin'), t('fam.childPinHint')),
+      nameRow(p),
       switchRow(p),
       ...(played || news ? [{ key: 'h-report', kind: 'head', label: t('fam.report') }] : []),
       ...(played ? [{ key: 'week', kind: 'info', label: played }] : []),
@@ -160,6 +171,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
       pinRow(p, t('fam.pin'), t('fam.pinHint')),
       ...(has ? [{ key: 'enter', kind: 'toggle', label: t('fam.enter'), desc: t('fam.enterHint'), on: f.enter, run: () => flip({ enter: !f.enter }) },
         { key: 'hidden', kind: 'toggle', label: t('fam.hidden'), desc: t('fam.hiddenHint'), on: f.hidden, run: () => flip({ hidden: !f.hidden }) }] : []),
+      nameRow(p),
       ...lock,
       { key: 'honest', kind: 'info', quiet: true, label: t('pin.honest') },
     ];
@@ -167,6 +179,7 @@ export function createFamilyPages({ rl, show, back, rerender, confirm }) {
 
   const plainRows = (p) => [
     switchRow(p),
+    nameRow(p),
     ...(p.id === 'default' ? [] : [{ key: 'make', kind: 'action', label: t('fam.make'), desc: t('fam.makeHint'), run: () => confirm(rl.el('make'), t('fam.makeAsk', { name: profileName(p) }), t('fam.makeDo'), async () => {
       try { if (await becomeParent()) { if (await act(() => asParent(() => api.familyChildSet(p.id, { games: [] })))) { await load(); rl.focusKey('games'); } } } catch (e) { failed(e); }
     }) }, ...awayRows([deleteRow(p)])]),
