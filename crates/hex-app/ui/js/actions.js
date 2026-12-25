@@ -75,10 +75,13 @@ export function stopWaiting(id) {
   if (press && press.id === id) letGo(press);
   if (state.running[id] !== 'launching') return;
   untrackLaunch(id);
+  gaveUp.add(id);
+  api.launchGiveUp(started.get(id) || id).catch((e) => console.error(e));
   const r = { ...state.running };
   delete r[id];
   set({ running: r });
 }
+const gaveUp = new Set();   // the backend still looks out for these starts, so that a late game is followed: a new press ends that first
 let helpFor = null;   // the help menu of a start that is still on its way is open for this one: it goes when the start is over
 /** What the Play button says while a start is on its way. */
 export const waitText = (g) => (launchPhase(g.id) === 'wait' && !['custom', 'thirdparty', 'hydra', 'emulators'].includes(g.source) ? t('play.waitFor', { app: sourceShort(g.source) }) : t('play.launching'));
@@ -121,6 +124,8 @@ function launchReason(e) {
   if (NO_MODS.test(s)) return t('launch.why.mods');
   if (NO_LAUNCHER.test(s)) return t('launch.why.launcher');
   if (/drive .*not connected/.test(s)) return t('emu.away');
+  if (/saves are being restored/.test(s)) return t('launch.why.saves');
+  if (/not supported:/.test(s)) return t('launch.why.unknown');
   if (/os error [23]\b|cannot find|not found|no such file|has no file/.test(s)) return t('launch.why.file');
   if (/os error (5|740|1223)\b|access is denied|elevation|cancell?ed by the user/.test(s)) return t('launch.why.denied');
   return '';
@@ -231,7 +236,7 @@ const CLOSING_MS = 12000;
  *  False: there is no start now, and the button or a message says why. `retry`: the start that never came is asked once more. */
 async function runOver(id, my, retry) {
   const from = performance.now();
-  const ended = await api.gameEndNow(started.get(id) || id).catch((e) => { console.error(e); return false; });
+  const ended = await api.gameEndNow(started.get(id) || id, retry).catch((e) => { console.error(e); return false; });
   if (retry) { if (ended) await sleep(150); return true; }   // its last `stopped` may come a moment after the answer
   await settled(id, ended ? 500 : Math.max(3000, CLOSING_MS - (performance.now() - from)));
   if (state.running[id] !== 'closing') return !state.running[id];   // it runs again by itself: the button says so
@@ -278,6 +283,7 @@ async function begin(id, via, copy, start, from, retry = false) {
   if (setup) return setup.run();   // its launcher is on the way: the button says how far
   if (!g.installed) { if (isChild()) { toast(t('lib.notInstalled')); return; } return install(g.id); }
   if (isQuitting(id)) return;   // an impatient press does not go back into it
+  if (!state.running[id] && gaveUp.has(id)) retry = true;
   const closes = state.running[id] === 'closing';   // the game just closed and the tracker has not said so yet
   if (state.running[id] && !closes) { if (['wait', 'stuck'].includes(launchPhase(id))) launchHelp(id); else if (state.running[id] === 'running') returnToGame(id); return; }
   const update = () => { const d = !closes && !start && !from && updateNow(g); if (d) openDownloads(d.id); return !!d; };
@@ -299,6 +305,7 @@ async function begin(id, via, copy, start, from, retry = false) {
     if (state.running[id] || press !== my) return;
     if (!closes) buzz('launch');
     started.set(id, g.id);
+    gaveUp.delete(id);
     quitting.delete(id);   // the run that was being closed is over
     set({ running: { ...state.running, [id]: 'launching' } });
     trackLaunch(id, (r) => begin(id, via, copy, start, from, r));
@@ -451,6 +458,7 @@ function gameState({ id: copy, state: st, outside: far }) {
   if (far && st !== 'stopped') outside.add(copy); else outside.delete(copy);
   const tile = gameById(copy), id = tile ? tile.id : copy;
   started.set(id, copy);
+  gaveUp.delete(id);   // it came after all, or it is over
   // stopped after the "stuck" minute without ever running: the game never showed up
   if (st === 'stopped' && state.running[id] === 'launching' && launchPhase(id) === 'stuck') { const g = gameById(id); if (g) toast(t('launch.never', { t: g.title }), 6000); }
   if (st !== 'launching') untrackLaunch(id);
