@@ -23,7 +23,7 @@ use hex_core::{
 use hex_sources::itch::{HexCave, HexLibrary, HexOwned};
 use hex_sources::sqlite::Db;
 use hex_sources::util::unix_seconds;
-use hex_store::persist::{read_json_lenient, write_json_atomic};
+use hex_store::persist::{read_json_mended, write_json_atomic};
 use rpc::{Answer, Events, Fault, Request, Rpc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -220,8 +220,8 @@ impl Itch {
     /// `dir`: `<profile>/itch`.
     pub fn new(tool: Box<dyn Tool>, dir: PathBuf, client_id: String, places: Box<dyn Fn() -> Vec<PathBuf> + Send + Sync>, official: Official) -> Itch {
         // both are written again later: one that is only locked now must not count as empty (the account and the games would be gone)
-        let lib = read_json_lenient::<HexLibrary>(&dir.join("library.json")).ok().and_then(|r| r.0).unwrap_or_default();
-        let queue = read_json_lenient::<Queue>(&dir.join("queue.json")).ok().and_then(|r| r.0).unwrap_or_default();
+        let lib = read_json_mended::<HexLibrary>(&dir.join("library.json")).ok().and_then(|r| r.0).unwrap_or_default();
+        let queue = read_json_mended::<Queue>(&dir.join("queue.json")).ok().and_then(|r| r.0).unwrap_or_default();
         let state = Mutex::new(State { lib, queue, game: false, retry_at: None, used: Instant::now() });
         Itch {
             tool,
