@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers/dom.mjs';
 
-const { frame } = await import('../../crates/hex-app/ui/js/parts/stage.js');
+const { frame, preText } = await import('../../crates/hex-app/ui/js/parts/stage.js');
+const { setLang } = await import('../../crates/hex-app/ui/js/i18n.js');
 
 test('a hidden page gets no frames, and the return from a game ends all the same', async () => {
   globalThis.requestAnimationFrame = () => 0;
@@ -46,4 +47,13 @@ test('a window that grows is measured when it covers the screen, also when the p
   size(1280, 720);
   const none = await took(grown(Promise.resolve()));
   assert.ok(none > 380 && none < 700, String(none));
+});
+
+test('a client that only opened the page: the screen says which button to press', () => {
+  setLang('ru');
+  assert.equal(preText('play', 'battlenet'), 'Нажмите «Играть» в Battle.net');
+  setLang('en');
+  assert.equal(preText('play', 'battlenet'), 'Press Play in Battle.net');
+  assert.notEqual(preText('store', 'battlenet'), preText('play', 'battlenet'));
+  assert.notEqual(preText('signIn', 'battlenet'), preText('play', 'battlenet'));
 });

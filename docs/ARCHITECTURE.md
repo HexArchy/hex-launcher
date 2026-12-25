@@ -294,7 +294,7 @@ Events (Tauri `listen`):
 | `library-save` | `{ok}`: library changes cannot be written to disk (full, read-only), or can again |
 | `prompts-changed` | `{items, died: Source|null}`: the questions of the stores changed; `died`: a client closed with its question open |
 | `game-state` | `{id:string, state:"launching"|"running"|"stopped", outside?:true}`; `outside`: started elsewhere, see "Games started elsewhere" |
-| `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front"|"late", store?:string, reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"store"|"gone"|<prompt kind>}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`), a store window that stays (`store`) or a store's question (a prompt kind) is above the launch screen, `gone` when it closed, `store`: whose window it is when that is not the game's own store; `front`: the game's minimised window is being restored, do not start the return) |
+| `stage` | `{id:string, phase:"game"|"cover"|"back"|"launcher"|"front"|"late", store?:string, reason:""|"exit"|"focus"|"foreign"|"timeout"|"stopped"|"game"|"steam"|"store"|"play"|"gone"|<prompt kind>}` (`game`: the game's window is in front, fade out and call `stage_handoff`; `cover`: the window handed to closed while the game runs, fade back from black to the launch screen; `back`: return to the launcher; `launcher`: a pre-launcher (`game`) or Steam's question about launch arguments (`steam`), a store window that stays (`store`), a client that only opened the game's page, where the user presses Play (`play`), or a store's question (a prompt kind) is above the launch screen, `gone` when it closed, `store`: whose window it is when that is not the game's own store; `front`: the game's minimised window is being restored, do not start the return) |
 | `component-progress` | `ComponentInfo` (every change while installing, and after install/remove) |
 | `genres-updated` | a number; cached genres or play times (HowLongToBeat) grew, read them again |
 | `window-fullscreen` | `bool` |
@@ -559,7 +559,7 @@ A watcher (30 ms) classifies the foreground window as ours / the game / maybe th
 
 Game in front -> `stage{game}` -> the page fades to black -> `stage_handoff` places our window right below the game (never hidden or minimised, so when the game closes Windows activates the launcher, not the desktop).
 
-A client that is no known question gets the screen too (`client_stays`), whichever store it is of (EA's or Rockstar's for a Steam game): in front for 10 s, for 20 s when a program of the game runs or Steam started it, and a window that opened under the launch screen after 20 s or 40 s. Steam's own window on a Steam game never: its log says what it asks.
+A client that is no known question gets the screen too (`client_stays`), whichever store it is of (EA's or Rockstar's for a Steam game): in front for 10 s, for 20 s when a program of the game runs or Steam started it, and a window that opened under the launch screen after 20 s or 40 s. Steam's own window on a Steam game never: its log says what it asks. Battle.net in front of a game it cannot be told to start (`page_only`: WoW Classic, test realms) gets it after 2 s, as `play`.
 
 Gives up (`back`) after 75 s without a game window, 25 s of a foreign window in front (our window then goes right below that window: a store asking for sign-in or an update stays visible), or a tracked launch that stopped. A game window that exists behind a store window holding the foreground for 3 s is handed over to as well.
 
@@ -686,6 +686,9 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
 * Native ids: Steam appid; Epic `AppName`; EA offer id (`Origin.OFR.x.y`, else `content-<id>`); Riot `<product>.<patchline>` (`valorant.live`);
   GOG `gameID`; Ubisoft install id; itch.io game number; Amazon product id; Rockstar title id (`rdr2`); Battle.net uid (`prometheus`);
   Xbox package family name (`Contoso.Racer_8wekyb3d8bbwe`).
+* Epic's per-user launcher (`epic.rs`, `read_log`, also used by `hex-downloads`): the last line of an install in `installations.jsonl` counts. An install with a
+  `parentInstallationId` or `isFab` is no game. `complete:false` after a complete line of the same folder, with the game's files still there, is an update: the game stays installed.
+  Names: `cache\<environment>\catalog-cache.json`, `import-scan\v1-items`, the classic launcher, the folder.
 * Launch data: Steam `steam://rungameid/ID`; Epic `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`;
   EA `origin2://game/launch/?offerIds=<content ids of the installed copy, else the offer>&autoDownload=1` (also its install); Riot `RiotClientServices.exe --launch-product=P --launch-patchline=L`;
   GOG `GalaxyClient.exe /launchViaAutostart /gameId=<id> /command=runGame /path=<folder>` only with the setting `gogGalaxy` (off by default), Galaxy on the PC and no launch options of the game's own (`gogstart.rs`: when no game comes the user is asked, nothing starts by itself), else the exe from the registry; Ubisoft `uplay://launch/ID/0`; Rockstar `Launcher.exe -launchTitleInFolder <folder>`; Amazon Games `amazon-games://play/<id>`; itch.io `itch://caves/<installed copy>/launch`; Battle.net `Battle.net.exe --exec="launch CODE"` (asked again while the client is starting), test realms and WoW Classic by their page (`--game= --gamepath= --productcode=`);
@@ -1022,7 +1025,8 @@ One row among the launch options of a game (`ui/js/parts/protonrow.js`), for ins
 | itch.io, Hydra | their local databases |
 | Heroic, Lutris | `store/timestamp.json`; `lutris --list-games --json`. Heroic's count of an Epic or GOG game is shown as that store's: Heroic reports it there |
 | Prism Launcher, MultiMC | `instance.cfg` of the instance |
-| Ubisoft, Battle.net, Riot, Rockstar, Amazon, the other launchers of `more/` | nothing Hex can read with what it has: Hex's own time |
+| Ubisoft | no time, only when it was last played: the date of the newest file in the launcher's `savegames\<account>\<id>` (`hex-sources/src/ubisoft.rs`) |
+| Battle.net, Riot, Rockstar, Amazon, the other launchers of `more/` | nothing Hex can read with what it has: Hex's own time |
 | Xbox | Hex's own time: the account has it, but Hex promises that the Xbox sign-in is used only for friends (`set.f.xboxNote`) |
 
 GOG and EA answer per game: a sync asks for at most 40, games installed or played lately first, an answer is kept for a day (an hour for those), and the first
