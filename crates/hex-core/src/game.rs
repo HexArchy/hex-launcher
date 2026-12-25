@@ -95,6 +95,9 @@ pub struct ScannedGame {
     /// The emulator that starts it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runner: Option<PathBuf>,
+    /// The account plays it through its Steam family, somebody else there bought it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub family: bool,
 }
 
 impl ScannedGame {
@@ -117,6 +120,7 @@ impl ScannedGame {
             system: None,
             files: Vec::new(),
             runner: None,
+            family: false,
         }
     }
 
@@ -295,6 +299,9 @@ pub struct Game {
     /// Installed OR bought on a signed-in account (see "Accounts" in docs/ARCHITECTURE.md). Always true when `installed`.
     #[serde(default)]
     pub owned: bool,
+    /// Played through the Steam family, and no copy of it is bought: `owned` then only says that it is installed. Left out otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub family: bool,
     /// Installed, but on a drive that is not connected: it can be neither started nor removed now. Left out otherwise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub away: bool,
@@ -371,6 +378,7 @@ impl Game {
             title: scanned.title,
             installed: scanned.installed,
             owned: scanned.installed,
+            family: scanned.family,
             away: scanned.installed && scanned.away.is_some(),
             install_dir: scanned.install_dir,
             size_bytes: scanned.size_bytes,
@@ -401,6 +409,11 @@ impl Game {
             original_title: None,
             edited: Vec::new(),
         }
+    }
+
+    /// An account bought it, or it is installed without anybody knowing better: what a store calls owned.
+    pub fn is_bought(&self) -> bool {
+        self.owned && !self.family
     }
 
     /// Native (launcher-side) id: the part after the first colon.
