@@ -268,7 +268,7 @@ pub struct DownloadRequest {
     pub action: DownloadAction,
     #[serde(default)]
     pub target: Option<PathBuf>,
-    /// The account signed in to Hex owns it, or it is installed. Without that Hex leaves the install to the store's dialog.
+    /// The account signed in to Hex owns it or may play it through its Steam family, or it is installed. Without that Hex leaves the install to the store's dialog.
     #[serde(default)]
     pub owned: bool,
     #[serde(default)]

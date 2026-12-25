@@ -7,6 +7,7 @@ import { translit, within } from '../fuzzy.js';
 import { state, gameById, pageFromOverlay } from '../state.js';
 import { t, locale } from '../i18n.js';
 import { normalize } from '../util.js';
+import { launcherMark } from './launchermark.js';
 import { toast } from './toast.js';
 import { askText, isAskOpen } from './ask.js';
 import { ownedGameFor, platformName } from '../friends.js';
@@ -27,11 +28,11 @@ export function likeliest(people, p) {
 /** The row of the game `g` (a friend plays it now), whichever store the row stands for. */
 export const nowPlayed = (rows, g) => (g && rows.find((r) => r.id === g.id || (g.copies || []).some((c) => c.id === r.id))) || null;
 
-/** The small picture in front of a game; a plain plate when there is none. */
-function cover(g) {
+/** The small picture in front of a game; the mark of its store when there is none. */
+function cover(g, id) {
   const all = g ? [g.square, g.cover, g.hero].filter(Boolean) : [], el = h('span', { class: 'fr-pic', 'aria-hidden': 'true' });
   const next = (i) => {
-    if (i >= all.length) return;
+    if (i >= all.length) { el.append(launcherMark(g ? g.addon ? 'addon' : g.source : String(id).split(':')[0])); return; }
     const img = h('img', { alt: '', draggable: 'false', decoding: 'async', loading: 'lazy' });
     img.addEventListener('error', () => { img.remove(); next(i + 1); }, { once: true });
     img.src = imgUrl(all[i], 128);
@@ -132,7 +133,7 @@ export function makeFriendPages(ui) {
     const hit = q ? games.rows.filter((r) => normalize(r.title).includes(q)) : games.rows;
     const playing = nowPlayed(hit, ownedGameFor(p.game)), here = state.screen === 'page' ? nowPlayed(hit, gameById(state.pageId)) : null;   // `here`: the page the panel was opened over
     const now = playing === here ? null : playing, rest = hit.filter((r) => r !== here && r !== now), both = rest.filter((r) => r.both), mine = rest.filter((r) => !r.both);
-    const row = (r) => ui.row(r.title, '', () => { ui.go('invite'); loadCheck(p, r); }, { key: 'g-' + r.id, chev: true, lead: cover(gameById(r.id)) });
+    const row = (r) => ui.row(r.title, '', () => { ui.go('invite'); loadCheck(p, r); }, { key: 'g-' + r.id, chev: true, lead: cover(gameById(r.id), r.id) });
     const sign = (i) => h('span', { class: 'fr-pic sign' }, ico(i));
     const kids = [ui.row(query ? t('soc.findNow', { q: query }) : t('soc.find'), '', find, { key: 'find', lead: sign('search') })];
     if (query) kids.push(ui.row(t('soc.findAll'), '', () => { query = ''; ui.redraw(); }, { key: 'all', lead: sign('close') }));

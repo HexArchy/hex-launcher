@@ -394,6 +394,10 @@ export const api = {
   // Hex as an entry of the Steam library: { available, installed, running }
   steamEntryStatus: () => call('steam_entry_status'),
   steamEntrySet: (on) => call('steam_entry_set', { on }),
+  // favourites, hidden games and collections of Steam's own library: { favorites, hidden, collections: [{ name, games, partly }], leftOut } or null
+  steamShelvesPreview: () => call('steam_shelves_preview'),
+  steamShelvesTake: () => call('steam_shelves_take'),
+  steamShelvesUndo: () => call('steam_shelves_undo'),
   protonInfo: (id) => call('proton_info', { id }),
   protonSet: (id, tool, anyway) => call('proton_set', { id, tool: tool || null, anyway: !!anyway }),
   protonOpen: (id) => call('proton_open', { id }),
