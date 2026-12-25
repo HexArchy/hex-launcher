@@ -53,14 +53,14 @@ sign in with Google, Apple, Microsoft and so on, that provider's page opens too.
 | store | hosts | used for |
 |---|---|---|
 | RetroAchievements, only with your own key, entered in Accounts | `retroachievements.org`, pictures from `media.retroachievements.org` | your name there and the key, the console and the number of the game; the checksum of a game file is compared on this PC and not sent |
-| Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com`, `steamcdn-a.akamaihd.net` | owned games, play time, trophies; friends if switched on; which games a friend has if "Invitations and playing together" is on |
+| Steam | `steamcommunity.com`, `store.steampowered.com`, `login.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com`, `steamcdn-a.akamaihd.net` | owned games, play time, trophies; friends if switched on; which games a friend has when you invite that friend |
 | Epic Games | `www.epicgames.com`, `account-public-service-prod03`, `catalog-public-service-prod06`, `friends-public-service-prod` (`.ol.epicgames.com`), `library-service.live.use1a.on.epicgames.com` | owned games, play time, friends if switched on |
 | GOG | `login.gog.com`, `auth.gog.com`, `embed.gog.com`, `users.gog.com`, `api.gog.com`, `galaxy-library.gog.com`, `gameplay.gog.com` | owned games, play time |
 | EA (beta) | `www.ea.com`, `myaccount.ea.com`, `signin.ea.com`, `service-aggregation-layer.juno.ea.com` | owned games, play time, friends if switched on |
 | Xbox | `login.live.com`, `user.auth.xboxlive.com`, `xsts.auth.xboxlive.com`, `peoplehub.xboxlive.com`, `images-eds-ssl.xboxlive.com` | friends only |
 | itch.io (optional) | `itch.io` in your browser; `broth.itch.zone` for butler (about 11 MB, only after you start the sign-in); then butler's own requests to itch.io | owned games, installs, updates |
 
-Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes and when the panel opens.
+Accounts refresh shortly after the start and when you ask. Friends are off by default; when on, they refresh every 10 minutes and when the panel opens. The switch says that an invitation asks Steam for the games of the friend you invite; Hex asks only then, keeps the answer in memory for half an hour and sends no message by itself. Whoever had friends on before is asked with the first invitation.
 
 Add-ons can reach only the hosts their manifest names, and only after you allow it ([addons.md](addons.md)). An add-on's update address is read by Hex, not by the add-on.
 Hex knows a catalogue of add-ons, but no build has one: nothing is asked for it. With one, Hex would read that one file once a day while an add-on is on (when it cannot be had, again after an hour, then with longer and longer pauses): it also says which add-ons must be stopped. The same plain request from everybody; which add-ons you have is compared on your computer. The switch of the line above turns it off.
