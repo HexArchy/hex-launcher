@@ -28,13 +28,13 @@ hex_core::lang_texts! {
     menu_full: "На весь экран", "Full Screen";
     menu_close: "Закрыть окно", "Close Window";
 
-    note_price: "Цена достигла цели", "Price target reached";
+    note_price: "Цена опустилась до желаемой", "Price target reached";
     note_free: "Бесплатная игра", "Free game";
     note_release: "Игра из желаемого вышла", "A wished game is out";
     note_found: "Найдены новые игры", "New games found";
     note_folder: "Новые игры в вашей папке", "New games in your folder";
     note_time: "Осталось {n} мин", "{n} min left";
-    note_time_evening: "Скоро вечер закончится. Самое время сохраниться.", "The evening is nearly over. A good moment to save.";
+    note_time_evening: "Скоро пора заканчивать. Самое время сохраниться.", "Time to finish soon. A good moment to save.";
     note_time_today: "Время на сегодня почти вышло. Самое время сохраниться.", "Today's time is nearly over. A good moment to save.";
     note_time_over: "Время на сегодня вышло", "Time is up for today";
     note_time_over_line: "Сохранитесь и закройте игру. Hex считает это время, и родители его увидят.", "Save and close the game. Hex counts this time, and your parents will see it.";

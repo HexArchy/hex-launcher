@@ -32,6 +32,7 @@ function open(installed, store, mine = {}) {
   const ring = () => { const s = det.el.querySelectorAll('.psect').find((x) => x.querySelector('.is-focus')); return s ? s.className.replace('psect ', '') : ''; };
   det.open(game);
   const t = setInterval(() => { const r = ring(); if (trace.at(-1) !== r) trace.push(r); }, 5);
+  t.unref();   // a failed check above end() must not keep the run waiting for ever
   return { det, game, trace, ring, end() { clearInterval(t); det.reset(); } };
 }
 afterEach(() => { wait = {}; asked.length = 0; });
