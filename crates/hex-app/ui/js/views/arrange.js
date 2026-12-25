@@ -6,7 +6,7 @@ import { saveRows, savePinOrder, toggleRow, togglePin, moved } from '../homepref
 import { patchSettings } from '../actions.js';
 import { createRows } from '../parts/rows.js';
 import { openMenu } from '../parts/menu.js';
-import { fillFace } from '../parts/art.js';
+import { fillFace, rowPicture, onLostPicture } from '../parts/art.js';
 import { rowLabel } from './homerows.js';
 import { unitPx } from '../scale.js';
 import { originName } from '../util.js';
@@ -24,6 +24,7 @@ export function mountArrange(root) {
   root.append(back, h('h1', { class: 'st-title' }, t('set.cat.home')), list,
     h('div', { class: 'ar-prev', 'aria-hidden': 'true' }, h('p', { class: 'ar-cap' }, t('set.h.preview')), h('div', { class: 'ar-screen' }, top, h('div', { class: 'ar-view' }, rowsBox))));
   const rl = createRows(list);
+  onLostPicture(list, () => render());
 
   let moving = null;   // key of the row being moved with the arrows
   let follow = null;   // key the focus stays on while the list is rebuilt (a save renders twice)
@@ -73,7 +74,7 @@ export function mountArrange(root) {
   const rowRows = (mark, done) => {
     const cfg = homeRowConfig();
     if (!cfg.length) return [{ key: 'norows', kind: 'info', quiet: true, label: t('set.h.noRows') }];
-    return [{ key: 'intro', kind: 'info', quiet: true, label: t('set.h.intro') },
+    return [{ key: 'intro', kind: 'info', quiet: true, label: t('set.h.intro', { l: t('home.libraryTitle'), b: t('set.h.move') }) },
       ...cfg.map((c) => mark({ key: 'hr-' + c.id, kind: 'toggle', on: c.on, label: rowLabel(c.id), desc: describe(c.id, homeRowGames(c.id).length), run: done(() => toggleRow(c.id)) }))];
   };
   function rows() {
@@ -82,11 +83,11 @@ export function mountArrange(root) {
     const pins = pinnedGames();
     return [
       { key: 'h-pins', kind: 'head', label: t('set.h.pins') },
-      ...(pins.length ? pins.map((g) => mark({ key: 'pin-' + g.id, kind: 'action', chev: true, lead: g.source, label: g.title, desc: originName(g), run: done(() => pinMenu(g)) }))
+      ...(pins.length ? pins.map((g) => mark({ key: 'pin-' + g.id, kind: 'action', chev: true, lead: g.source, ...rowPicture(g), label: g.title, desc: originName(g), run: done(() => pinMenu(g)) }))
         : [{ key: 'nopins', kind: 'info', quiet: true, label: t('set.h.noPins') }]),
       { key: 'h-rows', kind: 'head', label: t('set.h.rows') },
       ...rowRows(mark, done),
-      ...(pins.length || (state.settings.homeRows || []).length ? [{ key: 'reset', kind: 'action', label: t('set.h.reset'), run: done(resetMenu) }] : []),
+      ...(pins.length || (state.settings.homeRows || []).length ? [{ key: 'reset', kind: 'action', danger: true, label: t('set.h.reset'), run: done(resetMenu) }] : []),
     ];
   }
 
@@ -102,11 +103,12 @@ export function mountArrange(root) {
   function prune(map, live) { for (const [k, x] of [...map]) if (!live.has(k)) { x.el.remove(); map.delete(k); } }
 
   /** The tiles of Home as they are there: all of them, the library right behind the last one, and the row slides to the large tile. That is the first
-   *  one; the library while a row is chosen, which opens from there; a pinned game that would be out of the picture. */
+   *  one; the library while the rows are chosen and at least one is on, for they open from there; a pinned game that would be out of the picture. */
   function paintPreview() {
     const games = homeGames(), pins = new Set(pinnedGames().map((g) => g.id));
     const cur = (rl.current() || {}).key || '', pin = cur.startsWith('pin-') ? games.findIndex((g) => 'pin-' + g.id === cur) : 0;
-    const large = cur.startsWith('hr-') ? games.length : pin >= TOP_FIT ? pin : 0;
+    const on = homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id).slice(0, ROW_TILES) })).filter((r) => r.games.length);
+    const large = cur.startsWith('hr-') && on.length ? games.length : pin >= TOP_FIT ? pin : 0;
     const place = (el, i) => { el.classList.toggle('first', i === large); el.style.transform = `translate3d(calc(var(--u) * ${(i - large) * PITCH + (i > large ? GROWN : 0)}), 0, 0)`; };
     prune(tiles, new Set(games.map((g) => g.id)));
     place(lib, games.length);
@@ -117,7 +119,6 @@ export function mountArrange(root) {
       place(x.el, i);
     });
 
-    const on = homeRowConfig().filter((r) => r.on).map((r) => ({ id: r.id, games: homeRowGames(r.id).slice(0, ROW_TILES) })).filter((r) => r.games.length);
     prune(strips, new Set(on.map((r) => r.id)));
     const at = on.findIndex((r) => 'hr-' + r.id === cur);
     on.forEach((r, i) => {

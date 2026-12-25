@@ -373,6 +373,15 @@ export function gameIcon(g, id = '') {
   return el;
 }
 
+const lost = new Set();   // pictures of rows that did not load
+/** The same for a row of parts/rows.js, beside its `lead`; nothing when the game has none. */
+export function rowPicture(g) {
+  const p = g && (g.square || g.icon || g.cover), src = p ? imgUrl(p, 160) : null;
+  return src && !lost.has(src) ? { thumb: src, shape: 'game' } : {};
+}
+/** One that does not load gives its place to the mark: `again` draws the rows of `list`. */
+export const onLostPicture = (list, again) => list.addEventListener('error', (e) => { if (e.target.matches?.('.st-thumb')) { lost.add(e.target.getAttribute('src')); again(); } }, true);
+
 /** The first picture a tile of `game` would load, so it can be warmed up ahead of time. */
 export function tileSrc(game, square = false, k = 1) {
   const c = candidates(game, square, false, k)[0];

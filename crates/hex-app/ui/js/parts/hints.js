@@ -33,6 +33,8 @@ function rowHints(id) {
 }
 /** The top bar or the tabs of a screen have the focus: only what works from there. */
 const inZone = () => document.documentElement.classList.contains('in-zone');
+/** The tabs and buttons over the library: "Actions" are those of the library there (js/input.js). */
+const inLibHead = () => !!document.activeElement?.closest?.('#lib-head');
 /** On the magnifier of the top bar: the button that searches from everywhere, told where one took the long way to it. */
 const found = () => (inZone() && document.activeElement?.matches('[data-find]') ? [['search', 'top.search']] : []);
 /** "Yes" on Home: the game of the big tile starts, the library opens. */
@@ -56,6 +58,12 @@ function statsHints() {
   const month = has('.stt-pick:not(.dim)') ? [['page', 'hint.month']] : [];
   if (day) return [['move', 'stats.h.day'], ...(day.classList.contains('none') ? [] : [['accept', 'hint.open']]), ['tabs', 'hint.tabs'], ...month, ['back', 'hint.back']];
   return [...(state.undo ? [['undo', 'hint.undo']] : []), ['accept', has('.empty .on') ? 'hint.select' : 'hint.open'], ...(has('.hist-row.on:not(.out)') ? [['menu', 'hint.actions']] : []), ['tabs', 'hint.tabs'], ...month, ['back', 'hint.back']];
+}
+
+/** "Arrange Home": the marked row has another one of its group to change places with. */
+function movable() {
+  const group = /^(pin|hr)-/.exec($('#arrange .st-row.on')?.dataset.key || '')?.[0];
+  return !!group && [...document.querySelectorAll('#arrange .st-row')].filter((r) => r.dataset.key.startsWith(group)).length > 1;
 }
 
 /** The overlays that are a list of rows and nothing else. */
@@ -84,7 +92,7 @@ function hintsHere() {
     const field = state.input === 'pad' && document.activeElement?.matches('#search input');
     return [...(field ? [['accept', 'osk.title']] : $('#search .s-none .empty') ? [] : [['accept', 'hint.open']]), ['back', 'hint.close']];
   }
-  if (state.overlay === 'arrange') return $('#arrange.moving') ? [['move', 'set.h.move'], ['accept', 'hint.done']] : [['accept', 'hint.select'], ['menu', 'set.h.move'], ['back', 'hint.back']];
+  if (state.overlay === 'arrange') return $('#arrange.moving') ? [['move', 'set.h.move'], ['accept', 'hint.done']] : [['accept', 'hint.select'], ...(movable() ? [['menu', 'set.h.move']] : []), ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-row.on .st-more:not([hidden])')) return [['accept', 'hint.select'], ['menu', 'hint.actions'], ['back', 'hint.back']];
   if (state.overlay === 'settings' && document.querySelector('#settings .st-tabs:not([hidden])')) return [['accept', 'hint.select'], ['tabs', 'hint.tabs'], ['back', 'hint.back']];
   if (state.overlay === 'kidgames') return [['accept', 'hint.mark'], ['back', 'hint.done']];
@@ -109,7 +117,7 @@ function hintsHere() {
       if (state.homeMove) return [['move', 'set.h.move'], ['accept', 'hint.done']];
       // five at most: the menu holds every other screen, so its button is the one to know
       return [...homeYes(), ...found(), ...(inZone() || $('#home.no-games') ? [] : [['menu', 'hint.actions']]), ...(state.homeRows ? [] : [...(state.games.length ? [['filters', 'wp.title']] : []), ['settings', 'hint.menu']]), ['system', 'hint.system'], ...(state.homeRows ? [['back', 'hint.back']] : [])];
-    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.cancel']] : [...(state.undo && !found().length ? [['undo', 'hint.undo']] : []), ['accept', inZone() || $('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ...found(), ...(inZone() ? [] : [['menu', 'hint.actions']]), ...(state.games.length ? [['filters', 'hint.filters'], ['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
+    case 'library': return state.sel ? [['accept', 'hint.mark'], ['menu', 'hint.actions'], ['back', 'hint.cancel']] : [...(state.undo && !found().length ? [['undo', 'hint.undo']] : []), ['accept', inZone() || $('#library .lib-empty:not([hidden])') ? 'hint.select' : 'hint.open'], ...found(), ...(inZone() && !inLibHead() ? [] : [['menu', 'hint.actions']]), ...(state.games.length ? [['filters', 'hint.filters'], ['tabs', 'hint.tabs']] : []), ['back', 'hint.back']];
     case 'store': {
       const on = inZone() ? null : $('#store .sbody .focus'), game = !!on && on.matches('.scard[data-key]');
       return [...(state.undo && !found().length ? [['undo', 'hint.undo']] : []), ...(inZone() ? [['accept', 'hint.select'], ...found()] : yes(on, game ? 'hint.open' : 'hint.select')), ...(game ? [['menu', 'hint.actions']] : []), ...(state.storeTab === 'catalog' ? [['filters', 'hint.filters']] : []), ['tabs', 'hint.tabs'], ['back', 'hint.back']];

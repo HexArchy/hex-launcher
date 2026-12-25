@@ -58,7 +58,7 @@ export function createRows(list) {
     const d = el.querySelector('.st-d'); d.textContent = r.desc || ''; d.hidden = !r.desc;
     const lead = el.querySelector('.st-lead');
     const leadKey = r.thumb ? 'img:' + r.thumb : r.letter ? 'ph:' + r.letter : r.icon ? 'ic:' + r.icon : r.lead || (r.avatar ? 'av:' + r.avatar.steamId + ':' + (r.avatar.avatar ? r.avatar.avatar.length : 0) : '');
-    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? r.thumb === 'none' ? h('span', { class: 'st-thumb', dataset: { shape: r.shape || '' } }) : h('img', { class: 'st-thumb', src: r.thumb, alt: '', dataset: { shape: r.shape || '' } }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true', dataset: { shape: r.shape || '' } }, r.letter) : r.icon ? ico(r.icon) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
+    if (leadKey && lead.dataset.src !== leadKey) { lead.replaceChildren(r.thumb ? r.thumb === 'none' ? h('span', { class: 'st-thumb', dataset: { shape: r.shape || '' } }) : h('img', { class: 'st-thumb', src: r.thumb, alt: '', draggable: 'false', dataset: { shape: r.shape || '' } }) : r.letter ? h('span', { class: 'st-thumb ph', 'aria-hidden': 'true', dataset: { shape: r.shape || '' } }, r.letter) : r.icon ? ico(r.icon) : r.avatar ? avatarEl(r.avatar) : launcherMark(r.lead)); lead.dataset.src = leadKey; }
     lead.hidden = !leadKey;
     const mk = el.querySelector('.st-mk'), mkKey = r.mark ? r.mark.steamId || r.mark : '';   // whose value it is: a launcher id or an account
     if (mkKey !== (mk.dataset.src || '')) { mk.dataset.src = mkKey; mk.replaceChildren(...(mkKey ? [r.mark.steamId ? avatarEl(r.mark) : launcherMark(r.mark)] : [])); }
