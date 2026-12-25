@@ -96,6 +96,7 @@ export const WORDS = {
   'set.cat.notifications': 'сообщения новости колокольчик messages news bell',
   // the library
   'lib.installed': 'библиотека мои_игры все список установленная library my_games all_games list',
+  'lf.title': '=сортировка =фильтры =filters =sort сортировать упорядочить по_алфавиту отфильтровать отобрать жанр жанры вдвоем на_двоих двоих кооператив кооп совместная один_экран sorting sort_by filter genre genres for_two two_player co_op coop local_coop split_screen',
   'lib.all': 'библиотека все_игры установить_игру скачать_игру install_game download_game установить скачать не установленные купил покупки полный library install download not owned purchased bought every',
   'lib.favorites': 'избранные любимые отмеченные favorites favourite favorite library starred',
   'lib.hidden': 'спрятанные скрыл показать найти игры library show find games',

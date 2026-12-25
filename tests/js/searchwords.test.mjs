@@ -59,6 +59,12 @@ const RU = `
 тёмная тема -> pictures/theme
 обои -> pictures/wall
 сменить фон ~> pictures/wall
+сортировка -> place/filters
+сортировать -> place/filters
+фильтр -> place/filters
+фильтры -> place/filters
+игры на двоих -> place/filters
+кооператив -> place/filters
 заставка ~> pictures/idle
 язык -> region/lang
 английский язык -> region/lang
@@ -137,6 +143,9 @@ neural network ~> pictures/ai
 steam key ~> store-steam/steam-key
 autostart -> start/auto
 start with windows ~> start/auto
+sort -> place/filters
+filters -> place/filters
+co-op -> place/filters
 overscan -> screen/edges
 narrator -> screen/read
 dark theme -> pictures/theme
