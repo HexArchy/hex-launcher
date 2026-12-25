@@ -16,13 +16,13 @@ is "By number and title"; and when you open the game's page.
 | when | hosts | what is sent |
 |---|---|---|
 | Update check, 10 s after the start and every 6 hours | `github.com`, and where it redirects | nothing about you |
-| Covers and backgrounds in the background, while "Covers from the internet" is on (default) | `store.steampowered.com`, `*.steamstatic.com` | Steam app number |
+| Covers and backgrounds in the background, while "Covers from the internet" is on (default) | `store.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com` | Steam app number; to `api.steampowered.com` up to 100 of them in one request |
 | The Steam app of a game from another store, while "Covers from the internet" is "By number and title" (default) | `store.steampowered.com` | title |
-| Square and wide pictures of all games, Steam games too, same choice | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title |
+| Square and wide pictures of all games, Steam games too, same choice | `displaycatalog.mp.microsoft.com`, `store-images.s-microsoft.com`, `store.playstation.com`, `image.api.playstation.com`, `*.dl.playstation.net` | title, for installed Xbox games the name of their package too (to Microsoft) |
 | Covers of itch.io games, while "Covers from the internet" is on | `img.itch.zone` | address of the picture |
 | Genres and facts of the library, in the background | `store.steampowered.com`, `api.steampowered.com` | app numbers, store country |
 | Age ratings on a child's page "Games for ...", for a parent and only while that page is open; pages Hex does not have yet, one after another, not for hidden games; kept with the other game pages | `store.steampowered.com` | app number |
-| Game page; choosing pictures by hand | `store.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
+| Game page; choosing pictures by hand | `store.steampowered.com`, `api.steampowered.com`, `*.steamstatic.com` | app number, or the title (or what you type) when there is none |
 | Game page of a game that is not on Steam | `www.wikidata.org`, `*.wikipedia.org`, `commons.wikimedia.org`, `upload.wikimedia.org`, `store.epicgames.com`, `catalog.gog.com` | title, or the app number |
 | Game page of VALORANT and League of Legends | `playvalorant.com`, `www.leagueoflegends.com`, `cmsassets.rgpub.io` | nothing about you |
 | Trailers, when you play one | `video.*.steamstatic.com`, `cmsassets.rgpub.io`, `www.youtube-nocookie.com` | the video |
@@ -124,6 +124,7 @@ Everything is in the data folder (see the [README](../README.md#-faq)).
   and when they change ([SYNC.md](SYNC.md#the-password-of-the-folder)). The password itself is kept nowhere; the key made from it is in the secret store of your system. The full list of what is shared: [SYNC.md](SYNC.md).
 * "Continue on another PC" (off by default) puts copies of the saves of those games into your shared folder, with the name of this computer and how long you played since the last copy. Without a password on that folder they are not encrypted: whoever can open it
   can read them. The name of the game and folders are not written there, a Steam account number only as a checksum; but who knows a game or a number can find out whether it is there. With a password they are sealed like the library; how many there are, how large and when they change can still be seen. A child's profile sends nothing.
+* `xbox-products.json` holds the Microsoft Store numbers of the Xbox games that were ever installed here, so that their page opens at once. On this computer only: in no backup, sync file or report.
 * "What to play?" remembers which games you put off and which it showed (`what-to-play.json`, on this computer only, never in sync or backup). "Forget what I skipped" in its second question deletes it.
 * "Screen and sound" of a game keeps the name and the system id of the display, sound output and power plan you chose (`display-prefs.json`, also in backups, not in sync), and while such a game runs what was set before (`display-restore.json`; under Wayland with the places and scales of all displays). The diagnostics report has the modes, not the names.
 * "Tell my other PCs what is installed here" (off by default) adds the ids of your installed games to this computer's sync file. No folders, files or sizes, and

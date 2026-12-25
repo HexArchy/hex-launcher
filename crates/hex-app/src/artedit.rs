@@ -50,8 +50,9 @@ pub async fn pick_user_art(app: AppHandle, id: String, kind: EditField, title: S
 /// Uses one picture of a Steam game found with `art_candidates`.
 #[tauri::command]
 pub async fn set_user_art_from_steam(app: AppHandle, id: String, kind: EditField, appid: u32) -> CmdResult<()> {
+    let steam_root = steamart::steam_root_from(&app.state::<AppState>().sources);
     blocking(move || {
-        let bytes = steamart::picture_of(&HttpFetcher::new().map_err(text)?, kind, appid).map_err(|e| match e {
+        let bytes = steamart::picture_of(&HttpFetcher::new().map_err(text)?, kind, appid, steam_root.as_deref()).map_err(|e| match e {
             FetchError::NotFound => "none".to_string(),
             FetchError::Net(e) => {
                 text(e);

@@ -23,6 +23,8 @@ const NETWORK_WAIT: Duration = Duration::from_secs(60);
 const SETTLED: u8 = 3;
 /// The power source is asked at every n-th tick (30 s): on macOS that is a small program.
 const POWER_TICKS: u8 = 15;
+/// Between two looks at the names of the installed packages. While Hex is hidden its naps are longer than that.
+const PACKAGES: Duration = Duration::from_secs(10);
 
 /// Counts the wake-ups.
 static BELL: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
@@ -62,19 +64,54 @@ pub fn network_back() {
     crate::updater::look_again();
 }
 
+/// Something that counts as changed once it has stayed the same for [`SETTLED`] looks.
+#[derive(Default)]
+struct Settled {
+    /// 0: not known yet.
+    key: u64,
+    /// A new state and for how many looks it has lasted.
+    fresh: Option<(u64, u8)>,
+}
+
+impl Settled {
+    fn changed(&mut self, key: u64) -> bool {
+        if key == 0 || key == self.key {
+            self.fresh = None;
+            return false;
+        }
+        let n = self.fresh.filter(|f| f.0 == key).map_or(1, |f| f.1 + 1);
+        self.fresh = Some((key, n));
+        if n < SETTLED {
+            return false;
+        }
+        *self = Settled { key, fresh: None };
+        true
+    }
+}
+
 /// What the supervisor remembers between two looks.
 pub struct Watch {
     wall: SystemTime,
-    drives: u64,
-    /// A new state of the drives and for how many looks it has lasted.
-    fresh: Option<(u64, u8)>,
+    drives: Settled,
+    packages: Settled,
+    packages_in: Duration,
     power_in: u8,
     battery: Option<bool>,
 }
 
+/// What decides whether the packages are looked at.
+#[derive(Debug, Clone, Copy, Default)]
+struct Sees {
+    quiet: bool,
+    /// An install that was asked for in Hex has not come yet.
+    awaited: bool,
+    /// A game runs, or nobody wants Xbox games.
+    off: bool,
+}
+
 impl Watch {
     pub fn new(now: SystemTime, drives: u64) -> Self {
-        Self { wall: now, drives, fresh: None, power_in: 0, battery: None }
+        Self { wall: now, drives: Settled { key: drives, fresh: None }, packages: Settled::default(), packages_in: Duration::ZERO, power_in: 0, battery: None }
     }
 
     /// Did the computer sleep since the last look?
@@ -86,18 +123,23 @@ impl Watch {
 
     /// Are the drives others than before, and have they stayed so? A card that is back within that time changed nothing.
     fn drives_changed(&mut self, key: u64) -> bool {
-        if key == 0 || key == self.drives {
-            self.fresh = None;
+        self.drives.changed(key)
+    }
+
+    /// Have Microsoft Store packages come or gone? A change made while nobody looked is seen at the first look after that.
+    fn packages_changed(&mut self, meant: Duration, sees: impl FnOnce() -> Sees, key: impl FnOnce() -> u64) -> bool {
+        self.packages_in = self.packages_in.saturating_sub(meant);
+        if !self.packages_in.is_zero() {
             return false;
         }
-        let n = self.fresh.filter(|f| f.0 == key).map_or(1, |f| f.1 + 1);
-        self.fresh = Some((key, n));
-        if n < SETTLED {
+        self.packages_in = PACKAGES;
+        if self.packages.key == 0 {
+            // the libraries are read at the start
+            self.packages.key = key();
             return false;
         }
-        self.drives = key;
-        self.fresh = None;
-        true
+        let s = sees();
+        !s.off && (!s.quiet || s.awaited) && self.packages.changed(key())
     }
 }
 
@@ -111,6 +153,11 @@ pub fn tick(app: &AppHandle, w: &mut Watch, quiet: bool, meant: Duration) {
         crate::sysmod::display_look();
         let app = app.clone();
         let _ = std::thread::Builder::new().name("after-sleep".into()).spawn(move || after_sleep(&app));
+    }
+    crate::xboxinstall::keep_products(app);
+    let sees = || Sees { quiet, awaited: crate::xboxinstall::is_awaited(), off: crate::xboxinstall::is_off(app) };
+    if w.packages_changed(meant, sees, hex_platform::packages::key) {
+        crate::xboxinstall::look(app);
     }
     if quiet {
         return;
@@ -194,6 +241,27 @@ mod tests {
         assert_eq!(see(&[7, 9, 9]), [false; 3], "a loose contact");
         assert_eq!(see(&[7, 8, 7, 7, 7]), [false, false, false, false, true], "another one, then out");
         assert_eq!(see(&[0, 0, 0, 0]), [false; 4], "cannot tell");
+    }
+
+    #[test]
+    fn new_packages_count_once_and_only_when_somebody_looks_or_waits() {
+        const NAP: Duration = Duration::from_secs(2);
+        const AWAY: Duration = Duration::from_secs(30);
+        let (here, tray) = (Sees::default(), Sees { quiet: true, ..Default::default() });
+        let (waits, game) = (Sees { awaited: true, ..tray }, Sees { off: true, awaited: true, quiet: false });
+        let mut w = Watch::new(SystemTime::now(), 7);
+        let mut see = |nap: Duration, s: Sees, keys: &[u64]| -> Vec<bool> {
+            let each = if nap == NAP { 5 } else { 1 };
+            keys.iter().map(|k| (0..each).filter(|_| w.packages_changed(nap, || s, || *k)).count() == 1).collect()
+        };
+        assert_eq!(see(NAP, here, &[4, 4]), [false; 2], "what is there at the start");
+        assert_eq!(see(NAP, here, &[5, 5, 5, 5]), [false, false, true, false]);
+        assert_eq!(see(NAP, here, &[6, 7, 8, 9, 6]), [false; 5], "still being installed");
+        assert_eq!(see(NAP, game, &[6; 5]), [false; 5]);
+        assert_eq!(see(AWAY, tray, &[6; 5]), [false; 5]);
+        assert_eq!(see(NAP, here, &[6, 6]), [false, true], "seen on return");
+        assert_eq!(see(AWAY, waits, &[7, 7, 7, 7]), [false, false, true, false]);
+        assert_eq!(see(NAP, here, &[0, 0, 0]), [false; 3], "cannot tell");
     }
 
     #[test]
