@@ -12,15 +12,15 @@ export function makeSavesCommands({ find, NOW, emit }) {
   const OWN = { all: null, yes: true, no: false };
   let autoAll = false, keep = 5, travelAll = false, answered = false;
   const synced = () => /&(syncon|sv(ask|wait|took|away))/.test(location.hash);
-  const travel = (id, s) => (synced() ? { own: s.travel ?? null, all: travelAll, no: flag('savesnone') ? 'unknown' : id.startsWith('steam:') ? 'cloud' : flag('saveslarge') ? 'large' : '', error: flag('savesfail') ? 'away' : null, maxBytes: 256 * MB, maxFiles: 2000 } : null);
+  const travel = (id, s) => (synced() ? { own: s.travel ?? null, all: travelAll, no: flag('savesnone') ? 'unknown' : /^(steam|xbox):/.test(id) ? 'cloud' : flag('saveslarge') ? 'large' : '', error: flag('savesfail') ? 'away' : null, maxBytes: 256 * MB, maxFiles: 2000 } : null);
   const st = (id) => {
     if (!games.has(id)) {
       const g = find(id), name = ((g && g.title) || 'Game').replace(/[^\w ]/g, '');
-      const none = flag('savesnone');
+      const xbox = id.startsWith('xbox:'), none = flag('savesnone') || xbox;
       games.set(id, {
         auto: null,
         places: none ? [] : [
-          { key: `C:\\Users\\Player\\Saved Games\\${name}`, by: 'wiki', excluded: false, bytes: 34 * MB, files: 12, error: null },
+          { key: `C:\\Users\\Player\\Saved Games\\${name}`, by: id.startsWith('gog:') ? 'gog' : id.startsWith('epic:') ? 'epic' : 'wiki', excluded: false, bytes: 34 * MB, files: 12, error: null },
           { key: `C:\\Users\\Player\\AppData\\Local\\${name}\\Saved\\SaveGames`, by: 'wiki', excluded: true, bytes: 210 * 1024, files: 3, error: null },
         ],
         backups: none ? [] : [
@@ -39,10 +39,10 @@ export function makeSavesCommands({ find, NOW, emit }) {
   return {
     saves_info: async ({ id }) => {
       await sleep(400);
-      const s = st(id), steam = id.startsWith('steam:');
+      const s = st(id), steam = id.startsWith('steam:'), xbox = id.startsWith('xbox:');
       return JSON.parse(JSON.stringify({
-        places: s.places, expected: flag('savesnone') ? '%APPDATA%\\Game\\<user id>' : null, registry: flag('savesnone'), backups: s.backups,
-        autoOwn: s.auto ?? null, autoAll, keep, cloud: steam ? { name: 'Steam', sure: true } : null, running: flag('savesrun'), lastError: null, busy: null, interrupted: false,
+        places: s.places, expected: flag('savesnone') ? '%APPDATA%\\Game\\<user id>' : null, registry: flag('savesnone'), byStore: xbox, backups: s.backups,
+        autoOwn: s.auto ?? null, autoAll, keep, cloud: steam ? { name: 'Steam', sure: true } : xbox ? { name: 'Xbox', sure: true } : null, running: flag('savesrun'), lastError: null, busy: null, interrupted: false,
         travel: travel(id, s),
       }));
     },

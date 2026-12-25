@@ -1200,6 +1200,18 @@ const en = {
 return { ru, en };
 })();
 
+// ==== storesaves
+export const storesaves = {
+  ru: {
+    'sv.by.gog': 'указала GOG', 'sv.by.epic': 'указал Epic',
+    'sv.xbox': 'Xbox хранит сохранения этой игры сам', 'sv.xboxHint': 'Они лежат в вашем аккаунте Xbox. Здесь ничего делать не нужно.',
+  },
+  en: {
+    'sv.by.gog': 'named by GOG', 'sv.by.epic': 'named by Epic',
+    'sv.xbox': 'Xbox keeps the saves of this game itself', 'sv.xboxHint': 'They are in your Xbox account. There is nothing to do here.',
+  },
+};
+
 // ==== steamentry
 export const steamentry = (() => {
 // Strings of the row "Hex in your Steam library"; i18n.js adds them to its two dictionaries.
@@ -2787,6 +2799,7 @@ Object.assign(ru, willrun.ru); Object.assign(en, willrun.en);
 Object.assign(ru, next.ru); Object.assign(en, next.en);
 Object.assign(ru, pcsync.ru); Object.assign(en, pcsync.en);
 Object.assign(ru, pcsaves.ru); Object.assign(en, pcsaves.en);
+Object.assign(ru, storesaves.ru); Object.assign(en, storesaves.en);
 Object.assign(ru, steamentry.ru); Object.assign(en, steamentry.en);
 Object.assign(ru, goodfor.ru); Object.assign(en, goodfor.en);
 Object.assign(ru, offline.ru); Object.assign(en, offline.en);
