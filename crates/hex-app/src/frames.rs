@@ -9,6 +9,7 @@
 use crate::state::AppState;
 use hex_core::{GameRunState, Source};
 use hex_frames::{Summary, Why};
+use hex_platform::frames::FrameSource;
 use hex_platform::FrameAccess;
 use hex_store::persist;
 use serde::{Deserialize, Serialize};
@@ -22,8 +23,10 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const EVENT_CHANGED: &str = "frames-changed";
-/// How often Hex looks which processes the game has.
+/// How often Hex looks which processes the game has, and whether a protection runs: while the game starts, and once it plays.
 const LOOK: Duration = Duration::from_secs(5);
+const LOOK_LATER: Duration = Duration::from_secs(15);
+const STARTING: Duration = Duration::from_secs(120);
 /// How long the helper may take to sum up; it needs a second or two.
 const LAST_WORD: Duration = Duration::from_secs(8);
 /// The helper takes no more numbers in a line.
@@ -206,20 +209,22 @@ fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> 
             return Some(Summary::unknown(Why::Failed, 0));
         }
     };
-    let mut told = Vec::new();
+    let (mut told, from) = (Vec::new(), std::time::Instant::now());
     loop {
-        if guard_runs() {
+        // one look for both: with the paths of a few hundred programs it is the dearest thing here
+        let list = programs();
+        if list.iter().any(|p| is_guard(&p.name)) {
             helper.kill();
             return Some(Summary::unknown(Why::Guarded, 0));
         }
-        let mut pids = state.launch.game_pids(id);
+        let mut pids = state.launch.pids_in(id, &list).0;
         pids.sort_unstable();
         pids.truncate(PIDS);
         if pids != told && !pids.is_empty() {
             helper.tell(&pids);
             told = pids;
         }
-        match stop.recv_timeout(LOOK) {
+        match stop.recv_timeout(if from.elapsed() < STARTING { LOOK } else { LOOK_LATER }) {
             Err(RecvTimeoutError::Timeout) => {}
             Ok(true) => return Some(helper.finish()),
             Ok(false) | Err(RecvTimeoutError::Disconnected) => {
@@ -232,8 +237,11 @@ fn measure(app: &AppHandle, id: &str, stop: &Receiver<bool>) -> Option<Summary> 
 
 /// Riot's Vanguard is there from the start of Windows on, whatever is played: it counts for Riot's own games only.
 pub(crate) fn guard_runs() -> bool {
-    let list = crate::platform::get().launcher().processes().unwrap_or_default();
-    list.iter().any(|p| is_guard(&p.name))
+    programs().iter().any(|p| is_guard(&p.name))
+}
+
+fn programs() -> Vec<hex_platform::ProcInfo> {
+    crate::platform::get().launcher().processes().unwrap_or_default()
 }
 
 fn is_guard(name: &str) -> bool {
@@ -296,6 +304,8 @@ pub struct View {
     pub on: bool,
     /// Whether Windows lets this account read frames: `given`, `afterSignIn` or `missing`.
     pub access: &'static str,
+    /// The right was given through Hex, so Hex can take it back.
+    pub given: bool,
 }
 
 fn view(state: &AppState) -> Result<View, String> {
@@ -305,7 +315,7 @@ fn view(state: &AppState) -> Result<View, String> {
         Some(FrameAccess::AfterSignIn) => "afterSignIn",
         Some(FrameAccess::Missing) | None => "missing",
     };
-    Ok(View { available, on: available && book(state)?.is_on(), access })
+    Ok(View { available, on: available && book(state)?.is_on(), access, given: available && given_by_hex() })
 }
 
 #[tauri::command(async)]
@@ -336,9 +346,93 @@ pub fn frames_last(state: State<'_, AppState>, id: String) -> Result<Option<Last
     Ok(book(&state)?.last(ids.iter().map(String::as_str)))
 }
 
+// ---- the right to see frames ---------------------------------------------------------------------------------------------------
+//
+// Windows shows these events to administrators and to the group "Performance Log Users". Hex never puts an account there by itself: only
+// after a yes to a question that names what it means, with the question of Windows behind it. What Hex gave it can take back; a right
+// that was there before is not Hex's to take.
+
+pub const FLAG_ACCESS: &str = "--frames-access";
+
+/// `<data root>/frames-access.json`: the account Hex has put into the group. It belongs to the account, not to a profile.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Given {
+    account: Option<String>,
+}
+
+fn given_file() -> PathBuf {
+    hex_store::Paths::default_root().join("frames-access.json")
+}
+
+fn given_by_hex() -> bool {
+    was_given(crate::platform::get().frames(), &given_file())
+}
+
+fn was_given(frames: &dyn FrameSource, file: &Path) -> bool {
+    let f = persist::read_json_lenient::<Given>(file).ok().and_then(|(v, _)| v).unwrap_or_default();
+    f.account.is_some() && f.account == frames.account()
+}
+
+/// Gives the right, or takes back what Hex gave; asks for nothing that is there already. `elevate` runs this program with those arguments
+/// as an administrator. Err: nothing has changed, and `declined` (Windows got no yes), `cannot` (this PC does not let it be changed) or
+/// `failed` says why.
+fn change_right(frames: &dyn FrameSource, file: &Path, on: bool, elevate: impl FnOnce(&str) -> hex_platform::Result<i32>) -> Result<(), &'static str> {
+    if if on { frames.access() != FrameAccess::Missing } else { !was_given(frames, file) } {
+        return Ok(());
+    }
+    let me = frames.account().ok_or("cannot")?;
+    let note = |account: Option<String>| persist::write_json_atomic(file, &Given { account }).map_err(|_| "failed");
+    if on {
+        // before, not after: a right nobody remembers giving could not be taken back
+        note(Some(me.clone()))?;
+    }
+    let done = match elevate(&format!("{FLAG_ACCESS} {} {me}", if on { "add" } else { "remove" })) {
+        Ok(0) => Ok(()),
+        Ok(code) => {
+            crate::diag::step(&format!("the right to see frames was not changed ({code})"));
+            Err("cannot")
+        }
+        Err(e) if hex_platform::setups::was_refused(&e) => Err("declined"),
+        Err(e) => {
+            crate::diag::step(&format!("no question about the right to see frames: {e}"));
+            Err("cannot")
+        }
+    };
+    if done.is_ok() != on {
+        let _ = note(None);
+    }
+    done
+}
+
+/// The elevated run: `add` or `remove`, and whose account. The account is told, because the yes to Windows may come from another one.
+pub fn run_access(action: Option<&str>, account: Option<&str>) -> i32 {
+    let on = match action {
+        Some("add") => true,
+        Some("remove") => false,
+        _ => return 1,
+    };
+    if !crate::vibepollo::helper_may_run() {
+        return 1;
+    }
+    i32::from(account.is_none_or(|a| crate::platform::get().frames().allow(a, on).is_err()))
+}
+
+/// Gives this account the right to see frames and switches the watching on, or takes back what Hex gave and switches it off. Err: as in
+/// [`change_right`], and the switch stands where it stood.
+#[tauri::command(async)]
+pub fn frames_allow(state: State<'_, AppState>, on: bool) -> Result<View, String> {
+    if !is_usable() {
+        return Err("not here".into());
+    }
+    change_right(crate::platform::get().frames(), &given_file(), on, crate::vibepollo::elevate)?;
+    frames_set(state, on)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hex_platform::frames::FakeFrames;
 
     fn last(at: i64) -> Last {
         Last { at, summary: Summary::unknown(Why::Short, 60) }
@@ -391,6 +485,71 @@ mod tests {
         for bad in ["", "{}", "[1]", "{\"secs\":1,\"why\":\"short\",\"word\":\"smooth\"}", "{\"why\":\"made up\"}"] {
             assert_eq!(said(bad), None, "{bad}");
         }
+    }
+
+    /// What the elevated run would do, on a made-up Windows.
+    fn as_administrator(f: &FakeFrames, words: &str) -> hex_platform::Result<i32> {
+        let w: Vec<&str> = words.split(' ').collect();
+        assert_eq!((w[0], w[2], w.len()), (FLAG_ACCESS, "me", 3), "{words}");
+        f.allow(w[2], w[1] == "add")?;
+        Ok(0)
+    }
+
+    #[test]
+    fn a_yes_gives_the_right_and_switching_off_can_give_it_back() {
+        let (d, f) = (Folder::new("right"), FakeFrames::default());
+        let file = d.path().join("frames-access.json");
+        f.state().refuse = true;
+        change_right(&f, &file, true, |w| as_administrator(&f, w)).unwrap();
+        assert!(f.access() == FrameAccess::Given && was_given(&f, &file));
+        change_right(&f, &file, true, |_| panic!("nothing is asked twice")).unwrap();
+        change_right(&f, &file, false, |w| as_administrator(&f, w)).unwrap();
+        assert!(f.access() == FrameAccess::Missing && !was_given(&f, &file));
+    }
+
+    #[test]
+    fn a_no_leaves_everything_as_it_was() {
+        let refused = || Err(std::io::Error::from_raw_os_error(1223).into());
+        let forbidden = || Err(std::io::Error::from_raw_os_error(1260).into());
+        for (answer, says) in [(refused as fn() -> hex_platform::Result<i32>, "declined"), (forbidden, "cannot"), (|| Ok(1), "cannot")] {
+            let (d, f) = (Folder::new(says), FakeFrames::default());
+            let file = d.path().join("frames-access.json");
+            f.state().refuse = true;
+            assert_eq!(change_right(&f, &file, true, |_| answer()), Err(says));
+            assert!(f.access() == FrameAccess::Missing && !was_given(&f, &file));
+            // and what was given stays given, and known
+            change_right(&f, &file, true, |w| as_administrator(&f, w)).unwrap();
+            assert_eq!(change_right(&f, &file, false, |_| answer()), Err(says));
+            assert!(f.access() == FrameAccess::Given && was_given(&f, &file));
+        }
+    }
+
+    #[test]
+    fn a_right_that_was_there_before_is_not_ours_to_take() {
+        let (d, f) = (Folder::new("before"), FakeFrames::default());
+        let file = d.path().join("frames-access.json");
+        for on in [true, false] {
+            change_right(&f, &file, on, |_| panic!("nothing to ask for")).unwrap();
+        }
+        assert!(f.access() == FrameAccess::Given && !file.exists());
+        // nor one that was given to somebody else of this PC
+        persist::write_json_atomic(&file, &Given { account: Some("other".into()) }).unwrap();
+        change_right(&f, &file, false, |_| panic!("not this account")).unwrap();
+    }
+
+    #[test]
+    fn a_right_that_cannot_be_remembered_is_not_asked_for() {
+        let f = FakeFrames::default();
+        f.state().refuse = true;
+        let d = Folder::new("nofile");
+        std::fs::write(d.path().join("file"), "").unwrap();
+        let file = d.path().join("file").join("frames-access.json");
+        assert_eq!(change_right(&f, &file, true, |_| panic!("asked")), Err("failed"));
+    }
+
+    #[test]
+    fn the_elevated_step_does_nothing_without_clear_words() {
+        assert_eq!([run_access(None, None), run_access(Some("drop"), Some("S-1-5-21-1-2-3-4")), run_access(Some(""), None)], [1, 1, 1]);
     }
 
     #[test]
