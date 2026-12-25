@@ -3,6 +3,7 @@
 //! launch target that passes the same checks as every other one.
 
 use crate::content::{clean_text, items_of, sanitize_answer, valid_item_key};
+use crate::explain::{self, List};
 use crate::host::{to_json, AddonHost, ApiError};
 use crate::perms::Permission;
 use crate::providers::{sanitize_art, ArtSet};
@@ -85,6 +86,8 @@ pub const ISSUES: [&str; 10] =
     ["clientMissing", "clientDidNotClose", "unknownFormat", "noSpace", "folderTaken", "writeFailed", "moveFailed", "interrupted", "storeError", "startFailed"];
 
 impl DownloadState {
+    pub(crate) const NAMES: [&str; 8] = ["queued", "preparing", "downloading", "paused", "verifying", "installing", "done", "failed"];
+
     fn parse(s: &str) -> Option<DownloadState> {
         use DownloadState::*;
         Some(match s {
@@ -218,6 +221,13 @@ impl AddonHost {
         if !def.capabilities.iter().any(|c| c == cap) {
             return Err(ApiError::new("denied", format!("the store did not declare {cap}")));
         }
+        drop(g);
+        self.explained(id, &format!("store.{kind}"), |a| match kind {
+            "library" => explain::list(List::StoreGames, value, a),
+            "downloads" => explain::list(List::Downloads, value, a),
+            _ => explain::answer(value, a.policy, a.games_read),
+        });
+        let g = self.lock();
         Ok(match kind {
             "library" => to_json(&sanitize_library(value)),
             "downloads" => to_json(&sanitize_downloads(value)),
@@ -233,6 +243,13 @@ mod tests {
 
     fn caps(c: &[&str]) -> Result<(), String> {
         validate_capabilities(&c.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn every_state_has_its_name() {
+        for n in DownloadState::NAMES {
+            assert_eq!(serde_json::to_value(DownloadState::parse(n).unwrap()).unwrap(), n);
+        }
     }
 
     #[test]

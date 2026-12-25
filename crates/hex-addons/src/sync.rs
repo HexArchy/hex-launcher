@@ -124,8 +124,13 @@ fn the_shape_of_the_schema() {
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
     let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<BTreeSet<String>>();
     let c = &schema["properties"]["contributes"]["properties"];
-    assert_eq!(keys(&schema["properties"]), set(crate::lint::TOP), "top level");
-    assert_eq!(keys(c), set(crate::lint::CONTRIBUTES), "contributes");
+    // the parser names the fields it knows when it meets another one
+    let known = |json: &str| {
+        let e = crate::Manifest::read(json).unwrap_err().message;
+        e.split('`').skip(3).step_by(2).map(String::from).collect::<BTreeSet<_>>()
+    };
+    assert_eq!(keys(&schema["properties"]), known(r#"{ "zz": 0 }"#), "top level");
+    assert_eq!(keys(c), known(r#"{ "contributes": { "zz": 0 } }"#), "contributes");
     assert_eq!(strings(&c["stores"]["items"]["properties"]["capabilities"]["items"]["enum"]), set(store::CAPABILITIES), "stores");
     let provider = providers::Capability::ALL.iter().filter(|c| c.overridable()).map(|c| c.key());
     assert_eq!(strings(&c["provider"]["properties"]["capabilities"]["items"]["enum"]), set(provider), "provider");
@@ -179,25 +184,26 @@ fn limits() {
 }
 
 /// The same manifests are judged by the editor schema in `tests/js/addonsdk.test.mjs`.
-#[test]
-fn hex_and_the_schema_agree_on_manifests() {
-    fn merge(a: &mut Value, patch: &Value) {
-        let Value::Object(p) = patch else {
-            *a = patch.clone();
-            return;
-        };
-        if !a.is_object() {
-            *a = serde_json::json!({});
-        }
-        let o = a.as_object_mut().unwrap();
-        for (k, v) in p {
-            if v.is_null() {
-                o.remove(k);
-            } else {
-                merge(o.entry(k.clone()).or_insert(Value::Null), v);
-            }
+pub(crate) fn merge(a: &mut Value, patch: &Value) {
+    let Value::Object(p) = patch else {
+        *a = patch.clone();
+        return;
+    };
+    if !a.is_object() {
+        *a = serde_json::json!({});
+    }
+    let o = a.as_object_mut().unwrap();
+    for (k, v) in p {
+        if v.is_null() {
+            o.remove(k);
+        } else {
+            merge(o.entry(k.clone()).or_insert(Value::Null), v);
         }
     }
+}
+
+#[test]
+fn hex_and_the_schema_agree_on_manifests() {
     let cases: Value = serde_json::from_str(CASES).unwrap();
     for (list, good) in [("good", true), ("bad", false), ("hexOnly", false)] {
         for case in cases[list].as_array().unwrap() {

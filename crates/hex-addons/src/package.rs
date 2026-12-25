@@ -147,6 +147,9 @@ pub(crate) fn file_in(dir: &Path, rel: &str, max: u64) -> Option<std::path::Path
     (file.starts_with(&base) && meta.is_file() && meta.len() <= max).then_some(file)
 }
 
+/// What `hex-addon test` tells an add-on: settings, a made-up web, a made-up library.
+pub const TEST_FILE: &str = "hexaddon.test.json";
+
 /// Files an addon's author keeps next to the code (types, sources, tool settings, finished packages). They are left out when a folder is
 /// read or packed, and in an archive too: what is installed is read from its folder at the next start, and both must see the same files.
 /// Those of a type no addon may have (`.ts`, `.map`...) still refuse an archive.
@@ -155,7 +158,7 @@ pub fn is_dev_only(name: &str, dir: bool) -> bool {
     if dir {
         return n == "node_modules";
     }
-    ["package.json", "package-lock.json", "jsconfig.json", "tsconfig.json", "hexaddon.schema.json", sign::HANDOVER_FILE].contains(&n.as_str())
+    ["package.json", "package-lock.json", "jsconfig.json", "tsconfig.json", "hexaddon.schema.json", TEST_FILE, sign::HANDOVER_FILE].contains(&n.as_str())
         || [".ts", ".map", ".hexaddon", ".sha256"].iter().any(|x| n.ends_with(x))
 }
 
