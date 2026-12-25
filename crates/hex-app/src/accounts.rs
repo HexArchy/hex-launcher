@@ -482,15 +482,17 @@ enum Refresh {
     Stale,
 }
 
-/// A plain TCP connect to the store's web host, to tell "offline" from "signed out". Nothing is sent.
+/// Asks the store's web host for a small file, to tell "offline" from "signed out". An open port is not enough: the sign-in page of a hotel
+/// takes every connection, only the store itself has its certificate. No key goes with it.
 fn store_reachable(s: Source) -> bool {
-    use std::net::{TcpStream, ToSocketAddrs};
-    let host = match s {
-        Source::Steam => "store.steampowered.com",
-        Source::Ea => "myaccount.ea.com",
+    let url = match s {
+        Source::Steam => "https://store.steampowered.com/robots.txt",
+        Source::Ea => "https://myaccount.ea.com/robots.txt",
         _ => return true,
     };
-    (host, 443).to_socket_addrs().ok().is_some_and(|mut a| a.any(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(5)).is_ok()))
+    let http = UreqHttp::for_hosts(&["store.steampowered.com", "myaccount.ea.com"]);
+    use hex_accounts::Http as _;
+    http.and_then(|h| h.get(url, &[])).is_ok_and(|r| r.status < 500)
 }
 
 /// Re-reads the cached key from the store's own WebView profile (Steam cookie, EA token) in a hidden window.
