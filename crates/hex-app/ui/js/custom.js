@@ -1,36 +1,47 @@
 // Custom ("сторонние") games: the "Добавить игру" flow (file picker, add, picture lookup, pick screen when ambiguous),
 // file drops onto the window, edit and remove.
 import { api, onCustomDrop } from './ipc.js';
-import { state, artByTitle, gameById } from './state.js';
+import { state, set, artByTitle, gameById, libraryGames } from './state.js';
 import { t } from './i18n.js';
 import { toast } from './parts/toast.js';
 import { openArtPick } from './open.js';
 import { openMenu } from './parts/menu.js';
 
-/** Picture lookup for a game that was just added: an exact title match is linked silently; otherwise the pick screen opens. */
-async function findArt(id) {
+/** Picture lookup for a game that was just added: an exact title match is linked silently; otherwise the pick screen opens. `added`: what was said before, which this message takes the place of. */
+async function findArt(id, added) {
   if (!artByTitle()) return;
   try {
     const r = await api.artCandidates(id, null, true);
     if (r.linked != null) return;
-    if (r.offline) { toast(t('cg.artOffline')); return; }
-    if (!r.candidates.length) { toast(t('cg.artNone')); return; }
-    if (state.overlay) { toast(t('cg.artNone')); return; }   // never replace an open screen (Settings, Stats...)
+    if (r.offline) { toast(`${added}. ${t('cg.artOffline')}`); return; }
+    if (!r.candidates.length) { toast(`${added}. ${t('cg.artNone')}`); return; }
+    if (state.overlay) { toast(`${added}. ${t('cg.artNone')}`); return; }   // never replace an open screen (Settings, Stats...)
     openArtPick(id, r);
   } catch (e) { console.error(e); }
 }
 
 function say(list) {
   const fresh = list.filter((r) => !r.existing);
-  const asks = fresh.length && artByTitle() ? '. ' + t('cg.artAsk') : '';
-  if (list.length === 1) toast(t(fresh.length ? 'cg.added' : 'cg.exists', { title: list[0].title }) + asks);
-  else if (list.length) toast(t('cg.addedMany', { n: fresh.length }) + asks);
+  const what = list.length === 1 ? t(fresh.length ? 'cg.added' : 'cg.exists', { title: list[0].title }) : t('cg.addedMany', { n: fresh.length });
+  toast(what + (fresh.length && artByTitle() ? '. ' + t('cg.artAsk') : ''));
+  return what;
+}
+
+/** In the library the mark goes to the new game; a filter or a tab that would hide it gives way. */
+async function showInLibrary(id) {
+  const { resetLibraryFilters } = await import('./libfilter.js');
+  const g = gameById(id);
+  if (!g || state.screen !== 'library' || state.overlay || state.sel) return;
+  if (!libraryGames().some((x) => x.id === g.id)) { resetLibraryFilters(); set({ segment: g.installed ? 'installed' : 'all' }); }
+  set({ libFocusId: g.id });
 }
 
 async function afterAdd(list) {
-  say(list);
+  const what = say(list);
   const first = list.find((r) => !r.existing);
-  if (first) await findArt(first.id);
+  if (!first) return;
+  await showInLibrary(first.id);
+  await findArt(first.id, what);
 }
 
 /** A shortcut with arguments: show exactly what it will run before it is added (the arguments are invisible in Explorer). */

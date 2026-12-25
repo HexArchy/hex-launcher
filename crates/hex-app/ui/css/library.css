@@ -60,6 +60,7 @@ html.kbd .lseg:focus-visible::after, html.kbd .drop:focus-visible::after { opaci
 .lname .lmark.src:not(.logo) { height: auto; vertical-align: baseline; }
 /* two games of one title: their names stay in sight, the mark tells them apart */
 .library .lcell.twin .lname { opacity: 1; }
+.library .lcell.twin:not(.focus) .lname { -webkit-line-clamp: 1; }   /* the ring of the tile below reaches the second line */
 .cbtn.cbtn-more { width: var(--h-btn); padding: 0; justify-content: center; }
 .cbtn.cbtn-more .ico { width: calc(38 * var(--u)); height: calc(38 * var(--u)); }
 /* choosing several games: a check mark hangs off the tile's top-right corner, the header shows the count and the actions */

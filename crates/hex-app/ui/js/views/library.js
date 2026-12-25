@@ -63,6 +63,7 @@ export function mountLibrary(root) {
   let list = [];
   let emptyBtns = [], emptyAt = 0;
   let lastIdx = 0;   // where the focus was, for when its game disappears
+  let marked = null;   // the game drawn with the focus: another one in the state was asked for from elsewhere
 
   /** The check mark of a tile; it exists only while games are being chosen. */
   function drawMark(el, g) {
@@ -115,12 +116,11 @@ export function mountLibrary(root) {
 
   /** What an empty list says and what to do about it. */
   function whyEmpty() {
-    if (childHasNone()) return noGames();
+    if (childHasNone() || !state.games.length) return noGames();
     if (libraryFiltersActive()) return { text: t('lib.emptyFiltered'), hint: t('lib.emptyFilteredHint'), act: { label: t('lib.reset'), run: resetAll } };
     if (state.segment === 'hidden') return { text: t('lib.emptyHidden'), hint: t('lib.emptyHiddenHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'favorites') return { text: t('lib.emptyFav'), hint: t('lib.emptyFavHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: hasAll() ? 'all' : 'installed' }); persistView(); } } };
     if (state.segment === 'installed' && hasAll()) return { text: t('lib.emptyInstalled'), hint: t('lib.emptyInstalledHint'), act: { label: t('lib.showAll'), run: () => { set({ segment: 'all' }); persistView(); } } };
-    if (!state.games.length) return noGames();
     return { text: t(state.segment === 'installed' ? 'lib.emptyInstalled' : 'lib.emptyAll'), hint: t('lib.emptyScanHint'), act: { label: t('lib.rescan'), run: () => refresh() } };
   }
 
@@ -151,12 +151,12 @@ export function mountLibrary(root) {
     if (list.length && idx() < 0) set({ libFocusId: list[state.libFocusId && !top ? Math.min(lastIdx, list.length - 1) : 0].id });
     if (near && state.screen === 'library') vg.reveal(idx());   // games came in before it: the marked tile stays in view
     lastIdx = Math.max(0, idx());
-    vg.paintFocus(state.libFocusId);
+    vg.paintFocus(marked = state.libFocusId);
   }
   function paintFocus(scrollTo) {
     if (scrollTo) vg.reveal(idx());
     lastIdx = Math.max(0, idx());
-    vg.paintFocus(state.libFocusId);
+    vg.paintFocus(marked = state.libFocusId);
   }
   function paintHead() {
     if ((!segOn(state.segment) || (state.segment === 'hidden' && hiddenWaiting())) && !state.loading) { set({ segment: 'installed', libFocusId: null }); return; }
@@ -256,12 +256,14 @@ export function mountLibrary(root) {
   let stale = false, staleTop = false;
   function catchUp() { if (stale) { const top = staleTop; stale = staleTop = false; rebuild(top); } }
   subscribe((keys) => {
+    const asked = keys.has('libFocusId') && state.libFocusId !== marked && state.screen === 'library';
     const view = keys.has('segment') || keys.has('sort') || keys.has('launcher') || keys.has('libFilter');
     if (keys.has('libVer') || view || ((keys.has('genres') || keys.has('hours') || keys.has('goodFor')) && filterNeedsData())) {
       paintHead(); stale = true; staleTop ||= view;
       if (state.screen === 'library') { catchUp(); if (keys.has('segment')) vg.reveal(idx()); }
     }
     else if (keys.has('loading') || keys.has('family') || keys.has('collections') || keys.has('smart') || keys.has('genres')) paintHead();
+    if (asked && idx() >= 0) paintFocus(true);
     if (keys.has('accounts') && !state.games.length && state.screen === 'library') drawEmpty();
     if (keys.has('sel')) paintSelect();
     if (keys.has('screen') && state.screen !== 'library') stopSelect();

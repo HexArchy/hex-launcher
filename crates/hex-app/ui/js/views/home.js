@@ -4,7 +4,7 @@
 // library tile or the "rows" button open it; View / F2 is "What to play". Its tiles exist only while it is open.
 // The hero's focus lives in state.focusId (game id or a special tile); while the rows have it, focusId follows their game.
 import { h, ico, enter, emptyState } from '../dom.js';
-import { state, set, subscribe, homeGames, homeLeft, libraryCount, callHome, cameAt, homeRows, SPECIAL_LIB, feature, shown } from '../state.js';
+import { state, set, subscribe, homeGames, homeLeft, libraryCount, callHome, cameAt, homeRows, SPECIAL_LIB, isChild, shown } from '../state.js';
 import { isPinned, stepPin, endPinMove } from '../homeprefs.js';
 import { play } from '../actions.js';
 import { noGames } from '../parts/nogames.js';
@@ -14,7 +14,7 @@ import { createHomeRows } from './homerows.js';
 import { createGameBlock } from '../parts/gameblock.js';
 import { createInfoCard } from '../parts/infocard.js';
 import { openMenu, gameMenuItems } from '../parts/menu.js';
-import { openStats, openTrophies, openWhatPlay } from '../open.js';
+import { openWhatPlay } from '../open.js';
 
 export function mountHome(root) {
   let entries = [];
@@ -24,8 +24,8 @@ export function mountHome(root) {
     onMenu: (i, e) => { if (state.homeMove) { endPinMove(); return; } focusIndex(i); const g = entries[i].game; openMenu(null, g ? menuOf(g) : libMenu(), { at: { x: e.clientX, y: e.clientY } }); },
   });
   const menuOf = (g) => gameMenuItems(g, { page: () => openPage(g.id) });
-  /** The library tile's own menu: what is about all the games rather than one. */
-  const libMenu = () => [{ label: t('hint.open'), run: () => set({ screen: 'library' }) }, ...(state.games.length ? [{ label: t('wp.title'), run: openWhatPlay }] : []), { label: t('set.cat.stats'), run: () => openStats() }, ...(feature('trophies') ? [{ label: t('set.cat.trophies'), run: () => openTrophies() }] : [])];
+  /** The library tile's own menu: what adds to the library is one of the library's own actions, but far away there. */
+  const libMenu = () => [{ label: t('hint.open'), run: () => set({ screen: 'library' }) }, ...(state.games.length ? [{ label: t('wp.title'), run: openWhatPlay }] : []), ...(isChild() ? [] : [{ label: t('cg.add'), run: () => import('../custom.js').then((m) => m.addGameFlow()) }, { label: t('fs.menu'), run: () => import('./folderscan.js').then((m) => m.openFolderScan()) }])];
   const badge = h('span', { class: 'badge' });
   const pinMark = h('span', { class: 'pinmark', hidden: true }, ico('pin'));
   const ttext = h('span', { class: 't' });
