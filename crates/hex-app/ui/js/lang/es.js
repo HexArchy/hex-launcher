@@ -85,6 +85,8 @@ export const texts = {
   'launch.stuckTitle': 'El juego no se inició',
   'launch.never': '«{t}» no se inició',
   'launch.why.launcher': 'El launcher de este juego no está instalado',
+  'launch.why.saves': 'Se están restaurando partidas guardadas: espera un minuto',
+  'launch.why.unknown': 'Hex no sabe con qué se inicia el juego: ábrelo en su launcher',
   'launch.why.file': 'No se encontró el archivo del juego: el disco no está conectado o el juego se eliminó',
   'launch.why.denied': 'Windows no permitió el inicio',
   'stage.label': 'Iniciando «{t}»',

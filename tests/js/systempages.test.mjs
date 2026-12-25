@@ -48,15 +48,18 @@ test('a system without messages, windows or a tray has no rows for them', async 
 
 test('friends are one consent: it comes with the switch and goes with it, and the card is a switch of its own', async () => {
   const { switchFriends, loadFriendsCfg } = await import('../../crates/hex-app/ui/js/friends.js');
+  const { setSocial } = await import('../../crates/hex-app/ui/js/social.js');
   const cfg = () => { const c = state.friendsCfg; return [c.enabled, c.social, c.announce]; };
   await loadFriendsCfg();
-  assert.deepEqual(cfg(), [false, false, true]);
+  assert.deepEqual(cfg(), [false, false, false]);
   await open('net');
   assert.ok(!keys().includes('social'), 'nothing to say about friends that are off');
   await switchFriends(true);
-  assert.deepEqual(cfg(), [true, true, true]);
+  assert.deepEqual(cfg(), [true, true, false], 'nothing shows itself before its own switch');
   await open('net');
   assert.deepEqual(keys().slice(0, 3), ['master', 'social', 'art']);
+  await setSocial({ on: true, announce: true });
+  assert.deepEqual(cfg(), [true, true, true]);
   await switchFriends(false);
-  assert.deepEqual(cfg(), [false, false, true]);
+  assert.deepEqual(cfg(), [false, false, false]);
 });

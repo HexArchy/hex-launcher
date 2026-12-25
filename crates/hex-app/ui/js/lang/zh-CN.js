@@ -85,6 +85,8 @@ export const texts = {
   'launch.stuckTitle': '游戏没有启动',
   'launch.never': '“{t}”没有启动',
   'launch.why.launcher': '这款游戏的启动器没有安装',
+  'launch.why.saves': '正在恢复存档：请稍等一分钟',
+  'launch.why.unknown': 'Hex 不知道用什么来启动它：请在它的启动器中打开游戏',
   'launch.why.file': '找不到游戏文件：磁盘未连接，或游戏已被删除',
   'launch.why.denied': 'Windows 不允许启动',
   'stage.label': '正在启动“{t}”',

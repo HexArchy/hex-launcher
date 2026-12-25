@@ -85,6 +85,8 @@ export const texts = {
   'launch.stuckTitle': 'Гра так і не запустилася',
   'launch.never': 'Гра «{t}» так і не запустилася',
   'launch.why.launcher': 'Лаунчер цієї гри не встановлено',
+  'launch.why.saves': 'Зараз відновлюються збереження: зачекайте хвилину',
+  'launch.why.unknown': 'Hex не знає, чим запустити гру: відкрийте її в її лаунчері',
   'launch.why.file': 'Файл гри не знайдено: диск відключено або гру видалили',
   'launch.why.denied': 'Windows не дозволила запуск',
   'stage.label': 'Запуск «{t}»',

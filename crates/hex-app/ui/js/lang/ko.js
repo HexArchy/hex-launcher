@@ -85,6 +85,8 @@ export const texts = {
   'launch.stuckTitle': '게임이 시작되지 않았습니다',
   'launch.never': '“{t}” 게임이 시작되지 않았습니다',
   'launch.why.launcher': '이 게임의 런처가 설치되어 있지 않습니다',
+  'launch.why.saves': '저장 데이터를 복원하는 중입니다. 잠시 기다려 주세요',
+  'launch.why.unknown': 'Hex가 이 게임을 실행하는 방법을 알 수 없습니다. 게임의 런처에서 여세요',
   'launch.why.file': '게임 파일을 찾을 수 없습니다. 드라이브 연결이 끊어졌거나 게임이 삭제되었습니다',
   'launch.why.denied': 'Windows에서 시작을 허용하지 않았습니다',
   'stage.label': '“{t}” 시작하는 중',

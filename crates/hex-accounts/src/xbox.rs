@@ -264,7 +264,15 @@ pub fn parse_people(json: &str) -> Result<Vec<Friend>> {
             if state == Presence::Offline && game.is_some() {
                 state = Presence::Online;
             }
-            Some(Friend { platform: "xbox".into(), id, name, avatar: avatar(ci(p, "displayPicRaw").and_then(|a| a.as_str())), state, game, lobby: None })
+            Some(Friend {
+                platform: "xbox".into(),
+                id,
+                name,
+                avatar: avatar(ci(p, "displayPicRaw").and_then(|a| a.as_str())),
+                state,
+                game,
+                ..Friend::default()
+            })
         })
         .collect())
 }
