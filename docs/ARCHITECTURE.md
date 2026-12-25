@@ -695,8 +695,9 @@ Design-time only: without `window.__TAURI__` the UI uses the mocks and understan
   A package is a game only with a `MicrosoftGame.config`, an entry in Gaming Services, `xboxservices.config` or an `ms-xbl-<title id>`
   protocol. `ms-resource:` titles go through `SHLoadIndirectString`. Uninstall opens the game's page in Windows settings, install its Microsoft
   Store page. The launch service follows the game folder and any `WindowsApps\<name>_*_<publisher>` process, because Windows may report either.
-* Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes, Spacewar and
-  public-test branches are dropped. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
+* Steam lists installed games plus owned ones Steam has local art/playtime for with `appinfo` type `Game`; tools, runtimes and Spacewar are
+  dropped; playtests and public test versions show while they are installed. A game Steam cannot name now (its list of apps is unreadable) comes without a title, and
+  `apply_scan` gives it the one the library knew or leaves it out. `cargo run -p hex-sources --example scan [-- -v]` prints what each adapter sees on this PC.
 * Smaller launchers (`more/`, one file each; its head names where every fact comes from). All read files and registry only, cap a file at 32 MiB,
   and drop ids, folders and programs that point outside the game's folder:
 

@@ -39,24 +39,35 @@ const NON_GAME_IDS: [u32; 13] = [
     480,     // Spacewar (Steamworks SDK test app)
 ];
 
-pub fn is_non_game_name(name: &str) -> bool {
+/// Runtimes, servers, tools: nothing anybody plays, installed or not.
+fn is_helper_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    n.starts_with("steamworks common")
-        || n.starts_with("steam linux runtime")
-        || n.starts_with("proton ")
+    // Valve's Proton only: there are games whose name starts with the word
+    let proton = n.strip_prefix("proton ").is_some_and(|rest| {
+        rest.starts_with(|c: char| c.is_ascii_digit()) || ["experimental", "hotfix", "next", "easyanticheat", "battleye"].iter().any(|w| rest.starts_with(w))
+    });
+    proton
         || n == "proton"
+        || n.starts_with("steamworks common")
+        || n.starts_with("steam linux runtime")
         || n.starts_with("steam controller configs")
         || n.starts_with("steamvr")
         || n.ends_with(" dedicated server")
-        || n.contains("public test")
-        || n.contains("test server")
         || n.contains("experimental server")
-        || n.ends_with(" - test")
-        || n.ends_with(" playtest")
         || n.ends_with(" sdk")
         || n.starts_with("source sdk")
         || n.starts_with("directx")
         || n.starts_with("wallpaper engine")
+}
+
+/// A public test version or a playtest: it is played while it is installed, and only fills the list otherwise.
+fn is_test_name(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.contains("public test") || n.contains("test server") || n.ends_with(" - test") || n.ends_with(" playtest")
+}
+
+pub fn is_non_game_name(name: &str) -> bool {
+    is_helper_name(name) || is_test_name(name)
 }
 
 #[derive(Debug, Default, Clone)]
@@ -390,7 +401,7 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
         }
         let meta = d.meta.get(&m.appid);
         let name = if m.name.is_empty() { meta.and_then(|x| x.name.clone()).unwrap_or_default() } else { m.name.clone() };
-        if name.is_empty() || is_non_game_name(&name) {
+        if name.is_empty() || is_helper_name(&name) {
             continue;
         }
         // appinfo is authoritative when it knows the app: only what is played
@@ -399,6 +410,9 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
         }
         let dir = lib.join("steamapps").join("common").join(&m.install_dir);
         let installed = m.state_flags & 4 != 0 && !m.install_dir.is_empty() && dir.is_dir();
+        if !installed && is_test_name(&name) {
+            continue;
+        }
         let mut g = ScannedGame::new(Source::Steam, m.appid.to_string(), name, installed);
         if installed {
             g.install_dir = Some(dir);
@@ -428,7 +442,7 @@ pub fn build_games(d: &SteamData) -> Vec<ScannedGame> {
             }
             let meta = d.meta.get(id);
             let playable = meta.and_then(|m| m.kind.as_deref()).is_none_or(is_playable) && !NON_GAME_IDS.contains(id);
-            let name = meta.and_then(|m| m.name.clone()).filter(|n| playable && !is_non_game_name(n)).unwrap_or_default();
+            let name = meta.and_then(|m| m.name.clone()).filter(|n| playable && !is_helper_name(n)).unwrap_or_default();
             let mut g = ScannedGame::new(Source::Steam, id.to_string(), name, true);
             g.install_dir = Some(lib.join("steamapps").join("common"));
             g.size_bytes = Some(*size).filter(|s| *s > 0);
@@ -709,17 +723,22 @@ mod tests {
         app(&two, 30, "Tool", "tool", 4, "");
         app(&two, 40, "Soundtrack", "ost", 4, "");
         app(&two, 50, "Removed Demo", "gone", 4, "");
+        app(&two, 70, "Some Game - Public Test", "pts", 4, "");
+        app(&two, 80, "Some Game Playtest", "playtest", 4, "");
+        app(&two, 90, "Tool - Public Test", "tooltest", 4, "");
+        app(&two, 100, "Other Playtest", "loading", 2, "");
+        app(&two, 110, "Proton 9.0", "Proton 9.0", 4, "");
         std::fs::remove_dir_all(two.join("steamapps/common/gone")).unwrap();
         write(two.join("steamapps/appmanifest_60.acf"), "\"AppState\" { \"appid\" \"60\" \"name\" \"Ha");
         let mut d = load(&steam);
-        for (id, k) in [(1091500, "game"), (20, "Demo"), (30, "Tool"), (40, "Music"), (50, "demo")] {
+        for (id, k) in [(1091500, "game"), (20, "Demo"), (30, "Tool"), (40, "Music"), (50, "demo"), (70, "Beta"), (90, "Tool")] {
             d.meta.insert(id, AppMeta { name: None, kind: Some(k.into()) });
         }
         let g = build_games(&d);
         let mut ids: Vec<&str> = g.iter().filter(|g| g.installed).map(|g| g.native_id.as_str()).collect();
         ids.sort_unstable();
-        assert_eq!(ids, ["10", "1091500", "20"], "{g:?}");
-        assert!(g.iter().all(|g| g.installed), "a demo that was removed is not offered");
+        assert_eq!(ids, ["10", "1091500", "20", "70", "80"], "{g:?}");
+        assert!(g.iter().all(|g| g.installed), "a demo that was removed is not offered, a playtest that is not there yet neither");
         assert!(g.iter().all(|g| g.exe_hint.is_none()), "any program of the folder is the game");
         let _ = std::fs::remove_dir_all(root);
     }
@@ -729,6 +748,9 @@ mod tests {
         for n in [
             "Wallpaper Engine",
             "Proton 9.0",
+            "Proton Experimental",
+            "Proton EasyAntiCheat Runtime",
+            "Some Game Playtest",
             "Steam Linux Runtime 3.0 (sniper)",
             "PUBG: Test Server",
             "Dune: Awakening Public Test Client",
@@ -737,7 +759,7 @@ mod tests {
         ] {
             assert!(is_non_game_name(n), "{n}");
         }
-        for n in ["Counter-Strike 2", "Back 4 Blood Beta", "Test Drive Unlimited", "Protonwood"] {
+        for n in ["Counter-Strike 2", "Back 4 Blood Beta", "Test Drive Unlimited", "Protonwood", "Proton Pulse"] {
             assert!(!is_non_game_name(n), "{n}");
         }
     }
