@@ -304,6 +304,7 @@ Events (Tauri `listen`):
 | `network-gone` | `bool`; the network went (`true`) or is back (`false`), told once per change |
 | `big-screen` | `{launch, play?}`: big-screen mode was asked for; `play`: and this game |
 | `notes-changed` | unread count |
+| `note-open` | id of the note whose system notification was clicked (Windows); never in a locked profile |
 | `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
 | `couch-later` | `{action, left, timer}`: the countdown to a planned sleep or shutdown runs; `{action: "sleep", left: 0, ask: true}`: the sleep timer ran out over a game and asks; `{action: null}`: it is over |
 | `play-asked` | none: a second start named a game, `get_launch_mode` has it |

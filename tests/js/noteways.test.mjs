@@ -7,8 +7,9 @@ const { setInterval: every, setTimeout: once } = globalThis;
 globalThis.setInterval = (...a) => every(...a).unref();
 globalThis.setTimeout = (...a) => { const x = once(...a); x.unref?.(); return x; };
 const ui = '../../crates/hex-app/ui/js/';
+const { api } = await import(ui + 'ipc.js');
 const { state, set } = await import(ui + 'state.js');
-const { tellDone, noteText, openNote } = await import(ui + 'system.js');
+const { tellDone, noteText, openNote, openTold } = await import(ui + 'system.js');
 const { offerUndo, canGoNext, goToNext } = await import(ui + 'undo.js');
 const { currentHints } = await import(ui + 'parts/hints.js');
 const { t } = await import(ui + 'i18n.js');
@@ -68,4 +69,16 @@ test('a store that wants a new sign-in: its row among the accounts, and Back to 
   await openNote(signin);
   assert.equal(state.overlay, 'settings');
   assert.deepEqual(state.overlayAt, { page: 'stores', key: 'nav-store-epic', out: { overlay: null, at: null } });
+});
+
+test('a click on a system notification opens its note, one that is gone only brings Hex forward', async () => {
+  const [note] = (await api.notesList()).items.filter((n) => n.kind === 'free');
+  await openTold(note.id);
+  assert.deepEqual([state.screen, state.storeTab], ['store', 'free']);
+  set({ screen: 'library' });
+  await openTold(987654);
+  assert.deepEqual([state.screen, state.overlay], ['library', null]);
+  set({ overlay: 'wizard' });
+  await openTold(note.id);
+  assert.deepEqual([state.screen, state.overlay], ['library', 'wizard'], 'the first start is left alone');
 });

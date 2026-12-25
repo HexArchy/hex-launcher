@@ -9,7 +9,7 @@ UI: `ui/js/system.js`, `ui/js/theme.js`, `ui/css/theme.css`, settings pages in `
 - `<profile>\notifications.json`, last 100. Facts are stored (game title, price text, count), the sentence is built by the UI (`noteText`), so it follows the UI language.
 - A price note may repeat after a day (the shop re-arms targets); everything else is told once.
 - In-app: a quiet toast on arrival, a bell in the top bar only while something is unread, the list is the settings page "Уведомления" (Enter opens the thing it is about, marks it read).
-- System notification: off by default (store setting `notifyToast`, switch on that page), shown only when the window is not in front. On Windows it is a toast under PowerShell's own app id with the text passed in environment variables; macOS and Linux: see `docs/platform.md`.
+- System notification: off by default (store setting `notifyToast`, switch on that page), shown only when the window is not in front. On Windows it has Hex's own name and icon (the app id of the Start menu shortcut), and a click opens what the note is about while Hex runs, except over a game or in a locked profile. Switched off for Hex in Windows' settings means nothing is shown. A copy without the shortcut (portable, development) uses PowerShell's app id with the text passed in environment variables, and a click does nothing; macOS and Linux: see `docs/platform.md`.
 
 ## Window behaviour
 - `tray`: close hides the window to a tray icon (Open / Quit). If the icon cannot be created the window does not hide.

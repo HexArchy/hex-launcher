@@ -75,6 +75,7 @@ export function bindSystemEvents() {
   syncSounds();
   subscribe((keys) => { if (keys.has('settings')) syncSounds(); });
   onBackendEvent('download-done', tellDone);
+  onBackendEvent('note-open', openTold);
   onBackendEvent('couch-later', (p) => import('./parts/goodnight.js').then((m) => m.showNight(p)));
   // macOS: the green button and the Window menu change full screen without asking the page
   onBackendEvent('window-fullscreen', (on) => { if (on !== state.fullscreen && !isStageOpen()) set({ fullscreen: on }); });
@@ -129,6 +130,15 @@ export async function openNote(n, jump = null) {
     if (state.overlay === 'settings') set({ overlay: null });   // open on another page: it opens anew
     settingsFrom('stores', 'nav-store-' + n.key);
   }
+}
+
+/** The system notification of this note was clicked; the window is in front already. A note that is gone by now leads nowhere. */
+export async function openTold(id) {
+  await loadNotes();
+  const n = state.notes.items.find((x) => x.id === id);
+  if (!n || state.overlay === 'wizard') return;
+  closeMenu();
+  await openNote(n);
 }
 
 export async function markAllRead() { try { await api.notesRead(null); await loadNotes(); } catch (e) { console.error(e); } }

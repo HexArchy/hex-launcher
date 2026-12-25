@@ -171,11 +171,49 @@ pub fn announce(app: &AppHandle, kind: &str, key: &str, title: &str, body: &str)
         return;
     }
     let toast_on = st.shop.settings().notify_toast;
+    let playing = st.launch.any_active();
     // a running game is never interrupted, and nothing of a locked profile is told; the note waits in the centre
-    if !in_front(app) && (kind == "time" || (toast_on && !st.launch.any_active() && !crate::family::is_shut())) {
+    if !in_front(app) && (kind == "time" || (toast_on && !playing && !crate::family::is_shut())) {
         let (head, line) = toast_text(texts::lang(app), &note.kind, &note.title, &note.body);
-        let _ = crate::platform::get().notifier().notify(&head, &line);
+        let notifier = crate::platform::get().notifier();
+        let _ = match on_click(note.id, crate::family::is_shut(), playing) {
+            Click::Nothing => notifier.notify(&head, &line),
+            _ => {
+                let (app, id) = (app.clone(), note.id);
+                notifier.notify_open(&head, &line, Box::new(move || clicked(&app, id)))
+            }
+        };
     }
+}
+
+/// Where a click on a system notification leads.
+#[derive(Debug, PartialEq, Eq)]
+enum Click {
+    /// Over a game: a slip of the mouse must not bring Hex in front of it.
+    Nothing,
+    /// A locked profile: only the window with its question.
+    Window,
+    Note(u64),
+}
+
+fn on_click(note: u64, shut: bool, playing: bool) -> Click {
+    match (playing, shut) {
+        (true, _) => Click::Nothing,
+        (_, true) => Click::Window,
+        _ => Click::Note(note),
+    }
+}
+
+/// The profile may have been locked since the notification came, so it is asked again. A game that runs by now is no reason to do nothing:
+/// the user went to the notification.
+fn clicked(app: &AppHandle, note: u64) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        show_main(&a);
+        if let Click::Note(id) = on_click(note, crate::family::is_shut(), false) {
+            let _ = a.emit("note-open", id);
+        }
+    });
 }
 
 /// The note is no longer true: it leaves the centre.
@@ -864,6 +902,14 @@ mod tests {
     fn timestamp() {
         assert_eq!(stamp(0), "19700101-000000");
         assert_eq!(stamp(1_797_076_800), "20261212-120000");
+    }
+
+    #[test]
+    fn a_click_leads_to_the_note_unless_a_game_runs_or_the_profile_is_locked() {
+        assert_eq!(on_click(7, false, false), Click::Note(7));
+        assert_eq!(on_click(7, true, false), Click::Window);
+        assert_eq!(on_click(7, false, true), Click::Nothing);
+        assert_eq!(on_click(7, true, true), Click::Nothing);
     }
 
     #[test]

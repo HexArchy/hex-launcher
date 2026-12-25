@@ -128,7 +128,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | Gallery: HDR screenshots without an ordinary twin | ✓ JPEG XR, tone-mapped by Windows' own decoder | — said so in the picture's place | — | ✓ HEIF, brought down by ImageIO |
 | Gallery: copy a picture to the clipboard | ✓ | ✓ with `wl-clipboard` or `xclip` installed; without them the menu does not offer it | ✓ same (Desktop Mode) | ✓ |
 | MCP server for AI assistants | ✓ | — | — | — |
-| Notifications | ✓ PowerShell toast | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
+| Notifications | ✓ under Hex's own name, a click opens the note (without the installer's shortcut: PowerShell toast, no click) | ✓ `notify-send` | ◐ Desktop Mode only | ◐ `osascript` (shown as Script Editor) |
 | Tray / start minimised | ✓ | ◐ needs libayatana-appindicator; GNOME needs the AppIndicator extension | — in Game Mode | ✓ menu bar |
 | Library sync and backups through a cloud folder | ✓ OneDrive first; iCloud for Windows, Dropbox, Google Drive, Nextcloud, Syncthing | ✓ Nextcloud / ownCloud, Syncthing, Dropbox, OneDrive client, mounted drives; no cloud of the system's own | ◐ same, set up in Desktop Mode | ✓ iCloud Drive first; the others in `~/Library/CloudStorage` |
 | Saves go on on another PC | ✓ | ✓ native builds among Linux PCs; the Windows build under Proton or Wine to and from Windows | ✓ | ✓ native builds among Macs; bottles to and from Windows |
