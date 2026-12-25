@@ -309,7 +309,7 @@ Events (Tauri `listen`):
 | `notes-changed` | unread count |
 | `note-open` | id of the note whose system notification was clicked (Windows); never in a locked profile |
 | `download-done` | `{id, title, kind, more}` while Hex is in front; `title` and `id` are empty for a hidden game |
-| `couch-later` | `{action, left, timer}`: the countdown to a planned sleep or shutdown runs; `{action: "sleep", left: 0, ask: true}`: the sleep timer ran out over a game and asks; `{action: null}`: it is over |
+| `couch-later` | `{action, left, timer}`: the countdown to a planned sleep or shutdown runs; `{action, left: 0, ask: true}`: the time has come over a running game and Hex asks; `{action: null}`: it is over |
 | `play-asked` | none: a second start named a game, `get_launch_mode` has it |
 | `shop-changed` / `shop-badge` | `{what: "home"\|"wishlist"}`: that part of the store tab changed; `{what: "rates"}`: `shop_rates` has new ones; `{what: "page", key}`: the shops that were `pending` on this page are through / `bool` |
 | `shop-target-hit` | `{key, title, to}[]`: wishlist games that reached the user's price |
@@ -641,8 +641,9 @@ while something moves, up to 60 s when idle or while a game runs.
 **Awake** (`hex-app/src/awake.rs`). While a download moves, the computer does not fall asleep by itself (the screen may). Not counted: paused, failed, waiting for an answer or a closed client; no new bytes for 15 min;
 a step without bytes for more than 60 min; a line that only waits its turn for 15 min; anything after 12 h without a break (with a plan the bytes alone count). On battery nothing is held, unless "sleep when done" was chosen, and then down to 20 %. The hold belongs to the process, so a crash ends it.
 The setup of a missing launcher counts like a download while it is fetched and checked, and as a step without bytes while its window is open; one that waits to be opened does not.
-**Sleep or shut down when done**: chosen in the system menu, in memory only. 90 s without a working download, then a countdown of 60 s on the screen, or as a system notification. Any input (system-wide where the system tells),
-a running game or a sleep in between cancels it (a gap of 20 s between two looks counts as one, so a countdown never runs out right after waking up); a new download only postpones it.
+**Sleep or shut down when done**: chosen in the system menu or in Downloads, in memory only. 90 s without a working download, then a countdown of 60 s on the screen, or as a system notification. Any input (system-wide where the system tells),
+or a sleep in between cancels it (a gap of 20 s between two looks counts as one, so a countdown never runs out right after waking up); a new download only postpones it.
+A game changes nothing while something downloads, and a store that stopped for the game (`gameRunning`) is waited for. When all is done over a running game Hex asks, as the sleep timer does: nothing happens without a yes, no answer for 60 min drops it, and the end of the game starts the 60 s.
 While Hex itself writes (saves, backup, sync, a move, its own update) it waits, for 60 min at most. A shutdown is dropped, not done, when a step without bytes has shown nothing for 60 min.
 A plan dropped by itself leaves one note of kind `stayed` (`title` = `sleep`/`shutdown`, `body` = `game`, `step`, `writing`, `refused`); one the player ended leaves none.
 **Sleep timer**: the same plan with an end instead of downloads, so the same 60 s, the same waiting while Hex writes; it holds nothing awake. Over a running game it asks and never sleeps without a yes; no answer for 60 min drops it.

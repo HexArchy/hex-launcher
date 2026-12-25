@@ -11,8 +11,10 @@
 //! **On battery** nothing is held: a laptop in a bag or a handheld must not run itself empty for a download that can go on tomorrow.
 //! Only somebody who has asked for "sleep when done" gets it there too, down to [`LOW`] per cent, or the computer would never see the end.
 //!
-//! The same plan can hang on the clock instead of the downloads: the sleep timer. It holds nothing awake, and it never puts a running game
-//! to sleep: then it asks, and without an answer nothing happens.
+//! The same plan can hang on the clock instead of the downloads: the sleep timer. It holds nothing awake.
+//!
+//! Neither puts a running game to sleep: when the time has come over one, it asks, and without an answer nothing happens. Until then a
+//! game changes nothing, most downloads run behind one.
 
 use crate::texts::T;
 use hex_core::{DownloadItem, DownloadState, DownloadWait, DownloadsView};
@@ -136,6 +138,8 @@ struct Look {
     /// Something is in the middle of a step.
     mid_step: bool,
     game: bool,
+    /// A store goes on with a download when the game is over.
+    behind_game: bool,
     /// Hex copies or replaces files.
     writing: bool,
     /// For how long nobody has touched the computer, where the system tells.
@@ -176,7 +180,7 @@ enum Next {
     Announce,
     /// Another download has begun: the countdown is off, the plan stays.
     NotYet,
-    /// The timer has run out while a game runs: the player decides.
+    /// The time has come while a game runs: the player decides.
     Ask,
     /// Somebody is here, the computer slept, or it must not be switched off.
     Forget(Why),
@@ -201,8 +205,8 @@ impl Plan {
 
     /// Whoever has just opened the lid must not see the countdown of last night run out: `wake.rs` tells of a sleep too, but later.
     fn slept(&mut self, wall: SystemTime) -> bool {
-        // the timer is looked at every half minute, its countdown every second
-        let gap = if self.waits() || self.countdown.is_some() { GAP } else { GAP + LOOK };
+        // the timer and a question that waits are looked at every half minute, a countdown every second
+        let gap = if (self.waits() && self.asked.is_none()) || self.countdown.is_some() { GAP } else { GAP + LOOK };
         self.looked.replace(wall).is_some_and(|l| wall.duration_since(l).is_ok_and(|d| d > gap))
     }
 
@@ -213,9 +217,6 @@ impl Plan {
         if let Some((due, _)) = self.due {
             return self.timed(now, due, l);
         }
-        if l.game {
-            return Next::Forget(Why::Game);
-        }
         // a step that has shown nothing for an hour goes on after a sleep; switched off in the middle it may leave a broken game
         if l.mid_step && !l.works && self.action != PowerAction::Sleep {
             return Next::Forget(Why::Step);
@@ -225,17 +226,42 @@ impl Plan {
         }
         if l.works {
             self.quiet = None;
-            return if self.countdown.take().is_some() { Next::NotYet } else { Next::Wait };
+            let shown = shown(*self);
+            (self.countdown, self.asked) = (None, None);
+            return if shown { Next::NotYet } else { Next::Wait };
+        }
+        if l.game && l.behind_game {
+            self.quiet = None;
+            return Next::Wait;
         }
         let quiet = now.duration_since(*self.quiet.get_or_insert(now));
-        let Some(from) = self.countdown else {
-            if quiet < SETTLE || l.writing {
-                return Next::Wait;
+        if l.game && quiet >= SETTLE {
+            return self.over_a_game(now);
+        }
+        match self.countdown {
+            Some(from) => counted(now, from, l),
+            None if quiet < SETTLE || l.writing => Next::Wait,
+            None => self.announce(now),
+        }
+    }
+
+    fn announce(&mut self, now: Instant) -> Next {
+        self.asked = None;
+        self.countdown = Some(now);
+        Next::Announce
+    }
+
+    fn over_a_game(&mut self, now: Instant) -> Next {
+        self.countdown = None;
+        match self.asked {
+            None => {
+                self.asked = Some(now);
+                Next::Ask
             }
-            self.countdown = Some(now);
-            return Next::Announce;
-        };
-        counted(now, from, l)
+            // whoever plays on for an hour has answered
+            Some(at) if now.duration_since(at) >= SLOW_STEP => Next::Forget(Why::Game),
+            Some(_) => Next::Wait,
+        }
     }
 
     fn writes_for_ever(&mut self, now: Instant, l: Look) -> bool {
@@ -252,16 +278,7 @@ impl Plan {
             return Next::Wait;
         }
         if l.game {
-            self.countdown = None;
-            return match self.asked {
-                None => {
-                    self.asked = Some(now);
-                    Next::Ask
-                }
-                // whoever plays on for an hour has answered
-                Some(at) if now.duration_since(at) >= SLOW_STEP => Next::Forget(Why::Game),
-                Some(_) => Next::Wait,
-            };
+            return self.over_a_game(now);
         }
         if self.writes_for_ever(now, l) {
             return Next::Forget(Why::Writing);
@@ -269,11 +286,7 @@ impl Plan {
         match self.countdown {
             Some(from) => counted(now, from, l),
             None if l.writing => Next::Wait,
-            None => {
-                self.asked = None;
-                self.countdown = Some(now);
-                Next::Announce
-            }
+            None => self.announce(now),
         }
     }
 }
@@ -302,6 +315,7 @@ struct Now {
     seen: Vec<Seen>,
     /// As of the last look.
     works: bool,
+    behind_game: bool,
     plan: Option<Plan>,
     /// Forget what stood still and for how long: the computer slept.
     fresh: bool,
@@ -315,6 +329,7 @@ fn with<T>(f: impl FnOnce(&mut Now) -> T) -> T {
 
 /// Called with every new list of downloads, while the service holds its lock: only takes note.
 pub fn seen(app: &AppHandle, view: &DownloadsView) {
+    with(|n| n.behind_game = view.active.iter().any(|i| i.wait == Some(DownloadWait::GameRunning)));
     note(app, false, under_way(hex_store::now_unix(), view));
 }
 
@@ -477,7 +492,7 @@ fn run(app: &AppHandle) {
             let idle = if counting { system().idle() } else { None };
             let (next, action) = with(|n| {
                 let Some(p) = n.plan.as_mut() else { return (Next::Wait, None) };
-                let look = Look { works, mid_step: n.seen.iter().any(mid_step), game, writing, idle };
+                let look = Look { works, mid_step: n.seen.iter().any(mid_step), game, behind_game: n.behind_game, writing, idle };
                 let (next, action) = (p.next(Instant::now(), SystemTime::now(), look), p.action);
                 if matches!(next, Next::Forget(_) | Next::Go) {
                     n.plan = None;
@@ -522,9 +537,10 @@ fn tell(app: &AppHandle, event: serde_json::Value, head: crate::texts::T, line: 
     }
 }
 
-fn ask(app: &AppHandle) {
-    crate::diag::step("the sleep timer has run out over a running game: the player is asked");
-    tell(app, serde_json::json!({ "action": PowerAction::Sleep, "left": 0, "ask": true }), T::timer_game, T::timer_ask);
+fn ask(app: &AppHandle, plan: Plan) {
+    crate::diag::step("the time for the planned sleep has come over a running game: the player is asked");
+    let head = if plan.waits() { T::later_game } else { T::timer_game };
+    tell(app, serde_json::json!({ "action": plan.action, "left": 0, "ask": true }), head, T::timer_ask);
 }
 
 /// The player finds the computer running although it was to go off: one note says why.
@@ -549,7 +565,7 @@ fn carry_on(app: &AppHandle, next: Next, plan: Plan, held: &mut Option<Box<dyn A
             let line = if system().idle().is_some() { T::later_stop } else { T::later_open };
             tell(app, serde_json::json!({ "action": action, "left": COUNTDOWN.as_secs(), "timer": timer }), head, line);
         }
-        Next::Ask => ask(app),
+        Next::Ask => ask(app, plan),
         Next::NotYet => over(app),
         Next::Forget(why) => {
             crate::diag::step(&format!("the planned {action:?} is off: {why:?}"));
@@ -562,11 +578,8 @@ fn carry_on(app: &AppHandle, next: Next, plan: Plan, held: &mut Option<Box<dyn A
             over(app);
             // a game that was started past Hex; this look goes through all processes, so it is made once
             if crate::downloads::game_running_now(app) {
-                if plan.waits() {
-                    crate::diag::step("a game is running: the planned sleep is off");
-                    stayed(app, action, Why::Game);
-                } else if with(|n| n.plan.is_none() && n.plan.replace(Plan { asked: Some(Instant::now()), countdown: None, ..plan }).is_none()) {
-                    ask(app);
+                if with(|n| n.plan.is_none() && n.plan.replace(Plan { asked: Some(Instant::now()), countdown: None, ..plan }).is_none()) {
+                    ask(app, plan);
                 }
                 return;
             }
@@ -676,15 +689,35 @@ mod tests {
             Next::Wait,
             "the last touch was before"
         );
-        assert_eq!(counting.clone().next(t + S(90), W, Look { works: false, game: true, idle: None, ..Default::default() }), Next::Forget(Why::Game));
+        assert_eq!(counting.clone().next(t + S(90), W, Look { works: false, game: true, idle: None, ..Default::default() }), Next::Ask);
         let mut p = counting;
         assert_eq!(p.next(t + S(30), W, Look { works: true, game: false, idle: None, ..Default::default() }), Next::NotYet);
         assert_eq!((p.quiet, p.countdown), (None, None));
-        assert_eq!(
-            Plan::new(PowerAction::Sleep).next(t, W, Look { works: true, game: true, idle: None, ..Default::default() }),
-            Next::Forget(Why::Game),
-            "a game cancels it before that too"
-        );
+    }
+
+    #[test]
+    fn downloads_behind_a_game_are_waited_for_and_then_it_asks() {
+        let (t, game) = (Instant::now(), Look { game: true, ..Default::default() });
+        for action in [PowerAction::Sleep, PowerAction::Shutdown] {
+            let mut p = Plan::new(action);
+            for m in 0..180 {
+                assert_eq!(p.next(t + S(m * 60), W, Look { works: true, ..game }), Next::Wait, "played while it downloads");
+            }
+            let t = t + S(180 * 60);
+            assert_eq!(p.next(t, W, game), Next::Wait);
+            assert_eq!(p.next(t + SETTLE, W, game), Next::Ask);
+            assert_eq!(p.next(t + S(120), W + S(30), game), Next::Wait, "looks half a minute apart are no sleep");
+            p.looked = None;
+            assert_eq!(p.clone().next(t + S(700), W, Look { works: true, ..game }), Next::NotYet, "another download: the question goes");
+            assert_eq!(p.clone().next(t + S(700), W, Look::default()), Next::Announce, "the game is over");
+            assert_eq!(p.next(t + SETTLE + SLOW_STEP, W, game), Next::Forget(Why::Game), "nobody has answered");
+        }
+        // Steam stops for the game and goes on after it: nothing is done yet
+        let (mut p, held) = (Plan::new(PowerAction::Sleep), Look { behind_game: true, ..game });
+        assert_eq!(p.next(t, W, held), Next::Wait);
+        assert_eq!(p.next(t + S(7200), W, held), Next::Wait);
+        assert_eq!(p.next(t + S(7205), W, Look { behind_game: true, ..Default::default() }), Next::Wait, "a moment for the store");
+        assert_eq!(p.next(t + S(7300), W, Look { works: true, ..Default::default() }), Next::Wait);
     }
 
     #[test]
