@@ -111,6 +111,22 @@ pub fn registered(family: &str) -> Vec<String> {
     imp::registered(family)
 }
 
+/// Changes whenever a package of this user comes, goes or gets another version; the names alone are read. 0: cannot tell.
+pub fn key() -> u64 {
+    key_of(imp::names())
+}
+
+fn key_of(mut names: Vec<String>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    if names.is_empty() {
+        return 0;
+    }
+    names.sort_unstable();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    names.hash(&mut h);
+    h.finish().max(1)
+}
+
 /// Roots of the fixed drives (`C:\`). Empty off Windows.
 pub fn fixed_drives() -> Vec<PathBuf> {
     imp::fixed_drives()
@@ -144,6 +160,10 @@ mod imp {
     pub fn installed() -> Vec<AppPackage> {
         let Some(base) = list() else { return Vec::new() };
         base.enum_keys().flatten().filter_map(|full_name| read(&base, full_name)).collect()
+    }
+
+    pub fn names() -> Vec<String> {
+        list().map(|base| base.enum_keys().flatten().collect()).unwrap_or_default()
     }
 
     pub fn one(full_name: &str) -> Option<AppPackage> {
@@ -220,6 +240,9 @@ mod imp {
     pub fn installed() -> Vec<AppPackage> {
         Vec::new()
     }
+    pub fn names() -> Vec<String> {
+        Vec::new()
+    }
     pub fn one(_: &str) -> Option<AppPackage> {
         None
     }
@@ -251,6 +274,15 @@ mod tests {
         for bad in ["", "NoPublisher", "A_b c", "A&B_x", "A_x!App", "A_\"x"] {
             assert!(!valid_family(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_key_is_about_the_names_not_their_order() {
+        let key = |n: &[&str]| key_of(n.iter().map(|s| s.to_string()).collect());
+        assert_eq!(key(&["A_1_x64__p", "B_1_x64__p"]), key(&["B_1_x64__p", "A_1_x64__p"]));
+        assert_ne!(key(&["A_1_x64__p"]), key(&["A_2_x64__p"]));
+        assert_ne!(key(&["A_1_x64__p"]), key(&["A_1_x64__p", "B_1_x64__p"]));
+        assert_eq!(key(&[]), 0);
     }
 
     #[test]

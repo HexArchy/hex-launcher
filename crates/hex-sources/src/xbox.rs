@@ -18,6 +18,8 @@ use hex_core::{Game, LaunchCmd, LauncherInfo, LibrarySource, ScannedGame, Source
 use hex_platform::packages::{self, AppPackage};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 const XBOX_APP: &str = "Microsoft.GamingApp_8wekyb3d8bbwe";
 const GAMING_SERVICES: &str = r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Package";
@@ -491,6 +493,22 @@ fn gone(family: &str) -> SourceError {
     SourceError::Other(format!("game not found: {family}"))
 }
 
+/// Games whose install page was asked for through Hex, by family, and when.
+static ASKED: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+
+fn asked_lock() -> std::sync::MutexGuard<'static, BTreeMap<String, Instant>> {
+    ASKED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The installs somebody asked for in Hex. The Store says nothing about how far they are.
+pub fn asked() -> Vec<(String, Instant)> {
+    asked_lock().iter().map(|(f, t)| (f.clone(), *t)).collect()
+}
+
+pub fn forget(family: &str) {
+    asked_lock().remove(family);
+}
+
 impl LibrarySource for XboxSource {
     fn id(&self) -> Source {
         Source::Xbox
@@ -513,6 +531,9 @@ impl LibrarySource for XboxSource {
         let family = game.native_id();
         if !cfg!(windows) || !packages::valid_family(family) {
             return Err(SourceError::Unsupported("no Microsoft Store page".into()));
+        }
+        if !game.installed {
+            asked_lock().insert(family.to_string(), Instant::now());
         }
         Ok(packages::shell_cmd(format!("ms-windows-store://pdp/?PFN={family}")))
     }
@@ -740,6 +761,20 @@ mod tests {
         let pc = Fake { dir, packages: vec![pkg(racer), pkg(removed)], services: vec![], gone: vec![removed.into()], whole: Default::default() };
         let found = discover(&pc);
         assert_eq!(found.iter().map(|f| (f.game.native_id.as_str(), f.game.title.as_str())).collect::<Vec<_>>(), [("Contoso.Racer_8wekyb3d8bbwe", "")]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_install_asked_for_here_is_remembered_until_it_is_told() {
+        let game = |family: &str, installed| Game::merge(ScannedGame::new(Source::Xbox, family, "Racer", installed), &Default::default());
+        let is_asked = |family: &str| asked().iter().any(|(f, _)| f == family);
+        let (new, here) = ("Contoso.Asked_8wekyb3d8bbwe", "Contoso.Here_8wekyb3d8bbwe");
+        XboxSource.install_cmd(&game(new, false)).unwrap();
+        XboxSource.install_cmd(&game(here, true)).unwrap();
+        assert!(XboxSource.install_cmd(&game("a b\" /x_y", false)).is_err() && !is_asked("a b\" /x_y"));
+        assert!(is_asked(new) && !is_asked(here), "one that is there already will not come");
+        forget(new);
+        assert!(!is_asked(new));
     }
 
     #[test]

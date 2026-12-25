@@ -95,6 +95,7 @@ mod webview_policy;
 mod webview_rt;
 mod wikiinfo;
 mod winstate;
+mod xboxinstall;
 mod yearreview;
 
 use state::AppState;
