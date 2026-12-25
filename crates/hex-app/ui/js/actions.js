@@ -276,6 +276,26 @@ async function playAway(g, copy) {
   return null;
 }
 
+/** One game at a time: the running one is closed first, as by "Quit game", if the player says so. `beside`: a third way, both at once. True: go on. */
+export async function closeFirst(other, title, yes, { beside = '', pressedAt = null, still = () => true } = {}) {
+  const choice = await new Promise((resolve) => {
+    openMenu(null, [{ label: t('ask.cancel'), run: () => resolve('') }, { label: yes, run: () => resolve('close') }, ...(beside ? [{ label: beside, run: () => resolve('beside') }] : [])],
+      { title, full: true, pressedAt, onclose: () => setTimeout(() => resolve(''), 0) });
+  });
+  if (choice !== 'close' || !still()) return choice === 'beside' ? 'beside' : false;
+  toast(t('play.closing'));
+  return quitForNext(other.id);
+}
+let together = null;   // { id, other }: the player wants both, and is not asked again while they last
+/** Another game runs that Hex can close: it asks before both share the PC. With more than one the player has said already that this is wanted. */
+async function otherGame(id, pressedAt, still) {
+  const on = Object.keys(state.running).filter((x) => x !== id && state.running[x] === 'running' && !isOutside(x) && !isQuitting(x)), other = on.length === 1 && gameById(on[0]);
+  if (!other || (together && together.id === id && together.other === other.id)) return true;
+  const go = await closeFirst(other, t('play.closeAsk', { t: other.title }), t('play.closeDo'), { beside: t('play.closeNot'), pressedAt, still });
+  if (go === 'beside') together = { id, other: other.id };
+  return go;
+}
+
 /** `copy`: start this copy (Game-shaped) instead of the tile's own. The launch state is kept under the tile's id. `start`: another way to start it (joining a friend); its error says itself what happened. `from`: the name of the PC the game runs on (parts/streamplay.js). */
 export const play = (id, via = null, copy = null, start = null, from = '') => begin(id, via, copy, start, from);
 
@@ -313,6 +333,7 @@ async function begin(id, via, copy, start, from, retry = false) {
     fam = isChild() ? await import('./family.js') : null;
     again = () => play(id, via, copy, start, from);
     if (fam && !on(await fam.timeLeft(again, pressedAt))) return;   // the time of the day is over: says so before the launch screen comes
+    if (!from && !retry && !on(await otherGame(id, pressedAt, still))) return;   // before the account: Steam does not change it while a game runs
     if (!on(await steamPlayGate(g, still, !!start))) return;   // a game of another Steam account: offers to switch first
     if (!on(await licenceGate(g, still))) return;   // the author's licence of an itch.io game, before anything starts
     // newer saves on another PC come first (off unless the user turned it on)
@@ -479,6 +500,7 @@ function gameState({ id: copy, state: st, outside: far }) {
   const tile = gameById(copy), id = tile ? tile.id : copy;
   started.set(id, copy);
   gaveUp.delete(id);   // it came after all, or it is over
+  if (st === 'stopped' && together && [together.id, together.other].includes(id)) together = null;
   // stopped after the "stuck" minute without ever running: the game never showed up
   if (st === 'stopped' && state.running[id] === 'launching' && launchPhase(id) === 'stuck') { const g = gameById(id); if (g) toast(t('launch.never', { t: g.title }), 6000); }
   if (st !== 'launching') untrackLaunch(id);
