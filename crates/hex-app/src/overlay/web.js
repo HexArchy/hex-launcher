@@ -86,7 +86,6 @@
   /** Not cut off by the box it is in, and nothing lies over it. */
   const free = (e) => { const r = box(e), hit = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, (r.left + r.right) / 2)), Math.min(innerHeight - 1, Math.max(0, (r.top + r.bottom) / 2))); return !!hit && (hit === host || e.contains(hit) || hit.contains(e)); };
   const all = () => {
-    if (keysOf) return [...board.querySelectorAll('button')];
     const page = [...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,summary,video,[role=button],[role=link],[role=tab]')].slice(0, 3000);
     return [...page, ...(bar.inert ? [] : bar.children)].filter(seen);
   };
@@ -97,7 +96,18 @@
   };
   window.addEventListener('scroll', mark, { passive: true, capture: true });
   const STEP = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  /** Along the row, or to the key nearest above or below. */
+  function step(dir) {
+    const rows = [...board.children], [dx, dy] = STEP[dir], y = rows.indexOf(at.parentNode), row = (rows[y + dy] || rows[y]).children;
+    if (dx) at = row[([...row].indexOf(at) + dx + row.length) % row.length];
+    else if (rows[y + dy]) {
+      const c = (e) => (box(e).left + box(e).right) / 2, gap = (e) => Math.max(0, box(e).left - c(at), c(at) - box(e).right);
+      at = [...row].reduce((a, b) => (gap(b) < gap(a) ? b : a));
+    }
+    mark();
+  }
   function move(dir) {
+    if (keysOf) return step(dir);
     const [dx, dy] = STEP[dir], from = at && at.isConnected && seen(at) ? box(at) : { left: 0, right: innerWidth, top: dy < 0 ? innerHeight : 0, bottom: dy < 0 ? innerHeight : 0 };
     const cx = (from.left + from.right) / 2, cy = (from.top + from.bottom) / 2;
     let best = null, least = Infinity;
@@ -111,7 +121,6 @@
       const far = along + off * 2;
       if (far < least && (e.getRootNode() === root || free(e))) { least = far; best = e; }
     }
-    if (!best && keysOf) return;
     if (!best) { if (dy) window.scrollBy({ top: dy * innerHeight * 0.6, behavior: 'smooth' }); if (dy < 0) show(!full()); return; }
     at = best;
     at.scrollIntoView({ block: 'nearest', inline: 'nearest' });
