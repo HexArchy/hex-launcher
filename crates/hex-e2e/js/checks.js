@@ -51,7 +51,8 @@
   const rectOf = (r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom });
   const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
   const ctx = () => {
-    const ov = [...document.querySelectorAll('.overlay')].find((o) => !o.hidden);
+    // a panel that slides out stays in the page for a moment, inert: it is closed (views/friends.js)
+    const ov = [...document.querySelectorAll('.overlay')].find((o) => !o.hidden && !(o.inert && !o.classList.contains('shown')));
     const menu = document.getElementById('menu');
     const sheet = document.getElementById('fsheet');
     return { screen: document.getElementById('app')?.dataset.screen || '', overlay: ov ? ov.id : '', menu: !!(menu && !menu.hidden), sheet: !!(sheet && !sheet.hidden && sheet.isConnected), ask: !!document.querySelector(".ask.shown") };
@@ -102,7 +103,7 @@
   const cfg = { focus: '.focus, .is-focus, button.on, .menu-item.on, .st-row.on, .tr-row.on, .fs-btn.sel' };
   const LAYERS = ['.couch', '#menu', '.osk', '.ask', '#fsheet', '.mv', '.overlay'];
   /** The topmost thing the user can interact with: an open menu, keyboard, dialog, sheet or overlay; else the whole page. */
-  const layer = () => { for (const s of LAYERS) { const el = [...document.querySelectorAll(s)].find((e) => !e.hidden && e.isConnected && shown(e) && e.children.length); if (el) return el; } return document.body; };
+  const layer = () => { for (const s of LAYERS) { const el = [...document.querySelectorAll(s)].find((e) => !e.hidden && !(e.inert && !e.classList.contains('shown')) && e.isConnected && shown(e) && e.children.length); if (el) return el; } return document.body; };
   function focusItems() {
     const cands = new Set();
     const top = layer();
@@ -115,6 +116,8 @@
       if (inZone && (el.classList.contains('focus') || el.classList.contains('is-focus')) && el !== ae) continue;
       // a row or tab keeps its fill while the arrow at the top has the focus, and gives its ring away (css/settings.css)
       if (inZone && el !== ae && el.matches('.ringable.on, .stt-tab.on') && getComputedStyle(el, '::after').opacity === '0') continue;
+      // the chips of "What to play?" have no ring: their mark is the white fill, which they give away the same way (css/whatplay.css)
+      if (inZone && el !== ae && el.matches('.wp-ask.on') && getComputedStyle(el).backgroundColor !== 'rgb(255, 255, 255)') continue;
       cands.add(el);
     }
     // an element and its descendant are one focus (a focused tile and the button inside it)
@@ -313,7 +316,9 @@
   // identity of a focus target that survives re-rendering and carousels that reorder their tiles: the class path, the text, and the n-th twin with the same text under one parent
   const plainCls = (e) => String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).replace(/\b(focus|is-focus|on|active|sel|open|shown)\b/g, '').replace(/\s+/g, ' ').trim();
   const pathOf = (el) => { const parts = []; for (let e = el, i = 0; e && e !== document.body && i < 5; e = e.parentElement, i++) parts.unshift(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (plainCls(e).split(' ')[0] ? '.' + plainCls(e).split(' ')[0] : '')); return parts.join('>'); };
-  const nodeId = (el) => { const text = textOf(el); let ord = 0; const p = el.parentElement; if (p) for (const s of p.children) { if (s === el) break; if (s.tagName === el.tagName && plainCls(s) === plainCls(el) && textOf(s) === text) ord++; } return pathOf(el) + '|' + text + '#' + ord; };
+  // a row of the filter sheet is known by its name: left and right change the value that stands beside it
+  const idText = (el) => el.matches('.clock') ? 'clock' : textOf((el.matches('.fs-row') && el.querySelector('.fs-label')) || el);
+  const nodeId = (el) => { const text = idText(el); let ord = 0; const p = el.parentElement; if (p) for (const s of p.children) { if (s === el) break; if (s.tagName === el.tagName && plainCls(s) === plainCls(el) && idText(s) === text) ord++; } return pathOf(el) + '|' + text + '#' + ord; };
 
   /** Everything the user could act on in the top layer. */
   function actionables() {
@@ -376,10 +381,14 @@
     for (const o of obstacles()) {
       if (inTop && o.name === inTop.id ? true : el.contains(document.querySelector(o.name))) continue;
       if (inTop) continue;
+      if (el.matches('.screen, .overlay') || o.name === '#topbar' && el.closest('.fsheet')) continue;   // a page that holds the focus itself has no ring; the sheet lies over the bar
       const ox = Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left), oy = Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top);
       if (ox > 2 && oy > 2) out.push(`covered by ${o.name} (${Math.round(oy)}px)`);
     }
     if (!out.length) {   // something else on top of it (a sticky header, a scrim) that is not part of it
+      // hit testing passes through `pointer-events: none` (the days over the chart of the statistics): switched on to ask what is painted on top
+      const through = getComputedStyle(el).pointerEvents === 'none', was = el.style.pointerEvents;
+      if (through) el.style.pointerEvents = 'auto';
       const pts = [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.8], [0.85, 0.8]];
       for (const [fx, fy] of pts) {
         const x = r.left + r.width * fx, y = r.top + r.height * fy;
@@ -387,6 +396,7 @@
         const top = document.elementsFromPoint(x, y)[0];
         if (top && top !== el && !el.contains(top) && !top.contains(el) && !top.closest('.toast, #toast')) { { const tr = top.getBoundingClientRect(); out.push('covered by ' + describe(top, false) + ' (element y ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ', cover y ' + Math.round(tr.top) + '..' + Math.round(tr.bottom) + ')'); } break; }
       }
+      if (through) el.style.pointerEvents = was;
     }
     return out;
   }

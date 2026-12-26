@@ -19,5 +19,9 @@ tungstenite = { version = "0.29", default-features = false, features = ["handsha
 png = "0.18"
 base64 = "0.22"
 
+[dev-dependencies]
+# the flows wait for things that only a library with enough play shows: asked of the store itself
+hex-store.workspace = true
+
 [lints]
 workspace = true

@@ -17,6 +17,7 @@ html.hc .wp-bright { display: none; }
 .whatplay.plain .wp-ask:not(.on):not(:hover) { background: rgba(255, 255, 255, .1); }   /* no picture: the dark one would not be seen */
 .wp-ask .ico { width: calc(26 * var(--u)); height: calc(26 * var(--u)); opacity: 1; }
 .wp-ask.on, .wp-ask:hover { background: #fff; color: #0a0a0a; }
+html.kbd.in-zone .wp-ask.on:not(:hover) { background: rgba(255, 255, 255, .24); color: inherit; }   /* the arrow at the top has the focus: one white thing */
 .wp-row { position: absolute; left: calc(230 * var(--u)); right: calc(230 * var(--u)); top: calc(520 * var(--u)); display: flex; gap: calc(60 * var(--u)); }
 .wp-row.full { justify-content: space-between; }   /* from margin to margin (whatplay.js shownMax) */
 .wp-card { flex: none; width: calc(660 * var(--u)); min-width: 0; }

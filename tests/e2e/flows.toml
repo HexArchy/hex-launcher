@@ -257,7 +257,8 @@ visual = false           # dates are worded against today
 
 [[screen]]
 name = "whatplay"
-route = "whatplay"
+# the fixture has a "Play next" list, so the overlay opens on it; the keys go to the other tab and back down to the cards
+route = "whatplay&keys=ArrowUp.ArrowRight.ArrowDown.ArrowDown"
 wait_for = ".wp-card"
 variants = ["&kbd", "&pad"]
 langs = ["ru", "en"]
@@ -303,7 +304,12 @@ variants = ["&kbd", "&pad"]
 steps = [
   { wait = ".tile" },
   { key = "F2" },
+  { wait = ".nx-art.focus" },   # the "Play next" list comes first
+  { key = "ArrowUp" },
+  { key = "ArrowRight" },
   { wait = "#whatplay .wp-card" },
+  { key = "ArrowDown" },
+  { key = "ArrowDown" },
   { check = true },
   { key = "ArrowDown" },
   { key = "ArrowRight" },
@@ -352,7 +358,7 @@ steps = [
 # The days are one stop: a bar opens the history at its day, Back returns to the bar.
 [[flow]]
 name = "stats-day-to-history"
-route = "stats&month=2026-03"
+route = "stats&month=2026-12"
 variants = ["&kbd", "&pad"]
 steps = [
   { wait = "#stats .stt-sum" },

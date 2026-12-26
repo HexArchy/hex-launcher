@@ -252,4 +252,13 @@ mod tests {
             assert_eq!(task.await.unwrap(), Err(Over::Application));
         });
     }
+
+    /// With the Discord that runs here, by hand: `cargo test -p hex-discord -- --ignored`. No sign-in, nothing is asked of the person.
+    #[tokio::test]
+    #[ignore = "wants a running Discord"]
+    async fn the_real_one_turns_an_unknown_application_away() {
+        assert!(is_there(), "no Discord runs");
+        let (_to, orders) = unbounded_channel();
+        assert_eq!(run("100000000000000000", None, false, orders, Ear::default()).await, Err(Over::Application));
+    }
 }

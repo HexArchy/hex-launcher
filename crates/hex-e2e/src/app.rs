@@ -115,4 +115,19 @@ mod tests {
         assert!(e.contains("1 games gone, 1 new"), "{e}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// flows.toml opens the year 2026 and the month 2026-12 of the fixture: with too little play there the app has nothing to show.
+    #[test]
+    fn the_fixture_was_played_enough_for_the_statistics_the_flows_open() {
+        use hex_store::wrapup::{review, Period};
+        let dir = std::env::temp_dir().join(format!("hex-e2e-fixture-{}", std::process::id()));
+        super::copy_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/fixture"), &dir).unwrap();
+        let log = hex_store::Store::open(hex_store::Paths::new(&dir)).unwrap().play_log();
+        let (zone, now) = (hex_store::zone::Zone::fixed(0), 1_798_286_400); // 2026-12-26 12:00 UTC
+        assert!(review(&log, &zone, now, Period::Year(2026)).is_some(), "nothing to tell about 2026");
+        assert!(log.rows.iter().any(|r| r.start >= 1_796_083_200), "no play in December 2026");
+        let store = hex_store::Store::open(hex_store::Paths::new(&dir)).unwrap();
+        assert_eq!(store.play_next().len(), 3, "the flows move a game in the list and open its other tab");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
