@@ -575,7 +575,10 @@
       let main = new Set();
       for (const n of nodes) { const scc = new Set([...fwd.get(n.id)].filter((j) => fwd.get(j).has(n.id))); if (scc.size > main.size) main = scc; }
       const trapped = nodes.filter((n) => ![...fwd.get(n.id)].some((j) => main.has(j)));
-      for (const n of trapped.slice(0, 6)) add('error', `focus trap: from "${n.desc}" no key leads back to the rest of the screen`, n.el);
+      // what each arrow did there, and what a key may have slid out of view: a run on another system cannot be replayed by hand
+      const keys = (n) => DIRS.map((d) => `${d} ${n.edges[d] == null ? (R.avoid.has(n.id + '|' + d) ? 'left the screen' : 'not tried') : n.edges[d] === n.id ? 'stayed' : 'to "' + R.nodes.get(n.edges[d])?.desc.slice(-30) + '"'}`).join(', ');
+      const slid = [...layer().querySelectorAll('*')].filter((e) => e.scrollLeft > 0 || e.scrollTop > 0).slice(0, 4).map((e) => `${describe(e, false)} ${Math.round(e.scrollLeft)},${Math.round(e.scrollTop)}`);
+      for (const n of trapped.slice(0, 6)) add('error', `focus trap: from "${n.desc}" no key leads back to the rest of the screen (${keys(n)}${slid.length ? '; scrolled: ' + slid.join(' | ') : ''})`, n.el);
       if (trapped.length > 6) add('error', `... and ${trapped.length - 6} more nodes without a way back`);
       for (const n of nodes) if (nodes.length > 1 && DIRS.every((d) => n.edges[d] === n.id || n.edges[d] == null) && !n.scrollEdge && !n.exitEdge) add('error', `dead end: no arrow leaves "${n.desc}"`, n.el);
     }
