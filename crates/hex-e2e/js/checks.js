@@ -523,6 +523,10 @@
         if (!path) {
           // no key did anything here: a slow machine may still have been drawing. Pressed once more after a pause, and only then it is a trap
           if (!cur.again && DIRS.every((x) => cur.edges[x] == null || cur.edges[x] === cur.id)) { cur.again = true; cur.edges = {}; await sleep(1500); continue; }
+          // what came while it walked (a later month, once an earlier one is open): the keys beside it were tried before it was there, so once more
+          const late = R.late ? [] : actionables().filter((e) => !R.acts.includes(e) && !R.nodes.has(nodeId(e)));
+          const beside = late.flatMap((e) => [...e.parentElement.children]).map((e) => R.nodes.get(nodeId(e))).filter(Boolean);
+          if (beside.length) { R.late = true; for (const n of beside) n.edges = {}; continue; }
           R.done = true; break;
         }
         let at = cur, _ok = true;
