@@ -76,7 +76,7 @@ A phone you chose for it also gets a child's question (the name of the child's p
 
 The gallery reads the folders where Steam, Xbox Game Bar, NVIDIA, AMD, GOG Galaxy, Ubisoft Connect, Medal, OBS, emulators and the system put screenshots and clips. Names, sizes and dates go into a list on this
 computer, small copies into its cache ("Temporary files" on the page Disk space empties it), favourites and "already looked at" into `media-marks.json` of the profile. From OBS and the system's own screenshot folder only files made
-while a game ran that Hex counted are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
+while a game ran that Hex counted are listed; the others are not even written down. Where Steam keeps moved recordings is read from its `localconfig.vdf`, and for this nothing else of that file. Nothing of this is sent anywhere. "Trim" saves a new clip beside the old one. A file is deleted only when you say so, and only into the recycle bin.
 A game key typed into the search is copied to the clipboard when you choose its store, and the store's own page or window opens. Hex sends the key nowhere, keeps it in no history and no log, and shows it neither to a paired phone nor to add-ons. The clipboard keeps it until you copy something else.
 Links you open (store pages, chats, guides) open in your browser or in the store's program. "Search the web" and the search for a trophy open `duckduckgo.com` there, with the title of the game
 and the name of the trophy. "Open on the phone" shows the link on the paired phone, whose own browser opens it when you tap it.
@@ -160,6 +160,7 @@ Hex reads the library files of the other launchers (of Ubisoft Connect's saves o
 | Uninstall a game | Hex deletes files itself only for itch.io games it installed; otherwise it asks the launcher, opens the game's own uninstaller or the settings of Windows |
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
 | Shortcut on the desktop (Manage game) | one file on your desktop per game you choose; its picture in Hex's own folder |
+| Turn off the overlays of other programs (Settings, Hex over games) | one line of `localconfig.vdf` for each Steam account on this PC (Steam is closed for it and started again) and three values of Xbox Game Bar in the registry; what was there before is kept and put back when you switch it off again |
 | Show Hex in your Steam library (Settings, Add-ons) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
 | Restore a game's saves | the save files; the current ones are backed up first |
 | Press Play on a game whose saves go on from another PC (off by default) | the save files; the current ones are backed up first |

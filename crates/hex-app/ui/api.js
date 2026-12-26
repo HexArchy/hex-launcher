@@ -401,9 +401,9 @@ export const api = {
   protonInfo: (id) => call('proton_info', { id }),
   protonSet: (id, tool, anyway) => call('proton_set', { id, tool: tool || null, anyway: !!anyway }),
   protonOpen: (id) => call('proton_open', { id }),
-  /** Steam's overlay for one game (src/overlay/others.rs): `{ offered, game: { off, steamOpen } | null }`. */
-  overlayInfo: (id) => call('overlay_info', { id }),
-  overlaySet: (id, off) => call('overlay_set', { id, off: !!off }),
+  /** The overlays of others, for all games (src/overlay/others.rs): `{ off, steam, bar, steamOpen, byHand: [name] }`. */
+  overlayInfo: () => call('overlay_info'),
+  overlaySet: (off) => call('overlay_set', { off: !!off }),
   /** Hex's own overlay (src/overlay/ingame.rs): `{ offered, on, call, counter, corner }`; for one game `{ offered, guarded, choice: true | false | null, all }`. */
   ingameView: () => call('ingame_view'),
   ingameSet: (change) => call('ingame_set', { change }),

@@ -304,11 +304,12 @@ fn inner(d: &mut Draw, l: &Look, what: Inner, at: Rect) {
         Inner::Friend { card, who, at } => {
             let Some(f) = l.menu.friend(card, who) else { return };
             let (first, each) = (64.0 * t, 84.0 * t);
-            let r = plate(d, first + 52.0 * t + 28.0 * u + each * f.can.len() as f32);
+            let top = first + if f.note.is_empty() { 0.0 } else { 52.0 * t } + 28.0 * u;
+            let r = plate(d, top + each * f.can.len() as f32);
             d.words(Rect { h: first, ..r }, &f.name, (ROW, true), Side::Left, TEXT);
             d.words(Rect { y: r.y + first, h: 52.0 * t, ..r }, &f.note, (READ, false), Side::Left, DIM);
             for (i, c) in f.can.iter().enumerate() {
-                let r = choice(d, Rect { y: r.y + first + 52.0 * t + 28.0 * u + each * i as f32, h: each, ..r }, i == at);
+                let r = choice(d, Rect { y: r.y + top + each * i as f32, h: each, ..r }, i == at);
                 d.words(r, wish(*c, words), (CTL, i == at), Side::Left, if i == at { DARK } else { TEXT });
             }
         }
@@ -365,7 +366,7 @@ fn hints(d: &mut Draw, l: &Look, middle: f32, low: f32) {
             Some([one]) => wish(*one, words),
             _ => &words.choose,
         },
-        (Some(Inner::Answer { .. }), _) => &words.write,
+        // the one button says itself what it does
         (Some(_), _) => &words.choose,
         (None, Spot::Card(_)) => &words.open,
         // the round buttons have no words of their own, so the one that is chosen says here what it does

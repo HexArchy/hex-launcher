@@ -9,17 +9,19 @@ The release workflow takes the GitHub release notes from the section of the tagg
 - One overlay over the game: friends, Discord call, trophies, volume
 - Microphone, sound and leaving the Discord call from the gamepad
 - Discord, Steam chat, guides and discussions beside the game
+- Turn off the overlays of Steam and Xbox Game Bar with one switch, and back
 - Works on Windows and on the Mac, off until you switch it on
 
 ### Коротко
 - Один оверлей поверх игры: друзья, разговор в Discord, трофеи, громкость
 - Микрофон, звук и выход из разговора Discord с геймпада
 - Discord, чат, руководства и обсуждения Steam рядом с игрой
+- Оверлеи Steam и Xbox Game Bar выключаются одним переключателем и возвращаются как были
 - Работает на Windows и на Mac, выключен, пока вы его не включите
 
 Hex over the running game. Hold View and Menu for half a second, or press Ctrl+Shift+H. To switch it on: Settings, Hex over games.
 
-What to know first: Hex draws a window of its own and does not replace the overlays of Steam and Discord, which live inside of the game. It does not open over exclusive full screen, and never beside a protection against cheating, VAC included. The game still hears the gamepad, so pause it first. Discord shows the call only to an application of your own; the setting leads through making one.
+What to know first: Hex draws a window of its own; the overlays of Steam and Discord live inside of the game and stay there until you switch them off. It does not open over exclusive full screen, and never beside a protection against cheating, VAC included. The game still hears the gamepad, so pause it first. Discord shows the call only to an application of your own; the setting leads through making one.
 
 Not tried: a real Discord account, and a gamepad over large games on Windows. Tell us what you see.
 
@@ -27,6 +29,8 @@ Not tried: a real Discord account, and a gamepad over large games on Windows. Te
 - **Hex over games**: a card each for friends, the call, trophies and today's play time; buttons for Hex, windows beside the game, captures, volume and quitting. A child's profile sees no friends, call or chat.
 - **Discord call**: who is in it and who speaks, your microphone, the sound of the others, and leaving. It connects only while a game runs.
 - **Beside the game**: the real window of Discord or Steam next to the game, and back to the game when you close it. On a Mac the window opens where it was last.
+- **Turn off the overlays of other programs**: Steam's for all games and the Game Bar of Windows, back to what was there before with the same switch. Hex says first what goes with them: purchases, invitations and screenshots of Steam, perhaps a gamepad that works through Steam Input. Discord, NVIDIA, AMD and others keep their switch to themselves; Hex names those that run.
+- **Light**: on Windows 3 MB of memory beside a game and 17 to 23 MB while it is open at 4K, on a Mac 8 and 40 MB. Closed, it draws nothing.
 - **On a Mac** the overlay opens over full screen too, and asks for no permission.
 
 ## [0.5.1] - 2026-12-26

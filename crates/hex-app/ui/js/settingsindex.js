@@ -9,7 +9,7 @@ import { swapLayout } from './searchindex.js';
 import { WORDS, FILLER } from './searchwords.js';
 import { PLACES, ACTIONS, lookForPlaynite } from './searchplaces.js';
 import { leftRows } from './parts/rows.js';
-import { ingameView, askIngame } from './parts/ingamerow.js';
+import { ingameView, othersView, askIngame } from './parts/ingamerow.js';
 import { hasShelves, lookForShelves } from './parts/shelvesrow.js';
 import { wayTo, parentOf, TOPS } from './ways.js';
 import { streamUsed } from './stream.js';
@@ -113,6 +113,8 @@ export const ROWS = {
     counter: ['ing.counter', () => !!ingameView()?.on && ingameView().counter != null],
     corner: ['ing.corner', () => !!ingameView()?.on && !!ingameView().counter],
     discord: ['ing.dc', () => !!ingameView()?.on],
+    others: ['ing.others', () => !!othersView()?.steam || !!othersView()?.bar],
+    byhand: ['ing.byhand', () => !!othersView()?.byHand.length],
   },
   gamepad: {
     try: ['ctl.try'],

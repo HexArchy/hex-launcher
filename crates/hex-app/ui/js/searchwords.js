@@ -89,6 +89,8 @@ export const WORDS = {
 
   // screens of the menu
   'set.cat.ingame': 'оверлей overlay поверх игры внутри игры ingame',
+  'ing.others': 'оверлей steam стим game bar xbox геймбар выключить отключить память overlay turn off disable memory shift tab',
+  'ing.byhand': 'оверлей discord nvidia amd geforce overlay выключить отключить disable turn off',
   'ing.dc': 'discord дискорд войс голосовой чат voice chat микрофон microphone mute',
   'ing.on': 'оверлей overlay поверх игры внутри игры ingame', 'ing.call': 'оверлей overlay кнопка сочетание клавиш hotkey shortcut button', 'ing.corner': 'счетчик фпс fps положение position counter',
   'ing.counter': 'фпс fps кадры счетчик counter frames',

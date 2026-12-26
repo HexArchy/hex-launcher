@@ -1,83 +1,66 @@
-//! Steam's settings for one game, in `userdata/<account>/config/localconfig.vdf`:
+//! Steam's own switch "Enable the Steam Overlay while in-game", in `userdata/<account>/config/localconfig.vdf`:
 //!
 //! ```text
 //! "UserLocalConfigStore"
 //! {
-//!     "apps"                                     this one, not the "apps" with the play times below "Software"
+//!     "system"
 //!     {
-//!         "1145360"
-//!         {
-//!             "OverlayAppEnable"            "0"  the box "Steam overlay" in the game's properties; not there: on
-//!             "UseSteamControllerConfig"    "0"  Steam Input: 0 off, 1 or not there as Steam decides, 2 on
+//!         "EnableGameOverlay"    "0"    not there: on
 //! ```
-//! Both keys as other projects found them (ValveSoftware/steam-for-linux#2804, OpenH1/OpenH1#641), not from a document of Valve's. The
-//! file holds names of friends and much else: nothing of it is looked at, and every byte but this one line stays. Text in, text out.
+//! The key as other projects found it, not from a document of Valve's. The file holds names of friends and much else: nothing of it is
+//! looked at, and every byte but this one line stays. Text in, text out.
 
 use hex_platform::steam::edit::{items, line_start, Item};
 use hex_platform::vdf::{self, Vdf};
 
 const ROOT: &str = "UserLocalConfigStore";
-const APPS: &str = "apps";
-const OVERLAY: &str = "OverlayAppEnable";
-const INPUT: &str = "UseSteamControllerConfig";
-/// The switch for all games: `system` / `EnableGameOverlay`.
-const ALL: [&str; 2] = ["system", "EnableGameOverlay"];
+const SYSTEM: &str = "system";
+const OVERLAY: &str = "EnableGameOverlay";
 pub const OFF: &str = "0";
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Settings {
-    pub overlay: Option<String>,
-    /// Steam Input: known only when somebody has set it for this game.
-    pub input: Option<bool>,
-    /// The overlay is off for all games: then the switch of one game does nothing.
-    pub all_off: bool,
-}
-
-/// The one item of that name. None: there is none, or more than one, and nobody knows which one Steam means.
-fn only<'a, 'b>(list: &'b [Item<'a>], key: &str) -> Option<&'b Item<'a>> {
+/// The one item of that name. `Err`: more than one, and nobody knows which one Steam means.
+fn only<'a, 'b>(list: &'b [Item<'a>], key: &str) -> Result<Option<&'b Item<'a>>, ()> {
     let mut found = list.iter().filter(|i| i.key.eq_ignore_ascii_case(key));
-    found.next().filter(|_| found.next().is_none())
+    let first = found.next();
+    found.next().map_or(Ok(first), |_| Err(()))
 }
 
-/// The inside of the block of this game. Hex makes none: without one, nothing is known about the game either.
-fn game(text: &str, appid: u32) -> Option<(usize, usize)> {
+fn root(text: &str) -> Option<(usize, usize)> {
     let from = if text.starts_with('\u{feff}') { 3 } else { 0 };
-    let id = appid.to_string();
-    [ROOT, APPS, &id].iter().try_fold((from, text.len()), |at, k| only(&items(text, at.0, at.1)?, k)?.inside)
+    only(&items(text, from, text.len())?, ROOT).ok()??.inside
 }
 
-/// None: not a file this code knows, or nothing in it about this game.
-pub fn read(text: &str, appid: u32) -> Option<Settings> {
-    let at = game(text, appid)?;
-    let list = items(text, at.0, at.1)?;
-    let value = |key: &str| match list.iter().filter(|i| i.key.eq_ignore_ascii_case(key)).count() {
-        0 => Some(None),
-        _ => only(&list, key)?.value.map(|(a, b)| Some(text[a..b].to_string())),
-    };
-    let whole = vdf::parse_text(text).ok()?;
-    let input = match value(INPUT)?.as_deref() {
-        Some("0") => Some(false),
-        Some("2") => Some(true),
-        _ => None,
-    };
-    Some(Settings { overlay: value(OVERLAY)?, input, all_off: whole.get(ROOT)?.path(&ALL).and_then(Vdf::as_str) == Some(OFF) })
+/// The value, `Some(None)`: Steam has written none. None: not a file this code knows.
+pub fn read(text: &str) -> Option<Option<String>> {
+    vdf::parse_text(text).ok()?;
+    let at = root(text)?;
+    let Some(system) = only(&items(text, at.0, at.1)?, SYSTEM).ok()?.map(|i| i.inside) else { return Some(None) };
+    let (a, b) = system?;
+    match only(&items(text, a, b)?, OVERLAY).ok()? {
+        None => Some(None),
+        Some(i) => i.value.map(|(a, b)| Some(text[a..b].to_string())),
+    }
 }
 
-/// The text with this value of the overlay for this game, `None`: without the line. No answer when the file is not what it should be:
-/// then it must stay as it is.
-pub fn with_overlay(text: &str, appid: u32, to: Option<&str>) -> Option<String> {
+/// The text with this value, `None`: without the line. No answer when the file is not what it should be: then it must stay as it is.
+pub fn with_overlay(text: &str, to: Option<&str>) -> Option<String> {
     if to.is_some_and(|v| v.is_empty() || v.len() > 8 || !v.bytes().all(|b| b.is_ascii_digit())) {
         return None;
     }
-    let old = read(text, appid)?.overlay;
-    if old.as_deref() == to {
+    if read(text)?.as_deref() == to {
         return Some(text.to_string());
     }
-    let at = game(text, appid)?;
+    let at = root(text)?;
     let list = items(text, at.0, at.1)?;
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut out = text.to_string();
-    match (only(&list, OVERLAY), to) {
+    // as the line above it is, below the last one
+    let below = |last: &Item| (last.end, text[line_start(text, last.start)..last.start].to_string());
+    let (inside, system) = match only(&list, SYSTEM).ok()? {
+        Some(i) => (items(text, i.inside?.0, i.inside?.1)?, Some(i)),
+        None => (Vec::new(), None),
+    };
+    match (only(&inside, OVERLAY).ok()?, to) {
         (Some(i), Some(v)) => {
             let (a, b) = i.value?;
             out.replace_range(a..b, v);
@@ -86,24 +69,45 @@ pub fn with_overlay(text: &str, appid: u32, to: Option<&str>) -> Option<String> 
             let end = i.end + if text[i.end..].starts_with(eol) { eol.len() } else { 0 };
             out.replace_range(line_start(text, i.start)..end, "");
         }
-        (None, Some(v)) => {
-            // as the line above it is, below the last one
-            let last = list.last()?;
-            let tabs = &text[line_start(text, last.start)..last.start];
-            out.insert_str(last.end, &format!("{eol}{tabs}\"{OVERLAY}\"\t\t\"{v}\""));
-        }
+        (None, Some(v)) => match (inside.last(), system) {
+            (Some(last), _) => {
+                let (end, tabs) = below(last);
+                out.insert_str(end, &format!("{eol}{tabs}\"{OVERLAY}\"\t\t\"{v}\""));
+            }
+            (None, Some(i)) => {
+                let tabs = &text[line_start(text, i.start)..i.start];
+                out.replace_range(i.inside?.0..i.inside?.1, &format!("{eol}{tabs}\t\"{OVERLAY}\"\t\t\"{v}\"{eol}{tabs}"));
+            }
+            (None, None) => {
+                let (end, tabs) = below(list.last()?);
+                out.insert_str(end, &format!("{eol}{tabs}\"{SYSTEM}\"{eol}{tabs}{{{eol}{tabs}\t\"{OVERLAY}\"\t\t\"{v}\"{eol}{tabs}}}"));
+            }
+        },
         (None, None) => {}
     }
     // read again as Steam would: this is what was asked for, and nothing else is different
-    let rest = |t: &str| Some(without(&vdf::parse_text(t).ok()?, &[ROOT, APPS, &appid.to_string()]));
-    (read(&out, appid)?.overlay.as_deref() == to && rest(&out)? == rest(text)?).then_some(out)
+    let rest = |t: &str| Some(without(&vdf::parse_text(t).ok()?));
+    (read(&out)?.as_deref() == to && rest(&out)? == rest(text)?).then_some(out)
 }
 
-/// The tree without this game's line.
-fn without(v: &Vdf, path: &[&str]) -> Vdf {
+/// The tree without the line, and without a block that held nothing else.
+fn without(v: &Vdf) -> Vdf {
     let Vdf::Obj(kids) = v else { return v.clone() };
-    let Some((first, more)) = path.split_first() else { return Vdf::Obj(kids.iter().filter(|(k, _)| !k.eq_ignore_ascii_case(OVERLAY)).cloned().collect()) };
-    Vdf::Obj(kids.iter().map(|(k, x)| (k.clone(), if k.eq_ignore_ascii_case(first) { without(x, more) } else { x.clone() })).collect())
+    let is = |k: &str, name: &str| k.eq_ignore_ascii_case(name);
+    let system = |v: &Vdf| match v {
+        Vdf::Obj(k) => Vdf::Obj(k.iter().filter(|(k, _)| !is(k, OVERLAY)).cloned().collect()),
+        v => v.clone(),
+    };
+    let root = |v: &Vdf| match v {
+        Vdf::Obj(k) => Vdf::Obj(
+            k.iter()
+                .map(|(k, v)| (k.clone(), if is(k, SYSTEM) { system(v) } else { v.clone() }))
+                .filter(|(k, v)| !is(k, SYSTEM) || *v != Vdf::Obj(vec![]))
+                .collect(),
+        ),
+        v => v.clone(),
+    };
+    Vdf::Obj(kids.iter().map(|(k, v)| (k.clone(), if is(k, ROOT) { root(v) } else { v.clone() })).collect())
 }
 
 /// Made up; in the form of Steam's files.
@@ -113,55 +117,56 @@ pub(crate) const FILE: &str = "\"UserLocalConfigStore\"\n{\n\t\"friends\"\n\t{\n
 #[cfg(test)]
 mod tests {
     use super::*;
+    const LINE: &str = "\t\t\"EnableGameOverlay\"\t\t\"1\"\n";
 
-    #[test]
-    fn reads_the_right_apps() {
-        assert_eq!(read(FILE, 7), Some(Settings { overlay: None, input: Some(false), all_off: false }));
-        assert_eq!(read(FILE, 8), Some(Settings { overlay: Some("1".into()), input: Some(true), all_off: false }));
-        assert_eq!(read(FILE, 9), None, "nothing is known about it");
-        assert!(read(&FILE.replace("\"EnableGameOverlay\"\t\t\"1\"", "\"EnableGameOverlay\"\t\t\"0\""), 7).unwrap().all_off);
-        let as_steam_decides = FILE.replace("\"UseSteamControllerConfig\"\t\t\"0\"", "\"UseSteamControllerConfig\"\t\t\"1\"");
-        assert_eq!(read(&as_steam_decides, 7).unwrap().input, None);
+    fn round(text: &str) -> String {
+        let off = with_overlay(text, Some(OFF)).unwrap();
+        assert_eq!(read(&off), Some(Some(OFF.into())));
+        off
     }
 
     #[test]
     fn there_and_back_byte_for_byte() {
-        for text in [FILE.to_string(), FILE.replace('\n', "\r\n"), format!("\u{feff}{FILE}")] {
-            let off = with_overlay(&text, 7, Some(OFF)).unwrap();
-            assert_eq!(read(&off, 7).unwrap().overlay.as_deref(), Some(OFF));
-            let lines = |t: &str| t.lines().count();
-            assert_eq!(lines(&off), lines(&text) + 1);
-            assert!(off.contains("\t\t\t\"OverlayAppEnable\"\t\t\"0\""));
-            assert_eq!(with_overlay(&off, 7, None).unwrap(), text);
-            let set = with_overlay(&text, 8, Some(OFF)).unwrap();
-            assert_eq!(set.len(), text.len());
-            assert_eq!(with_overlay(&set, 8, Some("1")).unwrap(), text);
+        // as this PC's Steam has it before anybody touched the switch: the block is there with other lines, the key is not
+        let other = FILE.replace("\"EnableGameOverlay\"\t\t\"1\"", "\"PushToTalkKey\"\t\t\"0\"");
+        for text in [other.clone(), other.replace('\n', "\r\n"), format!("\u{feff}{other}")] {
+            assert_eq!(read(&text), Some(None));
+            let off = round(&text);
+            assert_eq!(off.lines().count(), text.lines().count() + 1);
+            assert_eq!(with_overlay(&off, None).unwrap(), text);
         }
+        let off = round(FILE);
+        assert_eq!((off.len(), with_overlay(&off, Some("1")).unwrap()), (FILE.len(), FILE.to_string()));
     }
 
     #[test]
-    fn another_order_other_letters_all_in_one_line() {
-        let odd =
-            "\"userlocalconfigstore\" { \"system\" { } \"Apps\" { \"8\" { } \"7\" { \"overlayappenable\" \"1\" \"x\" { \"OverlayAppEnable\" \"1\" } } } }";
-        let off = with_overlay(odd, 7, Some(OFF)).unwrap();
-        assert_eq!(off, odd.replace("\"overlayappenable\" \"1\"", "\"overlayappenable\" \"0\""));
-        assert_eq!(with_overlay(odd, 8, Some(OFF)), None, "an empty block: nothing is known about the game");
+    fn a_block_that_is_empty_or_not_there() {
+        let empty = FILE.replace(LINE, "");
+        assert_eq!(round(&empty), FILE.replace("\"1\"\n\t}\n}", "\"0\"\n\t}\n}"));
+        assert_eq!(with_overlay(&round(&empty), None).unwrap(), empty);
+        let none = empty.replace("\t\"system\"\n\t{\n\t}\n", "");
+        assert_ne!(none, empty);
+        assert_eq!(round(&none), round(&empty), "the block as Steam writes it");
+        assert_eq!(read(&with_overlay(&round(&none), None).unwrap()), Some(None));
     }
 
     #[test]
     fn what_is_not_as_expected_is_left_alone() {
-        let twice = FILE.replace("\"8\"", "\"7\"");
-        let two_lines = FILE.replace("\"OverlayAppEnable\"\t\t\"1\"", "\"OverlayAppEnable\"\t\t\"1\"\n\t\t\t\"OverlayAppEnable\"\t\t\"0\"");
-        let a_block = FILE.replace("\"OverlayAppEnable\"\t\t\"1\"", "\"OverlayAppEnable\"\n\t\t\t{\n\t\t\t}");
-        assert_eq!((with_overlay(&twice, 7, Some(OFF)), read(&two_lines, 8), read(&a_block, 8)), (None, None, None));
+        let twice = FILE.replace(LINE, &LINE.repeat(2));
+        let two_blocks = FILE.replace("\t\"apps\"\n\t{\n\t\t\"7\"", "\t\"system\"\n\t{\n\t\t\"7\"");
+        let a_block = FILE.replace("\"EnableGameOverlay\"\t\t\"1\"", "\"EnableGameOverlay\"\n\t\t{\n\t\t}");
+        for t in [&twice, &two_blocks, &a_block] {
+            assert_ne!(t, FILE);
+            assert_eq!((read(t), with_overlay(t, Some(OFF))), (None, None));
+        }
         for cut in (0..FILE.len() - 1).filter(|i| FILE.is_char_boundary(*i)) {
-            assert_eq!(with_overlay(&FILE[..cut], 7, Some(OFF)), None, "cut off at {cut}");
+            assert_eq!(with_overlay(&FILE[..cut], Some(OFF)), None, "cut off at {cut}");
         }
         for junk in ["", "junk", "{}", "\"UserLocalConfigStore\"", "\0\0\0\0", "\"a\" \"b"] {
-            assert_eq!((read(junk, 7), with_overlay(junk, 7, Some(OFF))), (None, None), "{junk:?}");
+            assert_eq!((read(junk), with_overlay(junk, Some(OFF))), (None, None), "{junk:?}");
         }
         for v in ["", "0\" \"x", "yes", "123456789"] {
-            assert_eq!(with_overlay(FILE, 7, Some(v)), None);
+            assert_eq!(with_overlay(FILE, Some(v)), None);
         }
     }
 }

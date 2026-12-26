@@ -20,7 +20,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -235,6 +235,8 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<Wo
     let state = app.try_state::<AppState>()?;
     let game = state.store.lock().ok()?.game(id)?;
     let given = stats && crate::platform::get().frames().access() == FrameAccess::Given;
+    // only where no numbers would be lost with it
+    let light = !crate::platform::get().frames().support().is_usable();
     let ask = || crate::overlay::ingame::setup(app, id, given);
     if !given && !ask().open {
         return Some(Summary::unknown(Why::NoRight, 0));
@@ -310,6 +312,22 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<Wo
             helper.tell(&pids);
             told = pids;
         }
+        // what AppKit has loaded for the first picture stays until the process ends (34 MB, a new one has 8): so it ends, and the next one waits
+        if light && helper.is_used() {
+            helper.finish();
+            helper = match Helper::start(app, id, since) {
+                Ok(h) => h,
+                Err(e) => {
+                    crate::diag::step(&format!("the overlay helper did not start again: {e}"));
+                    return Some(Summary::unknown(Why::Failed, 0));
+                }
+            };
+            helper.say(&Tell::Setup(Box::new(setup.clone())));
+            helper.page(&setup);
+            if !told.is_empty() {
+                helper.tell(&told);
+            }
+        }
         let next = std::time::Instant::now() + if from.elapsed() < STARTING { LOOK } else { LOOK_LATER };
         let word = loop {
             // who speaks changes many times a second, and is no reason to look at every program of the PC
@@ -341,11 +359,6 @@ fn if_free(s: Setup, guarded: Option<bool>) -> Setup {
     s
 }
 
-pub(crate) fn guard_runs() -> bool {
-    let list = programs();
-    may_be_beside_one(&list) || list.iter().any(|p| is_guard(&p.name))
-}
-
 /// Nobody can tell whether it watches this game: the overlay stays closed, but frames are read, or a PC with FACEIT would never have any.
 /// A list that failed is empty.
 fn may_be_beside_one(list: &[ProcInfo]) -> bool {
@@ -358,7 +371,7 @@ fn is_always_there(name: &str) -> bool {
     n.starts_with("faceit") || n == "pnkbstra.exe"
 }
 
-fn programs() -> Vec<ProcInfo> {
+pub(crate) fn programs() -> Vec<ProcInfo> {
     crate::platform::get().launcher().processes().unwrap_or_default()
 }
 
@@ -399,6 +412,12 @@ fn write_page(input: &Input, app: &AppHandle, id: &str, since: i64) {
     }
 }
 
+/// Whoever looks something up and goes back to the game often opens it once more within this time.
+const UNUSED: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A page as old as this is as good as a new one.
+const FRESH: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// The other process. Whatever happens to this one, the end of its input ends it.
 struct Helper {
     child: Child,
@@ -407,6 +426,8 @@ struct Helper {
     id: String,
     since: i64,
     answer: Receiver<Option<Summary>>,
+    /// Since when its overlay is closed again; `None`: it is open, or was never opened.
+    closed: Arc<Mutex<Option<std::time::Instant>>>,
 }
 
 impl Helper {
@@ -417,11 +438,21 @@ impl Helper {
         let (input, out) = (feed(to), child.stdout.take());
         let (tx, answer) = channel();
         let (app, id) = (app.clone(), id.to_string());
-        let h = Helper { child, input: input.clone(), app: app.clone(), id: id.clone(), since, answer };
+        let closed = Arc::new(Mutex::new(None));
+        let h = Helper { child, input: input.clone(), app: app.clone(), id: id.clone(), since, answer, closed: closed.clone() };
         std::thread::spawn(move || {
+            let mut fresh: Option<std::time::Instant> = None;
             let last = out.and_then(|o| {
                 listen(BufReader::new(o), |s| {
-                    if matches!(s, Said::Soon | Said::Opened) {
+                    match s {
+                        Said::Closed => *closed.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now()),
+                        Said::Soon | Said::Opened => *closed.lock().unwrap_or_else(|e| e.into_inner()) = None,
+                        _ => {}
+                    }
+                    // most openings announce themselves: then the page is there already
+                    let had = fresh.take().is_some_and(|t| t.elapsed() < FRESH);
+                    if s == Said::Soon || s == Said::Opened && !had {
+                        fresh = (s == Said::Soon).then(std::time::Instant::now);
                         look_now(&id); // is a protection there, or the profile locked, since the last turn
                         write_page(&input, &app, &id, since);
                     }
@@ -452,6 +483,10 @@ impl Helper {
         if s.open {
             write_page(&self.input, &self.app, &self.id, self.since);
         }
+    }
+    /// Its overlay was open and nobody has called it for a while.
+    fn is_used(&self) -> bool {
+        self.closed.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() >= UNUSED)
     }
     fn finish(mut self) -> Summary {
         let _ = self.input.send(None);

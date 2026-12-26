@@ -146,9 +146,10 @@ fn draw(c: &Call, say: &dyn Fn(T, &[(&str, &str)]) -> String) -> Option<Card> {
     let is = |off: bool| say(if off { T::in_call_off } else { T::in_call_on }, &[]);
     let switch = |who, name, note, can| Line { name: say(name, &[]), note, who, can: vec![can] };
     let mut lines = vec![
-        switch(1, T::in_call_mic, is(c.mute || c.deaf), Can::Mic),
-        switch(2, T::in_call_ear, is(c.deaf), Can::Ear),
-        switch(3, T::in_call_leave, String::new(), Can::Leave),
+        switch(11, T::in_call_mic, is(c.mute || c.deaf), Can::Mic),
+        switch(12, T::in_call_ear, is(c.deaf), Can::Ear),
+        switch(13, T::in_call_leave, String::new(), Can::Leave),
+        switch(super::cards::Window::Discord as u64, T::in_call_window, String::new(), Can::Open),
     ];
     let does = |p: &hex_discord::talk::Person| match (p.speaks, p.mute) {
         (true, _) => say(T::in_call_talks, &[]),
@@ -161,7 +162,7 @@ fn draw(c: &Call, say: &dyn Fn(T, &[(&str, &str)]) -> String) -> Option<Card> {
         // what a person must not be wrong about
         _ if c.mute || c.deaf => say(T::in_call_muted, &[]),
         Some(p) => say(T::in_call_speaks, &[("name", &super::cards::short(&p.name))]),
-        None => say(T::in_call_people, &[("n", &c.people.len().to_string())]),
+        None => say(T::in_call_people, &[("n", &(c.people.len() + 1).to_string())]),
     };
     Some(Card { kind: Kind::Call, title: "Discord".into(), head: super::cards::short(&c.room), note, ran: false, lines })
 }
@@ -294,10 +295,13 @@ mod tests {
             };
         let d = draw(&c, &ru).unwrap();
         assert_eq!((d.head.as_str(), d.note.as_str()), ("Команда", "Говорит N2"));
-        assert_eq!(d.lines.iter().map(|l| l.can.clone()).collect::<Vec<_>>(), [vec![Can::Mic], vec![Can::Ear], vec![Can::Leave], vec![], vec![], vec![]]);
-        assert_eq!((d.lines[0].note.as_str(), d.lines[4].note.as_str(), d.lines[5].note.as_str()), ("Включён", "Говорит", "Микрофон выключен"));
+        assert_eq!(
+            d.lines.iter().map(|l| l.can.clone()).collect::<Vec<_>>(),
+            [vec![Can::Mic], vec![Can::Ear], vec![Can::Leave], vec![Can::Open], vec![], vec![], vec![]]
+        );
+        assert_eq!((d.lines[0].note.as_str(), d.lines[5].note.as_str(), d.lines[6].note.as_str()), ("Включён", "Говорит", "Микрофон выключен"));
         c.people[1].speaks = false;
-        assert_eq!(draw(&c, &ru).unwrap().note, "В разговоре: 3");
+        assert_eq!(draw(&c, &ru).unwrap().note, "В разговоре: 4");
         c.deaf = true;
         let d = draw(&c, &ru).unwrap();
         assert_eq!(

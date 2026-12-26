@@ -1513,16 +1513,34 @@ return { ru, en };
 
 // ==== overlay
 export const overlay = (() => {
-// Strings of "Steam's overlay off for this game" (src/overlay/others.rs, js/parts/overlayrow.js); i18n.js adds them to its two dictionaries.
+// Strings of "Turn off the overlays of other programs" (src/overlay/others.rs, js/parts/ingamerow.js); i18n.js adds them to its two dictionaries.
 const ru = {
-  'ov.off': 'Выключить оверлей Steam', 'ov.offHint': 'Только для этой игры. Она ничего не продаёт и рассчитана на одного',
-  'ov.back': 'Вернуть оверлей Steam', 'ov.done': 'Готово. Подействует при следующем запуске игры',
-  'ov.err.open': 'Сначала выйдите из Steam: иначе он вернёт свою настройку', 'ov.err.other': 'Не получилось. Hex ничего не менял в Steam',
+  'ing.others': 'Выключить оверлеи других программ',
+  'ing.byhand': 'Эти оверлеи выключите сами',
+  'ov.lose': 'В играх Steam не откроются покупки, приглашения и чат, не сработают скриншоты Steam. Геймпад, который работает через Steam Input, может перестать работать.',
+  'ov.loseBar': 'Xbox Game Bar перестанет записывать игры и открываться кнопкой геймпада.',
+  'ov.restart': 'Steam закроется и откроется снова.',
+  'ov.ask': 'Выключить другие оверлеи?',
+  'ov.askBack': 'Вернуть другие оверлеи?',
+  'ov.go': 'Выключить',
+  'ov.goBack': 'Вернуть',
+  'ov.done': 'Готово. Подействует при следующем запуске игры',
+  'ov.steps': '{list}\n\nHex не может сделать это за вас. Откройте настройки каждой программы и выключите внутриигровой оверлей.',
+  'ov.err.other': 'Не получилось. Оверлеи остались как были',
 };
 const en = {
-  'ov.off': 'Turn off the Steam overlay', 'ov.offHint': 'For this game only. It sells nothing and is made for one player',
-  'ov.back': 'Bring back the Steam overlay', 'ov.done': 'Done. It counts from the next start of the game',
-  'ov.err.open': 'Quit Steam first, or it will put its own setting back', 'ov.err.other': 'That did not work. Hex changed nothing in Steam',
+  'ing.others': 'Turn off the overlays of other programs',
+  'ing.byhand': 'Turn these overlays off yourself',
+  'ov.lose': 'In Steam games, purchases, invitations, chat and Steam’s screenshots will not open. A controller that works through Steam Input may stop working.',
+  'ov.loseBar': 'Xbox Game Bar will no longer record games or open with the controller button.',
+  'ov.restart': 'Steam closes and opens again.',
+  'ov.ask': 'Turn the other overlays off?',
+  'ov.askBack': 'Bring the other overlays back?',
+  'ov.go': 'Turn off',
+  'ov.goBack': 'Bring back',
+  'ov.done': 'Done. It counts from the next start of a game',
+  'ov.steps': '{list}\n\nHex cannot do this for you. Open the settings of each program and turn the in-game overlay off.',
+  'ov.err.other': 'That did not work. The overlays are as they were',
 };
 return { ru, en };
 })();
@@ -1545,7 +1563,7 @@ const ru = {
   'ing.dc.number': 'Ввести номер', 'ing.dc.page': 'Открыть страницу Discord', 'ing.dc.numberAsk': 'Application ID', 'ing.dc.numberHint': 'Номер из 17–20 цифр. Он не секретный',
   'ing.dc.done': 'Discord подключён', 'ing.dc.off': 'Отключить', 'ing.dc.offAsk': 'Отключить Discord?', 'ing.dc.offHint': 'Карточка разговора пропадёт. Окно Discord рядом с игрой останется',
   'ing.dc.e.number': 'Это не номер приложения: в нём 17–20 цифр', 'ing.dc.e.closed': 'Discord не запущен. Откройте его и попробуйте ещё раз', 'ing.dc.e.declined': 'Discord не получил разрешения', 'ing.dc.e.application': 'Discord не принял приложение. Проверьте номер, Public Client и адрес http://127.0.0.1', 'ing.dc.e.network': 'Discord не отвечает. Проверьте интернет', 'ing.dc.e.other': 'Не получилось подключить Discord',
-  'ing.game': 'Hex поверх этой игры', 'ing.allYes': 'Как для всех игр: да', 'ing.allNo': 'Как для всех игр: нет', 'ing.yes': 'Да', 'ing.no': 'Нет',
+  'ing.game': 'Hex поверх этой игры', 'ing.yes': 'Да', 'ing.no': 'Нет',
   'ing.guarded': 'Недоступно: есть или может быть защита от читов', 'ing.guardedWhy': 'Как такая защита отнесётся к окну поверх игры, неизвестно, поэтому Hex здесь не открывается',
 };
 const en = {
@@ -1562,7 +1580,7 @@ const en = {
   'ing.dc.number': 'Enter the number', 'ing.dc.page': 'Open the page of Discord', 'ing.dc.numberAsk': 'Application ID', 'ing.dc.numberHint': 'A number of 17 to 20 digits. It is no secret',
   'ing.dc.done': 'Discord is connected', 'ing.dc.off': 'Disconnect', 'ing.dc.offAsk': 'Disconnect Discord?', 'ing.dc.offHint': 'The card of the call goes. The window of Discord beside the game stays',
   'ing.dc.e.number': 'This is no application number: it has 17 to 20 digits', 'ing.dc.e.closed': 'Discord is not running. Open it and try again', 'ing.dc.e.declined': 'Discord got no permission', 'ing.dc.e.application': 'Discord did not accept the application. Check the number, Public Client and the address http://127.0.0.1', 'ing.dc.e.network': 'Discord does not answer. Check the internet', 'ing.dc.e.other': 'Discord could not be connected',
-  'ing.game': 'Hex over this game', 'ing.allYes': 'As for all games: yes', 'ing.allNo': 'As for all games: no', 'ing.yes': 'Yes', 'ing.no': 'No',
+  'ing.game': 'Hex over this game', 'ing.yes': 'Yes', 'ing.no': 'No',
   'ing.guarded': 'Not available: there is or may be anti-cheat', 'ing.guardedWhy': 'Nobody can say how anti-cheat takes a window over the game, so Hex does not open here',
 };
 return { ru, en };

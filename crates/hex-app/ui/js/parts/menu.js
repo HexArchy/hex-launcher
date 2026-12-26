@@ -11,7 +11,6 @@ import { isPinned, togglePin } from '../homeprefs.js';
 import { isNext, addNext, removeNext } from '../playnext.js';
 import { streamItem } from '../stream.js';
 import { isOutside } from '../copies.js';
-import { overlayItem } from './overlayrow.js';
 import { ingameItem } from './ingamerow.js';
 
 /** The first moment of what comes by itself: a press meant for what was there before chooses nothing in it. Back always works. The one rule for menus, for the
@@ -263,8 +262,6 @@ export function gameMenuItems(g, { page, onPage, select } = {}) {
   else if (!((other || onPage) && list.length + (select ? 1 : 0) > 3)) list.push({ label: isPinned(g.id) ? t('menu.unpin') : t('menu.pin'), run: () => togglePin(g.id) });
   list.push({ label: t('menu.statusColl'), run: () => openSub(statusAndCollections(g), t('menu.statusColl')) });
   if (select) list.push({ label: t('sel.start'), run: select });
-  const over = onPage && !running ? overlayItem(g.id) : null;
-  if (over) list.push(over);
   const own = onPage ? ingameItem(g.id) : null;
   if (own) list.push(own);
   if (!isChild()) list.push({ label: t('menu.manage'), run: () => openManage(g.id) });

@@ -11,7 +11,7 @@ const { t } = await import(ui + 'i18n.js');
 const rest = () => new Promise((r) => setTimeout(r, 5));
 const asked = [], saved = [];
 let answer = { offered: true, choice: null, all: false };
-api.overlayInfo = async () => ({ offered: false, game: null });
+api.overlayInfo = async () => ({ off: false, steam: false, bar: false, steamOpen: false, byHand: [] });
 api.ingameGame = async (id) => { asked.push(id); return answer; };
 api.discordView = async () => null;
 const open = async (id) => { set({ screen: 'page', pageId: id }); await rest(); };
@@ -89,4 +89,27 @@ test('the call of Discord is a row of its own, and its silence leaves the page a
   assert.equal(await says({ linked: true, stale: false, app: '1' }), t('ing.dc.yes'));
   assert.equal(await says({ linked: true, stale: true, app: '1' }), t('ing.dc.stale'));
   assert.equal(await says({ linked: false, stale: false, app: '' }), t('ing.dc.no'));
+});
+
+test('the overlays of others: one switch for those Hex can reach, the rest by name', async () => {
+  api.ingameView = async () => ({ offered: true, on: false, call: 'both', counter: null, corner: 'topLeft' });
+  api.discordView = async () => null;
+  const p = ingamePage(() => null, () => {}), row = (k) => p.rows().find((r) => r.key === k);
+  const says = async (v) => { api.overlayInfo = async () => ({ off: false, steam: false, bar: false, steamOpen: false, byHand: [], ...v }); await p.load(); return p.rows().map((r) => r.key); };
+  assert.deepEqual(await says({}), ['on']);
+  assert.deepEqual(await says({ steam: true, bar: true, byHand: ['Discord', 'AMD Software'] }), ['on', 'others', 'byhand']);
+  assert.deepEqual([row('others').desc, row('others').on, row('byhand').desc], ['Steam, Xbox Game Bar', false, 'Discord, AMD Software']);
+  assert.deepEqual(await says({ steam: true, off: true }), ['on', 'others']);
+  const sent = [];
+  api.overlaySet = async (off) => { sent.push(off); return { off, steam: true, bar: false, steamOpen: false, byHand: [] }; };
+  const bar = document.createElement('div'), real = document.getElementById;
+  document.getElementById = (id) => (id === 'toast' ? bar : real.call(document, id));
+  try { row('others').run(); await rest(); } finally { document.getElementById = real; }
+  assert.deepEqual([sent, row('others').on], [[false], false], 'the way back asks nothing while Steam is closed');
+});
+
+test('the same as for all games is no choice of its own', async () => {
+  answer = { offered: true, choice: null, all: true };
+  await open('steam:20');
+  assert.equal(ingameItem('steam:20').desc, t('ing.yes'));
 });

@@ -505,6 +505,17 @@ pub(crate) fn close(env: &dyn SteamEnv, wait: Duration) -> Result<Option<bool>, 
     Ok(Some(silent))
 }
 
+/// Does `work` while Steam is closed, and starts Steam again as it was, however `work` ends. A Steam that was closed stays closed.
+pub fn while_closed<T>(env: &dyn SteamEnv, wait: Duration, work: impl FnOnce() -> T) -> Result<T, SwitchError> {
+    may_close(env)?;
+    let was = close(env, wait)?;
+    let done = work();
+    if let Some(silent) = was {
+        env.start(silent).map_err(|_| SwitchError::StartFailed)?;
+    }
+    Ok(done)
+}
+
 /// Switch Steam to `steam_id`. See the module comment for the order of steps.
 pub fn switch(env: &dyn SteamEnv, steam_id: &str, shutdown_wait: Duration) -> Result<Switched, SwitchError> {
     let root = env.root();
@@ -744,6 +755,16 @@ mod tests {
         f.app.set(730);
         assert_eq!(switch(&f, B, SHUTDOWN_WAIT), Err(SwitchError::GameRunning));
         assert!(f.calls().is_empty());
+    }
+
+    #[test]
+    fn work_while_steam_is_closed() {
+        let f = Fake::new("work", true);
+        assert_eq!(while_closed(&f, SHUTDOWN_WAIT, || f.running()), Ok(false));
+        assert!(f.running(), "it is there again");
+        let f = Fake::new("work-closed", false);
+        assert_eq!(while_closed(&f, SHUTDOWN_WAIT, || 7), Ok(7));
+        assert!(!f.running());
     }
 
     #[test]

@@ -66,6 +66,13 @@ fn failed(what: &'static str) -> impl Fn(windows::core::Error) -> PlatformError 
 
 pub struct WinOverlay;
 
+/// Game Bar: its recording in the background, the same for games, and the button in the middle of the controller. Win+G still opens it.
+const BAR: [(&str, &str); 3] = [
+    (r"SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled"),
+    (r"System\GameConfigStore", "GameDVR_Enabled"),
+    (r"SOFTWARE\Microsoft\GameBar", "UseNexusForGameBarEnabled"),
+];
+
 impl OverlaySurface for WinOverlay {
     fn support(&self) -> Support {
         Support::Full
@@ -102,6 +109,23 @@ impl OverlaySurface for WinOverlay {
 
     fn keys(&self, call: bool) -> Result<Box<dyn Keys>> {
         Ok(Box::new(HotKeys::new(call).map_err(failed("overlay keys"))?))
+    }
+
+    fn bar(&self) -> Vec<(&'static str, Option<u32>)> {
+        if !crate::packages::names().iter().any(|n| n.starts_with("Microsoft.XboxGamingOverlay_")) {
+            return Vec::new();
+        }
+        BAR.iter().map(|(path, name)| (*name, crate::reg::dword(crate::reg::Hive::Cu, path, name))).collect()
+    }
+
+    fn set_bar(&self, name: &str, value: Option<u32>) -> Result<()> {
+        let Some((path, name)) = BAR.iter().find(|b| b.1 == name) else { return Err(PlatformError::Other("no such value".into())) };
+        let said = |e: std::io::Error| PlatformError::Other(format!("Game Bar: {e}"));
+        let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(path).map_err(said)?;
+        match value {
+            Some(v) => key.set_value(name, &v).map_err(said),
+            None => key.delete_value(name).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }).map_err(said),
+        }
     }
 }
 
@@ -782,6 +806,19 @@ mod tests {
         };
         WinOverlay.artist().unwrap().draw(s, &mut take).unwrap();
         out
+    }
+
+    /// By hand, on a real PC: every value is written back as it is, and one that is not there is taken away once more.
+    #[test]
+    #[ignore = "writes to the registry of this account"]
+    fn game_bar_takes_what_it_has() {
+        let was = WinOverlay.bar();
+        println!("{was:?}");
+        for (name, v) in &was {
+            WinOverlay.set_bar(name, *v).unwrap();
+        }
+        assert_eq!(WinOverlay.bar(), was);
+        assert!(WinOverlay.set_bar("other", Some(0)).is_err());
     }
 
     #[test]

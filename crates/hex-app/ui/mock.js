@@ -369,7 +369,7 @@ const commands = {
   ...edits.commands,
   ...makeSteamCommands({ games, find, emit, library: () => library(), collections: () => collections, setCollections: (v) => { collections = v; } }),
   ...makeGoodForCommands({ games, find }),
-  ...makeOverlayCommands({ find }),
+  ...makeOverlayCommands(),
   ...makeIngameCommands(),
   ...makeCopyCommands({ games, find, emit, library }),
   ...makeSavesCommands({ find, NOW, emit }),

@@ -155,8 +155,8 @@ Library, game page and system commands without a section of their own (the rest 
 | `proton_set` | `{id, tool, anyway}` | `{info, saved}`; `tool: null` = as Steam decides. Errors `saves` (nothing changed, `anyway` goes on without a copy), `gone`, `unreadable`, `dry-run`, `busy` and those of the account switch |
 | `proton_open` | `{id}` | the game's properties in Steam |
 | `discord_view` / `discord_link` / `discord_cancel` / `discord_unlink` / `discord_page` | `{}` / `{app}` / `{}` / `{}` / `{}` | `{linked, stale, app}`; `discord_link` waits for the person's answer in Discord. Errors `number`, `closed`, `busy`, `declined`, `application`, `network`, `failed`. `discord_page` opens Discord's page for developers; a grown-up only |
-| `overlay_info` | `{id}` | `{offered, game: {off, steamOpen} \| null}`: Steam's overlay for one game. `offered: false`: nothing for any game, the page does not ask again |
-| `overlay_set` | `{id, off}` | the same; `off: false` puts back the value from before. Errors `steam-open`, `gone` (not offered for this game), `already`, `unreadable`, `busy`, `write-failed`, `dry-run` |
+| `overlay_info` | - | `{off, steam, bar, steamOpen, byHand: [name]}`: the overlays of other programs. `off`: switched off through Hex and still so; `steam`, `bar` (Game Bar): Hex can switch it; `byHand`: running programs whose overlay only they themselves switch off |
+| `overlay_set` | `{off}` | the same; `off: false` puts back what was there before. Closes a running Steam and starts it again: the UI asks before. Errors `busy`, `not here`, `game-running` and the others of `SwitchError`, `unreadable`, `write-failed` |
 | `set_launch_options` | `{id, args, exe: string\|null, skip?}` | `null` |
 | `game_verify` / `game_uninstall` | `{id}` | `null`: the store's launcher is asked and does it. Only an itch.io game Hex installed is deleted by Hex (butler) |
 | `steam_properties` | `{id}` | `null`: Steam's window for this installed game (`steam://gameproperties/<appid>`, an undocumented link): branch, language, DLC |
@@ -443,7 +443,7 @@ Files Hex writes. "Data root" is shared by all profiles; the first profile lives
 | profile | `phone.json`, `phone.bin` (paired phones, sealed) | `phone.rs`, `hex-phone` |
 | | `library.json`, `settings.json`, `open-sessions.json`, `disk-sizes.json`, `cover-checks.json`, `ea-offers.json`, `thirdparty-choice.json`, `gamefolders.json`, `what-to-play.json` | `hex-store`, `hex-sources`, `hex-app` |
 | | `xbox-products.json` | `xboxinstall.rs` |
-| | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json`, `frames.json`, `overlays.json` | `hex-app` |
+| | `display-prefs.json`, `launch-options.json`, `mods-seen.json`, `notifications.json`, `extras.json`, `frames.json` | `hex-app` |
 | | `accounts.dat` (sealed), `accounts-cache.json`, `signin-share.json` | `hex-accounts`, `signins.rs` |
 | | `friends.json`, `friends-cache.json`, `friends-art.json` | `friends.rs` |
 | | `downloads.json`, `downloads-journal.json` (and `-2`, `-3`…), `launcher-backups/<store>/`, `itch/` | `hex-downloads` |
@@ -1079,32 +1079,32 @@ Off from the start; refused in a child's profile; Windows only (`FrameSource`, [
 * **UI:** `parts/framesline.js` (line on the game's page, cards of the second screen), `parts/framesrow.js` (the switch, Settings > Screen and text).
 * **By hand:** `hex-play` has an ignored test `a_real_game` that listens to the real system; its comment says how.
 
-## Steam's overlay for one game
+## The overlays of other programs
 
-Decided: not offered. `OFFERED` in `hex-app/src/overlay/others.rs` stays off, so no row is there and `overlay_set` only leads back. To be looked at again only when a measurement shows a clear gain; then under "Manage game", with what is lost named, and `docs/privacy.md` needs a sentence: this reads two
-more settings of `localconfig.vdf` and changes one.
+"Turn off the overlays of other programs" (Settings, Hex over games): one switch for what Hex can reach, for all games, and the way back. Off from the start; it does not depend on Hex's own overlay.
 
-* **When** (`hex-overlays/src/rules.rs`). Five reasons keep the overlay: things sold inside, playing with others, Steam Input, a protection against cheating or a launcher or account of its own, another store's copy. All five have to be
-  *known* not to hold: a page of the store not older than 30 days, Steam Input set to off for this game in Steam, a folder looked through to the end. Otherwise nothing is shown.
-* **How** (`steam.rs`, `change.rs`). `OverlayAppEnable` in `UserLocalConfigStore/apps/<appid>` of `userdata/<account>/config/localconfig.vdf`; every other byte stays, a file that is not as expected is left alone. Only while Steam is closed, and
-  Hex never closes it for this; looked at again right before the rename, as is the file itself. The key is known from other projects, not from Valve.
-* **Back.** The value from before is in `<profile>/overlays.json` before the file is touched. Back puts only that value back; what the person has changed in Steam since stays. A copy lies beside the file (`.hex-bak`).
-* **UI:** one row in the menu of the game's page (`parts/overlayrow.js`), mock `mockoverlay.js` (`&ovl`, `&ovlopen`, `&ovlfail=<code>`).
+* **Steam** (`hex-overlays/src/steam.rs`, `change.rs`): `EnableGameOverlay` in `UserLocalConfigStore/system` of `userdata/<account>/config/localconfig.vdf`, for every account on this PC; every other byte stays, a file that is not as expected is left alone. The key is known from other projects, not from Valve. Steam writes the file when it
+  ends, so it is closed for this and started again as it was (`hex_accounts::steamswitch::while_closed`), never under a running game, and not when nothing has to change.
+* **Game Bar** (`OverlaySurface::bar`): `AppCaptureEnabled`, `GameDVR_Enabled` and `UseNexusForGameBarEnabled` of the account. Win+G still opens it.
+* **The others** (`others.rs`) say nowhere where their switch is kept, so Hex names those that run and changes nothing: Discord, NVIDIA App, AMD Software, EA app, Ubisoft Connect, GOG Galaxy, Battle.net. Epic's overlay is part of the games and has no switch.
+* **Back.** What was there before, also "no such line", is in `<data>/overlays.json` before anything is written. Back puts only that back; what the person has changed in Steam or Windows since stays. A copy lies beside Steam's file (`.hex-bak`). When half of it fails, the first half is put back.
+* **What is lost** is said before: purchases, invitations, chat and screenshots in Steam's games, on Windows perhaps a pad that works through Steam Input; recording with Game Bar. How much memory it saves was not measured, so no number is promised.
+* **UI:** two rows in `parts/ingamerow.js`, mock `mockoverlay.js` (with `&ingame`: `&ovlopen`, `&ovlnone`, `&ovlfail=<code>`).
 
 ## Hex over a running game
 
 One overlay for all: friends of every platform, the voice call of Discord, trophies, volume, and the windows of Discord and Steam beside the game. Windows and macOS (`Capability::Overlay`); off until a person switches it on, and then only at a press.
 Off: nothing starts and nothing is registered.
 
-* **What it is not.** The overlays of Steam and Discord are drawn by their own code inside of the game, and neither offers a way to open, move or replace them from outside. Hex does not hook them and never touches a game: it asks the programs themselves and draws the answer in a window of its own. Their overlays stay as they are.
+* **What it is not.** The overlays of Steam and Discord are drawn by their own code inside of the game, and neither offers a way to open, move or replace them from outside. Hex does not hook them and never touches a game: it asks the programs themselves and draws the answer in a window of its own. Their overlays stay as they are until a person switches them off (above).
 * **Not tried yet:** a real gamepad over real games on Windows (`hex-play/examples/overlay_trial.rs`, by hand). The game hears the pad while the overlay is open, so the setting says to pause it first.
 * **VAC** leaves no file in the folder of a game. Steam's list of apps names it (`common/category/category_8`, `hex_platform::steam::has_vac`); an app that list does not know counts as guarded.
 * **Discord** (`hex-discord`, `overlay/discord.rs`): the local connection of the Discord client (pipe `discord-ipc-N`, a socket elsewhere), scopes `rpc`, `rpc.voice.read` and `rpc.voice.write`. Discord gives these to an application only for its owner and up to 50 testers, so each person makes an application of their own and enters its number; there is no secret (PKCE) and no server of ours. The number is in `<data>/discord.json`, the key in the secret store of the system.
   `talk.rs` knows no pipe and no clock, `link.rs` moves the bytes. One connection beside a game that the overlay may lie over, none before and none after; who speaks is asked for only while the overlay is open. Discord undoes the microphone Hex has switched off when the connection ends, so it stays until the person has switched it on again. The helper gets the changed card alone (`Tell::Call`).
   Tested against a made-up Discord only: nobody has connected a real application yet, and Discord's documents do not say how the address of return is checked in this way of signing in.
-* **Beside the game** (`cards.rs`, `Window`): Discord when it runs, and for a Steam game Steam's chat, its guides and discussions of this game. The real window is opened by a fixed link and stands beside the game as the chat does.
+* **Beside the game** (`cards.rs`, `Window`): Discord when it runs (during a call its card leads there instead), and for a Steam game Steam's chat, its guides and discussions of this game. The real window is opened by a fixed link and stands beside the game as the chat does.
 * **On a Mac** (`surface_macos.rs`): a panel that is never active, above full screen and on every Space; Core Graphics and Core Text draw into memory, a layer for each sheet; hot keys through Carbon, which needs no permission. The window goes when the overlay closes, so that macOS shows the game directly again. No frame counter (Metal tells nobody) and no button in the middle (macOS keeps it); a window is opened but not placed. The helper is a program without a sign in the Dock and goes with Hex: alone it would keep macOS from opening Hex.
-  Measured in memory on an M-series Mac at 3456 x 2234: 8 MB before it is first opened, 46 ms to the first picture, 10 ms after that, 4 to 6 ms a step, 36 MB after twelve openings. Two pools of its own empty what AppKit puts aside; without them each opening kept 12 MB. The real window over a game has not been measured.
+  Measured in memory on an M-series Mac at 3456 x 2234: 8 MB before it is first opened, 46 ms to the first picture, 10 ms after that, 4 to 6 ms a step, 40 MB while it is open. Two pools of its own empty what AppKit puts aside; without them each opening kept 12 MB. What the first picture has loaded (26 MB) stays until the process ends, so Hex puts a fresh helper in its place when the overlay has been closed for ten seconds (`frames.rs`, `UNUSED`). The real window over a game has not been measured.
 * **`FOCUS`** stays off, and there is no setting for it: the game hears every key Hex does not take. On only when the second round over real games shows that they do not minimise or go silent, and get the keyboard back.
 * **Way.** `frames.rs` starts the same helper for the overlay, for the numbers or for both, and never beside a protection against cheating, whatever is set. Where one cannot be ruled out (the folder of the game is not known or was not looked through to the end, the list of programs failed, FACEIT or the service of PunkBuster runs), the overlay stays closed too and only the numbers are read. It looks for one every 5 s, later every 15 s, and once more when the overlay is about to open. The helper gets lines of JSON besides the process numbers (`hex-play/src/wire.rs`): `setup` (settings and
   every word it shows), `page` (cards and buttons) and `answer` (what became of a join or an invitation), and says what was chosen. It knows no texts, no launcher and no account number of a friend. Each choice runs through the same function as the command of the page, and through `family::may`.
@@ -1116,6 +1116,7 @@ Off: nothing starts and nothing is registered.
 * **The helper.** `menu.rs` (what a press does), `paint.rs` (plates and words in the measures of `ui/css/base.css`, cut into sheets: shade, clock, cards, buttons, panel, hints, counter), `beside.rs` (when), `guard.rs`. Only what is seen has pixels, only a sheet that differs is drawn and handed over; the counter looks once a second.
   Closed, there is no window and nothing that draws, and nobody wakes up until the hot key, a line from Hex or a new device does (`Keys::wait`, its bell). A pad that is plugged in is asked ten times a second, and frames are taken four times a second while they are measured. It opens over the game in front, never over exclusive full
   screen (`covered`: the log says that it was called there), and closes when the game is left or its screen changes. When the thread that draws stands still for four seconds while it is open, the helper ends itself: Windows then takes its window and gives the keys back.
+* **On Windows, measured** over a full-screen window of our own at 3840 x 2160: 3 MB before it is first opened, 17 to 23 MB open, 6 MB five seconds after it was closed; 47 ms of processor for opening once, none while it is closed or stands still.
 * **The window** (`hex-platform/src/surface.rs`, `windows/surface.rs`): topmost, passes every click on, never activated (with `FOCUS`: by Hex alone), DirectComposition; drawn by Direct2D into memory and handed over by a software device. Keys are the system's hot keys: Ctrl+Shift+H (the same on a Mac, where the texts say ⌃⇧H), and arrows, Enter, Escape and Shift+Tab while it is open; a held Enter or Escape counts once. Shift+Tab only closes it: Hex gives way to Steam's overlay, which sees the same press.
 * **Press:** View and Menu held for half a second, or the middle button (`hex-platform/src/padcall.rs`).
 * **Kept:** `<data>/ingame.json`, for every profile of this PC: a grown-up sets it for a child too. Not in backups or the sync.

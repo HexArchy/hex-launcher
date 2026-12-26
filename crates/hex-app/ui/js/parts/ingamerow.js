@@ -1,4 +1,4 @@
-// Hex's own overlay over a running game (src/overlay/ingame.rs): the page in Settings (five rows, and between them the switch of "How games run", which the counter needs) and the one row in the menu of a game.
+// Hex's own overlay over a running game (src/overlay/ingame.rs): the page in Settings (its rows, those about the overlays of others, and between them the switch of "How games run", which the counter needs) and the one row in the menu of a game.
 // Neither is there without feature('ingame'), and a grown-up sets both, for a child as well.
 import { api } from '../ipc.js';
 import { t } from '../i18n.js';
@@ -9,21 +9,24 @@ import { askChoice, askReview, askText } from './ask.js';
 import { middleNames } from './glyphs.js';
 
 /** What holds on this PC, once somebody has asked; the search and the page go by it. */
-let view = null, discord = null;
+let view = null, discord = null, others = null;
 export const ingameView = () => view;
+export const othersView = () => others;
 export const askIngame = async () => {
   if (!feature('ingame') || isChild()) return;
-  // the call is one row of the page: without its answer the others stand all the same
-  const call = api.discordView().catch((e) => { console.error(e); return null; });
+  // each is a part of the page: without its answer the rest stands all the same
+  const part = (asked) => asked.catch((e) => { console.error(e); return null; });
+  const call = part(api.discordView()), theirs = part(api.overlayInfo());
   view = await api.ingameView();
-  discord = await call;
+  [discord, others] = await Promise.all([call, theirs]);
 };
 
+const OTHERS_ERR = { 'game-running': 'sw.err.game', 'shutdown-timeout': 'sw.err.timeout', 'shutdown-failed': 'sw.err.timeout', 'start-failed': 'sw.err.start', busy: 'se.err.busy' };
 const CALLS = ['both', 'middle'], CORNERS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'];
 
 /** `el(key)`: the row a menu hangs on; `frames()`: the rows of "How games run"; `rerender` draws the page again. */
 export function ingamePage(el, rerender, frames = () => []) {
-  let busy = false, asking = false;
+  let busy = false, asking = false, switching = false;
   async function save(change) {
     if (busy) return;
     busy = true;
@@ -55,6 +58,24 @@ export function ingamePage(el, rerender, frames = () => []) {
     try { discord = await api.discordUnlink(); } catch (e) { console.error(e); toast(t('toast.saveFail')); }
     rerender();
   }
+  /** What goes with them is said before; a running Steam is closed for it and comes back. */
+  async function pressOthers() {
+    if (switching) return;
+    others = await api.overlayInfo().catch(() => others);   // Steam may have been opened or closed since
+    const off = !others.off, restart = others.steam && others.steamOpen ? t('ov.restart') : '';
+    if (off || restart) {
+      const hint = [off && others.steam && t('ov.lose'), off && others.bar && t('ov.loseBar'), restart].filter(Boolean).join(' ');
+      if (!await askChoice({ title: t(off ? 'ov.ask' : 'ov.askBack'), hint, buttons: [[t(off ? 'ov.go' : 'ov.goBack'), true]], backLabel: t('ask.cancel') })) return;
+    }
+    switching = true; rerender();
+    try { others = await api.overlaySet(off); toast(t('ov.done')); } catch (e) {
+      console.warn('overlays', e);
+      toast(t(OTHERS_ERR[String(e)] || 'ov.err.other'), 7000);
+      others = await api.overlayInfo().catch(() => others);
+    }
+    switching = false; rerender();
+  }
+  const names = (o) => [o.steam && 'Steam', o.bar && 'Xbox Game Bar'].filter(Boolean).join(', ');
   const choice = (key, list, now, name) => ({ key, kind: 'action', chev: true, value: t(name + now, middleNames()),
     run: () => openMenu(el(key), list.map((x) => ({ check: x === now, label: t(name + x, middleNames()), run: () => save({ [key]: x }) })), { title: t('ing.' + key) }) });
   return {
@@ -73,6 +94,8 @@ export function ingamePage(el, rerender, frames = () => []) {
         const now = asking ? 'wait' : discord.stale ? 'stale' : discord.linked ? 'yes' : 'no';
         rows.push({ key: 'discord', kind: 'action', chev: true, value: t('ing.dc.' + now), desc: t(asking ? 'ing.dc.waitHint' : 'ing.dc.hint'), run: () => pressDiscord() });
       }
+      if (others && (others.steam || others.bar)) rows.push({ key: 'others', kind: 'toggle', on: others.off, desc: switching ? t('set.d.working') : names(others), run: () => pressOthers() });
+      if (others && others.byHand.length) rows.push({ key: 'byhand', kind: 'action', chev: true, desc: others.byHand.join(', '), run: () => askReview({ title: t('ing.byhand'), text: t('ov.steps', { list: others.byHand.join(', ') }), ready: true, buttons: [], backLabel: t('launch.close') }) });
       return rows;
     },
   };
@@ -99,7 +122,7 @@ export function ingameItem(id) {
   const v = known.id === id && !isChild() ? known.v : null;
   if (!v || !v.offered) return null;
   if (v.guarded) return { label: t('ing.game'), desc: t('ing.guarded'), run: () => toast(t('ing.guardedWhy')) };
-  const all = t(v.all ? 'ing.allYes' : 'ing.allNo'), now = v.choice == null ? null : v.choice;
-  const name = (c) => (c == null ? all : t(c ? 'ing.yes' : 'ing.no'));
-  return { label: t('ing.game'), desc: name(now), run: () => openSub([null, true, false].map((c) => ({ label: name(c), check: now === c, run: () => choose(id, c) })), t('ing.game')) };
+  const now = v.choice == null ? v.all : v.choice, name = (c) => t(c ? 'ing.yes' : 'ing.no');
+  // the same as for all games is no choice of its own: it goes on with them
+  return { label: t('ing.game'), desc: name(now), run: () => openSub([true, false].map((c) => ({ label: name(c), check: now === c, run: () => choose(id, c === v.all ? null : c) })), t('ing.game')) };
 }

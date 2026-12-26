@@ -21,8 +21,6 @@ pub enum Refused {
     /// Somebody wrote to it at the same moment. Nothing was changed.
     Busy,
     WriteFailed,
-    /// It is off already, for this game or for all.
-    Already,
 }
 
 impl Refused {
@@ -32,7 +30,6 @@ impl Refused {
             Refused::Unreadable => "unreadable",
             Refused::Busy => "busy",
             Refused::WriteFailed => "write-failed",
-            Refused::Already => "already",
         }
     }
 }
@@ -50,20 +47,28 @@ pub fn file_of(steam: &Path, account: u32) -> PathBuf {
     steam.join("userdata").join(account.to_string()).join("config").join("localconfig.vdf")
 }
 
-/// What Hex has switched off: the value that was there before, `None`: no line at all.
+/// What was there before Hex switched it off, `None`: nothing at all.
+type Before<T> = BTreeMap<String, Option<T>>;
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Page {
-    steam: BTreeMap<String, Option<String>>,
+    /// The person wants them off. Kept apart: where everything was off before, there is nothing to put back.
+    off: bool,
+    /// By the number of the account.
+    steam: Before<String>,
+    /// Game Bar of Windows, by the name of the value.
+    bar: Before<u32>,
 }
 
+/// `overlays.json`, for this computer and not for a profile: so are the settings it is about.
 pub struct Book {
     path: PathBuf,
 }
 
 impl Book {
-    pub fn new(profile: &Path) -> Book {
-        Book { path: profile.join("overlays.json") }
+    pub fn new(root: &Path) -> Book {
+        Book { path: root.join("overlays.json") }
     }
     fn page(&self) -> Page {
         persist::read_json_lenient::<Page>(&self.path).ok().and_then(|(p, _)| p).unwrap_or_default()
@@ -71,49 +76,83 @@ impl Book {
     fn save(&self, p: &Page) -> Result<(), Refused> {
         persist::write_json_atomic(&self.path, p).map_err(|_| Refused::WriteFailed)
     }
-    pub fn is_empty(&self) -> bool {
-        self.page().steam.is_empty()
+    pub fn is_off(&self) -> bool {
+        self.page().off
     }
-    /// Hex switched it off, and it still is.
-    pub fn is_ours(&self, place: &Place, appid: u32) -> bool {
-        self.page().steam.contains_key(&key(place, appid)) && settings(place, appid).is_some_and(|s| s.overlay.as_deref() == Some(OFF))
+    pub fn set_off(&self, off: bool) -> Result<(), Refused> {
+        self.save(&Page { off, ..self.page() })
     }
 
-    pub fn switch_off(&self, place: &Place, appid: u32) -> Result<(), Refused> {
+    /// Off for this account. Off already is no fault, and then there is nothing to put back.
+    pub fn steam_off(&self, place: &Place) -> Result<(), Refused> {
         let old = read(&place.file)?;
-        let now = steam::read(&old, appid).ok_or(Refused::Unreadable)?;
-        if now.all_off || now.overlay.as_deref() == Some(OFF) {
-            return Err(Refused::Already);
+        let now = steam::read(&old).ok_or(Refused::Unreadable)?;
+        if now.as_deref() == Some(OFF) {
+            return Ok(());
         }
-        let new = steam::with_overlay(&old, appid, Some(OFF)).ok_or(Refused::Unreadable)?;
+        let new = steam::with_overlay(&old, Some(OFF)).ok_or(Refused::Unreadable)?;
         write(place, &old, &new, || {
             let mut p = self.page();
-            p.steam.insert(key(place, appid), now.overlay.clone());
+            p.steam.insert(place.account.to_string(), now);
             self.save(&p)
         })
     }
 
+    /// The accounts whose overlay Hex has switched off.
+    pub fn accounts(&self) -> Vec<u32> {
+        self.page().steam.keys().filter_map(|k| k.parse().ok()).collect()
+    }
+
     /// Back to the value from before. When somebody has set it otherwise since, that stays, and Hex forgets its own.
-    pub fn undo(&self, place: &Place, appid: u32) -> Result<(), Refused> {
+    pub fn steam_back(&self, place: &Place) -> Result<(), Refused> {
         let mut p = self.page();
-        let Some(before) = p.steam.remove(&key(place, appid)) else { return Ok(()) };
-        let old = read(&place.file)?;
-        let now = steam::read(&old, appid).ok_or(Refused::Unreadable)?;
-        if now.overlay.as_deref() == Some(OFF) {
-            let new = steam::with_overlay(&old, appid, before.as_deref()).ok_or(Refused::Unreadable)?;
-            write(place, &old, &new, || Ok(()))?;
+        let Some(before) = p.steam.remove(&place.account.to_string()) else { return Ok(()) };
+        // the account was removed from this computer, and the setting with it
+        if place.file.exists() {
+            let old = read(&place.file)?;
+            if steam::read(&old).ok_or(Refused::Unreadable)?.as_deref() == Some(OFF) {
+                let new = steam::with_overlay(&old, before.as_deref()).ok_or(Refused::Unreadable)?;
+                write(place, &old, &new, || Ok(()))?;
+            }
         }
         self.save(&p)
     }
+
+    /// Switches Game Bar off: every value that is not 0. `set` writes one of them.
+    pub fn bar_off(&self, now: &[(&str, Option<u32>)], set: impl Fn(&str, Option<u32>) -> bool) -> Result<(), Refused> {
+        let on = || now.iter().filter(|(_, v)| *v != Some(0));
+        let mut p = self.page();
+        p.bar.extend(on().map(|(n, v)| (n.to_string(), *v)));
+        if on().next().is_some() {
+            self.save(&p)?;
+        }
+        on().all(|(n, _)| set(n, Some(0))).then_some(()).ok_or(Refused::WriteFailed)
+    }
+
+    /// Puts back what is still as Hex left it.
+    pub fn bar_back(&self, now: &[(&str, Option<u32>)], set: impl Fn(&str, Option<u32>) -> bool) -> Result<(), Refused> {
+        let mut p = self.page();
+        if p.bar.is_empty() {
+            return Ok(());
+        }
+        let ours = |n: &str| now.iter().any(|(m, v)| *m == n && *v == Some(0));
+        p.bar.retain(|n, before| ours(n) && !set(n, *before));
+        self.save(&p)?;
+        p.bar.is_empty().then_some(()).ok_or(Refused::WriteFailed)
+    }
 }
 
-fn key(place: &Place, appid: u32) -> String {
-    format!("{}:{appid}", place.account)
+/// Whether the overlay is on for this account; not to be known: nothing was ever written there, or Hex does not know the file.
+pub fn is_on(place: &Place) -> Option<bool> {
+    Some(steam::read(&read(&place.file).ok()?)?.as_deref() != Some(OFF))
 }
 
-/// None: Hex does not know the file, or nothing in it is about this game.
-pub fn settings(place: &Place, appid: u32) -> Option<steam::Settings> {
-    steam::read(&read(&place.file).ok()?, appid)
+/// The accounts that have settings on this computer.
+pub fn accounts(steam: &Path) -> Vec<u32> {
+    let all = std::fs::read_dir(steam.join("userdata")).into_iter().flatten().flatten();
+    let mut all: Vec<u32> = all.filter_map(|e| e.file_name().to_str()?.parse().ok()).filter(|n| *n != 0 && file_of(steam, *n).is_file()).collect();
+    all.sort_unstable();
+    all
 }
 
 fn read(path: &Path) -> Result<String, Refused> {
@@ -200,63 +239,77 @@ mod tests {
     }
     const CLOSED: &dyn Fn() -> bool = &|| false;
 
+    impl Book {
+        fn is_empty(&self) -> bool {
+            let p = self.page();
+            p.steam.is_empty() && p.bar.is_empty()
+        }
+    }
+    fn other() -> String {
+        FILE.replace("\"EnableGameOverlay\"\t\t\"1\"", "\"PushToTalkKey\"\t\t\"0\"")
+    }
+
     #[test]
-    fn off_and_back_for_a_game_with_and_without_the_line() {
-        for appid in [7, 8] {
-            let d = Desk::new(&format!("round{appid}"), FILE);
+    fn off_and_back_with_and_without_the_line() {
+        for (tag, text) in [("line", FILE.to_string()), ("none", other())] {
+            let d = Desk::new(tag, &text);
             let p = d.place(CLOSED);
-            assert!(d.book.is_empty() && !d.book.is_ours(&p, appid));
-            d.book.switch_off(&p, appid).unwrap();
-            assert_eq!(settings(&p, appid).unwrap().overlay.as_deref(), Some(OFF));
-            assert!(d.book.is_ours(&p, appid) && d.is_clean());
-            assert_eq!(std::fs::read_to_string(beside(&d.file, ".hex-bak")).unwrap(), FILE);
-            assert_eq!(d.book.switch_off(&p, appid), Err(Refused::Already), "the value from before is not lost to a second press");
-            d.book.undo(&p, appid).unwrap();
-            assert_eq!(d.text(), FILE);
+            assert!(d.book.is_empty() && is_on(&p) == Some(true));
+            assert_eq!(accounts(&d.root.join("Steam")), [5]);
+            d.book.steam_off(&p).unwrap();
+            assert!(is_on(&p) == Some(false) && d.is_clean() && d.book.accounts() == [5]);
+            assert_eq!(std::fs::read_to_string(beside(&d.file, ".hex-bak")).unwrap(), text);
+            d.book.steam_off(&p).unwrap();
+            d.book.steam_back(&p).unwrap();
+            assert_eq!(d.text(), text, "the value from before is not lost to a second press");
             assert!(d.book.is_empty());
         }
     }
 
     #[test]
-    fn the_way_back_keeps_what_steam_wrote_since() {
-        let d = Desk::new("since", FILE);
-        let p = d.place(CLOSED);
-        d.book.switch_off(&p, 7).unwrap();
-        // Steam ran: more play time, and the other game's switch moved
-        let since =
-            |t: &str| t.replace("\"Playtime\"\t\t\"90\"", "\"Playtime\"\t\t\"95\"").replace("\"OverlayAppEnable\"\t\t\"1\"", "\"OverlayAppEnable\"\t\t\"0\"");
-        std::fs::write(&d.file, since(&d.text())).unwrap();
-        d.book.undo(&p, 7).unwrap();
-        assert_eq!(d.text(), since(FILE));
+    fn what_was_off_before_stays_off() {
+        let d = Desk::new("before", &FILE.replace("\"EnableGameOverlay\"\t\t\"1\"", "\"EnableGameOverlay\"\t\t\"0\""));
+        d.book.steam_off(&d.place(CLOSED)).unwrap();
+        assert!(d.book.is_empty());
+        d.book.steam_back(&d.place(CLOSED)).unwrap();
+        assert_eq!(is_on(&d.place(CLOSED)), Some(false));
     }
 
     #[test]
-    fn what_the_person_chose_in_steam_since_stays() {
-        let d = Desk::new("person", FILE);
+    fn the_way_back_keeps_what_steam_and_the_person_wrote_since() {
+        let d = Desk::new("since", FILE);
         let p = d.place(CLOSED);
-        d.book.switch_off(&p, 7).unwrap();
-        let on = steam::with_overlay(&d.text(), 7, Some("1")).unwrap();
+        d.book.steam_off(&p).unwrap();
+        let since = |t: &str| t.replace("\"Playtime\"\t\t\"90\"", "\"Playtime\"\t\t\"95\"");
+        std::fs::write(&d.file, since(&d.text())).unwrap();
+        d.book.steam_back(&p).unwrap();
+        assert_eq!(d.text(), since(FILE));
+        let d = Desk::new("person", &other());
+        let p = d.place(CLOSED);
+        d.book.steam_off(&p).unwrap();
+        let on = steam::with_overlay(&d.text(), Some("1")).unwrap();
         std::fs::write(&d.file, &on).unwrap();
-        assert!(!d.book.is_ours(&p, 7));
-        d.book.undo(&p, 7).unwrap();
-        assert_eq!(d.text(), on);
-        assert!(d.book.is_empty());
+        d.book.steam_back(&p).unwrap();
+        assert!(d.text() == on && d.book.is_empty());
+        d.book.steam_off(&p).unwrap();
+        std::fs::remove_file(&d.file).unwrap();
+        d.book.steam_back(&p).unwrap();
+        assert!(d.book.is_empty(), "the account is gone, and nothing waits for it");
     }
 
     #[test]
     fn nothing_while_steam_is_open() {
         let d = Desk::new("open", FILE);
-        assert_eq!(d.book.switch_off(&d.place(&|| true), 7), Err(Refused::SteamOpen));
+        assert_eq!(d.book.steam_off(&d.place(&|| true)), Err(Refused::SteamOpen));
         assert!(d.book.is_empty() && d.is_clean() && d.text() == FILE);
-        d.book.switch_off(&d.place(CLOSED), 7).unwrap();
+        d.book.steam_off(&d.place(CLOSED)).unwrap();
         let off = d.text();
-        assert_eq!(d.book.undo(&d.place(&|| true), 7), Err(Refused::SteamOpen));
-        assert_eq!(d.text(), off);
-        assert!(d.book.is_ours(&d.place(CLOSED), 7), "the way back is still there");
+        assert_eq!(d.book.steam_back(&d.place(&|| true)), Err(Refused::SteamOpen));
+        assert!(d.text() == off && d.book.accounts() == [5], "the way back is still there");
         // started between the first look and the last
         let looks = Cell::new(0);
         let starts = || looks.replace(looks.get() + 1) > 0;
-        assert_eq!(d.book.undo(&d.place(&starts), 7), Err(Refused::SteamOpen));
+        assert_eq!(d.book.steam_back(&d.place(&starts)), Err(Refused::SteamOpen));
         assert!(d.text() == off && d.is_clean());
     }
 
@@ -272,30 +325,48 @@ mod tests {
             }
             false
         };
-        assert_eq!(d.book.switch_off(&d.place(&runs), 7), Err(Refused::Busy));
+        assert_eq!(d.book.steam_off(&d.place(&runs)), Err(Refused::Busy));
         assert_eq!(d.text(), newer, "Steam's file stays");
         let p = d.place(CLOSED);
-        assert!(d.is_clean() && !d.book.is_ours(&p, 7));
-        d.book.switch_off(&p, 7).unwrap();
-        d.book.undo(&p, 7).unwrap();
-        assert_eq!(d.text(), newer);
+        d.book.steam_off(&p).unwrap();
+        d.book.steam_back(&p).unwrap();
+        assert!(d.is_clean() && d.text() == newer);
     }
 
     #[test]
-    fn damaged_missing_or_off_for_all() {
+    fn a_damaged_file_stays_as_it_is() {
         for (tag, text) in [("junk", "junk"), ("empty", ""), ("cut", &FILE[..FILE.len() / 2])] {
             let d = Desk::new(tag, text);
-            assert_eq!(d.book.switch_off(&d.place(CLOSED), 7), Err(Refused::Unreadable));
+            assert_eq!((is_on(&d.place(CLOSED)), d.book.steam_off(&d.place(CLOSED))), (None, Err(Refused::Unreadable)));
             assert!(d.text() == text && d.book.is_empty() && !beside(&d.file, ".hex-bak").exists());
         }
         let d = Desk::new("later", FILE);
-        d.book.switch_off(&d.place(CLOSED), 7).unwrap();
+        d.book.steam_off(&d.place(CLOSED)).unwrap();
         std::fs::write(&d.file, "junk").unwrap();
-        assert_eq!(d.book.undo(&d.place(CLOSED), 7), Err(Refused::Unreadable));
+        assert_eq!(d.book.steam_back(&d.place(CLOSED)), Err(Refused::Unreadable));
         assert!(!d.book.is_empty(), "the value from before is kept for a better day");
-        std::fs::remove_file(&d.file).unwrap();
-        assert_eq!(d.book.switch_off(&d.place(CLOSED), 7), Err(Refused::Unreadable));
-        let d = Desk::new("all", &FILE.replace("\"EnableGameOverlay\"\t\t\"1\"", "\"EnableGameOverlay\"\t\t\"0\""));
-        assert_eq!(d.book.switch_off(&d.place(CLOSED), 7), Err(Refused::Already));
+    }
+
+    #[test]
+    fn game_bar_there_and_back() {
+        let d = Desk::new("bar", FILE);
+        let pc = RefCell::new(vec![("a", None), ("b", Some(0)), ("c", Some(1))]);
+        let set = |n: &str, v: Option<u32>| {
+            pc.borrow_mut().iter_mut().find(|x| x.0 == n).unwrap().1 = v;
+            true
+        };
+        let now = || pc.borrow().clone();
+        d.book.bar_off(&now(), set).unwrap();
+        assert!(now().iter().all(|x| x.1 == Some(0)));
+        d.book.set_off(true).unwrap();
+        d.book.bar_off(&now(), set).unwrap();
+        assert!(d.book.is_off(), "the wish stays beside the values");
+        // one was switched on again in Windows since
+        set("c", Some(2));
+        assert_eq!(d.book.bar_back(&now(), |_, _| false), Err(Refused::WriteFailed));
+        assert!(!d.book.is_empty(), "what could not be put back waits");
+        d.book.bar_back(&now(), set).unwrap();
+        assert_eq!(now(), [("a", None), ("b", Some(0)), ("c", Some(2))]);
+        assert!(d.book.is_empty());
     }
 }

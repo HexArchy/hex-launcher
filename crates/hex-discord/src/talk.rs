@@ -20,6 +20,7 @@ pub struct Person {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Call {
     pub room: String,
+    /// The others; the person themself is not among them.
     pub people: Vec<Person>,
     /// The person's own microphone and sound.
     pub mute: bool,
@@ -85,6 +86,8 @@ pub struct Talk {
     /// The room and who is in it; its number is kept to stop listening to it.
     room: Option<String>,
     call: Call,
+    /// Number of the person themself, who needs no line in the list of the others.
+    me: String,
     watched: bool,
     /// The microphone or the sound was switched off through Hex. Discord switches it on again when the connection ends.
     holds: bool,
@@ -108,7 +111,20 @@ fn person(v: &Value) -> Option<Person> {
 
 impl Talk {
     pub fn new(client: &str, key: Option<Key>, ask: bool, pkce: (String, String)) -> Talk {
-        Talk { client: client.into(), key, ask, pkce, at: At::Hello, renewed: false, nonce: 0, room: None, call: Call::default(), watched: false, holds: false }
+        Talk {
+            client: client.into(),
+            key,
+            ask,
+            pkce,
+            at: At::Hello,
+            renewed: false,
+            nonce: 0,
+            room: None,
+            call: Call::default(),
+            me: String::new(),
+            watched: false,
+            holds: false,
+        }
     }
 
     pub fn hello(&self) -> Value {
@@ -186,6 +202,7 @@ impl Talk {
             }
             ("AUTHENTICATE", _) if self.at == At::Key => {
                 self.at = At::In;
+                self.me = text(&data["user"]["id"]).into();
                 vec![
                     self.listen(true, "VOICE_CHANNEL_SELECT", json!({})),
                     self.listen(true, "VOICE_SETTINGS_UPDATE", json!({})),
@@ -262,7 +279,7 @@ impl Talk {
         let mut out = if self.room == id { Vec::new() } else { self.leave() };
         let Some(id) = id else { return out };
         let new = self.room.replace(id).is_none();
-        self.call.people = v["voice_states"].as_array().into_iter().flatten().filter_map(person).take(PEOPLE).collect();
+        self.call.people = v["voice_states"].as_array().into_iter().flatten().filter_map(person).filter(|p| p.id != self.me).take(PEOPLE).collect();
         // a call with one friend has no name of its own
         let name = text(&v["name"]).trim();
         let names = || self.call.people.iter().take(3).map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ");
@@ -283,7 +300,7 @@ impl Talk {
         let all = &mut self.call.people;
         match evt {
             "VOICE_STATE_CREATE" | "VOICE_STATE_UPDATE" => {
-                let Some(p) = person(v) else { return Vec::new() };
+                let Some(p) = person(v).filter(|p| p.id != self.me) else { return Vec::new() };
                 match all.iter().position(|o| o.id == p.id) {
                     Some(i) => all[i] = Person { speaks: all[i].speaks && !p.mute, ..p },
                     None if all.len() < PEOPLE && self.room.is_some() => all.push(p),
@@ -362,9 +379,9 @@ mod tests {
     fn inside() -> Talk {
         let mut t = talk(Some(key()), false);
         t.hear(&ready());
-        t.hear(&json!({ "cmd": "AUTHENTICATE", "data": {} }));
+        t.hear(&json!({ "cmd": "AUTHENTICATE", "data": { "user": { "id": "7" } } }));
         t.hear(&json!({ "cmd": "GET_VOICE_SETTINGS", "data": { "mute": false, "deaf": false } }));
-        let room = json!({ "id": "9", "name": "Room", "voice_states": [state("1", "Ann", false), state("2", "Bob", true)] });
+        let room = json!({ "id": "9", "name": "Room", "voice_states": [state("1", "Ann", false), state("7", "Me", false), state("2", "Bob", true)] });
         t.hear(&json!({ "cmd": "GET_SELECTED_VOICE_CHANNEL", "data": room }));
         t
     }
@@ -424,6 +441,7 @@ mod tests {
         assert!(t.call().people[0].speaks);
         assert_eq!(t.hear(&event("SPEAKING_START", json!({ "user_id": "1" }))), [], "nothing new to draw");
         t.hear(&event("VOICE_STATE_UPDATE", state("1", "Ann", true)));
+        assert_eq!(t.hear(&event("VOICE_STATE_UPDATE", state("7", "Me", true))), [], "the own microphone has a line of its own");
         assert!(t.call().people[0].mute && !t.call().people[0].speaks);
         t.hear(&event("VOICE_STATE_CREATE", state("3", "Cid", false)));
         t.hear(&event("VOICE_STATE_DELETE", state("2", "Bob", false)));

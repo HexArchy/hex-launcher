@@ -81,7 +81,8 @@ impl Window {
     /// Steam is the only client whose pages can be opened from outside, and it runs beside its own games.
     fn is_there(self, f: &Facts) -> bool {
         if self == Window::Discord {
-            f.discord
+            // during a call its card leads there
+            f.discord && f.call.is_none()
         } else {
             f.source == Source::Steam
         }
@@ -121,7 +122,7 @@ fn friends(f: &Facts, say: Say) -> Option<Card> {
         1 => (say(T::in_same_one, &[("name", &short(&all[0].name))]), if all.len() > 1 { online(all.len()) } else { String::new() }),
         n => (names(&all[..n]), say(T::in_same, &[])),
     };
-    let does = |m: &Mate| if m.same { say(T::in_same, &[]) } else { m.game.clone().unwrap_or_else(|| say(T::in_there, &[])) };
+    let does = |m: &Mate| if m.same { say(T::in_same, &[]) } else { m.game.clone().unwrap_or_default() };
     let line = |m: &&Mate| Line { name: short(&m.name), note: short(&does(m)), who: m.who, can: m.can.clone() };
     let lines = all.iter().take(ALL).map(line).collect();
     Some(Card { kind: Kind::Friends, title: say(T::in_friends, &[]), head, note, ran: false, lines })

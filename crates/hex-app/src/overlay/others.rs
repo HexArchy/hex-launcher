@@ -1,153 +1,113 @@
-//! "Switch Steam's overlay off" in the menu of a game's page. The decision, the text of Steam's file and the way back are in
-//! `hex_overlays`; this file brings what Hex knows about the game. Only on a press, only while Steam is closed (Hex does not close it for
-//! this), and only for a game where nothing would be missing: whatever is not known keeps the overlay, and then nothing is shown.
+//! "Switch other overlays off" in Settings: Steam's and the Game Bar of Windows for all games, and back to what was there before. The files
+//! and the way back are in `hex_overlays`. Steam writes its own file when it ends, so it is closed for this and started again; the page
+//! says so before. Programs that keep their switch to themselves are only named.
 
-use crate::state::AppState;
-use crate::steamswitch::{client, env, only_one, RealEnv};
-use hex_accounts::steamswitch::{self as sw, SteamEnv};
-use hex_core::{Lang, Source};
-use hex_overlays::change::{file_of, settings, Book, Place};
-use hex_overlays::rules::{both, from_page, Reasons};
+use crate::steamswitch::{client, env, only_one, steam_game_active, RealEnv};
+use hex_accounts::steamswitch::{while_closed, SteamEnv, SHUTDOWN_WAIT};
+use hex_overlays::change::{accounts, file_of, is_on, Book, Place, Refused};
 use serde::Serialize;
-use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
-/// Decided: not offered. Few games would ever have the row, Steam has to be closed first, no gain was measured, and the player may lose
-/// Steam's screenshots and pop-ups. Off: nobody sees it, and `overlay_set` only leads back.
-const OFFERED: bool = false;
-
-/// What a page of Steam's store said this long ago may still be counted on: a game can begin to sell things.
-const PAGE_AGE: i64 = 30 * 24 * 3600;
-
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
-    /// False: there is nothing about it for any game, the page need not ask again.
-    offered: bool,
-    game: Option<Row>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Row {
-    /// Hex has switched it off: the row leads back.
+    /// Asked for, and still so: nothing Hex can switch is on.
     off: bool,
+    steam: bool,
+    /// The Game Bar of Windows.
+    bar: bool,
+    /// Steam would be closed and started again.
     steam_open: bool,
+    /// Running programs whose overlay only they themselves switch off.
+    by_hand: Vec<&'static str>,
 }
 
-struct Ask {
-    env: RealEnv,
-    appid: u32,
-    account: u32,
-    dir: Option<PathBuf>,
-    book: Book,
-    pages: PathBuf,
+fn book() -> Book {
+    Book::new(&crate::sysmod::base_root())
 }
 
-fn ask(app: &AppHandle, id: &str) -> Option<Ask> {
-    // Steam holds the session: it is never closed there, so its file is never Hex's to write
-    let env = env(app).filter(|_| !client().is_our_host())?;
-    let (game, book) = {
-        let state = app.state::<AppState>();
-        let st = state.store.lock().ok()?;
-        (st.game(id).filter(|g| g.source == Source::Steam && g.is_ready())?, Book::new(&st.paths().root))
-    };
-    if !OFFERED && book.is_empty() {
-        return None;
+/// Steam, where its file is Hex's to write: a Steam that holds the session is never closed.
+fn steam(app: &AppHandle) -> Option<RealEnv> {
+    env(app).filter(|_| !client().is_our_host())
+}
+
+fn with<T>(e: &RealEnv, account: u32, run: impl FnOnce(&Place) -> T) -> T {
+    run(&Place { account, file: file_of(&e.root(), account), steam_runs: &|| e.running() })
+}
+
+fn view(app: &AppHandle) -> View {
+    if !super::ingame::is_usable() {
+        return View::default();
     }
-    let users = sw::read_users(&env.root());
-    let user = sw::active_user(&env, &users).or_else(|| users.iter().find(|u| u.most_recent))?;
-    let account = sw::account_id(&user.steam_id)?;
-    Some(Ask { appid: game.native_id().parse().ok()?, account, dir: game.install_dir, book, pages: crate::details::cache_dir(app)?, env })
+    let steam = steam(app);
+    let on: Vec<bool> = steam.iter().flat_map(|e| accounts(&e.root()).into_iter().filter_map(|a| with(e, a, is_on))).collect();
+    let bar = crate::platform::get().overlay().bar();
+    let running = crate::frames::programs();
+    View {
+        off: book().is_off() && !on.contains(&true) && bar.iter().all(|b| b.1 == Some(0)),
+        steam: !on.is_empty(),
+        bar: !bar.is_empty(),
+        steam_open: steam.is_some_and(|e| e.running()),
+        by_hand: hex_overlays::others::by_hand(running.iter().map(|p| p.name.as_str())),
+    }
 }
 
-impl Ask {
-    fn with<T>(&self, run: impl FnOnce(&Place) -> T) -> T {
-        run(&Place { account: self.account, file: file_of(&self.env.root(), self.account), steam_runs: &|| self.env.running() })
-    }
+/// Every account that has to change. One that cannot be read is no reason to leave the others.
+fn change_steam(e: &RealEnv, off: bool) -> Result<(), Refused> {
+    let book = book();
+    let all = if off { accounts(&e.root()).into_iter().filter(|a| with(e, *a, is_on) == Some(true)).collect() } else { book.accounts() };
+    all.into_iter().map(|a| with(e, a, |p| if off { book.steam_off(p) } else { book.steam_back(p) })).fold(Ok(()), Result::and)
+}
 
-    /// The cheap questions first: looking through the game's folder comes last.
-    fn may_go(&self) -> bool {
-        let Some(s) = self.with(|p| settings(p, self.appid)) else { return false };
-        if s.all_off || s.overlay.as_deref() == Some(hex_overlays::steam::OFF) {
-            return false;
+fn set(app: &AppHandle, off: bool) -> Result<View, String> {
+    if !super::ingame::is_usable() {
+        return Err("not here".into());
+    }
+    let e = steam(app);
+    // Steam is not closed for nothing
+    let waits = |e: &RealEnv| if off { accounts(&e.root()).into_iter().any(|a| with(e, a, is_on) == Some(true)) } else { !book().accounts().is_empty() };
+    if let Some(e) = e.filter(waits) {
+        if steam_game_active(app) {
+            return Err("game-running".into());
         }
-        let page = Lang::ALL.iter().find_map(|l| crate::details::read_cache(&self.pages.join(format!("{}-{}.json", self.appid, l.steam())), PAGE_AGE, false));
-        let page = page.as_ref().and_then(|b| b.get(self.appid.to_string())?.get("data")).map(from_page).unwrap_or_default();
-        // `ask` answers for copies of Steam's only
-        Reasons { steam_input: s.input, foreign: Some(false), ..page }.may_go() && self.guarded() == Some(false)
+        if e.running() {
+            crate::prompts::expect(app, hex_core::Source::Steam, None, crate::prompts::watch::Why::Restart);
+        }
+        let work = || {
+            let done = change_steam(&e, off);
+            // half of it would be nobody's wish, and the switch could not lead back from there
+            if off && done.is_err() {
+                let _ = change_steam(&e, false);
+            }
+            done
+        };
+        while_closed(&e, SHUTDOWN_WAIT, work).map_err(|x| x.code().to_string())?.map_err(|x| x.code().to_string())?;
     }
-
-    fn guarded(&self) -> Option<bool> {
-        let dir = self.dir.as_deref()?;
-        both(hex_store::mods::is_guarded(dir, &|| false), Some(crate::frames::guard_runs() || has_own_launcher(dir)))
-    }
-
-    fn row(&self) -> Option<Row> {
-        let off = self.with(|p| self.book.is_ours(p, self.appid));
-        (off || OFFERED && self.may_go()).then(|| Row { off, steam_open: self.env.running() })
-    }
-}
-
-/// The launcher of the publisher that comes before the game.
-fn has_own_launcher(dir: &Path) -> bool {
-    let known = |n: &str| hex_store::prelaunch::is_prelauncher_exe(n);
-    crate::launchopts::skip_arg(dir).is_some() || std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| known(&e.file_name().to_string_lossy()))
-}
-
-fn view(app: &AppHandle, id: &str) -> View {
-    let offered = OFFERED || app.state::<AppState>().store.lock().is_ok_and(|s| !Book::new(&s.paths().root).is_empty());
-    View { offered, game: if offered { ask(app, id).and_then(|a| a.row()) } else { None } }
+    let overlay = crate::platform::get().overlay();
+    let write = |name: &str, v: Option<u32>| overlay.set_bar(name, v).inspect_err(|e| crate::diag::note(&format!("{name}: {e}"))).is_ok();
+    let done = if off { book().bar_off(&overlay.bar(), write) } else { book().bar_back(&overlay.bar(), write) };
+    done.and_then(|()| book().set_off(off)).map_err(|x| x.code().to_string())?;
+    crate::diag::note(if off { "other overlays: off" } else { "other overlays: as before" });
+    Ok(view(app))
 }
 
 #[tauri::command]
-pub async fn overlay_info(app: AppHandle, id: String) -> Result<View, String> {
-    tauri::async_runtime::spawn_blocking(move || view(&app, &id)).await.map_err(|e| e.to_string())
+pub async fn overlay_info(app: AppHandle) -> Result<View, String> {
+    tauri::async_runtime::spawn_blocking(move || view(&app)).await.map_err(|e| e.to_string())
 }
 
-fn set(app: &AppHandle, id: &str, off: bool) -> Result<View, String> {
-    let a = ask(app, id).ok_or("gone")?;
-    if off {
-        // asked again: the page may have been open for a while
-        if !OFFERED || !a.may_go() {
-            return Err("gone".into());
-        }
-        a.with(|p| a.book.switch_off(p, a.appid)).map_err(|e| e.code().to_string())?;
-    } else {
-        a.with(|p| a.book.undo(p, a.appid)).map_err(|e| e.code().to_string())?;
-    }
-    crate::diag::note(&format!("Steam's overlay for {id}: {}", if off { "off" } else { "as before" }));
-    Ok(view(app, id))
-}
-
-/// Switches it off for this game, or puts back what was there before. Errors: `steam-open`, `gone` (not offered for this game any more)
-/// and those of `hex_overlays::change::Refused`.
+/// Switches them off, or puts back what was there before. Errors: `busy`, those of `hex_accounts::steamswitch::SwitchError` and of
+/// `hex_overlays::change::Refused`.
 #[tauri::command]
-pub async fn overlay_set(app: AppHandle, id: String, off: bool) -> Result<View, String> {
+pub async fn overlay_set(app: AppHandle, off: bool) -> Result<View, String> {
     if crate::devenv::is_set("HEX_DRY_RUN") {
         return Err("dry-run".into());
     }
     let only = only_one()?;
     tauri::async_runtime::spawn_blocking(move || {
         let _only = only;
-        set(&app, &id, off)
+        set(&app, off)
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_launcher_of_the_publisher_is_seen() {
-        let d = std::env::temp_dir().join(format!("hex-ovl-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("game.exe"), b"x").unwrap();
-        assert!(!has_own_launcher(&d));
-        std::fs::write(d.join("REDprelauncher.exe"), b"x").unwrap();
-        assert!(has_own_launcher(&d));
-        std::fs::remove_dir_all(&d).unwrap();
-    }
 }

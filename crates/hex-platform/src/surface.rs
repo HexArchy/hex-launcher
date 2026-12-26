@@ -205,6 +205,14 @@ pub trait OverlaySurface: Send + Sync {
     fn open(&self, area: Area, focus: bool) -> Result<Box<dyn Surface>>;
     /// `call`: also the key that opens the overlay. Its thread answers like that of an ordinary program from now on.
     fn keys(&self, call: bool) -> Result<Box<dyn Keys>>;
+    /// The switches of the system's own overlay for games (Game Bar), `None`: not there, which means on. Empty: there is no such overlay.
+    fn bar(&self) -> Vec<(&'static str, Option<u32>)> {
+        Vec::new()
+    }
+    /// One of them; `None` takes it away.
+    fn set_bar(&self, _name: &str, _value: Option<u32>) -> Result<()> {
+        Ok(())
+    }
 }
 
 impl OverlaySurface for crate::unsupported::Unsupported {

@@ -115,7 +115,7 @@ hex_core::lang_texts! {
     in_same_one: "{name} играет в это же", "{name} plays this too";
     in_same: "В этой же игре", "In this game";
     in_online: "В сети: {n}", "Online: {n}";
-    in_there: "В сети", "Online";
+    in_call_window: "Окно Discord", "Window of Discord";
     in_trophies: "Трофеи", "Trophies";
     in_of: "{n} из {m}", "{n} of {m}";
     in_latest: "Последний: {name}", "Latest: {name}";

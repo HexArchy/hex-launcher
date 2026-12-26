@@ -288,9 +288,8 @@ impl<'a> Beside<'a> {
             Ok(shown)
         });
         let Ok(shown) = made else { return };
-        if let Some(c) = &mut self.counter {
-            c.shown.clear();
-        }
+        // not even hidden: its drawing costs as much memory as the overlay's own. It is made again after the overlay
+        (self.counter, self.counted) = (None, None);
         if let Some(k) = &mut self.keys {
             k.steer(true);
         }
@@ -576,12 +575,12 @@ mod tests {
             r.live = Some(LIVE);
             r.pass(2000);
             r.key(Key::Call);
-            assert_eq!(r.counts(), (2, 1, 2, 2));
+            assert_eq!(r.counts(), (2, 0, 1, 1), "its window is gone, not only empty");
             r.pass(3000);
             assert_eq!(r.counts().0, 2);
             r.key(Key::Call);
             r.pass(1200);
-            assert_eq!(r.counts(), (3, 1, 1, 1), "closed by the same key, and the numbers are back");
+            assert_eq!(r.counts(), (3, 0, 1, 1), "closed by the same key, and the numbers are back");
         });
     }
 
