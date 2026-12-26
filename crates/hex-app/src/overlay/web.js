@@ -15,7 +15,7 @@
   const bar = make('form', 'pointer-events:auto;margin:0 auto 14px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;gap:6px;align-items:center;padding:8px;'
     + 'border-radius:30px;background:#1d1e22;box-shadow:0 6px 28px rgba(0,0,0,.5);transition:transform .16s,opacity .16s');
   const button = (label, run, name) => {
-    const b = make('button', font + 'flex:none;height:44px;min-width:44px;padding:0 15px;border:0;border-radius:22px;background:#33353b;cursor:pointer;white-space:nowrap', { type: 'button', textContent: label });
+    const b = make('button', font + 'display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;height:44px;min-width:44px;padding:0 15px;border:0;border-radius:22px;background:#33353b;cursor:pointer;white-space:nowrap', { type: 'button', textContent: label });
     if (name) b.setAttribute('aria-label', name);
     b.addEventListener('click', run);
     return b;
@@ -23,20 +23,35 @@
   const field = make('input', font + 'flex:1 1 220px;min-width:110px;height:44px;box-sizing:border-box;padding:0 16px;border:0;border-radius:22px;background:#0f1013;outline:0', { type: 'text', placeholder: words.ask, spellcheck: false, enterKeyHint: 'go' });
   field.setAttribute('aria-label', words.ask);
   const back = () => { if (canBack()) history.back(); else leave(); };
-  const first = button('‹', back, words.back), game = button(words.game, leave);
+  const first = button('', back, words.back), game = button(words.game, leave);
   bar.append(first, field, ...places.map(([name, url]) => button(name, () => go(url))), game);
   root.append(ring, bar);
   /** What is scrolled to stops above the bar and the keyboard. */
   const room = () => { document.documentElement.style.scrollPaddingBottom = (padded ? 90 : 0) + board.offsetHeight + 'px'; };
   /** With a pad in the hand the bar stays and names its buttons. */
   let padded = false, sony = false;
-  const sign = (text) => make('span', 'display:inline-block;box-sizing:border-box;min-width:26px;height:26px;line-height:22px;margin-right:8px;border:2px solid #b9bbc0;border-radius:13px;text-align:center;font-size:14px', { textContent: text });
+  // drawn, not typed: a sign of a font stands lower or higher in its ring on every system
+  const DRAWN = { menu: 'M8 9h10M8 13h10M8 17h10', cross: 'M9 9l8 8M17 9l-8 8', circle: 'M13 8a5 5 0 1 0 0 10a5 5 0 1 0 0-10z', square: 'M8.5 8.5h9v9h-9z', triangle: 'M13 7.5l5.2 9H7.8z',
+    back: 'M15.5 7l-6 6 6 6', erase: 'M9 7h12v12H9l-5-6zM12.5 10.5l5 5M17.5 10.5l-5 5', send: 'M20 7v7H6M10 10l-4 4 4 4', space: 'M5 12v4h16v-4' };
+  const NS = 'http://www.w3.org/2000/svg';
+  const part = (tag, set) => { const e = document.createElementNS(NS, tag); for (const k in set) e.setAttribute(k, set[k]); return e; };
+  const picture = (...parts) => { const e = part('svg', { viewBox: '0 0 26 26', width: 26, height: 26, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }); e.style.cssText = 'display:inline-block;flex:none;vertical-align:middle;pointer-events:none'; e.append(...parts); return e; };
+  const drawn = (name) => picture(part('path', { d: DRAWN[name] }));
+  first.append(drawn('back'));
+  /** A button of the pad: its letter or its sign in a ring. */
+  const sign = (name) => {
+    const ring = part('circle', { cx: 13, cy: 13, r: 12, stroke: '#b9bbc0' });
+    if (DRAWN[name]) return picture(ring, part('path', { d: DRAWN[name], transform: 'translate(13 13) scale(.86) translate(-13 -13)' }));
+    const letter = part('text', { x: 13, y: 18, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: 'currentColor', stroke: 'none' });
+    letter.textContent = name;
+    return picture(ring, letter);
+  };
   function names(id) {
     if (padded) return;
     padded = true;
     sony = /054c|sony|dualsense|dualshock|playstation/i.test(id);
-    first.prepend(sign(sony ? (swap ? '✕' : '○') : swap ? 'A' : 'B'));
-    game.prepend(sign('☰'));
+    first.prepend(sign(sony ? (swap ? 'cross' : 'circle') : swap ? 'A' : 'B'));
+    game.prepend(sign('menu'));
     // the last line of a page can be read above the bar
     if (document.body) document.body.style.paddingBottom = '90px';
     room();
@@ -157,10 +172,11 @@
     const row = (list) => { const r = make('div', 'display:flex;gap:6px;justify-content:center;margin:3px 0'); r.append(...list); return r; };
     const key = (label, run) => { const k = button(label, run); k.style.borderRadius = '12px'; return k; };
     const turn = [...new Set([ROWS[lang] ? lang : 'en', 'en', 'sym'])], next = turn[(turn.indexOf(set) + 1) % turn.length];
+    const drawnKey = (name, label, run) => { const k = key('', run); k.append(drawn(name)); k.setAttribute('aria-label', label); return k; };
     const by = (k, text) => { k.prepend(sign(text)); return k; };
-    const other = key(next === 'sym' ? '123' : next.slice(0, 2).toUpperCase(), () => { set = next; draw(true); }), space = key('␣', () => write(' '));
+    const other = key(next === 'sym' ? '123' : next.slice(0, 2).toUpperCase(), () => { set = next; draw(true); }), space = drawnKey('space', ' ', () => write(' '));
     space.style.minWidth = '220px';
-    board.replaceChildren(...ROWS[set].map((s) => row([...s].map((c) => key(c, () => write(c))))), row([other, by(space, sony ? '△' : 'Y'), by(key('⌫', () => write('')), sony ? '□' : 'X'), by(key('⏎', enter), '☰')]));
+    board.replaceChildren(...ROWS[set].map((s) => row([...s].map((c) => key(c, () => write(c))))), row([other, by(space, sony ? 'triangle' : 'Y'), by(drawnKey('erase', 'Backspace', () => write('')), sony ? 'square' : 'X'), by(drawnKey('send', 'Enter', enter), 'menu')]));
     at = chosen ? other : board.firstChild.children[4];
     mark();
   }
