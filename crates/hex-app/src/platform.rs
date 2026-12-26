@@ -111,10 +111,9 @@ pub fn platform_capabilities() -> PlatformInfo {
 mod tests {
     use super::*;
 
-    /// Only the owner switches it on (`READY` in `overlay/ingame.rs`); then this test goes.
     #[test]
-    fn the_overlay_is_not_offered() {
-        assert!(!info_for(get()).features.ingame && !crate::overlay::ingame::is_usable());
+    fn hex_lies_over_games_where_the_system_lets_it() {
+        assert_eq!(info_for(get()).features.ingame, matches!(get().os(), Os::Windows | Os::Macos));
     }
 
     #[test]

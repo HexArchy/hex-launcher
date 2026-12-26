@@ -516,6 +516,7 @@ const FIX = [
   [/^PCs\b/g, 'Computers'], [/\bPCs\b/g, 'computers'], [/\bPC\b(?! version)/g, 'computer'],
 ];
 const KEYS = [
+  [/(?:Ctrl|Strg) ?\+ ?[^\s+]+ ?\+ ?H(?![A-Za-z])/g, '⌃⇧H'],   // Hex over a game: ⇧⌘H belongs to macOS
   [/\bF11\b/g, '⌃⌘F'], [/\bF2\b/g, '⌥⌘F'], [/\bF10\b/g, '⇧⌘M'], [/\bCtrl ?\+ ?/g, '⌘'],
 ];
 const run = (dict, list) => { for (const k of Object.keys(dict)) for (const [re, to] of list) dict[k] = dict[k].replace(re, to); };
@@ -1532,23 +1533,35 @@ export const ingame = (() => {
 // What stands over the game itself is in src/texts.rs.
 const ru = {
   'set.cat.ingame': 'Hex поверх игры',
-  'ing.on': 'Открывать Hex поверх игр', 'ing.onHint': 'Открывается только по кнопке. Не открывается, если у игры есть или может быть защита от читов, и в эксклюзивном полноэкранном режиме: выберите в игре окно без рамки',
-  'ing.pageHint': 'Друзья, трофеи, громкость и кадры в секунду',
+  'ing.on': 'Открывать Hex поверх игр', 'ing.onHint': 'Открывается только по кнопке. Не открывается, если у игры есть или может быть защита от читов, и в эксклюзивном полноэкранном режиме: выберите в игре окно без рамки. Игра слышит геймпад и дальше, поэтому сначала поставьте её на паузу',
+  'ing.pageHint': 'Друзья, разговор в Discord, трофеи, громкость и кадры в секунду',
   'ing.call': 'Чем открывать', 'ing.callHint': 'Держать полсекунды. Или Ctrl+Shift+H на клавиатуре', 'ing.callMiddle': 'Ту же кнопку могут ждать Steam и Game Bar. Или Ctrl+Shift+H на клавиатуре',
   'ing.call.both': '{a} и {b} вместе', 'ing.call.middle': 'Кнопка в середине геймпада',
   'ing.counter': 'Показывать кадры в секунду', 'ing.counterHint': 'Одна строка в углу экрана, обновляется раз в секунду. Может стоить игре нескольких кадров',
   'ing.corner': 'Угол для счётчика кадров', 'ing.corner.topLeft': 'Сверху слева', 'ing.corner.topRight': 'Сверху справа', 'ing.corner.bottomLeft': 'Снизу слева', 'ing.corner.bottomRight': 'Снизу справа',
+  'ing.dc': 'Разговор в Discord', 'ing.dc.hint': 'Кто в разговоре, кто говорит, микрофон и выход прямо поверх игры', 'ing.dc.waitHint': 'Нажмите ещё раз, чтобы отменить',
+  'ing.dc.yes': 'Подключён', 'ing.dc.no': 'Не подключён', 'ing.dc.stale': 'Подключите ещё раз', 'ing.dc.wait': 'Ответьте в Discord',
+  'ing.dc.how': 'Подключить Discord', 'ing.dc.steps': 'Discord показывает разговор только вашему собственному приложению. Это бесплатно и делается один раз.\n\n1. Откройте страницу Discord и создайте приложение с любым именем.\n2. В разделе OAuth2 включите Public Client и добавьте адрес http://127.0.0.1 в Redirects. Сохраните.\n3. На первой странице приложения скопируйте Application ID и введите его здесь.\n\nПотом Discord спросит разрешение в своём окне. Hex видит разговор и микрофон, но не сообщения и не серверы. Ключ хранится только на этом компьютере.',
+  'ing.dc.number': 'Ввести номер', 'ing.dc.page': 'Открыть страницу Discord', 'ing.dc.numberAsk': 'Application ID', 'ing.dc.numberHint': 'Номер из 17–20 цифр. Он не секретный',
+  'ing.dc.done': 'Discord подключён', 'ing.dc.off': 'Отключить', 'ing.dc.offAsk': 'Отключить Discord?', 'ing.dc.offHint': 'Карточка разговора пропадёт. Окно Discord рядом с игрой останется',
+  'ing.dc.e.number': 'Это не номер приложения: в нём 17–20 цифр', 'ing.dc.e.closed': 'Discord не запущен. Откройте его и попробуйте ещё раз', 'ing.dc.e.declined': 'Discord не получил разрешения', 'ing.dc.e.application': 'Discord не принял приложение. Проверьте номер, Public Client и адрес http://127.0.0.1', 'ing.dc.e.network': 'Discord не отвечает. Проверьте интернет', 'ing.dc.e.other': 'Не получилось подключить Discord',
   'ing.game': 'Hex поверх этой игры', 'ing.allYes': 'Как для всех игр: да', 'ing.allNo': 'Как для всех игр: нет', 'ing.yes': 'Да', 'ing.no': 'Нет',
   'ing.guarded': 'Недоступно: есть или может быть защита от читов', 'ing.guardedWhy': 'Как такая защита отнесётся к окну поверх игры, неизвестно, поэтому Hex здесь не открывается',
 };
 const en = {
   'set.cat.ingame': 'Hex over games',
-  'ing.on': 'Open Hex over games', 'ing.onHint': 'It opens only at your press. It stays closed where there is or may be anti-cheat, and over exclusive full screen: choose a borderless window in the game',
-  'ing.pageHint': 'Friends, trophies, volume and frames per second',
+  'ing.on': 'Open Hex over games', 'ing.onHint': 'It opens only at your press. It stays closed where there is or may be anti-cheat, and over exclusive full screen: choose a borderless window in the game. The game still hears the controller, so pause it first',
+  'ing.pageHint': 'Friends, Discord call, trophies, volume and frames per second',
   'ing.call': 'How to open it', 'ing.callHint': 'Hold for half a second. Or Ctrl+Shift+H on the keyboard', 'ing.callMiddle': 'Steam and Game Bar may want the same button. Or Ctrl+Shift+H on the keyboard',
   'ing.call.both': '{a} and {b} together', 'ing.call.middle': 'The button in the middle of the controller',
   'ing.counter': 'Show frames per second', 'ing.counterHint': 'One line in a corner, renewed once a second. It may cost the game a few frames',
   'ing.corner': 'Corner for the frame counter', 'ing.corner.topLeft': 'Top left', 'ing.corner.topRight': 'Top right', 'ing.corner.bottomLeft': 'Bottom left', 'ing.corner.bottomRight': 'Bottom right',
+  'ing.dc': 'Discord call', 'ing.dc.hint': 'Who is in the call, who speaks, the microphone and the way out, right over the game', 'ing.dc.waitHint': 'Press again to cancel',
+  'ing.dc.yes': 'Connected', 'ing.dc.no': 'Not connected', 'ing.dc.stale': 'Connect again', 'ing.dc.wait': 'Answer in Discord',
+  'ing.dc.how': 'Connect Discord', 'ing.dc.steps': 'Discord shows the call only to an application of your own. It is free and done once.\n\n1. Open the page of Discord and make an application with any name.\n2. Under OAuth2 switch on Public Client and add the address http://127.0.0.1 to Redirects. Save.\n3. Copy the Application ID from the first page of the application and enter it here.\n\nThen Discord asks for your permission in its own window. Hex sees the call and the microphone, but neither messages nor servers. The key stays on this computer.',
+  'ing.dc.number': 'Enter the number', 'ing.dc.page': 'Open the page of Discord', 'ing.dc.numberAsk': 'Application ID', 'ing.dc.numberHint': 'A number of 17 to 20 digits. It is no secret',
+  'ing.dc.done': 'Discord is connected', 'ing.dc.off': 'Disconnect', 'ing.dc.offAsk': 'Disconnect Discord?', 'ing.dc.offHint': 'The card of the call goes. The window of Discord beside the game stays',
+  'ing.dc.e.number': 'This is no application number: it has 17 to 20 digits', 'ing.dc.e.closed': 'Discord is not running. Open it and try again', 'ing.dc.e.declined': 'Discord got no permission', 'ing.dc.e.application': 'Discord did not accept the application. Check the number, Public Client and the address http://127.0.0.1', 'ing.dc.e.network': 'Discord does not answer. Check the internet', 'ing.dc.e.other': 'Discord could not be connected',
   'ing.game': 'Hex over this game', 'ing.allYes': 'As for all games: yes', 'ing.allNo': 'As for all games: no', 'ing.yes': 'Yes', 'ing.no': 'No',
   'ing.guarded': 'Not available: there is or may be anti-cheat', 'ing.guardedWhy': 'Nobody can say how anti-cheat takes a window over the game, so Hex does not open here',
 };

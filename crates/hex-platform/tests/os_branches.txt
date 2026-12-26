@@ -21,6 +21,7 @@ hex-app/src/webprofile.rs 6 how each web engine keeps and drops a session, tied 
 hex-app/src/webview_block.rs 3 WebView2 exists on Windows only
 hex-app/src/webview_policy.rs 4 WebView2 exists on Windows only
 hex-app/src/webview_rt.rs 9 WebView2 exists on Windows only
+hex-discord/src/link.rs 7 Discord listens on a pipe on Windows and on a socket elsewhere
 hex-downloads/src/legendary.rs 1 tests only: a shell script stands in for the tool
 hex-downloads/src/relocate.rs 7 symbolic links inside a game folder, kept in a move
 hex-downloads/src/steam.rs 1 which build of a game Steam offers to this system

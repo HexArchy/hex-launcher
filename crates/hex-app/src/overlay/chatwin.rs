@@ -1,5 +1,5 @@
-//! "Write" over a running game: the launcher's own chat window beside the game, and back to the game when it is closed. Hex draws no chat
-//! and never sees a message; it opens the launcher's own link and moves the launcher's own window.
+//! A window of another program beside a running game, a launcher's chat or Discord, and back to the game when it is closed. Hex draws no
+//! chat and never sees a message; it opens the program's own link and moves the program's own window.
 //!
 //! Which window it is, is told by the program ([`who::roles`]) and by what has changed since the press: the one that came to the front, or
 //! a new one, or one that was minimised. A window of the game is never moved. What the window measured before is kept in memory only: ends
@@ -43,8 +43,15 @@ struct Chat {
     read: bool,
 }
 
+/// The program whose window it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whose {
+    Store(Source),
+    Discord,
+}
+
 struct Follow {
-    source: Source,
+    source: Whose,
     game: u64,
     /// Windows of the store that could be seen before the press.
     known: HashSet<u64>,
@@ -54,7 +61,7 @@ struct Follow {
 }
 
 impl Follow {
-    fn new(w: &dyn ClientWindows, source: Source, game: u64, now: Instant) -> Follow {
+    fn new(w: &dyn ClientWindows, source: Whose, game: u64, now: Instant) -> Follow {
         Follow { source, game, known: seen(w, source).into_iter().map(|c| c.id).collect(), until: now + COMES, chat: None, was: None }
     }
 
@@ -98,21 +105,28 @@ impl Follow {
     }
 }
 
-/// The store's own windows that can be seen. An installer it has started is none, and a game never is.
-fn seen(w: &dyn ClientWindows, source: Source) -> Vec<hex_platform::clientwin::ClientWindow> {
-    let pids: Vec<u32> = who::roles(source, &w.procs()).into_iter().filter(|(_, r)| *r == Role::Client).map(|(p, _)| p).collect();
+/// The program's own windows that can be seen. An installer it has started is none, and a game never is.
+fn seen(w: &dyn ClientWindows, source: Whose) -> Vec<hex_platform::clientwin::ClientWindow> {
+    let all = w.procs();
+    let pids: Vec<u32> = match source {
+        Whose::Store(s) => who::roles(s, &all).into_iter().filter(|(_, r)| *r == Role::Client).map(|(p, _)| p).collect(),
+        Whose::Discord => all.iter().filter(|p| who::is_discord(p)).map(|p| p.info.pid).collect(),
+    };
     let mut all = w.windows(&pids);
     all.retain(|c| !c.minimised);
     all
 }
 
-/// Opens this link of the store's client, and its window beside the game.
-pub fn open(app: &AppHandle, id: &str, source: Source, link: String) -> Result<(), String> {
+/// Opens this link of the program, and its window beside the game. The link is one of Hex's own, never one that came from outside.
+pub fn open(app: &AppHandle, id: &str, source: Whose, link: String) -> Result<(), String> {
     let st = app.state::<AppState>();
     let w = crate::platform::get().client_windows();
     let game = crate::gamereturn::window_of(&st.launch, id).filter(|_| crate::stage::window_ops_allowed());
     let follow = game.map(|g| Follow::new(w, source, g, Instant::now()));
-    st.launch.run_untracked(&LaunchCmd::uri(link)).map_err(|e| e.to_string())?;
+    match source {
+        Whose::Store(_) => st.launch.run_untracked(&LaunchCmd::uri(link)).map_err(|e| e.to_string())?,
+        Whose::Discord => crate::platform::get().launcher().open_uri(&link).map_err(|e| e.to_string())?,
+    }
     let Some(mut f) = follow else { return Ok(()) };
     let mine = PRESS.fetch_add(1, Ordering::SeqCst) + 1;
     let (app, id) = (app.clone(), id.to_string());
@@ -161,6 +175,7 @@ mod tests {
     use hex_platform::ProcInfo;
 
     const GAME: u64 = 1;
+    const STEAM: Whose = Whose::Store(Source::Steam);
     fn win(id: u64, pid: u32) -> ClientWindow {
         ClientWindow { id, pid, width: 800, height: 600, cover: 0.3, minimised: false }
     }
@@ -188,7 +203,7 @@ mod tests {
     #[test]
     fn a_new_chat_stands_beside_the_game_until_it_is_closed() {
         let (d, t) = (desk(), Instant::now());
-        let mut f = Follow::new(&d, Source::Steam, GAME, t);
+        let mut f = Follow::new(&d, STEAM, GAME, t);
         assert_eq!(f.step(&d, t), Next::Look(SEARCH), "Steam's window that was there before is not the chat");
         d.state().windows.insert(0, win(3, 20));
         assert_eq!(f.step(&d, t), Next::Look(STAYS));
@@ -201,9 +216,21 @@ mod tests {
     }
 
     #[test]
+    fn discord_comes_beside_the_game_as_well() {
+        let (d, t) = (desk(), Instant::now());
+        let image = "C:/Users/x/AppData/Local/Discord/app-1.0.9/Discord.exe";
+        let discord = ClientProc { info: ProcInfo { pid: 30, name: "Discord.exe".into(), image: Some(image.into()) }, parent: 0 };
+        d.state().procs.push(discord);
+        let mut f = Follow::new(&d, Whose::Discord, GAME, t);
+        d.state().windows.push(win(5, 30));
+        assert_eq!(f.step(&d, t), Next::Look(STAYS));
+        assert_eq!(moved(&d), (vec![5], vec![5]), "and Steam's window stays where it is");
+    }
+
+    #[test]
     fn a_chat_that_was_open_comes_to_the_front() {
         let (d, t) = (desk(), Instant::now());
-        let mut f = Follow::new(&d, Source::Steam, GAME, t);
+        let mut f = Follow::new(&d, STEAM, GAME, t);
         front(&d, 2, 20);
         assert_eq!(f.step(&d, t), Next::Look(STAYS));
         assert_eq!(moved(&d), (vec![2], vec![]), "it is in front already");
@@ -214,7 +241,7 @@ mod tests {
     #[test]
     fn somebody_who_went_on_to_another_program_is_left_there() {
         let (d, t) = (desk(), Instant::now());
-        let mut f = Follow::new(&d, Source::Steam, GAME, t);
+        let mut f = Follow::new(&d, STEAM, GAME, t);
         front(&d, 2, 20);
         f.step(&d, t);
         front(&d, 9, 90);
@@ -226,14 +253,14 @@ mod tests {
     #[test]
     fn a_refused_chat_is_no_chat_that_was_read_and_nothing_is_waited_for_too_long() {
         let (d, t) = (desk(), Instant::now());
-        let mut f = Follow::new(&d, Source::Steam, GAME, t);
+        let mut f = Follow::new(&d, STEAM, GAME, t);
         d.state().refuse = true;
         d.state().windows.push(win(3, 20));
         assert_eq!(f.step(&d, t), Next::Look(STAYS));
         assert_eq!(f.step(&d, t), Next::Look(STAYS), "the game is still in front: it blinks and waits for a click");
         d.state().windows.retain(|w| w.id != 3);
         assert_eq!(f.step(&d, t), Next::Over);
-        let mut f = Follow::new(&d, Source::Steam, GAME, t);
+        let mut f = Follow::new(&d, STEAM, GAME, t);
         assert_eq!(f.step(&d, t + COMES), Next::Over, "Steam has shown nothing");
     }
 

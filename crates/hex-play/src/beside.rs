@@ -96,6 +96,8 @@ pub struct Beside<'a> {
     due: Option<Instant>,
     /// Said already that it is about to open.
     near: bool,
+    /// Not said yet that it has gone.
+    closed: bool,
     /// The game, and Hex itself: with the keyboard the open overlay is in front.
     of: Vec<u32>,
     keys: Option<Box<dyn Keys>>,
@@ -122,6 +124,7 @@ impl<'a> Beside<'a> {
             paged: None,
             due: None,
             near: false,
+            closed: false,
             of: Vec::new(),
             keys: None,
             session: None,
@@ -139,11 +142,14 @@ impl<'a> Beside<'a> {
     pub fn tell(&mut self, t: Tell) {
         match t {
             Tell::Page(p) => {
-                if let Some(o) = &mut self.open {
-                    o.menu.renew(p.clone());
-                    o.of = None;
+                self.page = p;
+                self.paged = Some(Instant::now());
+                self.renew();
+            }
+            Tell::Call(c) => {
+                if self.page.call(c) {
+                    self.renew();
                 }
-                (self.page, self.paged) = (p, Some(Instant::now()));
             }
             Tell::Answer(a) => self.answer(a),
             Tell::Setup(s) => {
@@ -165,6 +171,13 @@ impl<'a> Beside<'a> {
                     s.wake_by(k.bell());
                 }
             }
+        }
+    }
+
+    fn renew(&mut self) {
+        if let Some(o) = &mut self.open {
+            o.menu.renew(self.page.clone());
+            o.of = None;
         }
     }
 
@@ -252,6 +265,9 @@ impl<'a> Beside<'a> {
         }
         self.paint(live);
         self.count(now, live);
+        if std::mem::take(&mut self.closed) {
+            say(Said::Closed);
+        }
     }
 
     fn show(&mut self, live: Option<Live>, pad: Option<&PadFrame>, say: &mut dyn FnMut(Said)) {
@@ -284,6 +300,7 @@ impl<'a> Beside<'a> {
 
     fn close(&mut self) {
         if self.open.take().is_some() {
+            self.closed = true;
             if let Some(k) = &mut self.keys {
                 k.steer(false);
             }
@@ -619,7 +636,7 @@ mod tests {
     fn a_step_hands_over_only_the_sheets_it_changes() {
         let words = Words { choose: "choose".into(), quit: "quit".into(), ..Words::default() };
         room(Setup { words, ..on() }, |r| {
-            r.b.tell(Tell::Page(Page { cards: vec![crate::menu::tests::friends(4)], buttons: vec![Button::Home, Button::Quit], sound: None }));
+            r.b.tell(Tell::Page(Page { cards: vec![crate::menu::tests::friends(4)], buttons: vec![Button::Home, Button::Quit], ..Page::default() }));
             r.key(Key::Call);
             r.desk.desk().put.clear();
             r.key(Key::Down);

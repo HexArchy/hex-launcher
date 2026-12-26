@@ -20,7 +20,7 @@ pub fn setup() -> Setup {
         back: s("Назад"),
         choose: s("Выбрать"),
         home: s("Открыть Hex"),
-        chat: s("Чат Steam"),
+        beside: s("Рядом с игрой"),
         pictures: s("Скриншоты игры"),
         sound: s("Громкость"),
         quit: s("Закрыть игру"),
@@ -33,6 +33,8 @@ pub fn setup() -> Setup {
         join: s("Присоединиться"),
         invite: s("Пригласить"),
         write: s("Написать"),
+        switch: s("Переключить"),
+        leave: s("Отключиться"),
         of: s("{n} из {m}"),
         wait: s("Минуту…"),
         silent: s("Ответа нет. Попробуйте ещё раз"),
@@ -66,9 +68,32 @@ pub fn page() -> Page {
         l.who = i as u64 + 1;
         l.can = [Can::Join, Can::Invite, Can::Write][usize::from(i > 0)..].to_vec();
     }
+    let mut call = card(
+        Kind::Call,
+        "Discord",
+        "Вечерняя команда",
+        "Говорит Вера",
+        &[
+            ("Микрофон", "Включён"),
+            ("Звук собеседников", "Включён"),
+            ("Отключиться от разговора", ""),
+            ("Вера", "Говорит"),
+            ("Игорь", "Микрофон выключен"),
+            ("Олег", ""),
+            ("Роман", ""),
+        ],
+    );
+    for (i, c) in [Can::Mic, Can::Ear, Can::Leave].into_iter().enumerate() {
+        (call.lines[i].who, call.lines[i].can) = (i as u64 + 1, vec![c]);
+    }
+    let mut beside = card(Kind::Beside, "Рядом с игрой", "", "", &[("Discord", ""), ("Чат Steam", ""), ("Руководства Steam", ""), ("Обсуждения Steam", "")]);
+    for (i, l) in beside.lines.iter_mut().enumerate() {
+        (l.who, l.can) = (i as u64 + 1, vec![Can::Open]);
+    }
     Page {
         cards: vec![
             friends,
+            call,
             card(
                 Kind::Trophies,
                 "Трофеи",
@@ -78,7 +103,8 @@ pub fn page() -> Page {
             ),
             card(Kind::Today, "Сегодня", "1 ч 20 мин", "За неделю 6 ч", &[]),
         ],
-        buttons: vec![Button::Home, Button::Chat, Button::Pictures, Button::Sound, Button::Quit],
+        buttons: vec![Button::Home, Button::Beside, Button::Pictures, Button::Sound, Button::Quit],
+        beside: Some(beside),
         sound: Some(Sound { percent: 65, muted: false }),
     }
 }
@@ -113,11 +139,33 @@ pub fn cpu() -> Duration {
     Duration::from_nanos((n(t[2]) + n(t[3])) * 100)
 }
 
-#[cfg(not(windows))]
+/// In MB: what this program has for itself.
+#[cfg(target_os = "macos")]
+pub fn memory() -> usize {
+    // SAFETY: a struct of the kind that is asked for, about this process.
+    unsafe {
+        let mut m: libc::rusage_info_v0 = std::mem::zeroed();
+        libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V0, (&raw mut m).cast());
+        m.ri_phys_footprint as usize >> 20
+    }
+}
+#[cfg(target_os = "macos")]
+pub fn cpu() -> Duration {
+    // SAFETY: a struct to write to, about this process.
+    let u = unsafe {
+        let mut u: libc::rusage = std::mem::zeroed();
+        libc::getrusage(libc::RUSAGE_SELF, &mut u);
+        u
+    };
+    let n = |t: libc::timeval| Duration::from_secs(t.tv_sec as u64) + Duration::from_micros(t.tv_usec as u64);
+    n(u.ru_utime) + n(u.ru_stime)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn memory() -> usize {
     0
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn cpu() -> Duration {
     Duration::ZERO
 }

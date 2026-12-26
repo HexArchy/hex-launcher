@@ -74,7 +74,7 @@ What `support()` answers (Windows: `Full` for all of them):
 | `tray` | Partial; Unsupported in Game Mode | Full |
 | `streamingHost`, `userFolders`, `cloudFolders` | Full | Full |
 | `vendorSetups` | Unsupported (`NotOnThisOs`): Hex opens the page of the distribution's or Flathub's program | Full: disk images, `codesign` and `spctl`; both images were checked on a Mac, neither was opened in Finder ([launchers.md](launchers.md#macos)) |
-| `overlay` | Unsupported (`NotImplemented`): gamescope has a place for it (`GAMESCOPE_EXTERNAL_OVERLAY`), Wayland `layer-shell`; not built | Unsupported (`NotImplemented`): a panel above full screen; not built |
+| `overlay` | Unsupported (`NotImplemented`): gamescope has a place for it (`GAMESCOPE_EXTERNAL_OVERLAY`), Wayland `layer-shell`; not built | Full: a panel above full screen (`surface_macos.rs`) |
 | `frames` | Unsupported (`NotImplemented`): MangoHud would have to be loaded into the game | Unsupported (`NotOnThisOs`): Metal tells nobody but the game's own picture |
 | `bluetoothPage` | Full with the settings of GNOME, Plasma, COSMIC or Budgie, or with `blueman-manager` or `blueberry`, else `MissingDependency`; Unsupported in Game Mode | Full: System Settings |
 | `streamClient` | Full: PATH, Flatpak, Snap; `Moonlight.conf` | Full: `/Applications`; the preferences file |

@@ -89,6 +89,7 @@ export const WORDS = {
 
   // screens of the menu
   'set.cat.ingame': 'оверлей overlay поверх игры внутри игры ingame',
+  'ing.dc': 'discord дискорд войс голосовой чат voice chat микрофон microphone mute',
   'ing.on': 'оверлей overlay поверх игры внутри игры ingame', 'ing.call': 'оверлей overlay кнопка сочетание клавиш hotkey shortcut button', 'ing.corner': 'счетчик фпс fps положение position counter',
   'ing.counter': 'фпс fps кадры счетчик counter frames',
   'wp.title': 'посоветуй совет выбрать случайная рандом скучно random suggest pick recommend bored',

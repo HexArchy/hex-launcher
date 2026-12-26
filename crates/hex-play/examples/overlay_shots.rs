@@ -3,6 +3,9 @@
 //! `overlay_shots cost <width> <height>` instead goes through the life of the helper on a screen of that size: closed, opened, a few
 //! steps, closed. No window here either, the pictures lie in memory as they would for the screen. It says how much memory that takes, how
 //! long opening and a step take, and how often it woke up while it was closed. A size a process: what the first one has loaded stays.
+//!
+//! `overlay_shots lines` prints what Hex would tell the helper, for a look at the real one over a program with a window:
+//! `(echo <process>; overlay_shots lines; sleep 60) | hex-launcher --frames`, then Ctrl+Shift+H while that program is in front.
 
 #[path = "sample/mod.rs"]
 mod sample;
@@ -71,13 +74,13 @@ fn write(path: PathBuf, p: &Picture) -> Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn cost(_: Area) -> Result<()> {
     Err("nothing is drawn on this system".into())
 }
 
 /// The real loop of the helper needs its own process; here its parts run in the same order, with the real keys and pads of this session.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn cost(screen: Area) -> Result<()> {
     use hex_platform::padread::PadReader;
     use hex_platform::surface::{Key, Keys, OverlaySurface, Seen, Surface};
@@ -188,6 +191,13 @@ fn main() -> Result<()> {
         let n = |i: usize| words.get(i).and_then(|w| w.parse().ok()).ok_or("a width and a height, please");
         return cost(Area { left: 0, top: 0, width: n(1)?, height: n(2)? });
     }
+    if words.first().is_some_and(|w| w == "lines") {
+        let setup = Setup { stats: false, ..sample::setup() };
+        for t in [hex_play::wire::Tell::Setup(Box::new(setup)), hex_play::wire::Tell::Page(sample::page())] {
+            println!("{}", serde_json::to_string(&t)?);
+        }
+        return Ok(());
+    }
     let mut args = words.into_iter().map(PathBuf::from);
     let folder = args.next().ok_or("a folder, please")?;
     let game = args.next().map(|p| read(&p)).transpose()?;
@@ -251,6 +261,9 @@ fn main() -> Result<()> {
         ("real-7-child", Menu::new(sample::child()), xbox, None, full),
         ("real-12-friends", keyed(&[Yes, Down]), xbox, None, full),
         ("real-13-friend", keyed(&[Yes, Yes]), xbox, None, full),
+        ("real-15-call", keyed(&[Right]), xbox, None, full),
+        ("real-16-call-lines", keyed(&[Right, Yes]), xbox, None, full),
+        ("real-17-beside", keyed(&[Down, Right, Yes]), xbox, None, full),
         ("real-14-invited", answered(&[Yes, Yes, Down, Yes], invited), xbox, None, full),
         ("real-8-deck", keyed(&[]), xbox, None, (1280, 800)),
         ("real-9-wide", keyed(&[]), xbox, None, (3440, 1440)),

@@ -65,6 +65,10 @@ pub trait PadSession: Send {
 
 pub trait PadReader: Send + Sync {
     fn support(&self) -> Support;
+    /// Whether the button in the middle can be told at all. A system may keep it for itself.
+    fn tells_middle(&self) -> bool {
+        true
+    }
     fn open(&self) -> Result<Box<dyn PadSession>>;
 }
 

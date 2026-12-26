@@ -85,6 +85,8 @@ test('on a Mac no text says "this PC"', async () => {
     mac.fixKeys(dict, own.macFix);
     for (const [k, v] of Object.entries(dict)) assert.ok(!wrong.test(v), `${id} ${k}: ${v}`);
     assert.ok(Object.keys(src.mac.en).every((k) => own.mac[k]), id);
+    // what crates/hex-platform/src/surface_macos.rs listens for (CALL)
+    for (const k of ['ing.callHint', 'ing.callMiddle']) assert.match(dict[k], /⌃⇧H/, `${id} ${k}`);
   }
 });
 

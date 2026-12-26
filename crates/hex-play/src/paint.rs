@@ -40,10 +40,10 @@ const MIC: &str = r##"<rect x="9" y="3" width="6" height="11" rx="3" fill="curre
 const TROPHY: &str = r##"<path d="M7 3.5h10V9a5 5 0 0 1-10 0V3.5Z" fill="currentColor"/><path d="M7 5.6H4v1.6a3.8 3.8 0 0 0 3.4 3.8M17 5.6h3v1.6a3.8 3.8 0 0 1-3.4 3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="10.9" y="13.6" width="2.2" height="3.6" fill="currentColor"/><rect x="7.8" y="17" width="8.4" height="3.4" rx="1.2" fill="currentColor"/>"##;
 const CLOCK: &str = r##"<circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.4V12l3.2 2.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>"##;
 const HOME: &str = r##"<path d="M4 11.4 12 4.6l8 6.8V20h-5.4v-5.2H9.4V20H4Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>"##;
-const CHAT: &str = r##"<path d="M4 5.4h16a1.6 1.6 0 0 1 1.6 1.6v8.4a1.6 1.6 0 0 1-1.6 1.6h-8.4L7 21v-4H4a1.6 1.6 0 0 1-1.6-1.6V7A1.6 1.6 0 0 1 4 5.4Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>"##;
 const PICTURE: &str = r##"<rect x="3" y="4.6" width="18" height="14.8" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.4" cy="9.8" r="1.7" fill="currentColor"/><path d="m4 17.6 5-4.4 3.2 2.6 4-4.2 4.6 4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>"##;
 const SPEAKER: &str = r##"<rect x="6" y="3" width="12" height="18" rx="2.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="14.5" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="7.4" r="1.3" fill="currentColor"/>"##;
 const EXIT: &str = r##"<path d="M13.5 4H6.2A1.7 1.7 0 0 0 4.5 5.7v12.6A1.7 1.7 0 0 0 6.2 20h7.3M10 12h10m0 0-3.6-3.6M20 12l-3.6 3.6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>"##;
+const BESIDE: &str = r##"<rect x="2.8" y="5" width="12.4" height="14" rx="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M18.4 5.4a2.2 2.2 0 0 1 2.2 2.2v8.8a2.2 2.2 0 0 1-2.2 2.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"##;
 const CROSS: &str = r##"<path d="M7.5 7.5l9 9M16.5 7.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>"##;
 const CIRCLE: &str = r##"<circle cx="12" cy="12" r="5.1" fill="none" stroke="currentColor" stroke-width="1.8"/>"##;
 
@@ -130,6 +130,7 @@ fn picture(k: Kind) -> &'static str {
         Kind::Call => MIC,
         Kind::Trophies => TROPHY,
         Kind::Today => CLOCK,
+        Kind::Beside => BESIDE,
     }
 }
 
@@ -231,7 +232,7 @@ fn buttons(d: &mut Draw, l: &Look, (middle, top): (f32, f32), gap: f32) {
         d.plate(r, size / 2.0, ROUND);
         let svg = match b {
             Button::Home => HOME,
-            Button::Chat => CHAT,
+            Button::Beside => BESIDE,
             Button::Pictures => PICTURE,
             Button::Sound => SPEAKER,
             Button::Quit => EXIT,
@@ -249,6 +250,9 @@ fn wish(c: Can, w: &Words) -> &str {
         Can::Join => &w.join,
         Can::Invite => &w.invite,
         Can::Write => &w.write,
+        Can::Open => &w.open,
+        Can::Mic | Can::Ear => &w.switch,
+        Can::Leave => &w.leave,
     }
 }
 
@@ -279,7 +283,7 @@ fn inner(d: &mut Draw, l: &Look, what: Inner, at: Rect) {
     };
     match what {
         Inner::Lines { card, at } => {
-            let Some(c) = l.menu.cards().get(card) else { return };
+            let Some(c) = l.menu.card(card) else { return };
             let (seen, walks) = (seen(c.lines.len(), at), l.menu.walks(card));
             let mut r = plate(d, 76.0 * u + line * seen.len() as f32);
             d.title(r, picture(c.kind), &c.title);
@@ -357,7 +361,7 @@ fn hints(d: &mut Draw, l: &Look, middle: f32, low: f32) {
     let yes = match (l.menu.inner(), l.menu.spot()) {
         (Some(Inner::Sound), _) if l.menu.sound().is_some_and(|s| s.muted) => &words.unmute,
         (Some(Inner::Sound), _) => &words.mute,
-        (Some(Inner::Lines { card, at }), _) => match l.menu.cards().get(card).and_then(|c| c.lines.get(at)).map(|l| &l.can[..]) {
+        (Some(Inner::Lines { card, at }), _) => match l.menu.card(card).and_then(|c| c.lines.get(at)).map(|l| &l.can[..]) {
             Some([one]) => wish(*one, words),
             _ => &words.choose,
         },
@@ -367,7 +371,7 @@ fn hints(d: &mut Draw, l: &Look, middle: f32, low: f32) {
         // the round buttons have no words of their own, so the one that is chosen says here what it does
         (None, Spot::Button(i)) => match l.menu.buttons().get(i) {
             Some(Button::Home) => &words.home,
-            Some(Button::Chat) => &words.chat,
+            Some(Button::Beside) => &words.beside,
             Some(Button::Pictures) => &words.pictures,
             Some(Button::Sound) => &words.sound,
             Some(Button::Quit) | None => &words.quit,

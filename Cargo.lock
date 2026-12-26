@@ -1799,7 +1799,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hex-accounts"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -1820,7 +1820,7 @@ dependencies = [
 
 [[package]]
 name = "hex-addon-cli"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "hex-addons",
  "hex-platform",
@@ -1829,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "hex-addons"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "native-tls",
@@ -1845,7 +1845,7 @@ dependencies = [
 
 [[package]]
 name = "hex-app"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -1855,6 +1855,7 @@ dependencies = [
  "hex-accounts",
  "hex-addons",
  "hex-core",
+ "hex-discord",
  "hex-downloads",
  "hex-frames",
  "hex-mcp",
@@ -1889,7 +1890,7 @@ dependencies = [
 
 [[package]]
 name = "hex-core"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1897,8 +1898,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "hex-discord"
+version = "0.6.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.2.17",
+ "hex-core",
+ "hex-sources",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "ureq",
+]
+
+[[package]]
 name = "hex-downloads"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -1913,7 +1929,7 @@ dependencies = [
 
 [[package]]
 name = "hex-e2e"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "png",
@@ -1925,7 +1941,7 @@ dependencies = [
 
 [[package]]
 name = "hex-frames"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1933,7 +1949,7 @@ dependencies = [
 
 [[package]]
 name = "hex-mcp"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "getrandom 0.3.4",
  "hmac 0.12.1",
@@ -1947,7 +1963,7 @@ dependencies = [
 
 [[package]]
 name = "hex-mcp-dev"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "rmcp",
@@ -1960,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "hex-overlays"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "hex-platform",
  "hex-store",
@@ -1970,7 +1986,7 @@ dependencies = [
 
 [[package]]
 name = "hex-perf"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "serde_json",
  "tungstenite",
@@ -1978,7 +1994,7 @@ dependencies = [
 
 [[package]]
 name = "hex-phone"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305 0.10.1",
@@ -1994,7 +2010,7 @@ dependencies = [
 
 [[package]]
 name = "hex-platform"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305 0.10.1",
@@ -2007,8 +2023,10 @@ dependencies = [
  "objc2-app-kit",
  "objc2-core-foundation",
  "objc2-core-graphics",
+ "objc2-core-text",
  "objc2-foundation",
  "objc2-game-controller",
+ "objc2-quartz-core",
  "plist",
  "serde",
  "serde_json",
@@ -2025,11 +2043,12 @@ dependencies = [
 
 [[package]]
 name = "hex-play"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "hex-frames",
  "hex-platform",
  "hex-store",
+ "libc",
  "png",
  "serde",
  "serde_json",
@@ -2038,7 +2057,7 @@ dependencies = [
 
 [[package]]
 name = "hex-setup"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "png",
  "sha2 0.10.9",
@@ -2050,7 +2069,7 @@ dependencies = [
 
 [[package]]
 name = "hex-shop"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "hex-core",
  "hex-sources",
@@ -2063,7 +2082,7 @@ dependencies = [
 
 [[package]]
 name = "hex-sources"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "hex-core",
@@ -2077,7 +2096,7 @@ dependencies = [
 
 [[package]]
 name = "hex-store"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "hex-core",
  "hex-platform",
@@ -3165,6 +3184,7 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
  "objc2-quartz-core",
 ]
@@ -3316,6 +3336,7 @@ dependencies = [
  "bitflags",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
 ]
 

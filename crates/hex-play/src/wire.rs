@@ -12,6 +12,8 @@ pub enum Tell {
     Setup(Box<Setup>),
     /// What the open overlay shows from now on.
     Page(Page),
+    /// The call alone: who speaks changes far more often than the rest of the page. None: there is no call.
+    Call(Option<Card>),
     /// To [`Said::Join`] and [`Said::Invite`].
     Answer(Answer),
 }
@@ -116,7 +118,8 @@ pub struct Words {
     pub back: String,
     pub choose: String,
     pub home: String,
-    pub chat: String,
+    /// Windows of Discord and of the launcher that come beside the game.
+    pub beside: String,
     pub pictures: String,
     pub sound: String,
     pub quit: String,
@@ -131,6 +134,9 @@ pub struct Words {
     pub join: String,
     pub invite: String,
     pub write: String,
+    /// The microphone or the sound of a call, the other way round.
+    pub switch: String,
+    pub leave: String,
     /// Which one of how many: `{n}` and `{m}`.
     pub of: String,
     pub wait: String,
@@ -149,13 +155,26 @@ impl Words {
     }
 }
 
-/// What can be done with a friend.
+/// What can be done with a line: a friend, the call, or a window beside the game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Can {
     Join,
     Invite,
     Write,
+    /// The microphone of the call.
+    Mic,
+    /// What the others say.
+    Ear,
+    Leave,
+    Open,
+}
+
+impl Can {
+    /// It is done where the person stands: the line itself says what became of it.
+    pub fn is_switch(self) -> bool {
+        matches!(self, Can::Mic | Can::Ear | Can::Leave)
+    }
 }
 
 /// One line behind a card.
@@ -164,7 +183,7 @@ pub enum Can {
 pub struct Line {
     pub name: String,
     pub note: String,
-    /// A friend's number of the day: Hex knows whom it means.
+    /// A friend's number of the day, or that of a window or a switch: Hex knows what it means.
     pub who: u64,
     pub can: Vec<Can>,
 }
@@ -176,6 +195,8 @@ pub enum Kind {
     Call,
     Trophies,
     Today,
+    /// Behind the button of the same name, never in the row of cards.
+    Beside,
 }
 
 /// What has nothing to say is not sent, so it is not there.
@@ -199,7 +220,7 @@ pub struct Card {
 #[serde(rename_all = "camelCase")]
 pub enum Button {
     Home,
-    Chat,
+    Beside,
     Pictures,
     Sound,
     Quit,
@@ -217,8 +238,30 @@ pub struct Page {
     /// The first four are shown.
     pub cards: Vec<Card>,
     pub buttons: Vec<Button>,
+    /// What the button "beside" shows. Without it there is no such button.
+    pub beside: Option<Card>,
     /// Without it the sound button does nothing, so it is not sent either.
     pub sound: Option<Sound>,
+}
+
+impl Page {
+    /// Another card for the call, after the friends. False: nothing is different.
+    pub fn call(&mut self, c: Option<Card>) -> bool {
+        let at = self.cards.iter().position(|o| o.kind == Kind::Call);
+        if at.map(|i| &self.cards[i]) == c.as_ref() {
+            return false;
+        }
+        match (at, c) {
+            (Some(i), Some(c)) => self.cards[i] = c,
+            (Some(i), None) => _ = self.cards.remove(i),
+            (None, Some(c)) => {
+                let i = usize::from(self.cards.first().is_some_and(|f| f.kind == Kind::Friends));
+                self.cards.insert(i, c);
+            }
+            (None, None) => {}
+        }
+        true
+    }
 }
 
 /// From the helper, while the game runs. Its last line is the summary and has no `say`.
@@ -228,10 +271,11 @@ pub enum Said {
     /// It is about to open: a fresh page is welcome, and right away.
     Soon,
     Opened,
+    /// It has gone: nobody looks any more.
+    Closed,
     /// Called over a game that has the screen for itself: nothing could be seen there, so nothing was opened.
     Covered,
     Home,
-    Chat,
     Pictures,
     /// Asked for and confirmed.
     Quit,
@@ -250,4 +294,29 @@ pub enum Said {
     Write {
         who: u64,
     },
+    Open {
+        who: u64,
+    },
+    /// The microphone of the call, what the others say, and the end of it.
+    Mic,
+    Ear,
+    Leave,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_call_comes_changes_and_goes() {
+        let card = |kind, head: &str| Card { kind, title: String::new(), head: head.into(), note: String::new(), ran: false, lines: vec![] };
+        let heads = |p: &Page| p.cards.iter().map(|c| c.head.clone()).collect::<Vec<_>>();
+        let mut p = Page { cards: vec![card(Kind::Friends, "f"), card(Kind::Today, "t")], ..Page::default() };
+        assert!(!p.call(None) && p.call(Some(card(Kind::Call, "a"))));
+        assert_eq!(heads(&p), ["f", "a", "t"]);
+        assert!(!p.call(Some(card(Kind::Call, "a"))) && p.call(Some(card(Kind::Call, "b"))));
+        assert!(heads(&p) == ["f", "b", "t"] && p.call(None) && p.cards.len() == 2);
+        let mut p = Page { cards: vec![card(Kind::Today, "t")], ..Page::default() };
+        assert!(p.call(Some(card(Kind::Call, "a"))) && heads(&p) == ["a", "t"]);
+    }
 }

@@ -99,6 +99,8 @@ mod steam_macos;
 pub mod stores;
 pub mod streaming;
 pub mod surface;
+#[cfg(target_os = "macos")]
+mod surface_macos;
 pub mod tool;
 pub mod unsupported;
 pub mod vdf;

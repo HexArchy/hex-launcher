@@ -3,11 +3,13 @@
 //!
 //! Off from the start. The choices are kept for this PC (`<data>/ingame.json`), not for a profile: a grown-up sets them for a child too.
 
-use super::cards::{page, Facts, Mate, Won};
+use super::cards::{page, Facts, Mate, Window, Won};
+use super::chatwin::Whose;
 use crate::state::AppState;
 use crate::texts::{say, T};
 use hex_accounts::friends::{self as fr, Person};
 use hex_core::Source;
+use hex_discord::talk::Wish;
 use hex_play::wire::{Answer, Call, Can, Confirm, Corner, Page, Said, Setup, Sound, Words};
 use hex_store::persist;
 use serde::{Deserialize, Serialize};
@@ -18,9 +20,6 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// The trial over real games (`crates/hex-play/examples/overlay_trial.rs`) is not answered yet. Until then no row shows it and nothing starts it.
-/// What has to hold before is in `docs/ARCHITECTURE.md`, "Hex over a running game".
-const READY: bool = false;
 /// Whether the open overlay asks for the keyboard: the trial's second question. Off, the game still hears every key Hex does not take. On
 /// only when real games bear it: they do not minimise or go silent, and have the keyboard again when Hex closes. No setting for it.
 const FOCUS: bool = false;
@@ -88,7 +87,7 @@ fn book() -> &'static Book {
 
 /// Whether Hex says anything about it here.
 pub fn is_usable() -> bool {
-    READY && crate::platform::get().overlay().support().is_usable()
+    crate::platform::get().overlay().support().is_usable()
 }
 
 // ---- beside a game
@@ -148,7 +147,7 @@ fn words(say: &dyn Fn(T) -> String) -> Words {
         back: say(T::in_back),
         choose: say(T::in_choose),
         home: say(T::tray_open),
-        chat: say(T::in_chat),
+        beside: say(T::in_beside),
         pictures: say(T::in_pictures),
         sound: say(T::in_sound),
         quit: say(T::in_quit),
@@ -161,6 +160,8 @@ fn words(say: &dyn Fn(T) -> String) -> Words {
         join: say(T::in_join),
         invite: say(T::in_invite),
         write: say(T::in_write),
+        switch: say(T::in_switch),
+        leave: say(T::in_leave),
         of: say(T::in_of),
         wait: say(T::in_wait),
         silent: say(T::in_silent),
@@ -189,6 +190,8 @@ fn facts(app: &AppHandle, id: &str, since: i64) -> Option<Facts> {
             total: t.total,
             last: t.items.iter().filter(|i| i.unlocked).take(hex_play::menu::LINES).map(|i| (i.name.clone(), i.at)).collect(),
         }),
+        call: super::discord::card(app),
+        discord: !child && hex_discord::is_there(),
         pictures: crate::media::has_any(app, id),
         sound,
         quits: !state.launch.is_outside(id),
@@ -335,10 +338,38 @@ fn invitation(title: &str, source: Source, steam: Option<&str>, link: Option<&st
     }
 }
 
+/// Which program shows it, and the link that opens it there.
+fn window(w: Window, id: &str) -> Option<(Whose, String)> {
+    let page = |name: &str| {
+        let n = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok())?;
+        Some((Whose::Store(Source::Steam), format!("steam://openurl/https://steamcommunity.com/app/{n}/{name}/")))
+    };
+    match w {
+        Window::Discord => Some((Whose::Discord, "discord://".into())),
+        Window::Chat => Some((Whose::Store(Source::Steam), "steam://open/friends".into())),
+        Window::Guides => page("guides"),
+        Window::Talks => page("discussions"),
+    }
+}
+
 fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
     let may = |cmd: &str| crate::family::may(cmd, &serde_json::json!({ "id": id }));
     match said {
-        Said::Soon | Said::Opened | Said::Join { .. } | Said::Invite { .. } => {}
+        Said::Join { .. } | Said::Invite { .. } => {}
+        Said::Soon => super::discord::begin(app),
+        Said::Opened => {
+            super::discord::begin(app);
+            super::discord::watch(true);
+        }
+        Said::Closed => super::discord::watch(false),
+        Said::Mic | Said::Ear | Said::Leave => {
+            may("friends_open")?;
+            super::discord::wish(match said {
+                Said::Mic => Wish::Mic,
+                Said::Ear => Wish::Ear,
+                _ => Wish::Leave,
+            });
+        }
         Said::Covered => crate::diag::note(&format!("the overlay was called over {id}, which has the screen for itself: nothing was shown")),
         Said::Home => crate::sysmod::show_main(app),
         Said::Pictures => {
@@ -346,9 +377,10 @@ fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
             crate::sysmod::show_main(app);
             app.emit(EVENT_PICTURES, id).map_err(|e| e.to_string())?;
         }
-        Said::Chat => {
+        Said::Open { who } => {
             may("friends_open")?;
-            super::chatwin::open(app, id, Source::Steam, "steam://open/friends".into())?;
+            let (whose, link) = window(Window::of(who).ok_or("no such window")?, id).ok_or("not for this game")?;
+            super::chatwin::open(app, id, whose, link)?;
         }
         Said::Write { who } => {
             let p = person(app, who)?;
@@ -356,7 +388,7 @@ fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
             crate::family::may("friends_open", &serde_json::json!({ "platform": a.platform, "id": a.id, "action": "chat" }))?;
             let source = Source::parse(&a.platform).ok_or("unknown platform")?;
             let link = fr::link_for(&a.platform, &a.id, &a.name, "chat").ok_or("no such link")?;
-            super::chatwin::open(app, id, source, link)?;
+            super::chatwin::open(app, id, Whose::Store(source), link)?;
         }
         Said::Volume { percent } => {
             may("couch_volume")?;
@@ -384,6 +416,8 @@ pub struct View {
     offered: bool,
     on: bool,
     call: Call,
+    /// The button in the middle can be told here; macOS keeps it.
+    middle: bool,
     /// `None`: frames are not read here, so there is nothing to count.
     counter: Option<bool>,
     corner: Corner,
@@ -391,7 +425,14 @@ pub struct View {
 
 fn view(app: &AppHandle) -> View {
     let p = book().lock().clone();
-    View { offered: is_usable(), on: p.on, call: p.call, counter: crate::frames::is_reading(app).then_some(p.counter), corner: p.corner }
+    View {
+        offered: is_usable(),
+        on: p.on,
+        call: p.call,
+        middle: crate::platform::get().pads().tells_middle(),
+        counter: crate::frames::is_reading(app).then_some(p.counter),
+        corner: p.corner,
+    }
 }
 
 #[tauri::command(async)]
@@ -445,7 +486,8 @@ fn game_view(state: &AppState, id: &str) -> Result<GameView, String> {
     if !is_usable() {
         return Ok(GameView { offered: false, guarded: false, choice: None, all: false });
     }
-    let guarded = are_guarded(&copies(state, id)?);
+    let root = hex_store::steamart::steam_root_from(&state.sources);
+    let guarded = are_guarded(&copies(state, id)?, &|g| may_have_vac(root.as_deref(), g));
     let p = book().lock();
     // where it is off anyway there is nothing to explain
     Ok(GameView { offered: !guarded || p.for_game(id), guarded, choice: p.games.get(id).copied(), all: p.on })
@@ -453,10 +495,25 @@ fn game_view(state: &AppState, id: &str) -> Result<GameView, String> {
 
 /// A copy that is only owned has no files to look at, and says nothing about the one that is played. One that is here without a known
 /// folder may be protected.
-fn are_guarded(copies: &[hex_core::Game]) -> bool {
+fn are_guarded(copies: &[hex_core::Game], vac: &dyn Fn(&hex_core::Game) -> bool) -> bool {
     let here = |g: &&hex_core::Game| g.source == Source::Riot || g.installed || g.install_dir.is_some();
-    let guarded = |g: &hex_core::Game| g.source == Source::Riot || g.install_dir.as_deref().is_none_or(may_be_guarded);
+    let guarded = |g: &hex_core::Game| g.source == Source::Riot || g.install_dir.as_deref().is_none_or(may_be_guarded) || vac(g);
     copies.iter().any(|g| here(&g)) && copies.iter().filter(here).all(guarded)
+}
+
+/// Steam says of a game that Valve's own protection guards it, or does not know the game: then it may.
+pub fn may_have_vac(root: Option<&Path>, g: &hex_core::Game) -> bool {
+    static SEEN: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
+    let Some(app) = g.id.strip_prefix("steam:").filter(|_| g.source == Source::Steam) else { return false };
+    // a number too long for an app is a game somebody has added to Steam by hand
+    let Ok(app) = app.parse::<u32>() else { return false };
+    let lock = || SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(known) = lock().as_ref().and_then(|m| m.get(&g.id).copied()) {
+        return known;
+    }
+    let Some(vac) = root.and_then(|r| hex_platform::steam::has_vac(r, app)) else { return true };
+    lock().get_or_insert_default().insert(g.id.clone(), vac);
+    vac
 }
 
 /// The same look as before a game is watched (`crate::frames`), kept for a while: the menu asks at every visit of a page.
@@ -604,12 +661,25 @@ mod tests {
             hex_core::Game::merge(s, &hex_core::UserState::default())
         };
         let (here, owned, free) = (copy(Source::Steam, Some(&dir)), copy(Source::Epic, None), copy(Source::Gog, Some(&dir.join("other"))));
+        let none = |_: &hex_core::Game| false;
+        let are_guarded = |c: &[hex_core::Game]| super::are_guarded(c, &none);
         assert!(are_guarded(&[here.clone(), owned.clone()]), "the copy that is only owned is not the one that is played");
         assert!(!are_guarded(&[here, free]) && !are_guarded(&[owned]) && !are_guarded(&[]));
         assert!(are_guarded(&[copy(Source::Riot, None)]));
         let mut nowhere = copy(Source::Custom, None);
         nowhere.installed = true;
         assert!(are_guarded(&[nowhere]), "it is here, and nobody knows where");
+        let steam = copy(Source::Steam, Some(&dir.join("other")));
+        assert!(super::are_guarded(std::slice::from_ref(&steam), &|g| g.source == Source::Steam), "Valve's leaves no file");
+        assert!(may_have_vac(None, &steam) && !may_have_vac(None, &copy(Source::Gog, None)), "a game Steam's list does not know may have it");
+    }
+
+    #[test]
+    fn a_window_is_opened_by_its_own_program() {
+        let link = |w, id| window(w, id).map(|(_, l)| l);
+        assert_eq!(link(Window::Guides, "steam:7").as_deref(), Some("steam://openurl/https://steamcommunity.com/app/7/guides/"));
+        assert_eq!((link(Window::Talks, "epic:x"), link(Window::Guides, "steam:../x")), (None, None));
+        assert_eq!(window(Window::Discord, "epic:x"), Some((Whose::Discord, "discord://".into())));
     }
 
     #[test]

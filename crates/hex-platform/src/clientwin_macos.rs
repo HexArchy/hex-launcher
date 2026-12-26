@@ -179,6 +179,12 @@ pub fn game_windows(pids: &[u32]) -> Vec<GameWindow> {
     game_windows_in(&real_rows(pids, on_a_space), pids, &displays())
 }
 
+/// Where the largest window of this process on the screen is, in points: x, y, width, height.
+pub(crate) fn game_frame(pid: u32) -> Option<[f64; 4]> {
+    let size = |r: &Row| r.rect[2] * r.rect[3];
+    rows(true).into_iter().filter(|r| r.pid == pid && r.layer >= 0 && r.alpha > 0.0).max_by(|a, b| size(a).total_cmp(&size(b))).map(|r| r.rect)
+}
+
 /// One window, while its program has it.
 pub fn game_window(id: u64) -> Option<GameWindow> {
     let mut one = rows(false);

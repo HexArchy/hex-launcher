@@ -112,6 +112,7 @@ export const ROWS = {
     call: ['ing.call', () => !!ingameView()?.on],
     counter: ['ing.counter', () => !!ingameView()?.on && ingameView().counter != null],
     corner: ['ing.corner', () => !!ingameView()?.on && !!ingameView().counter],
+    discord: ['ing.dc', () => !!ingameView()?.on],
   },
   gamepad: {
     try: ['ctl.try'],

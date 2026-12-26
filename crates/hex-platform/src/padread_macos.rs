@@ -89,6 +89,9 @@ impl PadReader for GcPads {
     fn support(&self) -> Support {
         Support::Full
     }
+    fn tells_middle(&self) -> bool {
+        false
+    }
     fn open(&self) -> Result<Box<dyn PadSession>> {
         background(true);
         Ok(Box::new(Session))

@@ -83,6 +83,15 @@ fn is_client(s: Source, p: &ClientProc) -> bool {
     !dirs.iter().any(|d| d == "steamapps") && dirs.iter().any(|d| folders.iter().any(|f| d == f || f.ends_with('_') && d.starts_with(f)))
 }
 
+/// Discord itself, not a program that only has its name.
+pub fn is_discord(p: &ClientProc) -> bool {
+    const NAMES: [&str; 8] =
+        ["discord.exe", "discordptb.exe", "discordcanary.exe", "discord", "discord ptb", "discord canary", "discordcanary", "discord helper (renderer)"];
+    let Some(image) = p.info.image.as_deref() else { return false };
+    let dirs = parts(image);
+    NAMES.contains(&p.info.name.to_lowercase().as_str()) && dirs[..dirs.len().saturating_sub(1)].iter().any(|d| d.starts_with("discord"))
+}
+
 /// The store whose client this program is. A Steam or Epic game may come through the client of its publisher, so the store of the game says
 /// nothing here.
 pub fn client_of(p: &ClientProc) -> Option<Source> {

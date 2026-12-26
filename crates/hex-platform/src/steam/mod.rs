@@ -176,9 +176,27 @@ pub fn app_info(root: &Path, appid: u32) -> Option<crate::vdf::Vdf> {
     app_info_files(root).into_iter().find_map(|p| crate::vdf::appinfo_entry(&std::fs::read(p).ok()?, appid))
 }
 
+/// Whether Valve's protection against cheating guards servers of this app: no file in the folder of the game tells. None: Steam's list
+/// does not know the app.
+pub fn has_vac(root: &Path, appid: u32) -> Option<bool> {
+    app_info(root, appid).map(|i| is_vac(&i))
+}
+
+fn is_vac(info: &crate::vdf::Vdf) -> bool {
+    info.path(&["common", "category", "category_8"]).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn valves_protection_is_a_category() {
+        let app =
+            |c: &str| crate::vdf::parse_text(&format!("\"appinfo\" {{ \"common\" {{ \"category\" {{ \"category_2\" \"1\" \"{c}\" \"1\" }} }} }}")).unwrap();
+        let is = |c: &str| is_vac(app(c).get("appinfo").unwrap());
+        assert!(is("category_8") && !is("category_18"));
+    }
 
     #[test]
     fn a_game_keeps_steam_up_for_now_and_a_session_for_good() {

@@ -17,6 +17,10 @@ use std::time::Duration;
 pub fn rehearsal(screen: Area) -> impl OverlaySurface {
     crate::windows::surface::Rehearsal(screen)
 }
+#[cfg(target_os = "macos")]
+pub fn rehearsal(screen: Area) -> impl OverlaySurface {
+    crate::surface_macos::Rehearsal(screen)
+}
 
 /// Whole pixels of the desktop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

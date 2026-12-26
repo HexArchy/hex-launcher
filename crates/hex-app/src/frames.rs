@@ -104,6 +104,8 @@ enum Word {
     Over,
     /// Look now and not at the next turn: a setting is another one, the profile was locked, or the overlay is about to open.
     Look,
+    /// The call of Discord is another one: only its card is told.
+    Call,
 }
 
 /// The game that is measured.
@@ -121,12 +123,19 @@ fn look_now(id: &str) -> bool {
     run().as_ref().is_some_and(|(of, tx)| of == id && tx.send(Word::Look).is_ok())
 }
 
+/// Discord has said something. Beside no game nobody has to know.
+pub fn call_changed(_: &AppHandle) {
+    if let Some((_, tx)) = run().as_ref() {
+        let _ = tx.send(Word::Call);
+    }
+}
+
 /// Whether it ended meanwhile, and if so whether the summary is wanted.
 fn ended(stop: &Receiver<Word>) -> Option<bool> {
     loop {
         match stop.try_recv() {
             Ok(Word::Over) => return Some(true),
-            Ok(Word::Look) => {}
+            Ok(Word::Look | Word::Call) => {}
             Err(TryRecvError::Disconnected) => return Some(false),
             Err(TryRecvError::Empty) => return None,
         }
@@ -248,11 +257,23 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<Wo
     if over() {
         return end.get()?.then(|| Summary::unknown(Why::Short, 0));
     }
-    let ask = |list: &[ProcInfo]| if_free(ask(), found.filter(|_| !may_be_beside_one(list)));
+    let vac = crate::overlay::ingame::may_have_vac(crate::accounts::steam_root(app).as_deref(), &game);
+    let ask = |list: &[ProcInfo]| if_free(ask(), found.filter(|_| !vac && !may_be_beside_one(list)));
     let mut setup = ask(&list);
     if !given && !setup.open {
         crate::diag::note(&format!("no overlay over {id}: a protection against cheating cannot be ruled out"));
         return Some(Summary::unknown(Why::NoRight, 0));
+    }
+    // Discord is told with the game that it is over, however this ends
+    struct Rest;
+    impl Drop for Rest {
+        fn drop(&mut self) {
+            crate::overlay::discord::rest();
+        }
+    }
+    let _rest = Rest;
+    if setup.open {
+        crate::overlay::discord::begin(app);
     }
     let _alone = HELPER.lock().unwrap_or_else(|e| e.into_inner());
     let mut helper = match Helper::start(app, id, since) {
@@ -289,8 +310,17 @@ fn beside(app: &AppHandle, id: &str, stats: bool, since: i64, stop: &Receiver<Wo
             helper.tell(&pids);
             told = pids;
         }
-        match stop.recv_timeout(if from.elapsed() < STARTING { LOOK } else { LOOK_LATER }) {
-            Ok(Word::Look) | Err(RecvTimeoutError::Timeout) => {}
+        let next = std::time::Instant::now() + if from.elapsed() < STARTING { LOOK } else { LOOK_LATER };
+        let word = loop {
+            // who speaks changes many times a second, and is no reason to look at every program of the PC
+            match stop.recv_timeout(next.saturating_duration_since(std::time::Instant::now())) {
+                Ok(Word::Call) if setup.open => helper.say(&Tell::Call(crate::overlay::discord::card(app))),
+                Ok(Word::Call) => {}
+                w => break w,
+            }
+        };
+        match word {
+            Ok(Word::Look | Word::Call) | Err(RecvTimeoutError::Timeout) => {}
             Ok(Word::Over) => {
                 let s = helper.finish();
                 return Some(if given { s } else { Summary::unknown(Why::NoRight, 0) });

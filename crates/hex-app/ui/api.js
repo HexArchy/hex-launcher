@@ -409,6 +409,12 @@ export const api = {
   ingameSet: (change) => call('ingame_set', { change }),
   ingameGame: (id) => call('ingame_game', { id }),
   ingameGameSet: (id, choice) => call('ingame_game_set', { id, choice }),
+  /** The call of Discord in the overlay (src/overlay/discord.rs): `{ linked, stale, app }`. Linking waits for the person's answer in Discord. */
+  discordView: () => call('discord_view'),
+  discordPage: () => call('discord_page'),
+  discordLink: (app) => call('discord_link', { app }),
+  discordCancel: () => call('discord_cancel'),
+  discordUnlink: () => call('discord_unlink'),
   getTrophies: (id, lang) => call('get_trophies', { id, lang }),
   getTrophyPins: (id) => call('get_trophy_pins', { id }),
   showTrophy: (id, trophy, lang) => call('show_trophy', { id, trophy, lang }),

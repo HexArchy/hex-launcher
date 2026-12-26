@@ -64,7 +64,7 @@ pub fn parts() -> Parts {
         awake: Arc::new(crate::awake_macos::MacAwake),
         // Metal shows such numbers in the game's own picture only and tells them to nobody
         frames: Arc::new(Unsupported(Reason::NotOnThisOs)),
-        overlay: Arc::new(Unsupported(Reason::NotImplemented)),
+        overlay: Arc::new(crate::surface_macos::MacOverlay),
         shortcuts: Arc::new(crate::shortcut::AppBundles),
         streaming: Arc::new(Sunshine { os: Os::Macos, home: home.clone(), xdg_config: None }),
         moonlight: Arc::new(MacMoonlight { home: home.clone() }),
