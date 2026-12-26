@@ -23,6 +23,8 @@ export function scrollersIn(layer) {
     if (e.scrollHeight <= e.clientHeight + 4 && e.scrollWidth <= e.clientWidth + 4) continue;
     if (e.clientHeight < 20 || !visible(e)) continue;
     if (cs.webkitLineClamp && cs.webkitLineClamp !== 'none') continue;   // clamped text is not a scroll area
+    // nor is a line of text that is cut off, or a picture the reader is not read: an arrow that slid one of them would seem to do nothing, and the next Left would only slide it back
+    if (cs.overflowX === 'hidden' && cs.overflowY === 'hidden' && !e.firstElementChild || e.closest('[aria-hidden="true"]:not([data-behind])')) continue;
     out.push(e);
   }
   return out;

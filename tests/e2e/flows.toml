@@ -368,7 +368,8 @@ steps = [
   { wait = "#stats .hist-row.on" },
   { key = "Escape" },
   { expect = "#stats .stt-day.on" },
-  { key = "ArrowRight" },
+  # left: the checks' clock stands on the fixture's last day (js/checks.js), and right from today leaves the chart for the games
+  { key = "ArrowLeft" },
   { expect = "#stats .stt-day.on" },
 ]
 

@@ -75,8 +75,8 @@ html.kbd .stt-chart.picking rect.on.here { fill: #fff; }
 .stt-day:focus-visible { outline: none; }
 html.hc .stt-day.on { outline: calc(4 * var(--u)) solid #fff; }
 .stt-idle .stt-ways { justify-content: center; margin-left: 0; }
-.stt-ways { display: flex; flex-wrap: wrap; gap: calc(20 * var(--u)); margin: calc(44 * var(--u)) 0 0 calc(-34 * var(--u)); }
-.stt-lead { display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(84 * var(--u)); padding: calc(10 * var(--u)) calc(34 * var(--u)); border-radius: calc(42 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; transition: background-color 140ms ease; }
+.stt-ways { display: flex; flex-wrap: wrap; gap: calc(20 * var(--u)); margin: calc(44 * var(--u)) 0 0 calc(-30 * var(--u)); }   /* no further out than the list has room for (.stat-scroll) */
+.stt-lead { display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(84 * var(--u)); padding: calc(10 * var(--u)) calc(30 * var(--u)); border-radius: calc(42 * var(--u)); font-size: var(--fs-ctl); font-weight: 400; transition: background-color 140ms ease; }
 .stt-lead .ico { width: calc(30 * var(--u)); height: calc(30 * var(--u)); transform: rotate(-90deg); opacity: .8; }
 .stt-lead.on { background: rgba(255, 255, 255, .14); }
 .stt-lead::after { inset: 0; opacity: 0 !important; }
