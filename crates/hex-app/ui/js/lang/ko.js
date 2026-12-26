@@ -2714,7 +2714,7 @@ export const texts = {
   'sf.none': '기록이 없습니다. 모두 제거되었습니다',
   'note.time.over': '오늘 시간이 끝났습니다. 저장하고 게임을 종료하세요',
   'fam.late': '{d}, 시간이 끝난 뒤 Hex 밖에서 게임이 시작되었습니다. 이렇게 {n}분을 플레이했습니다. Hex는 이 시간을 계산하지만 막을 수는 없습니다. 게임을 강제로 종료하지 않습니다.',
-  'ing.tip': '게임 위에 Hex 열기: {call} 또는 Ctrl+Shift+H',
+  'ing.tip': '게임 위에 Hex 열기: {call} 길게 누르기 또는 Ctrl+Shift+H',
   'ing.bar': 'Xbox Game Bar 끄기',
   'ing.steam': 'Steam 오버레이 끄기',
   'ov.steamHint': '방해되지 않습니다. 구매나 초대가 필요할 때 Hex가 버튼으로 엽니다',

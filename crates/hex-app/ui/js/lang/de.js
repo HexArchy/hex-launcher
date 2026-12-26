@@ -2713,7 +2713,7 @@ export const texts = {
   'sf.none': 'Keine Sitzungen, alle wurden entfernt',
   'note.time.over': 'Die Zeit für heute ist um. Speichere und beende das Spiel',
   'fam.late': 'Am {d} wurde ein Spiel ohne Hex gestartet, als die Zeit schon um war. So kamen {n} Min. zusammen. Hex zählt sie mit, kann das aber nicht verhindern: Es beendet nie ein Spiel.',
-  'ing.tip': 'Hex über dem Spiel: {call} oder Ctrl+Shift+H',
+  'ing.tip': 'Hex über dem Spiel: {call} gedrückt halten oder Ctrl+Shift+H drücken',
   'ing.bar': 'Xbox Game Bar ausschalten',
   'ing.steam': 'Steam-Overlay ausschalten',
   'ov.steamHint': 'Es stört nicht: Hex öffnet es per Taste, wenn du Käufe oder Einladungen brauchst',

@@ -26,15 +26,20 @@
   const first = button('‹', back, words.back), game = button(words.game, leave);
   bar.append(first, field, ...places.map(([name, url]) => button(name, () => go(url))), game);
   root.append(ring, bar);
+  /** What is scrolled to stops above the bar and the keyboard. */
+  const room = () => { document.documentElement.style.scrollPaddingBottom = (padded ? 90 : 0) + board.offsetHeight + 'px'; };
   /** With a pad in the hand the bar stays and names its buttons. */
-  let padded = false;
+  let padded = false, sony = false;
+  const sign = (text) => make('span', 'display:inline-block;box-sizing:border-box;min-width:26px;height:26px;line-height:22px;margin-right:8px;border:2px solid #b9bbc0;border-radius:13px;text-align:center;font-size:14px', { textContent: text });
   function names(id) {
     if (padded) return;
     padded = true;
-    const sony = /054c|sony|dualsense|dualshock|playstation/i.test(id);
-    const mark = (text) => make('span', 'display:inline-block;box-sizing:border-box;min-width:26px;height:26px;line-height:22px;margin-right:8px;border:2px solid #b9bbc0;border-radius:13px;text-align:center;font-size:14px', { textContent: text });
-    first.prepend(mark(sony ? (swap ? '✕' : '○') : swap ? 'A' : 'B'));
-    game.prepend(mark('☰'));
+    sony = /054c|sony|dualsense|dualshock|playstation/i.test(id);
+    first.prepend(sign(sony ? (swap ? '✕' : '○') : swap ? 'A' : 'B'));
+    game.prepend(sign('☰'));
+    // the last line of a page can be read above the bar
+    if (document.body) document.body.style.paddingBottom = '90px';
+    room();
     field.placeholder = (sony ? '△  ' : 'Y  ') + words.ask;
     show(!full());
   }
@@ -138,18 +143,19 @@
     shut();
     if (to === field) bar.requestSubmit(); else if (to.form) to.form.requestSubmit();
   }
-  function shut() { const to = keysOf; keysOf = null; board.style.display = 'none'; at = to; mark(); }
+  function shut() { const to = keysOf; keysOf = null; board.style.display = 'none'; room(); at = to; mark(); }
   function draw(chosen) {
     const row = (list) => { const r = make('div', 'display:flex;gap:6px;justify-content:center;margin:3px 0'); r.append(...list); return r; };
     const key = (label, run) => { const k = button(label, run); k.style.borderRadius = '12px'; return k; };
     const turn = [...new Set([ROWS[lang] ? lang : 'en', 'en', 'sym'])], next = turn[(turn.indexOf(set) + 1) % turn.length];
+    const by = (k, text) => { k.prepend(sign(text)); return k; };
     const other = key(next === 'sym' ? '123' : next.slice(0, 2).toUpperCase(), () => { set = next; draw(true); }), space = key('␣', () => write(' '));
     space.style.minWidth = '220px';
-    board.replaceChildren(...ROWS[set].map((s) => row([...s].map((c) => key(c, () => write(c))))), row([other, space, key('⌫', () => write('')), key('⏎', enter)]));
+    board.replaceChildren(...ROWS[set].map((s) => row([...s].map((c) => key(c, () => write(c))))), row([other, by(space, sony ? '△' : 'Y'), by(key('⌫', () => write('')), sony ? '□' : 'X'), by(key('⏎', enter), '☰')]));
     at = chosen ? other : board.firstChild.children[4];
     mark();
   }
-  function keyboard(to) { keysOf = to; board.style.display = 'block'; draw(false); to.scrollIntoView({ block: 'nearest' }); mark(); }
+  function keyboard(to) { keysOf = to; board.style.display = 'block'; draw(false); room(); to.scrollIntoView({ block: 'nearest' }); mark(); }
 
   const [yes, no] = swap ? [1, 0] : [0, 1];
   const keys = { [yes]: press, 2: () => { if (keysOf) write(''); }, [no]: () => { if (keysOf) shut(); else if (full()) document.exitFullscreen(); else if (typing()) { field.blur(); document.activeElement.blur(); } else back(); }, 3: () => { if (keysOf) return write(' '); show(true); field.focus(); field.select(); keyboard(field); }, 4: () => page(-1), 5: () => page(1),

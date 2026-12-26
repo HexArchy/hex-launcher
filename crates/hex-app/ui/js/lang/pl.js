@@ -2713,7 +2713,7 @@ export const texts = {
   'sf.none': 'Brak sesji, wszystkie usunięto',
   'note.time.over': 'Czas na dziś się skończył. Zapisz i zamknij grę',
   'fam.late': '{d} uruchomiono grę poza Hex, gdy czas już się skończył. Grano tak łącznie {n} min. Hex to liczy, ale nie może temu zapobiec: nigdy nie zamyka gry.',
-  'ing.tip': 'Hex nad grą: {call} lub Ctrl+Shift+H',
+  'ing.tip': 'Hex nad grą: przytrzymaj {call} lub naciśnij Ctrl+Shift+H',
   'ing.bar': 'Wyłącz Xbox Game Bar',
   'ing.steam': 'Wyłącz nakładkę Steam',
   'ov.steamHint': 'Nie przeszkadza: Hex otwiera ją przyciskiem, gdy potrzebne są zakupy lub zaproszenia',

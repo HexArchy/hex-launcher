@@ -2713,7 +2713,7 @@ export const texts = {
   'sf.none': 'Nenhuma sessão, todas foram removidas',
   'note.time.over': 'O tempo de hoje acabou. Salve e feche o jogo',
   'fam.late': 'Em {d}, um jogo foi aberto fora do Hex depois que o tempo acabou. Foram {n} min de jogo assim. O Hex conta esse tempo, mas não pode impedir: ele nunca fecha um jogo.',
-  'ing.tip': 'Hex sobre o jogo: {call} ou Ctrl+Shift+H',
+  'ing.tip': 'Hex sobre o jogo: segure {call} ou pressione Ctrl+Shift+H',
   'ing.bar': 'Desativar o Xbox Game Bar',
   'ing.steam': 'Desativar a sobreposição do Steam',
   'ov.steamHint': 'Ela não atrapalha: o Hex a abre com um botão quando você precisa de compras ou convites',

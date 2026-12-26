@@ -2714,7 +2714,7 @@ export const texts = {
   'sf.none': '記録はありません。すべて取り除かれています',
   'note.time.over': '今日の時間は終わりです。セーブしてゲームを終了してください',
   'fam.late': '{d}、時間切れのあとにHex以外からゲームが起動されました。その状態で{n}分プレイされています。Hexは時間を数えますが、止めることはできません。ゲームを終了させることはありません。',
-  'ing.tip': 'ゲームの上にHexを表示: {call}、または Ctrl+Shift+H',
+  'ing.tip': 'ゲームの上にHexを表示: {call}を長押し、または Ctrl+Shift+H',
   'ing.bar': 'Xbox Game Barをオフにする',
   'ing.steam': 'Steamオーバーレイをオフにする',
   'ov.steamHint': '邪魔にはなりません。購入や招待が必要なときに、Hexがボタンで開きます',

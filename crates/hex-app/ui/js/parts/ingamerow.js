@@ -28,6 +28,8 @@ export async function tellHow(id) {
   try { told = Number(localStorage.getItem('hex.ingameTold')) || 0; } catch { /* no storage: say nothing rather than each time */ }
   if (told >= 2) return;
   const [v, g] = await Promise.all([view || api.ingameView(), api.ingameGame(id)]);
+  // the button in the middle is a choice of one's own: who made it knows
+  if (v.call !== 'both') return;
   if (!g.offered || g.guarded || !(g.choice ?? g.all) || !state.running[id]) return;
   localStorage.setItem('hex.ingameTold', String(told + 1));
   toast(t('ing.tip', { call: t('ing.call.' + v.call, middleNames()) }), 7000);

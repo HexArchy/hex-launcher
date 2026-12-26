@@ -514,13 +514,17 @@
   async function reachStep(ms) {
     const t0 = performance.now();
     while (!R.done && performance.now() - t0 < ms) {
-      if (R.steps > R.o.maxSteps || performance.now() - R.t0 > R.o.budgetMs) { R.done = true; R.issues.push({ kind: 'limit', msg: `exploration stopped after ${R.steps} steps (${R.nodes.size} nodes): the graph is too big or keeps changing` }); break; }
+      if (R.steps > R.o.maxSteps || performance.now() - R.t0 > R.o.budgetMs) { R.done = R.cut = true; R.issues.push({ kind: 'limit', msg: `exploration stopped after ${R.steps} steps (${R.nodes.size} nodes): the graph is too big or keeps changing` }); break; }
       const cur = R.cur;
       let d = untried(cur)[0], rand = false;
-      if (!d && R.idle >= 6) { d = R.steps % 5 === 4 && !R.avoid.has(cur.id + "|Back") ? "Back" : DIRS[R.steps % 4]; rand = true;  /* Back too: a page of a list is left that way */ if (++R.idle > 160) { await toTheTop(); R.done = true; R.issues.push({ kind: "limit", msg: "the exploration cannot get back to the places it still wants to try (navigation depends on history): stopped with " + R.nodes.size + " nodes" }); break; } }   // the way back is not repeatable: wander until a node with something to try turns up
+      if (!d && R.idle >= 6) { d = R.steps % 5 === 4 && !R.avoid.has(cur.id + "|Back") ? "Back" : DIRS[R.steps % 4]; rand = true;  /* Back too: a page of a list is left that way */ if (++R.idle > 160) { await toTheTop(); R.done = R.cut = true; R.issues.push({ kind: "limit", msg: "the exploration cannot get back to the places it still wants to try (navigation depends on history): stopped with " + R.nodes.size + " nodes" }); break; } }   // the way back is not repeatable: wander until a node with something to try turns up
       if (!d) {   // all four tried here: walk to the nearest node that still has something to try
         const path = pathTo(cur, (n) => untried(n).length > 0);
-        if (!path) { R.done = true; break; }
+        if (!path) {
+          // no key did anything here: a slow machine may still have been drawing. Pressed once more after a pause, and only then it is a trap
+          if (!cur.again && DIRS.every((x) => cur.edges[x] == null || cur.edges[x] === cur.id)) { cur.again = true; cur.edges = {}; await sleep(1500); continue; }
+          R.done = true; break;
+        }
         let at = cur, _ok = true;
         for (const step of path) {
           const r = await go(at, step);
@@ -565,7 +569,8 @@
     const reached = nodes.map((n) => n.el).filter(Boolean);
     const ids = new Set(nodes.map((n) => n.id));
     const sameCtx = JSON.stringify(ctx()) === JSON.stringify(R.ctx0);
-    const now = sameCtx && !R.usedBack ? actionables() : [];   // after a Back the screen may show another mode (list instead of grid): only what was there at the start counts   // left on another layer (a menu the exploration opened): no verdict on what is there
+    // a walk that was cut short judges only what was there from the start: what came while it walked, it may never have had the time for
+    const now = sameCtx && !R.usedBack && !R.cut ? actionables() : [];   // after a Back the screen may show another mode (list instead of grid): only what was there at the start counts   // left on another layer (a menu the exploration opened): no verdict on what is there
     for (const e of sameCtx ? [...new Set([...R.acts, ...now])] : []) {
       if (!e.isConnected && !now.includes(e)) { if (ids.has(nodeId(e))) continue; }
       const hit = reached.some((f) => f === e || e.contains(f) || (f.contains(e) && f.querySelectorAll(REACH_SEL).length <= 1)) || ids.has(nodeId(e));
@@ -589,13 +594,14 @@
       }
       let main = new Set();
       for (const n of nodes) { const scc = new Set([...fwd.get(n.id)].filter((j) => fwd.get(j).has(n.id))); if (scc.size > main.size) main = scc; }
-      const trapped = nodes.filter((n) => ![...fwd.get(n.id)].some((j) => main.has(j)));
+      const tried = (n) => !R.cut || DIRS.every((d) => n.edges[d] != null || R.avoid.has(n.id + '|' + d));
+      const trapped = nodes.filter((n) => tried(n) && ![...fwd.get(n.id)].some((j) => main.has(j)));
       // what each arrow did there, and what a key may have slid out of view: a run on another system cannot be replayed by hand
       const keys = (n) => DIRS.map((d) => `${d} ${n.edges[d] == null ? (R.avoid.has(n.id + '|' + d) ? 'left the screen' : 'not tried') : n.edges[d] === n.id ? 'stayed' : 'to "' + R.nodes.get(n.edges[d])?.desc.slice(-30) + '"'}`).join(', ');
       const slid = [...layer().querySelectorAll('*')].filter((e) => e.scrollLeft > 0 || e.scrollTop > 0).slice(0, 4).map((e) => `${describe(e, false)} ${Math.round(e.scrollLeft)},${Math.round(e.scrollTop)}`);
       for (const n of trapped.slice(0, 6)) add('error', `focus trap: from "${n.desc}" no key leads back to the rest of the screen (${keys(n)}${slid.length ? '; scrolled: ' + slid.join(' | ') : ''})`, n.el);
       if (trapped.length > 6) add('error', `... and ${trapped.length - 6} more nodes without a way back`);
-      for (const n of nodes) if (nodes.length > 1 && DIRS.every((d) => n.edges[d] === n.id || n.edges[d] == null) && !n.scrollEdge && !n.exitEdge) add('error', `dead end: no arrow leaves "${n.desc}"`, n.el);
+      for (const n of nodes) if (nodes.length > 1 && tried(n) && DIRS.every((d) => n.edges[d] === n.id || n.edges[d] == null) && !n.scrollEdge && !n.exitEdge) add('error', `dead end: no arrow leaves "${n.desc}"`, n.el);
     }
     return { found, nodes: nodes.length, steps: R.steps, ms: Math.round(performance.now() - R.t0) };
   }

@@ -2713,7 +2713,7 @@ export const texts = {
   'sf.none': 'Oturum yok, hepsi kaldırıldı',
   'note.time.over': 'Bugünkü süre doldu. Kaydet ve oyunu kapat',
   'fam.late': '{d}: süre dolduktan sonra Hex dışında bir oyun başlatıldı. Böyle toplam {n} dk oynandı. Hex bunu sayar ama engelleyemez: hiçbir oyunu kapatmaz.',
-  'ing.tip': 'Oyunun üstünde Hex: {call} veya Ctrl+Shift+H',
+  'ing.tip': 'Oyunun üstünde Hex: {call} basılı tut veya Ctrl+Shift+H',
   'ing.bar': 'Xbox Game Bar’ı kapat',
   'ing.steam': 'Steam katmanını kapat',
   'ov.steamHint': 'Yolunuza çıkmaz: satın alma veya davet gerektiğinde Hex onu bir düğmeyle açar',

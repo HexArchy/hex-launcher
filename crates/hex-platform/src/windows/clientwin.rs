@@ -190,11 +190,11 @@ mod tests {
     fn a_chat_stands_at_the_right_and_leaves_the_game_to_be_seen() {
         for (w, h, dpi) in [(1920, 1080, 96), (3840, 2160, 144), (3440, 1440, 96), (1280, 800, 96)] {
             let m = RECT { left: -w, top: 40, right: 0, bottom: 40 + h };
-            let [x, y, wide, high] = beside(&m, dpi);
+            let [x, y, wide, high] = beside(&m, dpi, false);
             assert!(x >= m.left + w / 3 && x + wide < m.right && y > m.top && y + high < m.bottom, "{w}x{h}: {x} {y} {wide} {high}");
             assert!(wide <= w / 2 && wide >= 500, "{wide}");
         }
-        assert_eq!(WinClientWindows.place_beside(0, 0), None);
+        assert_eq!(WinClientWindows.place_beside(0, 0, false), None);
     }
 
     /// Read-only against the real desktop: nothing is raised.

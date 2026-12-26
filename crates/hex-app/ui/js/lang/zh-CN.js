@@ -2714,7 +2714,7 @@ export const texts = {
   'sf.none': '没有记录，已全部移除',
   'note.time.over': '今天的时间已用完。请存档并关闭游戏',
   'fam.late': '{d}，时间用完后有游戏在 Hex 之外启动。这样共玩了 {n} 分钟。Hex 会计入这段时间，但无法阻止：它从不关闭游戏。',
-  'ing.tip': '在游戏上方打开 Hex：{call} 或 Ctrl+Shift+H',
+  'ing.tip': '在游戏上方打开 Hex：按住 {call}，或按 Ctrl+Shift+H',
   'ing.bar': '关闭 Xbox Game Bar',
   'ing.steam': '关闭 Steam 界面',
   'ov.steamHint': '它不会碍事：需要购买或邀请时，Hex 用一个按钮打开它',

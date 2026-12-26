@@ -2711,7 +2711,7 @@ ui:sf.more 1aa113
 ui:sf.none ff956f
 ui:note.time.over 8aa5b0
 ui:fam.late d10ac8
-ui:ing.tip d457d8
+ui:ing.tip f770a2
 ui:ing.bar bcea77
 ui:ing.steam ec9541
 ui:ov.steamHint b241f5

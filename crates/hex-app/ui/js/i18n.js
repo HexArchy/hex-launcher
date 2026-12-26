@@ -1515,7 +1515,7 @@ return { ru, en };
 export const overlay = (() => {
 // Strings of "Turn off the overlays of other programs" (src/overlay/others.rs, js/parts/ingamerow.js); i18n.js adds them to its two dictionaries.
 const ru = {
-  'ing.tip': 'Hex поверх игры: {call} или Ctrl+Shift+H',
+  'ing.tip': 'Hex поверх игры: удерживайте {call} или нажмите Ctrl+Shift+H',
   'ing.bar': 'Выключить Xbox Game Bar',
   'ing.steam': 'Выключить оверлей Steam',
   'ov.steamHint': 'Он не мешает: Hex открывает его кнопкой, когда нужны покупки или приглашения',
@@ -1535,7 +1535,7 @@ const ru = {
   'ov.err.other': 'Не получилось. Оверлеи остались как были',
 };
 const en = {
-  'ing.tip': 'Hex over the game: {call} or Ctrl+Shift+H',
+  'ing.tip': 'Hex over the game: hold {call}, or press Ctrl+Shift+H',
   'ing.bar': 'Turn off Xbox Game Bar',
   'ing.steam': 'Turn off Steam’s overlay',
   'ov.steamHint': 'It stays out of the way: Hex opens it with a button when you need purchases or invitations',
