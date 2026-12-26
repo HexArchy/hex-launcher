@@ -714,13 +714,17 @@ mod tests {
             r.b.tell(Tell::Page(Page { buttons: vec![Button::Shot, Button::Quit], ..Page::default() }));
             r.key(Key::Call);
             assert!(r.b.is_open());
-            let (shown, cleared) = (r.desk.desk().shown, r.desk.desk().cleared);
+            let seen = |r: &mut Room| {
+                let d = r.desk.desk();
+                (d.shown, d.cleared)
+            };
+            let (shown, cleared) = seen(r);
             r.key(Key::Yes);
             assert_eq!(r.said.last(), Some(&Said::Shot { left: 0, top: 0, width: 1920, height: 1080 }));
-            assert_eq!((r.desk.desk().shown, r.desk.desk().cleared), (shown, cleared + 1), "empty until the answer");
+            assert_eq!(seen(r), (shown, cleared + 1), "empty until the answer");
             r.b.tell(Tell::Answer(Answer { who: crate::wire::SHOT, head: "saved".into(), ..Answer::default() }));
             r.key(Key::Down);
-            assert!(r.b.is_open() && r.desk.desk().shown > shown, "it says what became of it");
+            assert!(r.b.is_open() && seen(r).0 > shown, "it says what became of it");
             r.key(Key::No);
             assert!(r.b.is_open());
         });
