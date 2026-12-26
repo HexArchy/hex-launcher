@@ -742,6 +742,8 @@ fn real_main() -> Res<i32> {
     drop(r);
     drop(app);
 
+    // said after the report is written: the findings are still there to read
+    let kept = app::library_kept(&root.join("tests/e2e/fixture"), &work);
     let _ = std::fs::remove_dir_all(&work);
     std::fs::write(o.out.join("index.html"), report::html(&cases, "Hex Launcher UI tests"))?;
     std::fs::write(o.out.join("report.json"), serde_json::to_string_pretty(&cases_json(&cases))?)?;
@@ -757,6 +759,7 @@ fn real_main() -> Res<i32> {
     if o.update_baseline {
         println!("baseline written to {}", o.baseline.display());
     }
+    kept?;
     Ok(i32::from(errs > 0 || (o.strict && warns > 0)))
 }
 

@@ -204,7 +204,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.ui == 'true'
     runs-on: windows-latest
-    timeout-minutes: 17
+    timeout-minutes: 27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,12 +214,12 @@ jobs:
           node-version: 22
       - name: Walk with a gamepad
         shell: bash
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: node tools/walk.mjs --jobs=2 --routes='settings,settings/gamepad,settings/start,settings/sync&syncon,home/0&manage,page/1&help,stats,wizard,downloads,library/all'
       - name: What a screen reader gets
         if: ${{ !cancelled() }}
         shell: bash
-        timeout-minutes: 5
+        timeout-minutes: 12
         run: node tools/a11y.mjs --jobs=2 --routes='home/0,library/all,page/7&info,search/an,store/deals,settings,settings/gamepad,downloads,wizard,whatplay'
       - name: One grid for every screen
         if: ${{ !cancelled() }}

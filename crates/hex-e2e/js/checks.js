@@ -113,6 +113,8 @@
       if (!shown(el) || el.closest('[inert]')) continue;
       // while a top zone holds the focus the content ring is switched off on purpose (css/home.css)
       if (inZone && (el.classList.contains('focus') || el.classList.contains('is-focus')) && el !== ae) continue;
+      // a row or tab keeps its fill while the arrow at the top has the focus, and gives its ring away (css/settings.css)
+      if (inZone && el !== ae && el.matches('.ringable.on, .stt-tab.on') && getComputedStyle(el, '::after').opacity === '0') continue;
       cands.add(el);
     }
     // an element and its descendant are one focus (a focused tile and the button inside it)
@@ -402,10 +404,11 @@
     await nextFrame(); await nextFrame();
     let last = '';
     for (let i = 0; i < 14; i++) {
-      const f = focusItems()[0];
+      // two marks may be the browser's focus still on its way to the ring (parts/a11y.js, up to 100 ms): that is not settled yet
+      const marks = focusItems(), f = marks[0];
       const sig = (f ? (() => { const r = f.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top); })() : '') + '|' + Math.round(window.scrollY);
       const ss = R ? scrollSig(R.sc) : '';
-      if (sig + ss === last) return;
+      if (sig + ss === last && marks.length < 2) return;
       last = sig + ss;
       await sleep(40);
     }

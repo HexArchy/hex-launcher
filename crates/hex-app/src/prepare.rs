@@ -57,7 +57,7 @@ fn run(app: &AppHandle) {
 
     // 1. Scan every enabled launcher at the same time; the UI names the one that finished last.
     let enabled: Vec<&dyn hex_core::LibrarySource> =
-        state.sources.iter().map(|b| b.as_ref()).filter(|s| !settings.disabled_sources.contains(&s.id())).collect();
+        state.scan_sources().iter().map(|b| b.as_ref()).filter(|s| !settings.disabled_sources.contains(&s.id())).collect();
     let total = enabled.len() as u32;
     // counted and published under one lock, so the bar never steps back
     let finished = std::sync::Mutex::new(0u32);

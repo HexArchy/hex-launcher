@@ -179,7 +179,12 @@ const base = (s) => !s.layer || s.topName === s.place.split('>')[1];
 
 async function walk(b, open, route, lang, put) {
   const settle = async () => { let a = ''; for (let i = 0; i < 14; i++) { await b.sleep(45); const x = JSON.stringify(await b.js('__ax.look()')); if (x === a) return; a = x; } };
-  const press = async (k) => { await b.keyDown(k); await b.sleep(15); await b.keyUp(k); await settle(); };
+  // a press may open a screen for the first time: its module is waited for before the page is looked at
+  const press = async (k) => {
+    let n = b.loads();
+    await b.keyDown(k); await b.sleep(15); await b.keyUp(k); await settle();
+    while (n !== b.loads()) { n = b.loads(); await b.idle(); await settle(); }
+  };
   await open();
   await b.js('document.documentElement.classList.add("kbd"); 0');
   await listen(b, put, 'opening', null);
@@ -253,7 +258,7 @@ async function main() {
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => { const l = `${route} [${lang}]: ${m}`; if (!report.has(l)) { report.set(l, 1); console.log(l); } }, t1 = Date.now();
         b.logs.length = 0;
-        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}&static&lang=${lang}`, 1100 + 240 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/manage|saves|artedit|artpick|copies|sheet|ask|fmock|info|system|play=/.test(route) ? 1300 : 0));
+        const open = () => b.boot(`http://127.0.0.1:${port}/?n=${++nr}#${route}${/&(pad|kbd)/.test(route) ? '' : '&kbd'}&static&lang=${lang}`, 1100 + 240 * (/keys=([^&]*)/.exec(route)?.[1].split('.').length || 0) + (/manage|saves|artedit|artpick|copies|sheet|ask|fmock|info|system|play=/.test(route) ? 1300 : 0));
         try { steps += await walk(b, open, route, lang, put); } catch (e) { put('stopped: ' + String(e.stack || e).slice(0, 300)); }
         for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
         if (VERBOSE) console.log(`   ${route} ${((Date.now() - t1) / 1000).toFixed(1)} s`);

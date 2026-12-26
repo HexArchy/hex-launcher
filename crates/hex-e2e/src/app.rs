@@ -1,10 +1,30 @@
 //! Starts the selftest build in capture mode: off-screen, never activated, own data copy, free debugging port.
 use crate::cdp::Res;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
 pub struct App {
     child: Child,
+}
+
+/// The ids of the games a data folder holds, as the app stores them.
+fn games(data: &Path) -> Res<BTreeSet<String>> {
+    let file = data.join("library.json");
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let lib: serde_json::Value = serde_json::from_str(&text)?;
+    Ok(lib["scanned"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default())
+}
+
+/// The run saw the invented library to its end. Without it most screens are empty and what they say is about another app.
+pub fn library_kept(fixture: &Path, work: &Path) -> Res<()> {
+    let (want, have) = (games(fixture)?, games(&work.join("data"))?);
+    if want != have {
+        let gone = want.difference(&have).count();
+        let new = have.difference(&want).count();
+        return Err(format!("the fixture library changed during the run ({gone} games gone, {new} new): the app looked at this PC").into());
+    }
+    Ok(())
 }
 
 /// A port nobody listens on right now.
@@ -39,6 +59,8 @@ impl App {
             .env("HEX_BROWSER_ARGS", &flags)
             .env("HEX_DATA", &data)
             .env("HEX_DRY_RUN", "1")
+            // the page looks for games after every load: on a PC without any that would empty the fixture, on one with some replace it
+            .env("HEX_NO_SCAN", "1")
             .env("HEX_NO_ACCOUNTS", "1")
             .env("HEX_NO_ART", "1")
             .env("HEX_NO_UPDATE", "1")
@@ -71,5 +93,26 @@ impl Drop for App {
         // only the process this run started
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::library_kept;
+
+    #[test]
+    fn a_library_that_lost_or_gained_games_fails_the_run() {
+        let dir = std::env::temp_dir().join(format!("hex-e2e-kept-{}", std::process::id()));
+        let (fixture, data) = (dir.join("fixture"), dir.join("work/data"));
+        std::fs::create_dir_all(&fixture).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        let write = |at: &std::path::Path, games: &str| std::fs::write(at.join("library.json"), format!("{{\"scanned\":{{{games}}}}}")).unwrap();
+        write(&fixture, "\"steam:1\":{},\"gog:2\":{}");
+        write(&data, "\"gog:2\":{},\"steam:1\":{\"title\":\"x\"}");
+        assert!(library_kept(&fixture, &dir.join("work")).is_ok());
+        write(&data, "\"gog:2\":{},\"steam:9\":{}");
+        let e = library_kept(&fixture, &dir.join("work")).unwrap_err().to_string();
+        assert!(e.contains("1 games gone, 1 new"), "{e}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

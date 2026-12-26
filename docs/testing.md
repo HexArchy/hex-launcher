@@ -31,10 +31,10 @@ What it does:
   override with `--identifier`). Release build with `TAURI_CONFIG='{"identifier":"..."}'` as in the screenshot workflow.
 - Starts it with `HEX_OFFSCREEN=1` + `HEX_WINDOW=1920x1080`: the window sits far outside every monitor, has no taskbar button
   and is never activated, so nobody is disturbed. `HEX_DATA` is a fresh copy of `tests/e2e/fixture` (ten fake games, setup done,
-  no rescan), `HEX_DRY_RUN`, `HEX_NO_ACCOUNTS`, `HEX_NO_ART`, `HEX_NO_UPDATE` and `HEX_NO_SHOP` are set: nothing is launched,
+  no rescan), `HEX_NO_SCAN` (no look for games on this PC: the page asks for one after every load), `HEX_DRY_RUN`, `HEX_NO_ACCOUNTS`, `HEX_NO_ART`, `HEX_NO_UPDATE` and `HEX_NO_SHOP` are set: nothing is launched,
   no account is touched, no key is used. `HEX_NO_SHOP` means no request for the store at all, also none of the page's own; only
   `shop/wishlist.json` is written (it holds the region). The DevTools port is a free one picked per run.
-- These switches (`HEX_ROUTE`, `HEX_SHOTS`, `HEX_TRAY`, `HEX_SIGNIN_TRACE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_ADDONS_REGISTRY_KEY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`)
+- These switches (`HEX_ROUTE`, `HEX_SHOTS`, `HEX_TRAY`, `HEX_SIGNIN_TRACE`, `HEX_DRY_RUN`, `HEX_NO_UPDATE`, `HEX_ADDONS_REGISTRY`, `HEX_ADDONS_REGISTRY_KEY`, `HEX_WINDOW`, `HEX_OFFSCREEN`, `HEX_WEBVIEW_FORCE_FAIL`, `HEX_ACCOUNTS_PROBE`, `HEX_NO_SCAN`)
   are read only by debug builds and by builds whose identifier starts with `local.hex.selftest` (`crates/hex-app/src/devenv.rs`); a normal release
   build ignores them (audit L10). A selftest build for any other tool must keep that identifier prefix.
 - Debug and selftest builds, runs with `HEX_OFFSCREEN` and any run without an interactive desktop never install or repair WebView2: they log the reason and exit with code 1 (`webview_policy.rs`).
@@ -42,7 +42,7 @@ What it does:
   (1920x1080, device scale 1), so screenshots are reproducible.
 - Gamepad variants (`&pad`) install a fake `navigator.getGamepads()`: buttons go through the real polling code of `input.js`.
   Keyboard variants dispatch `keydown` events.
-- Only the process it started is stopped at the end.
+- Only the process it started is stopped at the end. A run whose fixture library changed on the way fails (exit code 2): its screens showed another library.
 
 ### Checks (run on every screen and every `check` step)
 

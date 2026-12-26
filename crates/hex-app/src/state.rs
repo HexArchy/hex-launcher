@@ -240,6 +240,15 @@ pub(crate) fn open_data(base: &std::path::Path, sealer: Arc<dyn hex_platform::Se
 }
 
 impl AppState {
+    /// The launchers a look at this computer asks. None with `HEX_NO_SCAN` (selftest only): the library of a test stays as it was written.
+    pub fn scan_sources(&self) -> &[Box<dyn hex_core::LibrarySource>] {
+        if crate::devenv::is_set("HEX_NO_SCAN") {
+            &[]
+        } else {
+            &self.sources
+        }
+    }
+
     pub fn init(app: AppHandle) -> Result<AppState, Box<dyn std::error::Error>> {
         let base = Paths::default_root();
         let data = open_data(&base, hex_platform::Platform::shared().sealer_arc())?;

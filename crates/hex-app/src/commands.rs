@@ -224,7 +224,7 @@ pub async fn refresh(app: AppHandle) -> CmdResult<tauri::ipc::Response> {
             None => Found::default(), // somebody else has just looked, and told what was new
             Some(turn) => {
                 let disabled = state.store.lock().map_err(err)?.settings().disabled_sources;
-                let enabled: Vec<_> = state.sources.iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
+                let enabled: Vec<_> = state.scan_sources().iter().map(|s| s.as_ref()).filter(|s| !disabled.contains(&s.id())).collect();
                 let reports = hex_sources::scan_each(&enabled, |_| {});
                 crate::diag::log_detection();
                 let (found, save) = state.store.lock().map_err(err)?.save_later(|st| keep_scan(st, reports));
@@ -790,7 +790,7 @@ pub async fn detect_launchers(app: AppHandle) -> CmdResult<Vec<LauncherDetection
     tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
         let turn = SCANS.next();
-        let reports = hex_sources::scan_all(&state.sources);
+        let reports = hex_sources::scan_all(state.scan_sources());
         crate::diag::log_detection();
         let mut st = state.store.lock().map_err(err)?;
         let facts: Vec<(Source, bool, Option<String>)> = reports
@@ -840,7 +840,7 @@ pub async fn detection_report(app: AppHandle) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
         if hex_sources::report::is_empty() {
             let state = app.state::<AppState>();
-            let _ = hex_sources::scan_all(&state.sources);
+            let _ = hex_sources::scan_all(state.scan_sources());
         }
         crate::diag::detection_report()
     })

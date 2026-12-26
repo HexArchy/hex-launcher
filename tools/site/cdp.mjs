@@ -18,7 +18,8 @@ const MIME = {
 /** Serves `root` under `/<base>/` (like GitHub Pages serves the project site under /hex-launcher/), on a free port unless one is given: `srv.address().port`. */
 export function serve(root, { port = 0, base = '/hex-launcher/' } = {}) {
   const top = path.resolve(root);
-  const srv = http.createServer((q, r) => {
+  const lag = +process.env.HEX_LAG || 0;   // HEX_LAG=<ms>: every file answers this much later, as on a busy CI runner
+  const answer = (q, r) => {
     let p;
     try { p = decodeURIComponent(q.url.split('?')[0]); } catch { r.statusCode = 400; r.end(); return; }
     if (!p.startsWith(base)) { r.statusCode = 302; r.setHeader('location', base); r.end(); return; }
@@ -32,7 +33,8 @@ export function serve(root, { port = 0, base = '/hex-launcher/' } = {}) {
     r.setHeader('content-length', st.size);
     r.setHeader('cache-control', 'no-cache');
     fs.createReadStream(f).pipe(r);
-  });
+  };
+  const srv = http.createServer(lag ? (q, r) => setTimeout(answer, lag, q, r) : answer);
   return new Promise((ok, no) => srv.once('error', no).listen(port, '127.0.0.1', () => ok(srv)));
 }
 
@@ -53,10 +55,12 @@ async function isOurs(port, pid) {
 /** Starts a headless browser with its own throw-away profile and connects to its first page. It takes a free port unless one is given, and only ever talks to the browser started here. */
 export async function launch({ port = 0, width = 1920, height = 1080, scale = 1, browser = 'chrome', mobile = false, args = [] } = {}) {
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'hexsite-prof-'));
-  const ch = spawn(BROWSERS[browser] || browser, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check',
+  // Away from Windows: HEX_BROWSER is the path of a Chrome or Edge to start instead, HEX_UA the user agent to give (the UI takes its wording from the system it names)
+  const agent = process.env.HEX_UA && !args.some((a) => a.startsWith('--user-agent=')) ? ['--user-agent=' + process.env.HEX_UA] : [];
+  const ch = spawn(process.env.HEX_BROWSER || BROWSERS[browser] || browser, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check',
     // a clean throw-away browser: no sign-in, no sync, no extensions (Edge otherwise signs in with the Windows account and syncs them)
     '--disable-sync', '--disable-extensions', '--disable-component-extensions-with-background-pages', '--disable-background-networking', '--disable-features=msImplicitSignin,msEdgeSync,EdgeFirstRunExperience',
-    '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', `--window-size=${width},${height}`, ...args, 'about:blank'], { stdio: 'ignore', windowsHide: true });   // never a window on the desktop
+    '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', `--window-size=${width},${height}`, ...agent, ...args, 'about:blank'], { stdio: 'ignore', windowsHide: true });   // never a window on the desktop
   let failed = null, t = null;
   ch.once('error', (e) => { failed = e; });
   for (let i = 0; i < 80 && !t && !failed; i++) {
@@ -85,8 +89,19 @@ export async function launch({ port = 0, width = 1920, height = 1080, scale = 1,
   const logs = [];
   on('Runtime.consoleAPICalled', (p) => logs.push(`[${p.type}] ` + p.args.map((a) => a.value ?? a.description ?? '').join(' ')));
   on('Runtime.exceptionThrown', (p) => logs.push('[exception] ' + (p.exceptionDetails.exception?.description || p.exceptionDetails.text)));
+  // scripts and styles that are on their way: a screen of the launcher that opens for the first time asks for its module (ui/js/lazy.js)
+  const loading = new Map();
+  let loads = 0, loadedAt = 0;
+  on('Network.requestWillBeSent', (p) => { if (p.type === 'Script' || p.type === 'Stylesheet') { loading.set(p.requestId, p.request.url); loads++; loadedAt = Date.now(); } });
+  const loaded = (p) => { if (loading.delete(p.requestId)) loadedAt = Date.now(); };
+  on('Network.loadingFinished', loaded);
+  on('Network.loadingFailed', loaded);
+  on('Page.frameNavigated', (p) => { if (!p.frame.parentId) loading.clear(); });   // what the page before still had on its way is never answered
+  await send('Network.enable');
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile });
   if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  // HEX_SLOW=<n>: the page runs n times slower, as on a busy CI runner (to find waits that are too short)
+  if (+process.env.HEX_SLOW > 1) await send('Emulation.setCPUThrottlingRate', { rate: +process.env.HEX_SLOW });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const js = async (expr) => {
     const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
@@ -97,6 +112,24 @@ export async function launch({ port = 0, width = 1920, height = 1080, scale = 1,
     await send('Page.navigate', { url });
     for (let i = 0; i < 60; i++) { await sleep(150); if (await js('document.readyState').catch(() => '') === 'complete') break; }
     await sleep(settle);
+  };
+  /** Until no script or style has been on its way for a moment: one module asks for the next. */
+  const idle = async (quiet = 200) => {
+    for (const end = Date.now() + 30000; loading.size || Date.now() - loadedAt < quiet;) {
+      if (Date.now() > end) throw new Error('the files of the page never finished loading: ' + [...loading.values()].slice(0, 3).join(' '));
+      await sleep(25);
+    }
+  };
+  /** Opens a page of the launcher's UI and waits until it has started (js/guard.js), then `settle` ms for what a design-time route
+   *  does on timers of its own (js/hashstate.js), then for the files that asked for. */
+  const boot = async (url, settle) => {
+    await go(url, 0);
+    for (const end = Date.now() + 30000; !await js('window.__hexIsReady === true').catch(() => false);) {
+      if (Date.now() > end) throw new Error('the interface did not start');
+      await sleep(50);
+    }
+    await sleep(settle);
+    await idle();
   };
   const VK = { ArrowRight: 39, ArrowLeft: 37, ArrowUp: 38, ArrowDown: 40, Enter: 13, Escape: 27, Tab: 9, Space: 32, ' ': 32, Backspace: 8 };
   const keyDown = (name, autoRepeat = false) => send('Input.dispatchKeyEvent', { type: 'rawKeyDown', autoRepeat, key: name, code: name === ' ' ? 'Space' : name, windowsVirtualKeyCode: VK[name] || name.toUpperCase().charCodeAt(0), nativeVirtualKeyCode: VK[name] || 0 });
@@ -118,5 +151,5 @@ export async function launch({ port = 0, width = 1920, height = 1080, scale = 1,
     return r.result.data;
   };
   const close = () => { try { ws.close(); } catch { /* gone */ } try { ch.kill(); } catch { /* gone */ } setTimeout(() => { try { fs.rmSync(prof, { recursive: true, force: true }); } catch { /* locked */ } }, 1500); };
-  return { send, on, js, go, key, keyDown, keyUp, click, shot, sleep, close, logs, pid: ch.pid };
+  return { send, on, js, go, boot, idle, loads: () => loads, key, keyDown, keyUp, click, shot, sleep, close, logs, pid: ch.pid };
 }

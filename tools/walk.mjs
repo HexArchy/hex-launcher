@@ -71,6 +71,7 @@ function inPage() {
   const BTN = { A: 0, B: 1, X: 2, S: 9, L3: 10, R3: 11, U: 12, D: 13 };
   window.__walk = {
     look,
+    settle,
     async press(b) { bs[BTN[b]].pressed = true; await wait(45); bs[BTN[b]].pressed = false; await wait(35); return settle(); },
     /** Holes in what is on the screen now. */
     holes(lang) {
@@ -93,7 +94,12 @@ function inPage() {
 
 async function walk(b, open, route, lang, put) {
   let s;
-  const press = (k) => b.js(`__walk.press('${k}')`);
+  // a press may open a screen for the first time: its module is waited for, else the next look sees half of it
+  const press = async (k) => {
+    let n = b.loads(), r = await b.js(`__walk.press('${k}')`);
+    while (n !== b.loads()) { n = b.loads(); await b.idle(); r = await b.js('__walk.settle()'); }
+    return r;
+  };
   const holes = async () => { for (const h of await b.js(`__walk.holes('${lang}')`)) put(h); };
   await open();
   await b.js('document.documentElement.classList.add("kbd"); 0');
@@ -224,11 +230,11 @@ async function main() {
     try {
       await b.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})()` });
-      if (!n) { await b.go(`http://127.0.0.1:${port}/#home/0`, 300); const gaps = await b.js(`import('/js/i18n.js').then((m) => m.i18nGaps())`); const miss = [...gaps.missingInEn, ...gaps.missingInRu]; if (miss.length) report.set('i18n: missing in one language: ' + miss.join(', '), 1); for (const m of await b.js(BLUR)) report.set(m, 1); }
+      if (!n) { await b.boot(`http://127.0.0.1:${port}/#home/0`, 300); const gaps = await b.js(`import('/js/i18n.js').then((m) => m.i18nGaps())`); const miss = [...gaps.missingInEn, ...gaps.missingInRu]; if (miss.length) report.set('i18n: missing in one language: ' + miss.join(', '), 1); for (const m of await b.js(BLUR)) report.set(m, 1); }
       for (let job = todo.shift(); job; job = todo.shift()) {
         const { route, lang } = job, put = (m) => report.set(`${route} [${lang}]: ${m}`, 1);
         b.logs.length = 0;
-        const open = () => b.go(`http://127.0.0.1:${port}/?n=${++nr}#${route}${sys.flags}&static&lang=${lang}`, /night|smsleep|keys=.*\.|manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 + 250 * route.split('keys=')[1]?.split('.').length || 1900 : 900);
+        const open = () => b.boot(`http://127.0.0.1:${port}/?n=${++nr}#${route}${sys.flags}&static&lang=${lang}`, /night|smsleep|keys=.*\.|manage|gamescreen|saves|mods|help|trolist|artedit|copies|keys|sheet|fmock|info|wait=|svask|svwait/.test(route) ? 1900 + 250 * route.split('keys=')[1]?.split('.').length || 1900 : 900);
         try { const n1 = await walk(b, open, route, lang, put); rows += n1; } catch (e) { put('walk stopped: ' + String(e.message || e).slice(0, 200)); }
         for (const l of b.logs) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) put('console ' + l.slice(0, 200));
       }
