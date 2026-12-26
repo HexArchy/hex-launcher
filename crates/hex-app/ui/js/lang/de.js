@@ -2733,7 +2733,7 @@ export const texts = {
   'ov.err.other': 'Das hat nicht geklappt. Die Overlays sind wie vorher',
   'set.cat.ingame': 'Hex über Spielen',
   'ing.on': 'Hex über Spielen öffnen',
-  'ing.onHint': 'Öffnet sich nur auf Tastendruck. Bleibt geschlossen, wo es einen Schutz gegen Cheats gibt oder geben könnte, und im exklusiven Vollbild: Wähle im Spiel ein randloses Fenster. Das Spiel reagiert weiter auf den Controller, pausiere es also zuerst',
+  'ing.onHint': 'Öffnet sich nur auf Tastendruck. Bleibt geschlossen, wo es einen Schutz gegen Cheats gibt oder geben könnte, und im exklusiven Vollbild: Wähle im Spiel ein randloses Fenster',
   'ing.pageHint': 'Freunde, Guides, Browser, Discord-Gespräch, Trophäen und Lautstärke',
   'ing.call': 'Womit öffnen',
   'ing.callHint': 'Eine halbe Sekunde halten. Oder Strg+Umschalt+H auf der Tastatur',

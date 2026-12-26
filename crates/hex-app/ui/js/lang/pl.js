@@ -2733,7 +2733,7 @@ export const texts = {
   'ov.err.other': 'Nie udało się. Nakładki są takie jak wcześniej',
   'set.cat.ingame': 'Hex nad grą',
   'ing.on': 'Otwieraj Hex nad grami',
-  'ing.onHint': 'Otwiera się tylko po naciśnięciu. Nie otwiera się tam, gdzie jest lub może być ochrona przed oszustwami, ani w wyłącznym trybie pełnoekranowym: wybierz w grze okno bez ramki. Gra nadal odbiera kontroler, więc najpierw ją zapauzuj',
+  'ing.onHint': 'Otwiera się tylko po naciśnięciu. Nie otwiera się tam, gdzie jest lub może być ochrona przed oszustwami, ani w wyłącznym trybie pełnoekranowym: wybierz w grze okno bez ramki',
   'ing.pageHint': 'Znajomi, poradniki, przeglądarka, rozmowa na Discordzie, trofea i głośność',
   'ing.call': 'Czym otwierać',
   'ing.callHint': 'Przytrzymaj pół sekundy. Albo Ctrl+Shift+H na klawiaturze',

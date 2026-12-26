@@ -228,19 +228,24 @@ fn cards(d: &mut Draw, l: &Look, (left, top): (f32, f32), (span, wide, gap): (f3
     }
 }
 
-/// The words that fit into a line, and the rest.
+/// One line where it fits, else two as even as can be: no word stands alone under a full line.
 fn halves<'a>(s: &'a str, wide: f32, width: &mut dyn FnMut(&str) -> f32) -> (&'a str, &'a str) {
     if width(s) <= wide {
         return (s, "");
     }
-    let mut cut = None;
+    let (mut best, mut full) = (None, None);
     for (i, _) in s.match_indices(' ') {
-        if width(&s[..i]) > wide {
+        let (first, second) = (width(&s[..i]), width(&s[i + 1..]));
+        if first > wide {
             break;
         }
-        cut = Some(i);
+        full = Some(i);
+        let longer = first.max(second);
+        if longer <= wide && best.is_none_or(|(_, w)| longer < w) {
+            best = Some((i, longer));
+        }
     }
-    cut.map_or((s, ""), |i| (&s[..i], &s[i + 1..]))
+    best.map(|(i, _)| i).or(full).map_or((s, ""), |i| (&s[..i], &s[i + 1..]))
 }
 
 fn buttons(d: &mut Draw, l: &Look, (middle, top): (f32, f32), gap: f32) {

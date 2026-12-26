@@ -1563,7 +1563,7 @@ export const ingame = (() => {
 // What stands over the game itself is in src/texts.rs.
 const ru = {
   'set.cat.ingame': 'Hex поверх игры',
-  'ing.on': 'Открывать Hex поверх игр', 'ing.onHint': 'Открывается только по кнопке. Не открывается, если у игры есть или может быть защита от читов, и в эксклюзивном полноэкранном режиме: выберите в игре окно без рамки. Игра слышит геймпад и дальше, поэтому сначала поставьте её на паузу',
+  'ing.on': 'Открывать Hex поверх игр', 'ing.onHint': 'Открывается только по кнопке. Не работает там, где есть или может быть защита от читов, и в эксклюзивном полноэкранном режиме: выберите в игре окно без рамки',
   'ing.pageHint': 'Друзья, руководства, браузер, разговор в Discord, трофеи и громкость',
   'ing.call': 'Чем открывать', 'ing.callHint': 'Держать полсекунды. Или Ctrl+Shift+H на клавиатуре', 'ing.callMiddle': 'Ту же кнопку могут ждать Steam и Game Bar. Или Ctrl+Shift+H на клавиатуре',
   'ing.call.both': '{a} и {b} вместе', 'ing.call.middle': 'Кнопка в середине геймпада',
@@ -1580,7 +1580,7 @@ const ru = {
 };
 const en = {
   'set.cat.ingame': 'Hex over games',
-  'ing.on': 'Open Hex over games', 'ing.onHint': 'It opens only at your press. It stays closed where there is or may be anti-cheat, and over exclusive full screen: choose a borderless window in the game. The game still hears the controller, so pause it first',
+  'ing.on': 'Open Hex over games', 'ing.onHint': 'It opens only at your press. It stays closed where there is or may be anti-cheat, and over exclusive full screen: choose a borderless window in the game',
   'ing.pageHint': 'Friends, guides, browser, Discord call, trophies and volume',
   'ing.call': 'How to open it', 'ing.callHint': 'Hold for half a second. Or Ctrl+Shift+H on the keyboard', 'ing.callMiddle': 'Steam and Game Bar may want the same button. Or Ctrl+Shift+H on the keyboard',
   'ing.call.both': '{a} and {b} together', 'ing.call.middle': 'The button in the middle of the controller',

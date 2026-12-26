@@ -2733,7 +2733,7 @@ export const texts = {
   'ov.err.other': 'No ha funcionado. Los overlays siguen como estaban',
   'set.cat.ingame': 'Hex sobre los juegos',
   'ing.on': 'Abrir Hex sobre los juegos',
-  'ing.onHint': 'Solo se abre cuando lo llamas. No se abre donde hay o puede haber protección antitrampas, ni en pantalla completa exclusiva: elige en el juego una ventana sin bordes. El juego sigue oyendo el mando, así que ponlo antes en pausa',
+  'ing.onHint': 'Solo se abre cuando lo llamas. No se abre donde hay o puede haber protección antitrampas, ni en pantalla completa exclusiva: elige en el juego una ventana sin bordes',
   'ing.pageHint': 'Amigos, guías, navegador, llamada de Discord, trofeos y volumen',
   'ing.call': 'Cómo abrirlo',
   'ing.callHint': 'Mantén medio segundo. O Ctrl+Mayús+H en el teclado',

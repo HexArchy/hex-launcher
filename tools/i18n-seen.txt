@@ -2731,7 +2731,7 @@ ui:ov.steps 19b272
 ui:ov.err.other f31d26
 ui:set.cat.ingame 401c87
 ui:ing.on 3b8354
-ui:ing.onHint cf0ea8
+ui:ing.onHint 06bbdc
 ui:ing.pageHint a5fef2
 ui:ing.call 36ba01
 ui:ing.callHint be662c

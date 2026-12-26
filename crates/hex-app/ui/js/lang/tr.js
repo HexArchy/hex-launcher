@@ -2733,7 +2733,7 @@ export const texts = {
   'ov.err.other': 'Olmadı. Kaplamalar eskisi gibi kaldı',
   'set.cat.ingame': 'Oyunların üzerinde Hex',
   'ing.on': 'Hex\'i oyunların üzerinde aç',
-  'ing.onHint': 'Yalnızca sen çağırınca açılır. Hile koruması olan ya da olabilecek oyunlarda ve özel tam ekranda açılmaz: oyunda kenarlıksız pencereyi seç. Oyun, oyun kolunu algılamayı sürdürür, bu yüzden önce oyunu duraklat',
+  'ing.onHint': 'Yalnızca sen çağırınca açılır. Hile koruması olan ya da olabilecek oyunlarda ve özel tam ekranda açılmaz: oyunda kenarlıksız pencereyi seç',
   'ing.pageHint': 'Arkadaşlar, rehberler, tarayıcı, Discord görüşmesi, kupalar ve ses',
   'ing.call': 'Nasıl açılsın',
   'ing.callHint': 'Yarım saniye basılı tut. Ya da klavyede Ctrl+Shift+H',
