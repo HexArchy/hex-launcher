@@ -11,7 +11,13 @@ import { middleNames } from './glyphs.js';
 /** What holds on this PC, once somebody has asked; the search and the page go by it. */
 let view = null, discord = null;
 export const ingameView = () => view;
-export const askIngame = async () => { if (feature('ingame') && !isChild()) [view, discord] = await Promise.all([api.ingameView(), api.discordView()]); };
+export const askIngame = async () => {
+  if (!feature('ingame') || isChild()) return;
+  // the call is one row of the page: without its answer the others stand all the same
+  const call = api.discordView().catch((e) => { console.error(e); return null; });
+  view = await api.ingameView();
+  discord = await call;
+};
 
 const CALLS = ['both', 'middle'], CORNERS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'];
 

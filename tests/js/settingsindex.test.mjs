@@ -107,7 +107,7 @@ test('with the overlay of Hex the switch of its numbers stands on its page', asy
   api.ingameView = async () => view;
   const screen = await rowsOf('screen'), own = await rowsOf('ingame');
   assert.ok(screen.length <= 7 && screen.some((r) => r.key === 'nav-ingame'));
-  assert.deepEqual(own.map((r) => r.key), ['on', 'call', 'frames', 'counter', 'corner']);
+  assert.deepEqual(own.map((r) => r.key), ['on', 'call', 'frames', 'counter', 'corner', 'discord']);
   for (const r of own) assert.equal(r.label, t(ROWS.ingame[r.key][0]));
   state.platform = was;
 });

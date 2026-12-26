@@ -7,11 +7,13 @@ const ui = '../../crates/hex-app/ui/js/';
 const { api } = await import(ui + 'ipc.js');
 const { set } = await import(ui + 'state.js');
 const { ingameItem, ingamePage } = await import(ui + 'parts/ingamerow.js');
+const { t } = await import(ui + 'i18n.js');
 const rest = () => new Promise((r) => setTimeout(r, 5));
 const asked = [], saved = [];
 let answer = { offered: true, choice: null, all: false };
 api.overlayInfo = async () => ({ offered: false, game: null });
 api.ingameGame = async (id) => { asked.push(id); return answer; };
+api.discordView = async () => null;
 const open = async (id) => { set({ screen: 'page', pageId: id }); await rest(); };
 
 test('without the feature nobody is asked', async () => {
@@ -74,4 +76,17 @@ test('the page has four rows, two of them only with numbers', async () => {
   p.rows()[2].run();
   await rest();
   assert.deepEqual([keys(), saved], [['on', 'call', 'counter', 'corner'], [{ counter: true }]]);
+});
+
+test('the call of Discord is a row of its own, and its silence leaves the page as it is', async () => {
+  api.ingameView = async () => ({ offered: true, on: true, call: 'both', counter: null, corner: 'topLeft', middle: true });
+  const p = ingamePage(() => null, () => {}), row = () => p.rows().find((r) => r.key === 'discord');
+  api.discordView = async () => { throw 'gone'; };
+  const err = console.error; console.error = () => {};
+  try { await p.load(); } finally { console.error = err; }
+  assert.deepEqual(p.rows().map((r) => r.key), ['on', 'call']);
+  const says = async (v) => { api.discordView = async () => v; await p.load(); return row().value; };
+  assert.equal(await says({ linked: true, stale: false, app: '1' }), t('ing.dc.yes'));
+  assert.equal(await says({ linked: true, stale: true, app: '1' }), t('ing.dc.stale'));
+  assert.equal(await says({ linked: false, stale: false, app: '' }), t('ing.dc.no'));
 });
