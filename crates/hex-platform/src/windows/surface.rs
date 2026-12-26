@@ -112,7 +112,7 @@ impl OverlaySurface for WinOverlay {
     }
 
     fn bar(&self) -> Vec<(&'static str, Option<u32>)> {
-        if !crate::packages::names().iter().any(|n| n.starts_with("Microsoft.XboxGamingOverlay_")) {
+        if crate::packages::registered("Microsoft.XboxGamingOverlay_8wekyb3d8bbwe").is_empty() {
             return Vec::new();
         }
         BAR.iter().map(|(path, name)| (*name, crate::reg::dword(crate::reg::Hive::Cu, path, name))).collect()
