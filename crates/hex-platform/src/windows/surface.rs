@@ -880,6 +880,13 @@ mod tests {
         assert_eq!(p.len(), v[2] as usize * v[3] as usize * 3);
     }
 
+    /// By hand, on a real PC, with a window in front that says what it hears.
+    #[test]
+    #[ignore = "presses keys"]
+    fn shift_and_tab_are_heard() {
+        WinOverlay.press_shift_tab();
+    }
+
     /// By hand, on a real PC: every value is written back as it is, and one that is not there is taken away once more.
     #[test]
     #[ignore = "writes to the registry of this account"]
