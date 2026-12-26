@@ -104,7 +104,7 @@ fn shoot(a: Area) -> windows::core::Result<Vec<u8>> {
             let done = BitBlt(own, 0, 0, w, h, Some(screen), a.left, a.top, SRCCOPY).map(|()| {
                 let _ = GdiFlush();
                 let all = std::slice::from_raw_parts(bits.cast::<u8>(), w as usize * h as usize * 4);
-                all.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect::<Vec<u8>>()
+                all.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]).collect::<Vec<u8>>()
             });
             SelectObject(own, old);
             let _ = DeleteObject(map.into());
