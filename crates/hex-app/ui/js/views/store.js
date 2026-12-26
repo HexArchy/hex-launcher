@@ -534,7 +534,8 @@ export function mountStore(root) {
   }
 
   function render(animate = false) {
-    if (!animate && growGrid()) { paint(false); return; }
+    // more games at the end: the focused tile stays where it is, but from the "more" button the focus lands on a new tile, which may be under the hints
+    if (!animate) { const was = cur(); if (growGrid()) { paint(cur() !== was && state.input !== 'mouse'); return; } }
     const at = viewSig() === shownSig ? scroll.scrollTop : 0, stood = placeOf(), tall = new Map(cells.flat().filter((c) => c.item).map((c) => [idOf(c), c.el.offsetHeight]));
     renderBody();
     keepHeights(tall);
