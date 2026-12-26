@@ -318,7 +318,8 @@
   const pathOf = (el) => { const parts = []; for (let e = el, i = 0; e && e !== document.body && i < 5; e = e.parentElement, i++) parts.unshift(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (plainCls(e).split(' ')[0] ? '.' + plainCls(e).split(' ')[0] : '')); return parts.join('>'); };
   // a row of the filter sheet is known by its name: left and right change the value that stands beside it
   const idText = (el) => el.matches('.clock') ? 'clock' : textOf((el.matches('.fs-row') && el.querySelector('.fs-label')) || el);
-  const nodeId = (el) => { const text = idText(el); let ord = 0; const p = el.parentElement; if (p) for (const s of p.children) { if (s === el) break; if (s.tagName === el.tagName && plainCls(s) === plainCls(el) && idText(s) === text) ord++; } return pathOf(el) + '|' + text + '#' + ord; };
+  // (a day of the history is its own parent: the same game at the same hour of two days is two rows)
+  const nodeId = (el) => { const text = idText(el); let ord = 0; const p = el.parentElement; if (p) for (const s of p.children) { if (s === el) break; if (s.tagName === el.tagName && plainCls(s) === plainCls(el) && idText(s) === text) ord++; } const day = el.closest('[data-date]'); return pathOf(el) + (day ? '@' + day.dataset.date : '') + '|' + text + '#' + ord; };
 
   /** Everything the user could act on in the top layer. */
   function actionables() {
@@ -495,6 +496,20 @@
     R.entry = recordNode(ob, 'entry');
     R.cur = R.entry;
   }
+  /** The walk gives up deep in a long list: up out of it and along the bar at the top, as a person would, before anything there counts as unreachable. */
+  async function toTheTop() {
+    for (const [d, most] of [['Up', 80], ['Right', 14], ['Left', 28]]) {
+      for (let i = 0, still = 0; i < most && still < 2; i++) {
+        const from = R.cur;
+        if (R.avoid.has(from.id + '|' + d)) break;
+        const r = await go(from, d);
+        if (!r || r.exited) return;
+        if (!(d in from.edges)) from.edges[d] = r.n.id;
+        still = r.moved || r.scrolled ? 0 : still + 1;
+        R.cur = r.n;
+      }
+    }
+  }
   /** Runs up to `ms` of the exploration; true when it is finished. */
   async function reachStep(ms) {
     const t0 = performance.now();
@@ -502,7 +517,7 @@
       if (R.steps > R.o.maxSteps || performance.now() - R.t0 > R.o.budgetMs) { R.done = true; R.issues.push({ kind: 'limit', msg: `exploration stopped after ${R.steps} steps (${R.nodes.size} nodes): the graph is too big or keeps changing` }); break; }
       const cur = R.cur;
       let d = untried(cur)[0], rand = false;
-      if (!d && R.idle >= 6) { d = R.steps % 5 === 4 && !R.avoid.has(cur.id + "|Back") ? "Back" : DIRS[R.steps % 4]; rand = true;  /* Back too: a page of a list is left that way */ if (++R.idle > 160) { R.done = true; R.issues.push({ kind: "limit", msg: "the exploration cannot get back to the places it still wants to try (navigation depends on history): stopped with " + R.nodes.size + " nodes" }); break; } }   // the way back is not repeatable: wander until a node with something to try turns up
+      if (!d && R.idle >= 6) { d = R.steps % 5 === 4 && !R.avoid.has(cur.id + "|Back") ? "Back" : DIRS[R.steps % 4]; rand = true;  /* Back too: a page of a list is left that way */ if (++R.idle > 160) { await toTheTop(); R.done = true; R.issues.push({ kind: "limit", msg: "the exploration cannot get back to the places it still wants to try (navigation depends on history): stopped with " + R.nodes.size + " nodes" }); break; } }   // the way back is not repeatable: wander until a node with something to try turns up
       if (!d) {   // all four tried here: walk to the nearest node that still has something to try
         const path = pathTo(cur, (n) => untried(n).length > 0);
         if (!path) { R.done = true; break; }
