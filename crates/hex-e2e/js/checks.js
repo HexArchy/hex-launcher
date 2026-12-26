@@ -54,8 +54,8 @@
     // a panel that slides out stays in the page for a moment, inert: it is closed (views/friends.js)
     const ov = [...document.querySelectorAll('.overlay')].find((o) => !o.hidden && !(o.inert && !o.classList.contains('shown')));
     const menu = document.getElementById('menu');
-    const sheet = document.getElementById('fsheet');
-    return { screen: document.getElementById('app')?.dataset.screen || '', overlay: ov ? ov.id : '', menu: !!(menu && !menu.hidden), sheet: !!(sheet && !sheet.hidden && sheet.isConnected), ask: !!document.querySelector(".ask.shown") };
+    const sheet = document.getElementById('fsheet');   // closed once it starts to slide away, like the panel above
+    return { screen: document.getElementById('app')?.dataset.screen || '', overlay: ov ? ov.id : '', menu: !!(menu && !menu.hidden), sheet: !!(sheet && !sheet.hidden && sheet.classList.contains('shown')), ask: !!document.querySelector(".ask.shown") };
   };
 
   /** Rects that clip `el`: viewport + every overflow!=visible ancestor (and the element itself when `self`). */
@@ -100,7 +100,7 @@
 
   // ---- focus
   // The app marks "focused" in several ways (DOM focus, .focus on tiles, .is-focus on buttons, .on on list rows): flows.toml may extend this.
-  const cfg = { focus: '.focus, .is-focus, button.on, .menu-item.on, .st-row.on, .tr-row.on, .fs-btn.sel' };
+  const cfg = { focus: '.focus, .is-focus, button.on, [role=button].on, .menu-item.on, .st-row.on, .tr-row.on, .fs-btn.sel' };
   const LAYERS = ['.couch', '#menu', '.osk', '.ask', '#fsheet', '.mv', '.overlay'];
   /** The topmost thing the user can interact with: an open menu, keyboard, dialog, sheet or overlay; else the whole page. */
   const layer = () => { for (const s of LAYERS) { const el = [...document.querySelectorAll(s)].find((e) => !e.hidden && !(e.inert && !e.classList.contains('shown')) && e.isConnected && shown(e) && e.children.length); if (el) return el; } return document.body; };
