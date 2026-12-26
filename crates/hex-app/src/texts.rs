@@ -72,6 +72,10 @@ hex_core::lang_texts! {
     in_back: "Назад", "Back";
     in_choose: "Выбрать", "Select";
     in_chat: "Чат Steam", "Steam chat";
+    in_shot: "Снять скриншот", "Take a screenshot";
+    in_shot_done: "Скриншот сохранён", "Screenshot saved";
+    in_shot_fail: "Не удалось снять скриншот", "Could not take the screenshot";
+    in_note: "Заметка", "Note";
     in_pictures: "Скриншоты игры", "Game screenshots";
     in_sound: "Громкость", "Volume";
     in_quit: "Закрыть игру", "Quit game";
@@ -99,6 +103,8 @@ hex_core::lang_texts! {
     in_m_join: "Присоединиться ко мне: {l}", "Join me: {l}";
     in_beside: "Рядом с игрой", "Beside the game";
     in_guides: "Руководства Steam", "Steam guides";
+    in_steam: "Оверлей Steam", "Steam overlay";
+    in_steam_does: "Покупки и приглашения", "Purchases and invitations";
     in_talks: "Обсуждения Steam", "Steam discussions";
     in_switch: "Переключить", "Switch";
     in_leave: "Отключиться", "Leave";

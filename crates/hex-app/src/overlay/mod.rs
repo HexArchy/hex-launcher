@@ -5,3 +5,5 @@ pub mod chatwin;
 pub mod discord;
 pub mod ingame;
 pub mod others;
+pub mod rest;
+pub mod shot;

@@ -403,7 +403,7 @@ export const api = {
   protonOpen: (id) => call('proton_open', { id }),
   /** The overlays of others, for all games (src/overlay/others.rs): `{ off, steam, bar, steamOpen, byHand: [name] }`. */
   overlayInfo: () => call('overlay_info'),
-  overlaySet: (off) => call('overlay_set', { off: !!off }),
+  overlaySet: (off, keep) => call('overlay_set', { off: !!off, keep: !!keep }),
   /** Hex's own overlay (src/overlay/ingame.rs): `{ offered, on, call, counter, corner }`; for one game `{ offered, guarded, choice: true | false | null, all }`. */
   ingameView: () => call('ingame_view'),
   ingameSet: (change) => call('ingame_set', { change }),

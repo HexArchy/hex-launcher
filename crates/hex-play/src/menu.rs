@@ -1,7 +1,7 @@
 //! The open overlay as a person walks through it: one row of cards, one row of round buttons, and behind some of them one more step. No
 //! pixels and no system here.
 
-use crate::wire::{Answer, Button, Can, Card, Line, Page, Said, Sound};
+use crate::wire::{Answer, Button, Can, Card, Line, Page, Said, Sound, SHOT};
 
 pub const CARDS: usize = 4;
 /// Lines behind a card that are seen at once.
@@ -95,7 +95,7 @@ fn tidy(mut p: Page) -> Page {
     p.cards.iter_mut().chain(&mut p.beside).for_each(|c| c.lines.truncate(ALL));
     let (sound, beside) = (p.sound.is_some(), p.beside.is_some());
     p.buttons.retain(|b| (sound || *b != Button::Sound) && (beside || *b != Button::Beside));
-    p.buttons.truncate(5);
+    p.buttons.truncate(6);
     p
 }
 
@@ -142,6 +142,11 @@ impl Menu {
     /// Whether one of the lines is chosen: something can be done with one of them, or not all of them are seen.
     pub fn walks(&self, card: usize) -> bool {
         self.card(card).is_some_and(|c| c.lines.len() > LINES || c.lines.iter().any(|l| !l.can.is_empty()))
+    }
+
+    /// A picture of the game is taken: there must be nothing over it.
+    pub fn hides(&self) -> bool {
+        matches!(self.inner, Some(Inner::Wait { who: SHOT, .. }))
     }
 
     /// True: it is done, the overlay can go.
@@ -299,6 +304,11 @@ impl Menu {
             Spot::Button(i) => match self.page.buttons.get(i) {
                 Some(Button::Home) => return away(Said::Home),
                 Some(Button::Beside) => self.inner = Some(Inner::Lines { card: BESIDE, at: 0 }),
+                // answered here, and nothing of Hex is seen until then
+                Some(Button::Shot) => {
+                    self.inner = Some(Inner::Wait { card: GONE, who: SHOT });
+                    return Out { close: false, say: Some(Said::Shot { left: 0, top: 0, width: 0, height: 0 }) };
+                }
                 Some(Button::Pictures) => return away(Said::Pictures),
                 Some(Button::Sound) => self.inner = Some(Inner::Sound),
                 Some(Button::Quit) => self.inner = Some(Inner::Quit { leave: false }),

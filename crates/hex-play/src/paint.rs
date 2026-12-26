@@ -41,6 +41,8 @@ const TROPHY: &str = r##"<path d="M7 3.5h10V9a5 5 0 0 1-10 0V3.5Z" fill="current
 const CLOCK: &str = r##"<circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.4V12l3.2 2.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>"##;
 const HOME: &str = r##"<path d="M4 11.4 12 4.6l8 6.8V20h-5.4v-5.2H9.4V20H4Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>"##;
 const PICTURE: &str = r##"<rect x="3" y="4.6" width="18" height="14.8" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.4" cy="9.8" r="1.7" fill="currentColor"/><path d="m4 17.6 5-4.4 3.2 2.6 4-4.2 4.6 4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>"##;
+const CAMERA: &str = r##"<path d="M8.6 5h6.8l1.5 2.4h2.3A1.8 1.8 0 0 1 21 9.2v8a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 17.2v-8a1.8 1.8 0 0 1 1.8-1.8h2.3Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="2.1"/>"##;
+const PEN: &str = r##"<path d="M4.5 19.5l.9-4.2L15.8 4.9a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7L8.7 18.6z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>"##;
 const SPEAKER: &str = r##"<rect x="6" y="3" width="12" height="18" rx="2.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="14.5" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="7.4" r="1.3" fill="currentColor"/>"##;
 const EXIT: &str = r##"<path d="M13.5 4H6.2A1.7 1.7 0 0 0 4.5 5.7v12.6A1.7 1.7 0 0 0 6.2 20h7.3M10 12h10m0 0-3.6-3.6M20 12l-3.6 3.6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>"##;
 const BESIDE: &str = r##"<rect x="2.8" y="5" width="12.4" height="14" rx="2.4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M18.4 5.4a2.2 2.2 0 0 1 2.2 2.2v8.8a2.2 2.2 0 0 1-2.2 2.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>"##;
@@ -130,6 +132,7 @@ fn picture(k: Kind) -> &'static str {
         Kind::Call => MIC,
         Kind::Trophies => TROPHY,
         Kind::Today => CLOCK,
+        Kind::Note => PEN,
         Kind::Beside => BESIDE,
     }
 }
@@ -233,6 +236,7 @@ fn buttons(d: &mut Draw, l: &Look, (middle, top): (f32, f32), gap: f32) {
         let svg = match b {
             Button::Home => HOME,
             Button::Beside => BESIDE,
+            Button::Shot => CAMERA,
             Button::Pictures => PICTURE,
             Button::Sound => SPEAKER,
             Button::Quit => EXIT,
@@ -373,6 +377,7 @@ fn hints(d: &mut Draw, l: &Look, middle: f32, low: f32) {
         (None, Spot::Button(i)) => match l.menu.buttons().get(i) {
             Some(Button::Home) => &words.home,
             Some(Button::Beside) => &words.beside,
+            Some(Button::Shot) => &words.shot,
             Some(Button::Pictures) => &words.pictures,
             Some(Button::Sound) => &words.sound,
             Some(Button::Quit) | None => &words.quit,

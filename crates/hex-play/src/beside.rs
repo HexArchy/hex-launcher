@@ -322,13 +322,22 @@ impl<'a> Beside<'a> {
             let Some(o) = &mut self.open else { return };
             (o.hand, o.of) = (hand, None);
             let out = o.menu.press(press);
-            if matches!(out.say, Some(Said::Join { .. } | Said::Invite { .. })) {
+            let area = o.shown.area;
+            let word = match out.say {
+                Some(Said::Shot { .. }) => {
+                    // gone before Hex hears of it: the picture is of the game alone
+                    o.shown.clear();
+                    Some(Said::Shot { left: area.left, top: area.top, width: area.width, height: area.height })
+                }
+                w => w,
+            };
+            if matches!(word, Some(Said::Join { .. } | Said::Invite { .. } | Said::Shot { .. })) {
                 o.asked = Some(now + SILENT);
             }
             if out.close {
                 self.close();
             }
-            if let Some(s) = out.say {
+            if let Some(s) = word {
                 say(s);
             }
         }
@@ -338,6 +347,9 @@ impl<'a> Beside<'a> {
         let Some(o) = &mut self.open else { return };
         if self.front.is_some_and(|s| s.screen != o.shown.area) {
             return self.close();
+        }
+        if o.menu.hides() {
+            return;
         }
         let wall = (self.wall)();
         let made = made_of(o.hand, live, wall);
@@ -693,6 +705,24 @@ mod tests {
             assert!(!r.b.is_open(), "done: back to the game");
             r.b.tell(Tell::Answer(Answer { who: 1, ..Answer::default() }));
             assert_eq!(r.said.iter().filter(|s| matches!(s, Said::Invite { .. })).count(), 2);
+        });
+    }
+
+    #[test]
+    fn a_picture_of_the_game_has_nothing_of_hex_on_it() {
+        room(on(), |r| {
+            r.b.tell(Tell::Page(Page { buttons: vec![Button::Shot, Button::Quit], ..Page::default() }));
+            r.key(Key::Call);
+            assert!(r.b.is_open());
+            let (shown, cleared) = (r.desk.desk().shown, r.desk.desk().cleared);
+            r.key(Key::Yes);
+            assert_eq!(r.said.last(), Some(&Said::Shot { left: 0, top: 0, width: 1920, height: 1080 }));
+            assert_eq!((r.desk.desk().shown, r.desk.desk().cleared), (shown, cleared + 1), "empty until the answer");
+            r.b.tell(Tell::Answer(Answer { who: crate::wire::SHOT, head: "saved".into(), ..Answer::default() }));
+            r.key(Key::Down);
+            assert!(r.b.is_open() && r.desk.desk().shown > shown, "it says what became of it");
+            r.key(Key::No);
+            assert!(r.b.is_open());
         });
     }
 

@@ -205,6 +205,20 @@ pub trait OverlaySurface: Send + Sync {
     fn open(&self, area: Area, focus: bool) -> Result<Box<dyn Surface>>;
     /// `call`: also the key that opens the overlay. Its thread answers like that of an ordinary program from now on.
     fn keys(&self, call: bool) -> Result<Box<dyn Keys>>;
+    /// Whether [`OverlaySurface::shoot`] works here without a question of the system.
+    fn can_shoot(&self) -> bool {
+        false
+    }
+    /// What this part of the screens shows right now: rows of red, green and blue.
+    fn shoot(&self, _area: Area) -> Result<Vec<u8>> {
+        Err(PlatformError::Other("no picture of the screen here".into()))
+    }
+    /// Whether [`OverlaySurface::press_shift_tab`] works here without a question of the system.
+    fn can_press(&self) -> bool {
+        false
+    }
+    /// The key of Steam's overlay, for whatever window has the keyboard: the caller looks first which one that is.
+    fn press_shift_tab(&self) {}
     /// The switches of the system's own overlay for games (Game Bar), `None`: not there, which means on. Empty: there is no such overlay.
     fn bar(&self) -> Vec<(&'static str, Option<u32>)> {
         Vec::new()

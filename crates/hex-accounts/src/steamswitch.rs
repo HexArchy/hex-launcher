@@ -505,6 +505,12 @@ pub(crate) fn close(env: &dyn SteamEnv, wait: Duration) -> Result<Option<bool>, 
     Ok(Some(silent))
 }
 
+/// Closes Steam, unless it runs a game. `Some(silent)`: it was open, and this is how to start it again.
+pub fn rest(env: &dyn SteamEnv, wait: Duration) -> Result<Option<bool>, SwitchError> {
+    may_close(env)?;
+    close(env, wait)
+}
+
 /// Does `work` while Steam is closed, and starts Steam again as it was, however `work` ends. A Steam that was closed stays closed.
 pub fn while_closed<T>(env: &dyn SteamEnv, wait: Duration, work: impl FnOnce() -> T) -> Result<T, SwitchError> {
     may_close(env)?;

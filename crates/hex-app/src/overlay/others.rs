@@ -4,9 +4,9 @@
 
 use crate::steamswitch::{client, env, only_one, steam_game_active, RealEnv};
 use hex_accounts::steamswitch::{while_closed, SteamEnv, SHUTDOWN_WAIT};
-use hex_overlays::change::{accounts, file_of, is_on, Book, Place, Refused};
+use hex_overlays::change::{accounts, file_of, is_on, opens as opens_for, Book, Place, Refused};
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +14,8 @@ pub struct View {
     /// Asked for, and still so: nothing Hex can switch is on.
     off: bool,
     steam: bool,
+    /// It is on for one of the accounts.
+    steam_on: bool,
     /// The Game Bar of Windows.
     bar: bool,
     /// Steam would be closed and started again.
@@ -27,7 +29,7 @@ fn book() -> Book {
 }
 
 /// Steam, where its file is Hex's to write: a Steam that holds the session is never closed.
-fn steam(app: &AppHandle) -> Option<RealEnv> {
+pub(super) fn steam(app: &AppHandle) -> Option<RealEnv> {
     env(app).filter(|_| !client().is_our_host())
 }
 
@@ -44,12 +46,36 @@ fn view(app: &AppHandle) -> View {
     let bar = crate::platform::get().overlay().bar();
     let running = crate::frames::programs();
     View {
-        off: book().is_off() && !on.contains(&true) && bar.iter().all(|b| b.1 == Some(0)),
+        // a Steam that is on beside a Game Bar that is off was left on, and `steam_on` says so
+        off: book().is_off() && if bar.is_empty() { !on.contains(&true) } else { bar.iter().all(|b| b.1 == Some(0)) },
         steam: !on.is_empty(),
+        steam_on: on.contains(&true),
         bar: !bar.is_empty(),
         steam_open: steam.is_some_and(|e| e.running()),
         by_hand: hex_overlays::others::by_hand(running.iter().map(|p| p.name.as_str())),
     }
+}
+
+/// Until the window of Hex is gone and the game has the next frame.
+const GONE: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// Steam's own overlay is on for who is signed in, and a press of Hex reaches it.
+pub fn opens(app: &AppHandle) -> bool {
+    let e = steam(app).filter(|e| crate::platform::get().overlay().can_press() && e.running());
+    e.is_some_and(|e| Some(e.active_account_id()).filter(|a| *a != 0).is_some_and(|a| with(&e, a, opens_for)))
+}
+
+/// Presses its key when the game is in front, and nowhere else.
+pub fn open(app: &AppHandle, id: &str) {
+    let (app, id) = (app.clone(), id.to_string());
+    std::thread::spawn(move || {
+        std::thread::sleep(GONE);
+        let pids = app.state::<crate::state::AppState>().launch.pids_in(&id, &crate::frames::programs()).0;
+        let overlay = crate::platform::get().overlay();
+        if overlay.front(&pids).is_some() {
+            overlay.press_shift_tab();
+        }
+    });
 }
 
 /// Every account that has to change. One that cannot be read is no reason to leave the others.
@@ -59,11 +85,12 @@ fn change_steam(e: &RealEnv, off: bool) -> Result<(), Refused> {
     all.into_iter().map(|a| with(e, a, |p| if off { book.steam_off(p) } else { book.steam_back(p) })).fold(Ok(()), Result::and)
 }
 
-fn set(app: &AppHandle, off: bool) -> Result<View, String> {
+/// `keep`: Steam's stays on, for what only it can do; Hex opens it on a press.
+fn set(app: &AppHandle, off: bool, keep: bool) -> Result<View, String> {
     if !super::ingame::is_usable() {
         return Err("not here".into());
     }
-    let e = steam(app);
+    let e = steam(app).filter(|_| !(off && keep));
     // Steam is not closed for nothing
     let waits = |e: &RealEnv| if off { accounts(&e.root()).into_iter().any(|a| with(e, a, is_on) == Some(true)) } else { !book().accounts().is_empty() };
     if let Some(e) = e.filter(waits) {
@@ -99,14 +126,14 @@ pub async fn overlay_info(app: AppHandle) -> Result<View, String> {
 /// Switches them off, or puts back what was there before. Errors: `busy`, those of `hex_accounts::steamswitch::SwitchError` and of
 /// `hex_overlays::change::Refused`.
 #[tauri::command]
-pub async fn overlay_set(app: AppHandle, off: bool) -> Result<View, String> {
+pub async fn overlay_set(app: AppHandle, off: bool, keep: Option<bool>) -> Result<View, String> {
     if crate::devenv::is_set("HEX_DRY_RUN") {
         return Err("dry-run".into());
     }
     let only = only_one()?;
     tauri::async_runtime::spawn_blocking(move || {
         let _only = only;
-        set(&app, off)
+        set(&app, off, keep == Some(true))
     })
     .await
     .map_err(|e| e.to_string())?

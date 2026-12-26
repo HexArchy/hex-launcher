@@ -12,7 +12,7 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
 use windows::core::{w, Interface, HSTRING};
-use windows::Win32::Foundation::{CloseHandle, COLORREF, HANDLE, HMODULE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, COLORREF, E_FAIL, E_INVALIDARG, HANDLE, HMODULE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_F};
 use windows::Win32::Graphics::Direct2D::{
     D2D1CreateFactory, ID2D1Brush, ID2D1DeviceContext5, ID2D1Factory, ID2D1RenderTarget, ID2D1SolidColorBrush, D2D1_DRAW_TEXT_OPTIONS_CLIP,
@@ -40,7 +40,10 @@ use windows::Win32::Graphics::Dxgi::{
     IDXGIDevice, IDXGIFactory2, IDXGISwapChain1, DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
     DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Graphics::Gdi::{
+    BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, GetDC, GetMonitorInfoW, MonitorFromWindow, ReleaseDC, SelectObject,
+    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, MONITORINFO, MONITOR_DEFAULTTONEAREST, SRCCOPY,
+};
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICBitmap, IWICImagingFactory, WICBitmapCacheOnLoad, WICBitmapLockRead,
 };
@@ -72,6 +75,47 @@ const BAR: [(&str, &str); 3] = [
     (r"System\GameConfigStore", "GameDVR_Enabled"),
     (r"SOFTWARE\Microsoft\GameBar", "UseNexusForGameBarEnabled"),
 ];
+
+/// The picture Windows puts on this part of the screens, not the game's own: no process is touched. All black means that nothing could be read.
+fn shoot(a: Area) -> windows::core::Result<Vec<u8>> {
+    let (w, h) = (i32::try_from(a.width).unwrap_or(0), i32::try_from(a.height).unwrap_or(0));
+    if !(1..=16_384).contains(&w) || !(1..=16_384).contains(&h) {
+        return Err(E_INVALIDARG.into());
+    }
+    // SAFETY: what is made here is given back here; the pixels are read before their bitmap goes, as many as it was made with.
+    unsafe {
+        let before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let screen = GetDC(None);
+        let own = CreateCompatibleDC(Some(screen));
+        let head = BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            // the top row first
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        let made = CreateDIBSection(Some(own), &BITMAPINFO { bmiHeader: head, ..Default::default() }, DIB_RGB_COLORS, &mut bits, None, 0);
+        let out = made.and_then(|map| {
+            let old = SelectObject(own, map.into());
+            let done = BitBlt(own, 0, 0, w, h, Some(screen), a.left, a.top, SRCCOPY).map(|()| {
+                let _ = GdiFlush();
+                let all = std::slice::from_raw_parts(bits.cast::<u8>(), w as usize * h as usize * 4);
+                all.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect::<Vec<u8>>()
+            });
+            SelectObject(own, old);
+            let _ = DeleteObject(map.into());
+            done
+        });
+        let _ = DeleteDC(own);
+        ReleaseDC(None, screen);
+        SetThreadDpiAwarenessContext(before);
+        out.and_then(|p| if p.iter().all(|b| *b == 0) { Err(E_FAIL.into()) } else { Ok(p) })
+    }
+}
 
 impl OverlaySurface for WinOverlay {
     fn support(&self) -> Support {
@@ -109,6 +153,22 @@ impl OverlaySurface for WinOverlay {
 
     fn keys(&self, call: bool) -> Result<Box<dyn Keys>> {
         Ok(Box::new(HotKeys::new(call).map_err(failed("overlay keys"))?))
+    }
+
+    fn can_shoot(&self) -> bool {
+        true
+    }
+
+    fn shoot(&self, area: Area) -> Result<Vec<u8>> {
+        shoot(area).map_err(failed("picture of the screen"))
+    }
+
+    fn can_press(&self) -> bool {
+        true
+    }
+
+    fn press_shift_tab(&self) {
+        super::pointer::shift_tab();
     }
 
     fn bar(&self) -> Vec<(&'static str, Option<u32>)> {
@@ -806,6 +866,18 @@ mod tests {
         };
         WinOverlay.artist().unwrap().draw(s, &mut take).unwrap();
         out
+    }
+
+    /// By hand, on a real PC: the first screen, or the size in `HEX_SHOT` as `left,top,width,height`; says how long it took and what is on it.
+    #[test]
+    #[ignore = "looks at the screen"]
+    fn a_picture_of_the_screen() {
+        let v: Vec<i32> = std::env::var("HEX_SHOT").unwrap_or("0,0,1920,1080".into()).split(',').map(|n| n.parse().unwrap()).collect();
+        let from = std::time::Instant::now();
+        let p = shoot(Area { left: v[0], top: v[1], width: v[2] as u32, height: v[3] as u32 }).unwrap();
+        let at = p.len() / 2 / 3 * 3;
+        println!("{} bytes in {:?}, in the middle {:?}", p.len(), from.elapsed(), &p[at..at + 3]);
+        assert_eq!(p.len(), v[2] as usize * v[3] as usize * 3);
     }
 
     /// By hand, on a real PC: every value is written back as it is, and one that is not there is taken away once more.

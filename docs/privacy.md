@@ -161,6 +161,7 @@ Hex reads the library files of the other launchers (of Ubisoft Connect's saves o
 | Switch the Steam account | `loginusers.vdf` and Steam's automatic sign-in (registry; `registry.vdf` on Linux and macOS) |
 | Shortcut on the desktop (Manage game) | one file on your desktop per game you choose; its picture in Hex's own folder |
 | Turn off the overlays of other programs (Settings, Hex over games) | one line of `localconfig.vdf` for each Steam account on this PC (Steam is closed for it and started again) and three values of Xbox Game Bar in the registry; what was there before is kept and put back when you switch it off again |
+| Take a screenshot (over a game, Windows) | a picture of the screen the game is on, into the captures folder of Windows on your PC; it is sent nowhere |
 | Show Hex in your Steam library (Settings, Add-ons) | `shortcuts.vdf` and the `grid` folder of the signed-in account; only Hex's own entry and pictures; Steam is closed for it and started again |
 | Restore a game's saves | the save files; the current ones are backed up first |
 | Press Play on a game whose saves go on from another PC (off by default) | the save files; the current ones are backed up first |

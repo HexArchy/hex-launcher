@@ -15,6 +15,7 @@ use hex_platform::vdf::{self, Vdf};
 
 const ROOT: &str = "UserLocalConfigStore";
 const SYSTEM: &str = "system";
+const SHORTCUT: &str = "InGameOverlayShortcutKey";
 const OVERLAY: &str = "EnableGameOverlay";
 pub const OFF: &str = "0";
 
@@ -40,6 +41,13 @@ pub fn read(text: &str) -> Option<Option<String>> {
         None => Some(None),
         Some(i) => i.value.map(|(a, b)| Some(text[a..b].to_string())),
     }
+}
+
+/// Whether the overlay opens with Shift+Tab, as it does until somebody chooses another key.
+pub fn opens_with_shift_tab(text: &str) -> bool {
+    let Ok(tree) = vdf::parse_text(text) else { return false };
+    let key = |v: &Vdf| v.get(ROOT)?.get(SYSTEM)?.get_str(SHORTCUT).map(|k| k.split_whitespace().map(str::to_ascii_uppercase).collect::<Vec<_>>());
+    key(&tree).is_none_or(|k| k == ["SHIFT", "KEY_TAB"])
 }
 
 /// The text with this value, `None`: without the line. No answer when the file is not what it should be: then it must stay as it is.

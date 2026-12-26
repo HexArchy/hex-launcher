@@ -9,6 +9,7 @@ The release workflow takes the GitHub release notes from the section of the tagg
 - One overlay over the game: friends, Discord call, trophies, volume
 - Microphone, sound and leaving the Discord call from the gamepad
 - Discord, Steam chat, guides and discussions beside the game
+- Take a screenshot and read your note on the game
 - Turn off the overlays of Steam and Xbox Game Bar with one switch, and back
 - Works on Windows and on the Mac, off until you switch it on
 
@@ -16,6 +17,7 @@ The release workflow takes the GitHub release notes from the section of the tagg
 - Один оверлей поверх игры: друзья, разговор в Discord, трофеи, громкость
 - Микрофон, звук и выход из разговора Discord с геймпада
 - Discord, чат, руководства и обсуждения Steam рядом с игрой
+- Скриншот и ваша заметка к игре прямо поверх неё
 - Оверлеи Steam и Xbox Game Bar выключаются одним переключателем и возвращаются как были
 - Работает на Windows и на Mac, выключен, пока вы его не включите
 
@@ -29,6 +31,10 @@ Not tried: a real Discord account, and a gamepad over large games on Windows. Te
 - **Hex over games**: a card each for friends, the call, trophies and today's play time; buttons for Hex, windows beside the game, captures, volume and quitting. A child's profile sees no friends, call or chat.
 - **Discord call**: who is in it and who speaks, your microphone, the sound of the others, and leaving. It connects only while a game runs.
 - **Beside the game**: the real window of Discord or Steam next to the game, and back to the game when you close it. On a Mac the window opens where it was last.
+- **Steam's overlay from Hex** (Windows): one button opens it over a Steam game, for a purchase or an invitation the game itself asks for. You can keep it and turn off the rest.
+- **Screenshot** (Windows): a picture of the game without the overlay on it, in the captures of the game at once.
+- **Your note** on the game, for reading over it.
+- **Close Steam during games from other launchers**: off until you switch it on. Steam opens again after the game, and stays open while it downloads.
 - **Turn off the overlays of other programs**: Steam's for all games and the Game Bar of Windows, back to what was there before with the same switch. Hex says first what goes with them: purchases, invitations and screenshots of Steam, perhaps a gamepad that works through Steam Input. Discord, NVIDIA, AMD and others keep their switch to themselves; Hex names those that run.
 - **Light**: on Windows 3 MB of memory beside a game and 17 to 23 MB while it is open at 4K, on a Mac 8 and 40 MB. Closed, it draws nothing.
 - **On a Mac** the overlay opens over full screen too, and asks for no permission.

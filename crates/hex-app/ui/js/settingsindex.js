@@ -115,6 +115,7 @@ export const ROWS = {
     discord: ['ing.dc', () => !!ingameView()?.on],
     others: ['ing.others', () => !!othersView()?.steam || !!othersView()?.bar],
     byhand: ['ing.byhand', () => !!othersView()?.byHand.length],
+    rest: ['ing.rest', () => ingameView()?.rest != null],
   },
   gamepad: {
     try: ['ctl.try'],

@@ -10,7 +10,8 @@ use crate::texts::{say, T};
 use hex_accounts::friends::{self as fr, Person};
 use hex_core::Source;
 use hex_discord::talk::Wish;
-use hex_play::wire::{Answer, Call, Can, Confirm, Corner, Page, Said, Setup, Sound, Words};
+use hex_platform::surface::Area;
+use hex_play::wire::{Answer, Call, Can, Confirm, Corner, Page, Said, Setup, Sound, Words, SHOT};
 use hex_store::persist;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -37,6 +38,8 @@ struct Prefs {
     call: Call,
     counter: bool,
     corner: Corner,
+    /// Steam is closed while a game of another launcher runs.
+    rest: bool,
     /// Games with a choice of their own.
     games: BTreeMap<String, bool>,
 }
@@ -148,6 +151,7 @@ fn words(say: &dyn Fn(T) -> String) -> Words {
         choose: say(T::in_choose),
         home: say(T::tray_open),
         beside: say(T::in_beside),
+        shot: say(T::in_shot),
         pictures: say(T::in_pictures),
         sound: say(T::in_sound),
         quit: say(T::in_quit),
@@ -192,7 +196,10 @@ fn facts(app: &AppHandle, id: &str, since: i64) -> Option<Facts> {
         }),
         call: super::discord::card(app),
         discord: !child && hex_discord::is_there(),
+        steam: !child && game.source == Source::Steam && super::others::opens(app),
         pictures: crate::media::has_any(app, id),
+        shot: crate::platform::get().overlay().can_shoot(),
+        note: if child { None } else { state.store.lock().ok()?.note(id).ok().flatten() },
         sound,
         quits: !state.launch.is_outside(id),
         now,
@@ -279,6 +286,19 @@ pub fn act(app: &AppHandle, id: &str, said: Said, answer: impl Fn(Answer) + Send
                 });
             });
         }
+        Said::Shot { left, top, width, height } => {
+            std::thread::spawn(move || {
+                let area = Area { left, top, width, height };
+                let head = match super::shot::take(&app, &id, area) {
+                    Ok(()) => T::in_shot_done,
+                    Err(e) => {
+                        crate::diag::step(&format!("overlay, picture: {e}"));
+                        T::in_shot_fail
+                    }
+                };
+                answer(Answer { who: SHOT, head: say(&app, head, &[]), ..Answer::default() });
+            });
+        }
         said => {
             if let Err(e) = done(&app, &id, said) {
                 crate::diag::step(&format!("overlay, {said:?}: {e}"));
@@ -349,13 +369,14 @@ fn window(w: Window, id: &str) -> Option<(Whose, String)> {
         Window::Chat => Some((Whose::Store(Source::Steam), "steam://open/friends".into())),
         Window::Guides => page("guides"),
         Window::Talks => page("discussions"),
+        Window::Steam => None,
     }
 }
 
 fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
     let may = |cmd: &str| crate::family::may(cmd, &serde_json::json!({ "id": id }));
     match said {
-        Said::Join { .. } | Said::Invite { .. } => {}
+        Said::Join { .. } | Said::Invite { .. } | Said::Shot { .. } => {}
         Said::Soon => super::discord::begin(app),
         Said::Opened => {
             super::discord::begin(app);
@@ -376,6 +397,10 @@ fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
             may("media_game")?;
             crate::sysmod::show_main(app);
             app.emit(EVENT_PICTURES, id).map_err(|e| e.to_string())?;
+        }
+        Said::Open { who } if Window::of(who) == Some(Window::Steam) => {
+            may("friends_open")?;
+            super::others::open(app, id);
         }
         Said::Open { who } => {
             may("friends_open")?;
@@ -421,6 +446,8 @@ pub struct View {
     /// `None`: frames are not read here, so there is nothing to count.
     counter: Option<bool>,
     corner: Corner,
+    /// `None`: there is no Steam here that Hex may close.
+    rest: Option<bool>,
 }
 
 fn view(app: &AppHandle) -> View {
@@ -432,7 +459,12 @@ fn view(app: &AppHandle) -> View {
         middle: crate::platform::get().pads().tells_middle(),
         counter: crate::frames::is_reading(app).then_some(p.counter),
         corner: p.corner,
+        rest: super::rest::is_offered(app).then_some(p.rest),
     }
+}
+
+pub fn rests() -> bool {
+    is_usable() && book().lock().rest
 }
 
 #[tauri::command(async)]
@@ -447,6 +479,7 @@ pub struct Change {
     call: Option<Call>,
     counter: Option<bool>,
     corner: Option<Corner>,
+    rest: Option<bool>,
 }
 
 /// A game that runs already follows within seconds.
@@ -460,6 +493,7 @@ pub fn ingame_set(app: AppHandle, change: Change) -> Result<View, String> {
         p.call = change.call.unwrap_or(p.call);
         p.counter = change.counter.unwrap_or(p.counter);
         p.corner = change.corner.unwrap_or(p.corner);
+        p.rest = change.rest.unwrap_or(p.rest);
     })?;
     crate::frames::again(&app);
     Ok(view(&app))

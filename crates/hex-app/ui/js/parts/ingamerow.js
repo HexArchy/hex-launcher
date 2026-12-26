@@ -62,13 +62,19 @@ export function ingamePage(el, rerender, frames = () => []) {
   async function pressOthers() {
     if (switching) return;
     others = await api.overlayInfo().catch(() => others);   // Steam may have been opened or closed since
-    const off = !others.off, restart = others.steam && others.steamOpen ? t('ov.restart') : '';
-    if (off || restart) {
-      const hint = [off && others.steam && t('ov.lose'), off && others.bar && t('ov.loseBar'), restart].filter(Boolean).join(' ');
-      if (!await askChoice({ title: t(off ? 'ov.ask' : 'ov.askBack'), hint, buttons: [[t(off ? 'ov.go' : 'ov.goBack'), true]], backLabel: t('ask.cancel') })) return;
+    const off = !others.off, restart = others.steam && others.steamOn === off && others.steamOpen ? t('ov.restart') : '';
+    // Steam's can stay for what only it can do; without a Game Bar there would be nothing left to switch
+    const both = off && others.steamOn && others.bar;
+    const ask = (hint, buttons) => askChoice({ title: t(off ? 'ov.ask' : 'ov.askBack'), hint: hint.filter(Boolean).join(' '), buttons, backLabel: t('ask.cancel') });
+    const first = both && await ask([t('ov.keepHint'), t('ov.loseBar')], [[t('ov.keep'), 'keep'], [t('ov.all'), 'all']]);
+    if (both && !first) return;
+    const keep = first === 'keep';
+    if (!keep && (off || restart)) {
+      const hint = [off && others.steam && t('ov.lose'), off && others.bar && !both && t('ov.loseBar'), restart];
+      if (!await ask(hint, [[t(off ? 'ov.go' : 'ov.goBack'), true]])) return;
     }
     switching = true; rerender();
-    try { others = await api.overlaySet(off); toast(t('ov.done')); } catch (e) {
+    try { others = await api.overlaySet(off, keep); toast(t('ov.done')); } catch (e) {
       console.warn('overlays', e);
       toast(t(OTHERS_ERR[String(e)] || 'ov.err.other'), 7000);
       others = await api.overlayInfo().catch(() => others);
@@ -94,8 +100,9 @@ export function ingamePage(el, rerender, frames = () => []) {
         const now = asking ? 'wait' : discord.stale ? 'stale' : discord.linked ? 'yes' : 'no';
         rows.push({ key: 'discord', kind: 'action', chev: true, value: t('ing.dc.' + now), desc: t(asking ? 'ing.dc.waitHint' : 'ing.dc.hint'), run: () => pressDiscord() });
       }
-      if (others && (others.steam || others.bar)) rows.push({ key: 'others', kind: 'toggle', on: others.off, desc: switching ? t('set.d.working') : names(others), run: () => pressOthers() });
+      if (others && (others.steam || others.bar)) rows.push({ key: 'others', kind: 'toggle', on: others.off, desc: switching ? t('set.d.working') : others.off && others.steamOn ? t('ov.kept') : names(others), run: () => pressOthers() });
       if (others && others.byHand.length) rows.push({ key: 'byhand', kind: 'action', chev: true, desc: others.byHand.join(', '), run: () => askReview({ title: t('ing.byhand'), text: t('ov.steps', { list: others.byHand.join(', ') }), ready: true, buttons: [], backLabel: t('launch.close') }) });
+      if (v.rest != null) rows.push({ key: 'rest', kind: 'toggle', on: v.rest, desc: t('ing.restHint'), run: () => save({ rest: !v.rest }) });
       return rows;
     },
   };

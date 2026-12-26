@@ -492,6 +492,13 @@ fn request_for(
     })
 }
 
+/// Whether this store moves something right now, as far as Hex has seen.
+pub(crate) fn is_moving(app: &AppHandle, source: Source) -> bool {
+    let s = service(app);
+    s.first_look();
+    s.view().active.iter().any(|d| d.source == source && !matches!(d.state, hex_core::DownloadState::Paused))
+}
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }

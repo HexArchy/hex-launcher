@@ -95,17 +95,19 @@ test('the overlays of others: one switch for those Hex can reach, the rest by na
   api.ingameView = async () => ({ offered: true, on: false, call: 'both', counter: null, corner: 'topLeft' });
   api.discordView = async () => null;
   const p = ingamePage(() => null, () => {}), row = (k) => p.rows().find((r) => r.key === k);
-  const says = async (v) => { api.overlayInfo = async () => ({ off: false, steam: false, bar: false, steamOpen: false, byHand: [], ...v }); await p.load(); return p.rows().map((r) => r.key); };
+  const says = async (v) => { api.overlayInfo = async () => ({ off: false, steam: false, steamOn: !!v.steam && !v.off, bar: false, steamOpen: false, byHand: [], ...v }); await p.load(); return p.rows().map((r) => r.key); };
   assert.deepEqual(await says({}), ['on']);
   assert.deepEqual(await says({ steam: true, bar: true, byHand: ['Discord', 'AMD Software'] }), ['on', 'others', 'byhand']);
   assert.deepEqual([row('others').desc, row('others').on, row('byhand').desc], ['Steam, Xbox Game Bar', false, 'Discord, AMD Software']);
+  await says({ steam: true, steamOn: true, bar: true, off: true });
+  assert.equal(row('others').desc, t('ov.kept'), 'Steam’s own was left on');
   assert.deepEqual(await says({ steam: true, off: true }), ['on', 'others']);
   const sent = [];
-  api.overlaySet = async (off) => { sent.push(off); return { off, steam: true, bar: false, steamOpen: false, byHand: [] }; };
+  api.overlaySet = async (off, keep) => { sent.push(off, keep); return { off, steam: true, bar: false, steamOpen: false, byHand: [] }; };
   const bar = document.createElement('div'), real = document.getElementById;
   document.getElementById = (id) => (id === 'toast' ? bar : real.call(document, id));
   try { row('others').run(); await rest(); } finally { document.getElementById = real; }
-  assert.deepEqual([sent, row('others').on], [[false], false], 'the way back asks nothing while Steam is closed');
+  assert.deepEqual([sent, row('others').on], [[false, false], false], 'the way back asks nothing while Steam is closed');
 });
 
 test('the same as for all games is no choice of its own', async () => {

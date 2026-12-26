@@ -147,6 +147,11 @@ pub fn is_on(place: &Place) -> Option<bool> {
     Some(steam::read(&read(&place.file).ok()?)?.as_deref() != Some(OFF))
 }
 
+/// Whether Shift+Tab opens it for this account right now.
+pub fn opens(place: &Place) -> bool {
+    is_on(place) == Some(true) && read(&place.file).is_ok_and(|t| steam::opens_with_shift_tab(&t))
+}
+
 /// The accounts that have settings on this computer.
 pub fn accounts(steam: &Path) -> Vec<u32> {
     let all = std::fs::read_dir(steam.join("userdata")).into_iter().flatten().flatten();

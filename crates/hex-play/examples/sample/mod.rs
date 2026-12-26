@@ -21,6 +21,7 @@ pub fn setup() -> Setup {
         choose: s("Выбрать"),
         home: s("Открыть Hex"),
         beside: s("Рядом с игрой"),
+        shot: "Снять скриншот".into(),
         pictures: s("Скриншоты игры"),
         sound: s("Громкость"),
         quit: s("Закрыть игру"),
@@ -103,7 +104,7 @@ pub fn page() -> Page {
             ),
             card(Kind::Today, "Сегодня", "1 ч 20 мин", "За неделю 6 ч", &[]),
         ],
-        buttons: vec![Button::Home, Button::Beside, Button::Pictures, Button::Sound, Button::Quit],
+        buttons: vec![Button::Home, Button::Beside, Button::Shot, Button::Pictures, Button::Sound, Button::Quit],
         beside: Some(beside),
         sound: Some(Sound { percent: 65, muted: false }),
     }

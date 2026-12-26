@@ -120,6 +120,7 @@ pub struct Words {
     pub home: String,
     /// Windows of Discord and of the launcher that come beside the game.
     pub beside: String,
+    pub shot: String,
     pub pictures: String,
     pub sound: String,
     pub quit: String,
@@ -195,6 +196,8 @@ pub enum Kind {
     Call,
     Trophies,
     Today,
+    /// What the person has written about the game.
+    Note,
     /// Behind the button of the same name, never in the row of cards.
     Beside,
 }
@@ -221,6 +224,8 @@ pub struct Card {
 pub enum Button {
     Home,
     Beside,
+    /// Takes a picture of the game.
+    Shot,
     Pictures,
     Sound,
     Quit,
@@ -264,6 +269,9 @@ impl Page {
     }
 }
 
+/// Who waits for the answer to [`Said::Shot`]: no friend has this number.
+pub const SHOT: u64 = u64::MAX;
+
 /// From the helper, while the game runs. Its last line is the summary and has no `say`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "say", rename_all = "camelCase")]
@@ -276,6 +284,13 @@ pub enum Said {
     /// Called over a game that has the screen for itself: nothing could be seen there, so nothing was opened.
     Covered,
     Home,
+    /// Takes a picture of this screen, which shows the game alone by now. The answer goes to [`SHOT`].
+    Shot {
+        left: i32,
+        top: i32,
+        width: u32,
+        height: u32,
+    },
     Pictures,
     /// Asked for and confirmed.
     Quit,
