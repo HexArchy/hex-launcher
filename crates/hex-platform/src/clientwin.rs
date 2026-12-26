@@ -73,7 +73,7 @@ pub trait ClientWindows: Send + Sync {
     }
     /// Puts a client's own window on the right side of the screen where the window `game` is, without giving it the keyboard. Only for a
     /// chat somebody asked for over a running game. `None`: it stayed where it is; a maximised window is left alone.
-    fn place_beside(&self, _id: u64, _game: u64) -> Option<Placed> {
+    fn place_beside(&self, _id: u64, _game: u64, _wide: bool) -> Option<Placed> {
         None
     }
     /// Our own windows get no Space of their own from the system's full screen. Main thread.
@@ -165,7 +165,7 @@ impl ClientWindows for FakeWindows {
     fn permission_asked(&self, _: &[ClientProc]) -> bool {
         self.state().permission
     }
-    fn place_beside(&self, id: u64, _: u64) -> Option<Placed> {
+    fn place_beside(&self, id: u64, _: u64, _: bool) -> Option<Placed> {
         self.state().placed.push(id);
         Some(Placed { id, was: [0, 0, 800, 600] })
     }

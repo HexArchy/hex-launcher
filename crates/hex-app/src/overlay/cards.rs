@@ -44,6 +44,10 @@ pub struct Facts {
     pub call: Option<Card>,
     /// Discord runs on this PC.
     pub discord: bool,
+    /// Steam is there for its chat: it runs, or the game is one of its own.
+    pub chat: bool,
+    /// Steam has a community for this game, whatever launcher it is from.
+    pub community: bool,
     /// Steam's own overlay is on for this game, and Hex can open it.
     pub steam: bool,
     pub pictures: bool,
@@ -62,17 +66,11 @@ pub struct Facts {
 type Say<'a> = &'a dyn Fn(T, &[(&str, &str)]) -> String;
 
 pub fn page(f: &Facts, say: Say) -> Page {
-    let beside = beside(f, say);
-    let cards = [friends(f, say), f.call.clone().filter(|_| !f.child), trophies(f, say), today(f, say), note(f, say)].into_iter().flatten().collect();
-    let buttons = [
-        (Button::Home, true),
-        (Button::Beside, beside.is_some()),
-        (Button::Shot, f.shot),
-        (Button::Pictures, f.pictures),
-        (Button::Sound, f.sound.is_some()),
-        (Button::Quit, f.quits),
-    ];
-    Page { cards, buttons: buttons.into_iter().filter(|b| b.1).map(|b| b.0).collect(), sound: f.sound, beside }
+    // four are seen: the time goes first when there is more to say
+    let all = [friends(f, say), f.call.clone().filter(|_| !f.child), beside(f, say), trophies(f, say), note(f, say), today(f, say)];
+    let cards = all.into_iter().flatten().take(hex_play::menu::CARDS).collect();
+    let buttons = [(Button::Home, true), (Button::Shot, f.shot), (Button::Pictures, f.pictures), (Button::Sound, f.sound.is_some()), (Button::Quit, f.quits)];
+    Page { cards, buttons: buttons.into_iter().filter(|b| b.1).map(|b| b.0).collect(), sound: f.sound }
 }
 
 /// The windows that can come beside the game, by their numbers in [`Line::who`].
@@ -82,23 +80,30 @@ pub enum Window {
     /// Friends and chats of Steam.
     Chat,
     Guides,
+    /// The community of the game.
     Talks,
     /// Steam's own overlay, for what only it can do in a game.
     Steam,
+    /// A search, or the page it was left at.
+    Web,
+    /// Every achievement of the game, the ones that are left too. Behind the card of the trophies.
+    Trophies,
 }
 
 impl Window {
-    const ALL: [Window; 5] = [Window::Discord, Window::Chat, Window::Guides, Window::Talks, Window::Steam];
+    /// In the order they are shown; all of them are seen at once ([`hex_play::menu::LINES`]).
+    const ALL: [Window; 6] = [Window::Web, Window::Guides, Window::Talks, Window::Chat, Window::Discord, Window::Steam];
     pub fn of(who: u64) -> Option<Window> {
-        Window::ALL.into_iter().find(|w| *w as u64 == who)
+        Window::ALL.into_iter().chain([Window::Trophies]).find(|w| *w as u64 == who)
     }
-    /// Steam is the only client whose pages can be opened from outside, and it runs beside its own games.
     fn is_there(self, f: &Facts) -> bool {
         match self {
             // during a call its card leads there
             Window::Discord => f.discord && f.call.is_none(),
             Window::Steam => f.steam,
-            _ => f.source == Source::Steam,
+            Window::Chat => f.chat,
+            Window::Talks | Window::Trophies => f.community,
+            Window::Web | Window::Guides => true,
         }
     }
 }
@@ -110,11 +115,20 @@ fn beside(f: &Facts, say: Say) -> Option<Card> {
         Window::Guides => say(T::in_guides, &[]),
         Window::Talks => say(T::in_talks, &[]),
         Window::Steam => say(T::in_steam, &[]),
+        Window::Web => "Google".to_string(),
+        Window::Trophies => say(T::in_all_trophies, &[]),
     };
-    let does = |w| if w == Window::Steam { say(T::in_steam_does, &[]) } else { String::new() };
+    let does = |w| match w {
+        Window::Steam => say(T::in_steam_does, &[]),
+        Window::Web => say(T::in_web_does, &[]),
+        // the pad writes nothing there
+        Window::Chat | Window::Discord => say(T::in_needs_keys, &[]),
+        _ => String::new(),
+    };
     let line = |w| Line { name: name(w), note: does(w), who: w as u64, can: vec![Can::Open] };
     let lines: Vec<Line> = Window::ALL.into_iter().filter(|w| !f.child && w.is_there(f)).map(line).collect();
-    (!lines.is_empty()).then(|| Card { kind: Kind::Beside, title: say(T::in_beside, &[]), head: String::new(), note: String::new(), ran: false, lines })
+    let more = [Window::Talks, Window::Chat, Window::Discord].into_iter().filter(|w| w.is_there(f)).map(name).collect::<Vec<_>>().join(", ");
+    (!lines.is_empty()).then(|| Card { kind: Kind::Beside, title: say(T::in_beside, &[]), head: say(T::in_web_head, &[]), note: more, ran: false, lines })
 }
 
 pub fn short(s: &str) -> String {
@@ -153,13 +167,18 @@ fn trophies(f: &Facts, say: Say) -> Option<Card> {
         Some(1) => say(T::in_day_1, &[]),
         _ => String::new(),
     };
+    let mut lines: Vec<Line> = w.last.iter().map(|(name, at)| Line { name: short(name), note: when(at), ..Line::default() }).collect();
+    if f.community && !f.child {
+        lines.truncate(hex_play::menu::LINES - 1);
+        lines.insert(0, Line { name: say(T::in_all_trophies, &[]), note: String::new(), who: Window::Trophies as u64, can: vec![Can::Open] });
+    }
     Some(Card {
         kind: Kind::Trophies,
         title: say(T::in_trophies, &[]),
         head: say(T::in_of, &[("n", &n), ("m", &m)]),
         note: w.last.first().map(|(name, _)| say(T::in_latest, &[("name", &short(name))])).unwrap_or_default(),
         ran: false,
-        lines: w.last.iter().map(|(name, at)| Line { name: short(name), note: when(at), ..Line::default() }).collect(),
+        lines,
     })
 }
 
@@ -177,7 +196,6 @@ fn today(f: &Facts, say: Say) -> Option<Card> {
 /// Letters in a line of the note; the lines behind a card do not wrap by themselves.
 const WIDE: usize = 52;
 
-/// The last of the cards: during a call with friends and trophies there is no room for it.
 fn note(f: &Facts, say: Say) -> Option<Card> {
     let text = f.note.as_deref().filter(|n| !f.child && !n.trim().is_empty())?;
     let mut lines: Vec<String> = Vec::new();
@@ -233,6 +251,8 @@ mod tests {
             trophies: Some(Won { unlocked: 18, total: 42, last: vec![("Первый перевал".into(), Some(999_000)), ("Другой".into(), None)] }),
             call: None,
             discord: false,
+            chat: source == Source::Steam,
+            community: source == Source::Steam,
             steam: false,
             pictures: true,
             shot: false,
@@ -246,39 +266,47 @@ mod tests {
     fn kinds(p: &Page) -> Vec<Kind> {
         p.cards.iter().map(|c| c.kind).collect()
     }
-    use Button::{Beside, Home, Pictures, Quit};
-    use Kind::{Friends, Today, Trophies};
+    use Button::{Home, Pictures, Quit};
+    use Kind::{Beside, Friends, Today, Trophies};
 
     #[test]
     fn every_launcher() {
         for s in Source::ALL {
             let p = page(&full(s), &ru);
-            assert_eq!(kinds(&p), [Friends, Trophies, Today], "{s:?}");
-            let want = if s == Source::Steam { vec![Home, Beside, Pictures, Button::Sound, Quit] } else { vec![Home, Pictures, Button::Sound, Quit] };
-            assert_eq!(p.buttons, want, "{s:?}");
+            assert_eq!(kinds(&p), [Friends, Beside, Trophies, Today], "{s:?}");
+            assert_eq!(p.buttons, [Home, Pictures, Button::Sound, Quit], "{s:?}");
             let child = page(&Facts { child: true, left: Some(2400), ..full(s) }, &ru);
-            assert_eq!((kinds(&child), child.buttons.contains(&Beside)), (vec![Trophies, Today], false), "{s:?}");
+            assert_eq!(kinds(&child), [Trophies, Today], "{s:?}");
+            assert!(child.cards.iter().all(|c| c.lines.iter().all(|l| l.can.is_empty())), "no way into the web");
         }
     }
 
     #[test]
     fn windows_beside_the_game() {
-        let names = |f: Facts| page(&f, &ru).beside.map(|c| c.lines.into_iter().map(|l| (l.name, Window::of(l.who).unwrap())).collect::<Vec<_>>());
+        let names = |f: Facts| {
+            page(&f, &ru)
+                .cards
+                .into_iter()
+                .find(|c| c.kind == Beside)
+                .map(|c| c.lines.into_iter().map(|l| (l.name, Window::of(l.who).unwrap())).collect::<Vec<_>>())
+        };
         let with = |source, discord, child| names(Facts { discord, child, ..full(source) });
-        assert_eq!(with(Source::Epic, false, false), None);
-        assert_eq!(with(Source::Epic, true, false), Some(vec![("Discord".into(), Window::Discord)]));
-        assert_eq!(with(Source::Steam, true, false).unwrap().iter().map(|l| l.1).collect::<Vec<_>>(), Window::ALL[..4]);
-        let own = page(&Facts { steam: true, ..full(Source::Steam) }, &ru).beside.unwrap().lines.pop().unwrap();
+        let web = [("Google".to_string(), Window::Web), ("Руководства".into(), Window::Guides)];
+        assert_eq!(with(Source::Epic, false, false).unwrap(), web, "a game Steam does not know");
+        assert_eq!(with(Source::Epic, true, false).unwrap(), [&web[..], &[("Discord".into(), Window::Discord)]].concat());
+        assert_eq!(with(Source::Steam, true, false).unwrap().iter().map(|l| l.1).collect::<Vec<_>>(), Window::ALL[..5]);
+        const { assert!(Window::ALL.len() <= hex_play::menu::LINES) };
+        let own = page(&Facts { steam: true, ..full(Source::Steam) }, &ru).cards.remove(1).lines.pop().unwrap();
         assert_eq!((own.name.as_str(), own.note.as_str(), Window::of(own.who)), ("Оверлей Steam", "Покупки и приглашения", Some(Window::Steam)));
         assert_eq!(with(Source::Steam, true, true), None, "not for a child");
-        assert_eq!((Window::of(0), Window::of(6)), (None, None));
+        assert_eq!((Window::of(0), Window::of(8)), (None, None));
     }
 
     #[test]
     fn the_call_stands_after_the_friends_and_not_before_a_child() {
         let call = Card { kind: Kind::Call, title: "Discord".into(), head: "Room".into(), note: String::new(), ran: false, lines: vec![] };
         let f = Facts { call: Some(call), ..full(Source::Epic) };
-        assert_eq!(kinds(&page(&f, &ru)), [Friends, Kind::Call, Trophies, Today]);
+        assert_eq!(kinds(&page(&f, &ru)), [Friends, Kind::Call, Beside, Trophies]);
         assert!(!kinds(&page(&Facts { child: true, ..f }, &ru)).contains(&Kind::Call));
     }
 
@@ -287,7 +315,7 @@ mod tests {
         let text = "Ключ от башни у кузнеца, он откроет её только ночью после третьего задания\n\n Потом на север ";
         let f = Facts { note: Some(text.into()), shot: true, ..full(Source::Epic) };
         let p = page(&f, &ru);
-        assert_eq!(kinds(&p), [Friends, Trophies, Today, Kind::Note]);
+        assert_eq!(kinds(&p), [Friends, Beside, Trophies, Kind::Note]);
         assert_eq!(p.buttons, [Home, Button::Shot, Pictures, Button::Sound, Quit]);
         let lines: Vec<&str> = p.cards[3].lines.iter().map(|l| l.name.as_str()).collect();
         assert_eq!(lines, ["Ключ от башни у кузнеца, он откроет её только ночью", "после третьего задания", "Потом на север"]);
@@ -300,12 +328,17 @@ mod tests {
         let f = full(Source::Epic);
         type Case = (&'static str, Facts, Vec<Kind>, Vec<Button>);
         let cases: Vec<Case> = vec![
-            ("no network, nobody was asked", Facts { friends: vec![], ..f.clone() }, vec![Trophies, Today], vec![Home, Pictures, Button::Sound, Quit]),
-            ("no trophies", Facts { trophies: None, ..f.clone() }, vec![Friends, Today], vec![Home, Pictures, Button::Sound, Quit]),
-            ("a game that has none", Facts { trophies: Some(Won::default()), ..f.clone() }, vec![Friends, Today], vec![Home, Pictures, Button::Sound, Quit]),
-            ("no picture taken", Facts { pictures: false, ..f.clone() }, vec![Friends, Trophies, Today], vec![Home, Button::Sound, Quit]),
-            ("no sound device", Facts { sound: None, ..f.clone() }, vec![Friends, Trophies, Today], vec![Home, Pictures, Quit]),
-            ("started elsewhere", Facts { quits: false, ..f.clone() }, vec![Friends, Trophies, Today], vec![Home, Pictures, Button::Sound]),
+            ("no network, nobody was asked", Facts { friends: vec![], ..f.clone() }, vec![Beside, Trophies, Today], vec![Home, Pictures, Button::Sound, Quit]),
+            ("no trophies", Facts { trophies: None, ..f.clone() }, vec![Friends, Beside, Today], vec![Home, Pictures, Button::Sound, Quit]),
+            (
+                "a game that has none",
+                Facts { trophies: Some(Won::default()), ..f.clone() },
+                vec![Friends, Beside, Today],
+                vec![Home, Pictures, Button::Sound, Quit],
+            ),
+            ("no picture taken", Facts { pictures: false, ..f.clone() }, vec![Friends, Beside, Trophies, Today], vec![Home, Button::Sound, Quit]),
+            ("no sound device", Facts { sound: None, ..f.clone() }, vec![Friends, Beside, Trophies, Today], vec![Home, Pictures, Quit]),
+            ("started elsewhere", Facts { quits: false, ..f.clone() }, vec![Friends, Beside, Trophies, Today], vec![Home, Pictures, Button::Sound]),
             ("a child without a limit", Facts { child: true, ..f }, vec![Trophies], vec![Home, Pictures, Button::Sound, Quit]),
         ];
         for (name, f, cards, buttons) in cases {
@@ -335,8 +368,11 @@ mod tests {
         is(card(&child, Today), "Осталось 40 мин", "");
         let p = page(&child, &ru);
         assert!(p.cards.iter().all(|c| !c.ran), "no word on how the game runs, and no numbers of it");
-        let lines: Vec<(String, String)> = page(&f, &ru).cards.remove(1).lines.into_iter().map(|l| (l.name, l.note)).collect();
-        assert_eq!(lines, [("Первый перевал".to_string(), "Сегодня".to_string()), ("Другой".into(), String::new())]);
+        let lines: Vec<(String, String)> = page(&f, &ru).cards.remove(2).lines.into_iter().map(|l| (l.name, l.note)).collect();
+        assert_eq!(
+            lines,
+            [("Все достижения".to_string(), String::new()), ("Первый перевал".to_string(), "Сегодня".to_string()), ("Другой".into(), String::new())]
+        );
     }
 
     #[test]

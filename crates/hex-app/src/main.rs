@@ -466,6 +466,7 @@ fn main() {
                 cfg.hidden_title = true;
             }
             // Design-time aid: HEX_ROUTE=home/steam/3 opens the UI on that route (same hash syntax as the mock).
+            crate::overlay::web::try_out(app.handle());
             if let Some(route) = crate::devenv::var("HEX_ROUTE") {
                 cfg.url = tauri::WebviewUrl::App(format!("index.html#{route}").into());
             }

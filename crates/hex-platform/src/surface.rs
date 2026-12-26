@@ -102,6 +102,8 @@ pub enum Part {
     Buttons,
     Panel,
     Hints,
+    /// A word opposite the clock.
+    Note,
     Counter,
 }
 
@@ -219,6 +221,8 @@ pub trait OverlaySurface: Send + Sync {
     }
     /// The key of Steam's overlay, for whatever window has the keyboard: the caller looks first which one that is.
     fn press_shift_tab(&self) {}
+    /// Ctrl+V, for whatever window has the keyboard: the caller looks first which one that is.
+    fn press_paste(&self) {}
     /// The switches of the system's own overlay for games (Game Bar), `None`: not there, which means on. Empty: there is no such overlay.
     fn bar(&self) -> Vec<(&'static str, Option<u32>)> {
         Vec::new()

@@ -17,6 +17,7 @@ import { isOskOpen } from './parts/osk.js';
 import { steamPlayGate } from './steam.js';
 import { licenceGate, promptOfGame, showPrompt } from './prompts.js';
 import { isPromptOpen } from './parts/prompt.js';
+import { tellHow } from './parts/ingamerow.js';
 import { buzz } from './haptics.js';
 import { openStage, leave as leaveStage, bindStage } from './parts/stage.js';
 import { started, outside, isOutside } from './copies.js';
@@ -504,6 +505,7 @@ function gameState({ id: copy, state: st, outside: far }) {
   // stopped after the "stuck" minute without ever running: the game never showed up
   if (st === 'stopped' && state.running[id] === 'launching' && launchPhase(id) === 'stuck') { const g = gameById(id); if (g) toast(t('launch.never', { t: g.title }), 6000); }
   if (st !== 'launching') untrackLaunch(id);
+  else if (!far) tellHow(id).catch((e) => console.warn('ingame', e));
   const r = { ...state.running };
   if (st === 'stopped') delete r[id]; else r[id] = st;
   set({ running: r, ...(st !== 'running' ? {} : far ? callHome(id) : { startedAt: { ...state.startedAt, [id]: Math.floor(Date.now() / 1000) } }) });

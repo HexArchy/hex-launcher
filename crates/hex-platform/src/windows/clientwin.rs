@@ -56,10 +56,12 @@ fn look(w: HWND, pids: &[u32]) -> Option<ClientWindow> {
 }
 
 /// The right side of a screen for a chat: left, top, width, height.
-fn beside(m: &RECT, dpi: u32) -> [i32; 4] {
+fn beside(m: &RECT, dpi: u32, page: bool) -> [i32; 4] {
     let (w, h) = (m.right - m.left, m.bottom - m.top);
-    let wide = (w * 3 / 10).max(520 * dpi.max(96) as i32 / 96).min(w / 2);
-    let high = h * 4 / 5;
+    // a chat is a column, a page of the web wants the room it was made for
+    let (part, least) = if page { (w * 45 / 100, 1000) } else { (w * 3 / 10, 520) };
+    let wide = part.max(least * dpi.max(96) as i32 / 96).min(if page { w * 7 / 10 } else { w / 2 });
+    let high = if page { h * 9 / 10 } else { h * 4 / 5 };
     [m.right - wide - w / 50, m.top + (h - high) / 2, wide, high]
 }
 
@@ -138,7 +140,7 @@ impl ClientWindows for WinClientWindows {
         }
     }
 
-    fn place_beside(&self, id: u64, game: u64) -> Option<Placed> {
+    fn place_beside(&self, id: u64, game: u64, wide: bool) -> Option<Placed> {
         let (w, game) = (id as usize as HWND, game as usize as HWND);
         // SAFETY: questions about two windows into locals of the declared sizes; a stale handle fails them.
         unsafe {
@@ -151,7 +153,7 @@ impl ClientWindows for WinClientWindows {
                 return None;
             }
             let was = [r.left, r.top, r.right - r.left, r.bottom - r.top];
-            put(w, beside(&mi.rcMonitor, GetDpiForWindow(game))).then_some(Placed { id, was })
+            put(w, beside(&mi.rcMonitor, GetDpiForWindow(game), wide)).then_some(Placed { id, was })
         }
     }
 

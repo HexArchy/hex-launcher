@@ -257,7 +257,11 @@ pub fn pad_mouse_ask() {
 
 /// The page has lost the focus and a button was pressed: is it meant for the page? See [`gate::page_has_pad`].
 #[tauri::command(async)]
-pub fn pad_is_ours() -> bool {
+pub fn pad_is_ours(app: AppHandle) -> bool {
+    // the browser beside a game is a window of Hex too, and reads the pad itself
+    if crate::overlay::web::is_in_front(&app) {
+        return false;
+    }
     let w = crate::platform::get().client_windows();
     let front = w.foreground();
     let cover = front.and_then(|f| w.windows(&[f.pid]).into_iter().find(|x| x.id == f.id)).map_or(0.0, |x| x.cover);

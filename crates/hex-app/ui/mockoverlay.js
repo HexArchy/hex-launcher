@@ -4,17 +4,17 @@ const flag = (k) => typeof location !== 'undefined' && location.hash.includes('&
 const code = () => (/&ovlfail=([\w-]+)/.exec(location.hash) || [])[1];
 
 export function makeOverlayCommands() {
-  let off = false, kept = false;
+  const now = { steam: 'on', bar: 'on' };
   const view = () => {
     const there = flag('ingame') && !flag('ovlnone'), win = there && !flag('macos');
-    return { off: there && off, steam: there, steamOn: there && (!off || kept), bar: win, steamOpen: flag('ovlopen'), byHand: win ? ['Discord', 'AMD Software'] : [] };
+    return { steam: there ? now.steam : null, bar: win ? now.bar : null, steamOpen: flag('ovlopen'), byHand: win ? ['Discord', 'AMD Software'] : [] };
   };
   return {
     overlay_info: async () => view(),
-    overlay_set: async ({ off: to, keep }) => {
+    overlay_set: async (to) => {
       if (!view().steam) throw 'not here';
       if (code()) throw code();
-      off = to; kept = !!keep;
+      for (const k of ['steam', 'bar']) if (to[k] != null) now[k] = to[k] ? 'off' : 'on';
       return view();
     },
   };

@@ -25,6 +25,8 @@ const STAYS: Duration = Duration::from_millis(700);
 static PRESS: AtomicU64 = AtomicU64::new(0);
 /// The chat that stands beside a game: a second press finds it there, and it still has to go back to its first place.
 static BESIDE: Mutex<Option<Placed>> = Mutex::new(None);
+/// The window that stands beside a game now: which press opened it, the window, the game's.
+static NOW: Mutex<Option<(u64, u64, u64)>> = Mutex::new(None);
 
 #[derive(Debug, PartialEq)]
 enum Next {
@@ -48,6 +50,8 @@ struct Chat {
 pub enum Whose {
     Store(Source),
     Discord,
+    /// Hex's own browser ([`super::web`]), by its number where the system tells one.
+    Web(Option<u64>),
 }
 
 struct Follow {
@@ -62,7 +66,7 @@ struct Follow {
 
 impl Follow {
     fn new(w: &dyn ClientWindows, source: Whose, game: u64, now: Instant) -> Follow {
-        Follow { source, game, known: seen(w, source).into_iter().map(|c| c.id).collect(), until: now + COMES, chat: None, was: None }
+        Follow { source, game, known: before(w, source), until: now + COMES, chat: None, was: None }
     }
 
     fn step(&mut self, w: &dyn ClientWindows, now: Instant) -> Next {
@@ -75,9 +79,13 @@ impl Follow {
     fn search(&mut self, w: &dyn ClientWindows, now: Instant) -> Next {
         let all = seen(w, self.source);
         let front = w.foreground().map(|f| f.id);
-        let found = all.iter().find(|c| Some(c.id) == front).or_else(|| all.iter().find(|c| !self.known.contains(&c.id)));
+        // Hex's first window may be in front of nothing and is not its browser
+        let ours = |id: &u64| matches!(self.source, Whose::Web(_)) && self.known.contains(id);
+        let found = all.iter().find(|c| Some(c.id) == front && !ours(&c.id)).or_else(|| all.iter().find(|c| !self.known.contains(&c.id)));
         if let Some(c) = found.filter(|c| c.id != self.game) {
-            self.was = w.place_beside(c.id, self.game);
+            let web = matches!(self.source, Whose::Web(_));
+            // the browser is Hex's own: there is no first place to give back
+            self.was = w.place_beside(c.id, self.game, web).filter(|_| !web);
             // refused, it blinks in the taskbar: nothing more is done to get it over the game
             let read = front == Some(c.id) || w.raise(c.id) == hex_platform::clientwin::Raised::Front;
             self.chat = Some(Chat { id: c.id, pid: c.pid, read });
@@ -111,29 +119,50 @@ fn seen(w: &dyn ClientWindows, source: Whose) -> Vec<hex_platform::clientwin::Cl
     let pids: Vec<u32> = match source {
         Whose::Store(s) => who::roles(s, &all).into_iter().filter(|(_, r)| *r == Role::Client).map(|(p, _)| p).collect(),
         Whose::Discord => all.iter().filter(|p| who::is_discord(p)).map(|p| p.info.pid).collect(),
+        Whose::Web(_) => vec![std::process::id()],
     };
     let mut all = w.windows(&pids);
     all.retain(|c| !c.minimised);
     all
 }
 
+/// The windows a press does not mean. The browser that is open already is the one that is meant.
+fn before(w: &dyn ClientWindows, source: Whose) -> HashSet<u64> {
+    let web = if let Whose::Web(n) = source { n } else { None };
+    seen(w, source).into_iter().map(|c| c.id).filter(|id| Some(*id) != web).collect()
+}
+
 /// Opens this link of the program, and its window beside the game. The link is one of Hex's own, never one that came from outside.
-pub fn open(app: &AppHandle, id: &str, source: Whose, link: String) -> Result<(), String> {
+/// `paste`: an invitation is on the clipboard for this very chat, and goes into its line; sending it stays with the person.
+pub fn open(app: &AppHandle, id: &str, source: Whose, link: String, paste: bool) -> Result<(), String> {
+    beside(app, id, source, paste, |st| match source {
+        Whose::Store(_) => st.launch.run_untracked(&LaunchCmd::uri(link)).map(|_| ()).map_err(|e| e.to_string()),
+        _ => crate::platform::get().launcher().open_uri(&link).map_err(|e| e.to_string()),
+    })
+}
+
+/// Whatever window of `source` comes after `start` stands beside the game until it is closed.
+pub fn beside(app: &AppHandle, id: &str, source: Whose, paste: bool, start: impl FnOnce(&AppState) -> Result<(), String>) -> Result<(), String> {
     let st = app.state::<AppState>();
     let w = crate::platform::get().client_windows();
     let game = crate::gamereturn::window_of(&st.launch, id).filter(|_| crate::stage::window_ops_allowed());
     let follow = game.map(|g| Follow::new(w, source, g, Instant::now()));
-    match source {
-        Whose::Store(_) => st.launch.run_untracked(&LaunchCmd::uri(link)).map_err(|e| e.to_string())?,
-        Whose::Discord => crate::platform::get().launcher().open_uri(&link).map_err(|e| e.to_string())?,
-    }
+    start(&st)?;
     let Some(mut f) = follow else { return Ok(()) };
     let mine = PRESS.fetch_add(1, Ordering::SeqCst) + 1;
     let (app, id) = (app.clone(), id.to_string());
     std::thread::spawn(move || {
         let st = app.state::<AppState>();
         let w = crate::platform::get().client_windows();
+        // the chat needs a moment before its line takes keys
+        let mut paste = if paste { 3 } else { 0 };
         let end = loop {
+            if paste > 0 && f.chat.is_some() {
+                paste -= 1;
+                if paste == 0 && f.chat.map(|c| c.id) == w.foreground().map(|x| x.id) {
+                    crate::platform::get().overlay().press_paste();
+                }
+            }
             match f.step(w, Instant::now()) {
                 Next::Look(t) => std::thread::sleep(t),
                 end => break end,
@@ -144,10 +173,12 @@ pub fn open(app: &AppHandle, id: &str, source: Whose, link: String) -> Result<()
             if PRESS.load(Ordering::SeqCst) != mine {
                 return; // the next press goes on with the same window
             }
+            *now() = f.chat.map(|c| (mine, c.id, f.game));
             if !st.launch.is_active(&id) {
                 break Next::Over;
             }
         };
+        now().take_if(|n| n.0 == mine);
         if let Some(p) = BESIDE.lock().unwrap_or_else(PoisonError::into_inner).take() {
             w.put_back(&p);
         }
@@ -157,6 +188,23 @@ pub fn open(app: &AppHandle, id: &str, source: Whose, link: String) -> Result<()
         }
     });
     Ok(())
+}
+
+fn now() -> std::sync::MutexGuard<'static, Option<(u64, u64, u64)>> {
+    NOW.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The buttons that open the overlay were pressed and the game is not in front: from a window Hex has put beside it they lead back.
+/// From any other program they do nothing.
+pub fn home(app: &AppHandle, id: &str) {
+    let w = crate::platform::get().client_windows();
+    let front = w.foreground().map(|f| f.id);
+    let Some((_, _, game)) = now().filter(|n| Some(n.1) == front) else { return };
+    if super::web::is_in_front(app) {
+        super::web::close(app);
+    }
+    let there = crate::gamereturn::switch(w, game, crate::gamereturn::ACCEPT);
+    crate::diag::note(&format!("called beside {id}: the game is in front again: {there}"));
 }
 
 /// The first place counts: a second press finds the chat where the first one has put it. Another window that stood there is given back.
@@ -225,6 +273,26 @@ mod tests {
         d.state().windows.push(win(5, 30));
         assert_eq!(f.step(&d, t), Next::Look(STAYS));
         assert_eq!(moved(&d), (vec![5], vec![5]), "and Steam's window stays where it is");
+    }
+
+    #[test]
+    fn the_browser_is_neither_the_first_window_of_hex_nor_moved_back() {
+        let (d, t, me) = (desk(), Instant::now(), std::process::id());
+        d.state().windows.push(win(6, me));
+        let mut f = Follow::new(&d, Whose::Web(None), GAME, t);
+        front(&d, 6, me);
+        assert_eq!(f.step(&d, t), Next::Look(SEARCH), "the first window of Hex");
+        d.state().windows.push(win(7, me));
+        assert_eq!(f.step(&d, t), Next::Look(STAYS));
+        assert_eq!((moved(&d), f.was), ((vec![7], vec![7]), None));
+        f.step(&d, t);
+        d.state().windows.retain(|w| w.id != 7);
+        front(&d, 6, me);
+        assert_eq!(f.step(&d, t), Next::Game, "the system went on to Hex, and the person wants the game");
+        // open already: the same press finds it
+        d.state().windows.push(win(7, me));
+        let mut f = Follow::new(&d, Whose::Web(Some(7)), GAME, t);
+        assert_eq!(f.step(&d, t), Next::Look(STAYS));
     }
 
     #[test]

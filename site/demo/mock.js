@@ -336,7 +336,7 @@ export const own = {
   library_good_for: async () => ({}),
   network_gone: async () => false,
   proton_info: async () => null,
-  overlay_info: async () => ({ off: false, steam: false, bar: false, steamOpen: false, byHand: [] }),
+  overlay_info: async () => ({ steam: null, bar: null, steamOpen: false, byHand: [] }),
   ingame_game: async () => ({ offered: false, choice: null, all: false }),
   library_platforms: async () => Object.fromEntries(games.filter((g) => g.facts).map((g) => [g.id, { ...g.facts.platforms }])),
   third_party_groups: async () => [],

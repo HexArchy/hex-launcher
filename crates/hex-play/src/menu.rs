@@ -8,8 +8,6 @@ pub const CARDS: usize = 4;
 pub const LINES: usize = 6;
 /// Lines behind a card at all.
 pub const ALL: usize = 40;
-/// In place of the number of a card: what is behind the button "beside".
-pub const BESIDE: usize = CARDS;
 /// A card that is not there any more.
 const GONE: usize = usize::MAX;
 const STEP: u8 = 5;
@@ -91,20 +89,11 @@ fn wish(can: Can, who: u64) -> Said {
 
 fn tidy(mut p: Page) -> Page {
     p.cards.truncate(CARDS);
-    p.beside = p.beside.filter(|b| !b.lines.is_empty());
-    p.cards.iter_mut().chain(&mut p.beside).for_each(|c| c.lines.truncate(ALL));
-    let (sound, beside) = (p.sound.is_some(), p.beside.is_some());
-    p.buttons.retain(|b| (sound || *b != Button::Sound) && (beside || *b != Button::Beside));
+    p.cards.iter_mut().for_each(|c| c.lines.truncate(ALL));
+    let sound = p.sound.is_some();
+    p.buttons.retain(|b| sound || *b != Button::Sound);
     p.buttons.truncate(6);
     p
-}
-
-/// A card of the row, or what is behind the button "beside".
-fn card(p: &Page, at: usize) -> Option<&Card> {
-    if at == BESIDE {
-        return p.beside.as_ref();
-    }
-    p.cards.get(at)
 }
 
 impl Menu {
@@ -118,7 +107,7 @@ impl Menu {
         &self.page.cards
     }
     pub fn card(&self, at: usize) -> Option<&Card> {
-        card(&self.page, at)
+        self.page.cards.get(at)
     }
     pub fn buttons(&self) -> &[Button] {
         &self.page.buttons
@@ -161,11 +150,8 @@ impl Menu {
     /// News from Hex while it is open: what was chosen stays chosen, wherever it is now.
     pub fn renew(&mut self, page: Page) {
         let page = tidy(page);
-        let same = |i: usize| match i {
-            BESIDE => page.beside.as_ref().map(|_| BESIDE),
-            i => self.page.cards.get(i).and_then(|c| page.cards.iter().position(|n| n.kind == c.kind)),
-        };
-        let lines = |i: usize| card(&page, i).map_or(&[][..], |c| &c.lines[..]);
+        let same = |i: usize| self.page.cards.get(i).and_then(|c| page.cards.iter().position(|n| n.kind == c.kind));
+        let lines = |i: usize| page.cards.get(i).map_or(&[][..], |c| &c.lines[..]);
         let first = if page.cards.is_empty() { Spot::Button(0) } else { Spot::Card(0) };
         self.spot = match self.spot {
             Spot::Card(i) => same(i).map_or(first, Spot::Card),
@@ -303,7 +289,6 @@ impl Menu {
             Spot::Card(_) => {}
             Spot::Button(i) => match self.page.buttons.get(i) {
                 Some(Button::Home) => return away(Said::Home),
-                Some(Button::Beside) => self.inner = Some(Inner::Lines { card: BESIDE, at: 0 }),
                 // answered here, and nothing of Hex is seen until then
                 Some(Button::Shot) => {
                     self.inner = Some(Inner::Wait { card: GONE, who: SHOT });
@@ -362,7 +347,6 @@ pub(crate) mod tests {
             cards: vec![card(Kind::Friends, 2), card(Kind::Trophies, 9), card(Kind::Today, 0)],
             buttons: vec![Button::Home, Button::Pictures, Button::Sound, Button::Quit],
             sound: Some(Sound { percent: 98, muted: false }),
-            beside: None,
         }
     }
     fn walk(m: &mut Menu, keys: &[Press]) -> Out {
@@ -398,19 +382,21 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn windows_beside_the_game_are_behind_their_button() {
-        let open = |i| Line { name: format!("w{i}"), who: i, can: vec![Can::Open], ..Line::default() };
-        let beside = |n: u64| Some(Card { lines: (1..=n).map(open).collect(), ..card(Kind::Beside, 0) });
-        let with = |n| Page { buttons: vec![Button::Home, Button::Beside], beside: beside(n), ..page() };
-        let mut m = Menu::new(with(3));
-        walk(&mut m, &[Down, Right, Yes, Down]);
-        assert_eq!((m.inner(), m.has_yes()), (Some(Inner::Lines { card: BESIDE, at: 1 }), true));
-        m.renew(with(2));
-        assert_eq!(m.inner(), Some(Inner::Lines { card: BESIDE, at: 1 }));
+    fn a_window_beside_the_game() {
+        let line = |who| Line { name: "Discord".into(), note: String::new(), who, can: vec![Can::Open] };
+        let with = |n| {
+            let lines = (1..=n).map(line).collect();
+            let beside = Card { kind: Kind::Beside, title: "Beside".into(), head: "Google".into(), note: String::new(), ran: false, lines };
+            Page { cards: page().cards.into_iter().take(1).chain([beside]).collect(), ..page() }
+        };
+        let mut m = Menu::new(with(2));
+        walk(&mut m, &[Right, Yes, Down]);
+        assert_eq!((m.inner(), m.has_yes()), (Some(Inner::Lines { card: 1, at: 1 }), true));
+        m.renew(with(3));
+        assert_eq!(m.inner(), Some(Inner::Lines { card: 1, at: 1 }));
         assert_eq!(m.clone().press(Yes), Out { close: true, say: Some(Said::Open { who: 2 }) });
-        m.renew(Page { beside: None, ..with(2) });
-        assert_eq!((m.inner(), m.buttons()), (None, &[Button::Home][..]));
-        assert_eq!(Menu::new(with(0)).buttons(), [Button::Home], "nothing to open, no button");
+        m.renew(Page { cards: vec![], ..page() });
+        assert_eq!(m.inner(), None);
     }
 
     #[test]

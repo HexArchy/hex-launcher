@@ -171,6 +171,10 @@ impl OverlaySurface for WinOverlay {
         super::pointer::shift_tab();
     }
 
+    fn press_paste(&self) {
+        super::pointer::ctrl_v();
+    }
+
     fn bar(&self) -> Vec<(&'static str, Option<u32>)> {
         if crate::packages::registered("Microsoft.XboxGamingOverlay_8wekyb3d8bbwe").is_empty() {
             return Vec::new();

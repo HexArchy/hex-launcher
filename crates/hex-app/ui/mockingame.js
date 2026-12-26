@@ -1,9 +1,9 @@
 // Mock of Hex's own overlay (src/overlay/ingame.rs). Design-time: &ingame (the trial is answered; without the flag nothing is offered, as in the app),
-// &discord (its call is connected), &ingameon (switched on), with #...&frames also the counter; &guarded (the game on the page has a protection against cheating).
+// &discord (its call is connected), &ingameoff (switched off), &ingameon (with its counter), with #...&frames also the counter; &guarded (the game on the page has a protection against cheating).
 const flag = (k) => typeof location !== 'undefined' && location.hash.includes('&' + k);
 
 export function makeIngameCommands() {
-  const p = { on: flag('ingameon'), call: 'both', counter: flag('ingameon'), corner: 'topLeft', rest: false }, games = new Map();
+  const p = { on: !flag('ingameoff'), call: 'both', counter: flag('ingameon'), corner: 'topLeft', rest: false }, games = new Map();
   let app = flag('discord') ? '123456789012345678' : '';
   const dc = () => ({ linked: !!app, stale: false, app });
   const view = () => ({ offered: flag('ingame'), middle: true, ...p, counter: flag('frames') ? p.counter : null });

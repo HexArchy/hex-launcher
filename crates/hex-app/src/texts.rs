@@ -92,6 +92,13 @@ hex_core::lang_texts! {
     in_silent: "Ответа нет. Попробуйте ещё раз", "No answer. Try again";
     in_invited: "Приглашение скопировано", "Invitation copied";
     in_paste: "Вставьте его в чат и отправьте", "Paste it into the chat and send it";
+    in_paste_there: "Оно появится в строке чата. Отправьте клавишей Enter", "It appears in the chat line. Send it with Enter";
+    in_to_chat: "Открыть чат", "Open the chat";
+    in_web_head: "Google и руководства", "Google and guides";
+    in_all_trophies: "Все достижения", "All achievements";
+    in_needs_keys: "Нужна клавиатура", "Needs a keyboard";
+    in_louder: "← → тише и громче", "← → quieter and louder";
+    in_hears: "Игра тоже слышит геймпад: поставьте её на паузу", "The game hears the controller too: pause it first";
     in_paste_only: "Вставьте в чат. Открытой сессии Steam не видит", "Paste it into the chat. Steam sees no open session";
     in_copy_fail: "Не удалось скопировать приглашение", "Could not copy the invitation";
     in_join_fail: "Не удалось присоединиться", "Could not join";
@@ -102,10 +109,12 @@ hex_core::lang_texts! {
     in_m_plain: "Приглашаю поиграть в {g}. У меня игра в {a}.", "I invite you to play {g}. I have it on {a}.";
     in_m_join: "Присоединиться ко мне: {l}", "Join me: {l}";
     in_beside: "Рядом с игрой", "Beside the game";
-    in_guides: "Руководства Steam", "Steam guides";
+    in_guides: "Руководства", "Guides";
     in_steam: "Оверлей Steam", "Steam overlay";
     in_steam_does: "Покупки и приглашения", "Purchases and invitations";
-    in_talks: "Обсуждения Steam", "Steam discussions";
+    in_talks: "Сообщество", "Community";
+    in_web_does: "Поиск и любые сайты", "Search and any site";
+    in_web_ask: "Поиск или адрес", "Search or address";
     in_switch: "Переключить", "Switch";
     in_leave: "Отключиться", "Leave";
     in_call_mic: "Микрофон", "Microphone";

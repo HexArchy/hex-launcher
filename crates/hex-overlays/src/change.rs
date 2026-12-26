@@ -53,8 +53,6 @@ type Before<T> = BTreeMap<String, Option<T>>;
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Page {
-    /// The person wants them off. Kept apart: where everything was off before, there is nothing to put back.
-    off: bool,
     /// By the number of the account.
     steam: Before<String>,
     /// Game Bar of Windows, by the name of the value.
@@ -76,11 +74,9 @@ impl Book {
     fn save(&self, p: &Page) -> Result<(), Refused> {
         persist::write_json_atomic(&self.path, p).map_err(|_| Refused::WriteFailed)
     }
-    pub fn is_off(&self) -> bool {
-        self.page().off
-    }
-    pub fn set_off(&self, off: bool) -> Result<(), Refused> {
-        self.save(&Page { off, ..self.page() })
+    /// Hex has switched the Game Bar off.
+    pub fn has_bar(&self) -> bool {
+        !self.page().bar.is_empty()
     }
 
     /// Off for this account. Off already is no fault, and then there is nothing to put back.
@@ -363,15 +359,14 @@ mod tests {
         let now = || pc.borrow().clone();
         d.book.bar_off(&now(), set).unwrap();
         assert!(now().iter().all(|x| x.1 == Some(0)));
-        d.book.set_off(true).unwrap();
         d.book.bar_off(&now(), set).unwrap();
-        assert!(d.book.is_off(), "the wish stays beside the values");
+        assert!(d.book.has_bar(), "a second press forgets nothing");
         // one was switched on again in Windows since
         set("c", Some(2));
         assert_eq!(d.book.bar_back(&now(), |_, _| false), Err(Refused::WriteFailed));
         assert!(!d.book.is_empty(), "what could not be put back waits");
         d.book.bar_back(&now(), set).unwrap();
         assert_eq!(now(), [("a", None), ("b", Some(0)), ("c", Some(2))]);
-        assert!(d.book.is_empty());
+        assert!(d.book.is_empty() && !d.book.has_bar());
     }
 }

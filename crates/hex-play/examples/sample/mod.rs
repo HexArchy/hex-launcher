@@ -20,7 +20,6 @@ pub fn setup() -> Setup {
         back: s("Назад"),
         choose: s("Выбрать"),
         home: s("Открыть Hex"),
-        beside: s("Рядом с игрой"),
         shot: "Снять скриншот".into(),
         pictures: s("Скриншоты игры"),
         sound: s("Громкость"),
@@ -34,13 +33,16 @@ pub fn setup() -> Setup {
         join: s("Присоединиться"),
         invite: s("Пригласить"),
         write: s("Написать"),
+        to_chat: s("Открыть чат"),
+        louder: s("← → тише и громче"),
+        hears: s("Игра тоже слышит геймпад: поставьте её на паузу"),
         switch: s("Переключить"),
         leave: s("Отключиться"),
         of: s("{n} из {m}"),
         wait: s("Минуту…"),
         silent: s("Ответа нет. Попробуйте ещё раз"),
     };
-    Setup { open: true, offset: 180, words, ..Setup::default() }
+    Setup { open: true, warn: true, offset: 180, words, ..Setup::default() }
 }
 
 fn card(kind: Kind, title: &str, head: &str, note: &str, lines: &[(&str, &str)]) -> Card {
@@ -87,25 +89,39 @@ pub fn page() -> Page {
     for (i, c) in [Can::Mic, Can::Ear, Can::Leave].into_iter().enumerate() {
         (call.lines[i].who, call.lines[i].can) = (i as u64 + 1, vec![c]);
     }
-    let mut beside = card(Kind::Beside, "Рядом с игрой", "", "", &[("Discord", ""), ("Чат Steam", ""), ("Руководства Steam", ""), ("Обсуждения Steam", "")]);
+    let mut beside = card(
+        Kind::Beside,
+        "Рядом с игрой",
+        "Google и руководства",
+        "Сообщество, Чат Steam",
+        &[
+            ("Google", "Поиск и любые сайты"),
+            ("Руководства", ""),
+            ("Сообщество", ""),
+            ("Чат Steam", "Нужна клавиатура"),
+            ("Discord", "Нужна клавиатура"),
+            ("Оверлей Steam", "Покупки и приглашения"),
+        ],
+    );
     for (i, l) in beside.lines.iter_mut().enumerate() {
         (l.who, l.can) = (i as u64 + 1, vec![Can::Open]);
     }
-    Page {
-        cards: vec![
-            friends,
-            call,
-            card(
-                Kind::Trophies,
-                "Трофеи",
-                "18 из 42",
-                "Последний: Первый перевал",
-                &[("Первый перевал", "Сегодня"), ("Ни одной царапины", "Вчера"), ("Коллекционер старинных карт и дорожных указателей", "12 декабря")],
-            ),
-            card(Kind::Today, "Сегодня", "1 ч 20 мин", "За неделю 6 ч", &[]),
+    let mut trophies = card(
+        Kind::Trophies,
+        "Трофеи",
+        "18 из 42",
+        "Последний: Первый перевал",
+        &[
+            ("Все достижения", ""),
+            ("Первый перевал", "Сегодня"),
+            ("Ни одной царапины", "Вчера"),
+            ("Коллекционер старинных карт и дорожных указателей", "12 декабря"),
         ],
-        buttons: vec![Button::Home, Button::Beside, Button::Shot, Button::Pictures, Button::Sound, Button::Quit],
-        beside: Some(beside),
+    );
+    trophies.lines[0].can = vec![Can::Open];
+    Page {
+        cards: vec![friends, call, beside, trophies],
+        buttons: vec![Button::Home, Button::Shot, Button::Pictures, Button::Sound, Button::Quit],
         sound: Some(Sound { percent: 65, muted: false }),
     }
 }

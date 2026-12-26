@@ -291,7 +291,7 @@ test('a child finds what it may open', () => {
   state.family = { ...(family || {}), child: true };
   for (const q of ['удалить elden ring', 'сохранения cyberpunk', 'скидки', 'желаемое', 'место на диске', 'друзья', 'промокод', 'обновление', 'родительский контроль для steam', 'выключить лаунчер', 'войти в steam', 'моды cyberpunk', 'установить hades'])
     assert.ok(!findSettings(q).some((r) => r.page.startsWith('game:') || (r.page === 'root' && !['nav-profiles', 'nav-window', 'quit', 'nav-notifications', 'nav-gamepad'].includes(r.key))
-      || (r.page === 'place' && !['whatplay', 'stats', 'media', 'installed', 'owned', 'favorites', 'hidden', 'sleep', 'shutdown', 'restart', 'volume', 'output'].includes(r.key))), q + ': ' + ids(q));
+      || (r.page === 'place' && !['whatplay', 'stats', 'media', 'installed', 'owned', 'favorites', 'hidden', 'sleep', 'shutdown', 'restart', 'quit', 'volume', 'output'].includes(r.key))), q + ': ' + ids(q));
   assert.equal(ids('статистика')[0], 'place/stats');
   assert.equal(ids('шрифт')[0], 'screen/size');
   state.family = family;

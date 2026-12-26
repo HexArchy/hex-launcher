@@ -248,13 +248,16 @@ fn main() -> Result<()> {
         m
     };
     let invited = Answer {
-        head: "Приглашение скопировано".into(), note: "Вставьте его в чат и отправьте".into(), write: true, ..Answer::default()
+        head: "Приглашение скопировано".into(),
+        note: "Оно появится в строке чата. Отправьте клавишей Enter".into(),
+        write: true,
+        ..Answer::default()
     };
     use Press::{Down, Right, Yes};
     let xbox = Hand::Pad(PadFamily::Xbox);
     for (name, menu, hand, live, size) in [
         ("real-2-overlay", keyed(&[]), xbox, None, full),
-        ("real-3-button", keyed(&[Down, Right]), Hand::Pad(PadFamily::Sony), Some(live), full),
+        ("real-3-button", keyed(&[Down]), Hand::Pad(PadFamily::Sony), Some(live), full),
         ("real-4-lines", keyed(&[Right, Yes]), Hand::Keys, None, full),
         ("real-5-sound", keyed(&[Down, Right, Right, Right, Yes]), xbox, None, full),
         ("real-6-quit", keyed(&[Down, Right, Right, Right, Right, Yes]), Hand::Pad(PadFamily::Nintendo), None, full),
@@ -263,7 +266,8 @@ fn main() -> Result<()> {
         ("real-13-friend", keyed(&[Yes, Yes]), xbox, None, full),
         ("real-15-call", keyed(&[Right]), xbox, None, full),
         ("real-16-call-lines", keyed(&[Right, Yes]), xbox, None, full),
-        ("real-17-beside", keyed(&[Down, Right, Yes]), xbox, None, full),
+        ("real-18-trophies", keyed(&[Right, Right, Right, Yes]), xbox, None, full),
+        ("real-17-beside", keyed(&[Right, Right, Yes]), xbox, None, full),
         ("real-14-invited", answered(&[Yes, Yes, Down, Yes], invited), xbox, None, full),
         ("real-8-deck", keyed(&[]), xbox, None, (1280, 800)),
         ("real-9-wide", keyed(&[]), xbox, None, (3440, 1440)),

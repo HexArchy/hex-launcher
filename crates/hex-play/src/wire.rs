@@ -46,6 +46,8 @@ pub struct Setup {
     pub focus: bool,
     /// The size of text a person has chosen, 1 to 1.25.
     pub text: f32,
+    /// Say that the game hears the pad too: for the first times.
+    pub warn: bool,
     /// 9:47 PM instead of 21:47.
     pub half_day: bool,
     /// Minutes between the clock on the wall and UTC.
@@ -63,6 +65,7 @@ impl Default for Setup {
             confirm: Confirm::Auto,
             focus: false,
             text: 1.0,
+            warn: false,
             half_day: false,
             offset: 0,
             words: Words::default(),
@@ -118,12 +121,12 @@ pub struct Words {
     pub back: String,
     pub choose: String,
     pub home: String,
-    /// Windows of Discord and of the launcher that come beside the game.
-    pub beside: String,
     pub shot: String,
     pub pictures: String,
     pub sound: String,
     pub quit: String,
+    /// What left and right do to the volume.
+    pub louder: String,
     pub mute: String,
     pub unmute: String,
     /// The number of the volume.
@@ -135,12 +138,16 @@ pub struct Words {
     pub join: String,
     pub invite: String,
     pub write: String,
+    /// In place of `write`, below an invitation that waits to be sent.
+    pub to_chat: String,
     /// The microphone or the sound of a call, the other way round.
     pub switch: String,
     pub leave: String,
     /// Which one of how many: `{n}` and `{m}`.
     pub of: String,
     pub wait: String,
+    /// The game hears the pad as well.
+    pub hears: String,
     /// Nobody has answered.
     pub silent: String,
 }
@@ -198,7 +205,7 @@ pub enum Kind {
     Today,
     /// What the person has written about the game.
     Note,
-    /// Behind the button of the same name, never in the row of cards.
+    /// The browser, and windows of Discord and Steam beside the game.
     Beside,
 }
 
@@ -223,7 +230,6 @@ pub struct Card {
 #[serde(rename_all = "camelCase")]
 pub enum Button {
     Home,
-    Beside,
     /// Takes a picture of the game.
     Shot,
     Pictures,
@@ -243,8 +249,6 @@ pub struct Page {
     /// The first four are shown.
     pub cards: Vec<Card>,
     pub buttons: Vec<Button>,
-    /// What the button "beside" shows. Without it there is no such button.
-    pub beside: Option<Card>,
     /// Without it the sound button does nothing, so it is not sent either.
     pub sound: Option<Sound>,
 }
@@ -283,6 +287,8 @@ pub enum Said {
     Closed,
     /// Called over a game that has the screen for itself: nothing could be seen there, so nothing was opened.
     Covered,
+    /// Called while something else is in front of the game. Is it a window Hex has put there, the person wants the game back.
+    Away,
     Home,
     /// Takes a picture of this screen, which shows the game alone by now. The answer goes to [`SHOT`].
     Shot {

@@ -1,0 +1,185 @@
+// Runs in every page of Hex's browser beside a game (web.rs puts HEX in front of it): one bar with the way back, the search and the way to
+// the game, and the pad. It knows nothing of Hex and can ask it for one thing only, to close the window, by an address web.rs never loads.
+(() => {
+  if (window.top !== window || window.__hexBar) return;
+  Object.defineProperty(window, '__hexBar', { value: true });
+  const { words, places, google, close, swap, lang } = HEX;
+  const go = (url) => { location.href = url; };
+  const leave = () => go(close);
+  const make = (tag, css, props = {}) => { const e = document.createElement(tag); e.style.cssText = css; return Object.assign(e, props); };
+
+  const host = make('div', 'all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2147483647;pointer-events:none');
+  const root = host.attachShadow({ mode: 'closed' });
+  const font = "font:500 17px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:#fff;";
+  const ring = make('div', 'position:fixed;display:none;box-sizing:border-box;border:3px solid #fff;outline:2px solid #000;border-radius:10px;pointer-events:none');
+  const bar = make('form', 'pointer-events:auto;margin:0 auto 14px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;gap:6px;align-items:center;padding:8px;'
+    + 'border-radius:30px;background:#1d1e22;box-shadow:0 6px 28px rgba(0,0,0,.5);transition:transform .16s,opacity .16s');
+  const button = (label, run, name) => {
+    const b = make('button', font + 'flex:none;height:44px;min-width:44px;padding:0 15px;border:0;border-radius:22px;background:#33353b;cursor:pointer;white-space:nowrap', { type: 'button', textContent: label });
+    if (name) b.setAttribute('aria-label', name);
+    b.addEventListener('click', run);
+    return b;
+  };
+  const field = make('input', font + 'flex:1 1 220px;min-width:110px;height:44px;box-sizing:border-box;padding:0 16px;border:0;border-radius:22px;background:#0f1013;outline:0', { type: 'text', placeholder: words.ask, spellcheck: false, enterKeyHint: 'go' });
+  field.setAttribute('aria-label', words.ask);
+  const back = () => { if (canBack()) history.back(); else leave(); };
+  const first = button('‹', back, words.back), game = button(words.game, leave);
+  bar.append(first, field, ...places.map(([name, url]) => button(name, () => go(url))), game);
+  root.append(ring, bar);
+  /** With a pad in the hand the bar stays and names its buttons. */
+  let padded = false;
+  function names(id) {
+    if (padded) return;
+    padded = true;
+    const sony = /054c|sony|dualsense|dualshock|playstation/i.test(id);
+    const mark = (text) => make('span', 'display:inline-block;box-sizing:border-box;min-width:26px;height:26px;line-height:22px;margin-right:8px;border:2px solid #b9bbc0;border-radius:13px;text-align:center;font-size:14px', { textContent: text });
+    first.prepend(mark(sony ? (swap ? '✕' : '○') : swap ? 'A' : 'B'));
+    game.prepend(mark('☰'));
+    field.placeholder = (sony ? '△  ' : 'Y  ') + words.ask;
+    show(!full());
+  }
+  const canBack = () => (window.navigation && 'canGoBack' in window.navigation ? window.navigation.canGoBack : history.length > 1);
+
+  /** An address is one word with a dot in it; all else is asked. */
+  const address = (s) => {
+    if (/^https:\/\/\S+$/i.test(s)) return s;
+    return /^[^\s/@:]+\.[a-z\u0400-\u04ff]{2,}(:\d+)?(\/\S*)?$/i.test(s) ? 'https://' + s : google + encodeURIComponent(s);
+  };
+  bar.addEventListener('submit', (e) => { e.preventDefault(); const s = field.value.trim(); if (s) go(address(s)); });
+  // a page hears nothing of what is typed here
+  for (const k of ['keydown', 'keypress', 'keyup', 'input', 'paste']) root.addEventListener(k, (e) => { e.stopPropagation(); if (k === 'keydown' && e.key === 'Escape') field.blur(); });
+
+  const put = () => { if (document.documentElement && host.parentNode !== document.documentElement) document.documentElement.append(host); };
+  put();
+  // the page may still be nothing, and a slow one must not be without a way out
+  new MutationObserver(put).observe(document, { childList: true });
+  document.addEventListener('DOMContentLoaded', put);
+  window.addEventListener('load', put);
+  // the video has the screen for itself, and a page that is read downwards gets the room
+  let last = 0;
+  const show = (on) => { on = on || padded && !full(); bar.style.transform = on ? '' : 'translateY(80px)'; bar.style.opacity = on ? '1' : '0'; bar.inert = !on; };
+  const full = () => !!document.fullscreenElement;
+  document.addEventListener('fullscreenchange', () => show(!full()));
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY;
+    if (Math.abs(y - last) < 24) return;
+    if (root.activeElement !== field) show(!full() && (y < last || y < 80));
+    last = y;
+  }, { passive: true });
+  window.addEventListener('mousemove', (e) => { if (e.clientY > innerHeight - 90 && !full()) show(true); }, { passive: true });
+
+  const typing = () => { const e = root.activeElement || document.activeElement; return !!e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)); };
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !typing() && !full()) leave();
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); show(true); field.focus(); field.select(); }
+  });
+
+  // ---- the pad
+  let at = null;
+  const box = (e) => e.getBoundingClientRect();
+  const seen = (e) => { const r = box(e); return r.width > 4 && r.height > 4 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && getComputedStyle(e).visibility !== 'hidden'; };
+  /** Not cut off by the box it is in, and nothing lies over it. */
+  const free = (e) => { const r = box(e), hit = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, (r.left + r.right) / 2)), Math.min(innerHeight - 1, Math.max(0, (r.top + r.bottom) / 2))); return !!hit && (hit === host || e.contains(hit) || hit.contains(e)); };
+  const all = () => {
+    if (keysOf) return [...board.querySelectorAll('button')];
+    const page = [...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,summary,video,[role=button],[role=link],[role=tab]')].slice(0, 3000);
+    return [...page, ...(bar.inert ? [] : bar.children)].filter(seen);
+  };
+  const mark = () => {
+    if (!at || !at.isConnected) { ring.style.display = 'none'; return; }
+    const r = box(at);
+    Object.assign(ring.style, { display: 'block', left: r.left - 5 + 'px', top: r.top - 5 + 'px', width: r.width + 10 + 'px', height: r.height + 10 + 'px' });
+  };
+  window.addEventListener('scroll', mark, { passive: true, capture: true });
+  const STEP = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  function move(dir) {
+    const [dx, dy] = STEP[dir], from = at && at.isConnected && seen(at) ? box(at) : { left: 0, right: innerWidth, top: dy < 0 ? innerHeight : 0, bottom: dy < 0 ? innerHeight : 0 };
+    const cx = (from.left + from.right) / 2, cy = (from.top + from.bottom) / 2;
+    let best = null, least = Infinity;
+    for (const e of all()) {
+      if (e === at) continue;
+      const r = box(e), x = (r.left + r.right) / 2 - cx, y = (r.top + r.bottom) / 2 - cy;
+      // what stands under it counts as straight ahead, however wide it is
+      const apart = dx ? Math.max(0, r.top - from.bottom, from.top - r.bottom) : Math.max(0, r.left - from.right, from.left - r.right);
+      const along = x * dx + y * dy, aside = Math.abs(dx ? y : x), off = apart ? apart + aside : aside * 0.2;
+      if (along <= 4 || off > along * 3 + 60) continue;
+      const far = along + off * 2;
+      if (far < least && (e.getRootNode() === root || free(e))) { least = far; best = e; }
+    }
+    if (!best && keysOf) return;
+    if (!best) { if (dy) window.scrollBy({ top: dy * innerHeight * 0.6, behavior: 'smooth' }); if (dy < 0) show(!full()); return; }
+    at = best;
+    at.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    mark();
+  }
+  function press() {
+    if (!at || !at.isConnected) return move('down');
+    if (keysOf) return at.click();
+    if (at.tagName === 'VIDEO') { if (at.paused) at.play(); else at.pause(); return; }
+    if (writes(at)) { at.focus(); return keyboard(at); }
+    at.click();
+  }
+  // ---- the keyboard on the screen: a pad has no other, and the pages know nothing of Hex's
+  const ROWS = { en: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'], ru: ['йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбюё'], uk: ['йцукенгшщзхї', 'фівапролджє', 'ячсмитьбюґ'], de: ['qwertzuiopü', 'asdfghjklöä', 'yxcvbnmß'],
+    fr: ['azertyuiopé', 'qsdfghjklmè', 'wxcvbnàçê'], es: ['qwertyuiop', 'asdfghjklñ', 'zxcvbnmáéíóú'], 'pt-BR': ['qwertyuiop', 'asdfghjklç', 'zxcvbnmáãéíóõ'], pl: ['qwertyuiopęó', 'asdfghjklłąś', 'zxcvbnmżźćń'],
+    tr: ['qwertyuıopğü', 'asdfghjklşi', 'zxcvbnmöç'], sym: ['1234567890', '-_.,:/@#&+', "?!%=()*'"] };
+  const board = make('div', 'pointer-events:auto;display:none;margin:0 auto 10px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:12px;border-radius:26px;background:#1d1e22;box-shadow:0 6px 28px rgba(0,0,0,.5)');
+  root.insertBefore(board, bar);
+  let keysOf = null, set = ROWS[lang] ? lang : 'en';
+  const writes = (e) => e === field || e.isContentEditable || e.tagName === 'TEXTAREA' || e.tagName === 'INPUT' && /^(text|search|url|email|tel|number|password|)$/.test(e.getAttribute('type') || '');
+  function write(text) {
+    keysOf.focus();
+    if (keysOf === field) { const a = field.selectionStart, b = field.selectionEnd; field.setRangeText(text, text || a !== b ? a : Math.max(0, a - 1), b, 'end'); return; }
+    // as if it had been typed: the page hears of it
+    document.execCommand(text ? 'insertText' : 'delete', false, text);
+  }
+  function enter() {
+    const to = keysOf;
+    shut();
+    if (to === field) bar.requestSubmit(); else if (to.form) to.form.requestSubmit();
+  }
+  function shut() { const to = keysOf; keysOf = null; board.style.display = 'none'; at = to; mark(); }
+  function draw(chosen) {
+    const row = (list) => { const r = make('div', 'display:flex;gap:6px;justify-content:center;margin:3px 0'); r.append(...list); return r; };
+    const key = (label, run) => { const k = button(label, run); k.style.borderRadius = '12px'; return k; };
+    const turn = [...new Set([ROWS[lang] ? lang : 'en', 'en', 'sym'])], next = turn[(turn.indexOf(set) + 1) % turn.length];
+    const other = key(next === 'sym' ? '123' : next.slice(0, 2).toUpperCase(), () => { set = next; draw(true); }), space = key('␣', () => write(' '));
+    space.style.minWidth = '220px';
+    board.replaceChildren(...ROWS[set].map((s) => row([...s].map((c) => key(c, () => write(c))))), row([other, space, key('⌫', () => write('')), key('⏎', enter)]));
+    at = chosen ? other : board.firstChild.children[4];
+    mark();
+  }
+  function keyboard(to) { keysOf = to; board.style.display = 'block'; draw(false); to.scrollIntoView({ block: 'nearest' }); mark(); }
+
+  const [yes, no] = swap ? [1, 0] : [0, 1];
+  const keys = { [yes]: press, 2: () => { if (keysOf) write(''); }, [no]: () => { if (keysOf) shut(); else if (full()) document.exitFullscreen(); else if (typing()) { field.blur(); document.activeElement.blur(); } else back(); }, 3: () => { if (keysOf) return write(' '); show(true); field.focus(); field.select(); keyboard(field); }, 4: () => page(-1), 5: () => page(1),
+    12: () => move('up'), 13: () => move('down'), 14: () => move('left'), 15: () => move('right') };
+  const page = (d) => window.scrollBy({ top: d * innerHeight * 0.85, behavior: 'smooth' });
+  const HOLD = new Set([2, 4, 5, 12, 13, 14, 15]), since = {};
+  let menu = 0;   // 1: Menu is down alone. With View it is the call of the overlay, which leads back to the game itself
+  let armed = false;   // what is still held from the overlay is no press here
+  function look(now) {
+    const p = document.hasFocus() && [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected);
+    if (!p) { armed = false; return; }
+    const down = Object.keys(keys).filter((k) => p.buttons[k]?.pressed);
+    if (!armed && p.buttons[9]?.pressed) return;
+    if (!armed) { armed = !down.length; return; }
+    if (p.buttons.some((b) => b.pressed)) names(p.id || '');
+    if (p.buttons[9]?.pressed) menu = p.buttons[8]?.pressed ? 2 : menu || 1; else { const was = menu; menu = 0; if (was === 1) return keysOf ? enter() : leave(); }
+    for (const k of Object.keys(keys)) {
+      if (!down.includes(k)) { delete since[k]; continue; }
+      if (since[k] === undefined) { since[k] = now + 380; keys[k](); } else if (HOLD.has(+k) && now > since[k]) { since[k] = now + 120; keys[k](); }
+    }
+    const y = [p.axes[1], p.axes[3]].map((v) => v || 0).sort((a, b) => Math.abs(b) - Math.abs(a))[0];
+    if (Math.abs(y) > 0.2) window.scrollBy(0, y * Math.abs(y) * 34);
+  }
+  // asked only while there is a pad and this window is in front
+  let timer = 0;
+  const watch = () => {
+    const on = document.hasFocus() && [...(navigator.getGamepads?.() || [])].some((g) => g && g.connected);
+    if (on && !timer) timer = setInterval(() => look(performance.now()), 16);
+    if (!on && timer) { clearInterval(timer); timer = 0; armed = false; }
+  };
+  for (const k of ['gamepadconnected', 'gamepaddisconnected', 'focus', 'blur']) window.addEventListener(k, watch);
+  watch();
+})();

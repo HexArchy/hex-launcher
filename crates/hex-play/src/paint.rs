@@ -190,6 +190,9 @@ pub fn overlay(l: &Look, (width, height): (u32, u32), measure: Measure) -> Scene
         }
     }
     hints(&mut d, l, w / 2.0, h - 22.0 * u);
+    if l.setup.warn && l.menu.inner().is_none() && matches!(l.hand, Hand::Pad(_)) {
+        hears(&mut d, &l.setup.words.hears, left, 50.0 * u);
+    }
     d.out
 }
 
@@ -213,13 +216,31 @@ fn cards(d: &mut Draw, l: &Look, (left, top): (f32, f32), (span, wide, gap): (f3
         let (low, high) = (r.y + r.h - pad, 1.3 * READ * t);
         d.words(Rect { y: low - high, h: high, ..inside }, note, (READ, false), Side::Left, DIM);
         let low = if note.is_empty() { low } else { low - high - 8.0 * u };
-        // large text gives way, down to the usual size, before a word is cut
-        let size = ROW * (inside.w / d.width(&c.head, (ROW, true)).max(1.0)).clamp(u / t, 1.0);
-        d.words(Rect { y: low - 1.25 * ROW * t, h: 1.25 * ROW * t, ..inside }, &c.head, (size, true), Side::Left, TEXT);
+        // two lines before a word is cut
+        let each = 1.25 * ROW * t;
+        let (first, second) = halves(&c.head, inside.w, &mut |s| d.width(s, (ROW, true)));
+        for (n, text) in [second, first].into_iter().filter(|s| !s.is_empty()).enumerate() {
+            d.words(Rect { y: low - each * (n + 1) as f32, h: each, ..inside }, text, (ROW, true), Side::Left, TEXT);
+        }
         if l.menu.spot() == Spot::Card(i) {
             d.ring(r, 26.0 * u);
         }
     }
+}
+
+/// The words that fit into a line, and the rest.
+fn halves<'a>(s: &'a str, wide: f32, width: &mut dyn FnMut(&str) -> f32) -> (&'a str, &'a str) {
+    if width(s) <= wide {
+        return (s, "");
+    }
+    let mut cut = None;
+    for (i, _) in s.match_indices(' ') {
+        if width(&s[..i]) > wide {
+            break;
+        }
+        cut = Some(i);
+    }
+    cut.map_or((s, ""), |i| (&s[..i], &s[i + 1..]))
 }
 
 fn buttons(d: &mut Draw, l: &Look, (middle, top): (f32, f32), gap: f32) {
@@ -235,7 +256,6 @@ fn buttons(d: &mut Draw, l: &Look, (middle, top): (f32, f32), gap: f32) {
         d.plate(r, size / 2.0, ROUND);
         let svg = match b {
             Button::Home => HOME,
-            Button::Beside => BESIDE,
             Button::Shot => CAMERA,
             Button::Pictures => PICTURE,
             Button::Sound => SPEAKER,
@@ -329,7 +349,7 @@ fn inner(d: &mut Draw, l: &Look, what: Inner, at: Rect) {
             d.words(Rect { y: r.y + 64.0 * t, h: 52.0 * t, ..r }, &a.note, (READ, false), Side::Left, DIM);
             if a.write {
                 let r = choice(d, Rect { y: r.y + 64.0 * t + note + 28.0 * u, h: 84.0 * t, ..r }, true);
-                d.words(r, &words.write, (CTL, true), Side::Left, DARK);
+                d.words(r, &words.to_chat, (CTL, true), Side::Left, DARK);
             }
         }
         Inner::Sound => {
@@ -338,7 +358,9 @@ fn inner(d: &mut Draw, l: &Look, what: Inner, at: Rect) {
             d.title(r, SPEAKER, &words.sound);
             let now = words.percent.replace("{n}", &s.percent.to_string());
             let color = if s.muted { QUIET } else { TEXT };
-            d.words(Rect { y: r.y + 60.0 * u, h: 84.0 * t, ..r }, &now, (HEAD, true), Side::Left, color);
+            let r2 = Rect { y: r.y + 60.0 * u, h: 84.0 * t, ..r };
+            d.words(r2, &now, (HEAD, true), Side::Left, color);
+            d.words(r2, &words.louder, (READ, false), Side::Right, QUIET);
             let bar = Rect { y: r.y + 76.0 * u + 84.0 * t + 8.0 * u, h: 12.0 * u, ..r };
             d.plate(bar, bar.h / 2.0, white(0.2));
             if s.percent > 0 {
@@ -361,6 +383,15 @@ fn inner(d: &mut Draw, l: &Look, what: Inner, at: Rect) {
     }
 }
 
+/// Opposite the clock: the pad moves the game behind the overlay as well.
+fn hears(d: &mut Draw, text: &str, left: f32, top: f32) {
+    let (pad, high) = (28.0 * d.u, 78.0 * d.u);
+    let r = Rect { x: left, y: top, w: d.width(text, (READ, false)) + 2.0 * pad + 4.0 * d.u, h: high };
+    d.sheet(Part::Note, r);
+    d.plate(r, high / 2.0, HINTS);
+    d.words(Rect { x: r.x + pad, w: r.w - 2.0 * pad, ..r }, text, (READ, false), Side::Left, SOFT);
+}
+
 fn hints(d: &mut Draw, l: &Look, middle: f32, low: f32) {
     let (u, t, words) = (d.u, d.t, &l.setup.words);
     let yes = match (l.menu.inner(), l.menu.spot()) {
@@ -376,7 +407,6 @@ fn hints(d: &mut Draw, l: &Look, middle: f32, low: f32) {
         // the round buttons have no words of their own, so the one that is chosen says here what it does
         (None, Spot::Button(i)) => match l.menu.buttons().get(i) {
             Some(Button::Home) => &words.home,
-            Some(Button::Beside) => &words.beside,
             Some(Button::Shot) => &words.shot,
             Some(Button::Pictures) => &words.pictures,
             Some(Button::Sound) => &words.sound,

@@ -249,6 +249,9 @@ impl<'a> Beside<'a> {
         if ready {
             self.due = None;
         }
+        if called && self.front.is_none() && self.open.is_none() && self.setup.open {
+            say(Said::Away);
+        }
         let aside = self.open.is_some() && keys.contains(&Key::Aside);
         if aside || called && self.open.is_some() || self.front.is_none() {
             self.close();
@@ -680,7 +683,7 @@ mod tests {
             r.desk.desk().front = None;
             (r.b.paged, r.said) = (None, vec![]);
             r.key(Key::Call);
-            assert!(r.said.is_empty(), "nothing is asked for over another program");
+            assert_eq!(r.said, [Said::Away], "nothing is asked for over another program: Hex knows whether it has put it there");
         });
     }
 

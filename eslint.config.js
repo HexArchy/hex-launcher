@@ -60,6 +60,12 @@ export default [
     rules: { ...common, "no-unused-vars": ["error", { args: "none", caughtErrors: "none", varsIgnorePattern: "^_", argsIgnorePattern: "^_" }] },
   },
   {
+    // put into the pages of the browser beside a game, with HEX in front of it (src/overlay/web.rs)
+    files: ["crates/hex-app/src/overlay/web.js"],
+    languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: { ...globals.browser, HEX: "readonly" } },
+    rules: { ...common },
+  },
+  {
     // the public site: the demo backend staged over the interface (modules), its boot script, the page's own script,
     // and the Freedoom page shell (tools/build-site.ps1)
     files: ["site/demo/**/*.js", "site/phone/*.js"],

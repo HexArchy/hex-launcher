@@ -15,8 +15,8 @@ use windows::Win32::UI::Shell::{FrameworkInputPane, IFrameworkInputPane};
 use windows_sys::Win32::Foundation::{POINT, RECT};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN,
-    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, VK_ESCAPE,
-    VK_SHIFT, VK_TAB,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, VK_CONTROL,
+    VK_ESCAPE, VK_SHIFT, VK_TAB,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetDesktopWindow, GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId, WindowFromPoint, GA_ROOT, SM_CXVIRTUALSCREEN,
@@ -36,13 +36,21 @@ fn mouse(dx: i32, dy: i32, data: i32, flags: u32) -> INPUT {
 
 /// Held for a few frames: a program may only look now and then which keys are down.
 pub(super) fn shift_tab() {
-    let key = |vk: u16, scan: u16, flags: u32| INPUT {
+    chord((VK_SHIFT, 0x2A), (VK_TAB, 0x0F));
+}
+
+pub(super) fn ctrl_v() {
+    chord((VK_CONTROL, 0x1D), (0x56, 0x2F));
+}
+
+fn chord(with: (u16, u16), key_of: (u16, u16)) {
+    let key = |(vk, scan): (u16, u16), flags: u32| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
     };
-    send(&[key(VK_SHIFT, 0x2A, 0), key(VK_TAB, 0x0F, 0)]);
+    send(&[key(with, 0), key(key_of, 0)]);
     std::thread::sleep(Duration::from_millis(80));
-    send(&[key(VK_TAB, 0x0F, KEYEVENTF_KEYUP), key(VK_SHIFT, 0x2A, KEYEVENTF_KEYUP)]);
+    send(&[key(key_of, KEYEVENTF_KEYUP), key(with, KEYEVENTF_KEYUP)]);
 }
 
 fn metric(i: i32) -> i32 {

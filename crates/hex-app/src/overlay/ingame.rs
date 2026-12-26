@@ -1,7 +1,7 @@
 //! Hex's own overlay over a running game: what the person has set, what the helper (`crates/hex-play`) is told, and what happens when
 //! something is chosen in it. The helper is started and ended by `crate::frames`, never beside a protection against cheating Hex can see.
 //!
-//! Off from the start. The choices are kept for this PC (`<data>/ingame.json`), not for a profile: a grown-up sets them for a child too.
+//! On from the start: it opens only at a press, and draws nothing before. The choices are kept for this PC (`<data>/ingame.json`), not for a profile: a grown-up sets them for a child too.
 
 use super::cards::{page, Facts, Mate, Window, Won};
 use super::chatwin::Whose;
@@ -21,6 +21,8 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+/// So many times it says that the game hears the pad as well.
+const WARNS: u8 = 5;
 /// Whether the open overlay asks for the keyboard: the trial's second question. Off, the game still hears every key Hex does not take. On
 /// only when real games bear it: they do not minimise or go silent, and have the keyboard again when Hex closes. No setting for it.
 const FOCUS: bool = false;
@@ -31,7 +33,7 @@ const GAMES: usize = 5000;
 /// The overlay says "no answer" by then; what comes later changes nothing any more.
 const PATIENCE: Duration = Duration::from_secs(11);
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Prefs {
     on: bool,
@@ -42,6 +44,14 @@ struct Prefs {
     rest: bool,
     /// Games with a choice of their own.
     games: BTreeMap<String, bool>,
+    /// How often it was opened, up to [`WARNS`].
+    opened: u8,
+}
+
+impl Default for Prefs {
+    fn default() -> Prefs {
+        Prefs { on: true, call: Call::default(), counter: false, corner: Corner::default(), rest: false, games: BTreeMap::new(), opened: 0 }
+    }
 }
 
 impl Prefs {
@@ -117,6 +127,7 @@ pub fn setup(app: &AppHandle, id: &str, stats: bool) -> Setup {
         _ => Confirm::Auto,
     };
     s.focus = FOCUS;
+    s.warn = p.opened < WARNS;
     s.text = text_size(&set.0, system.text_scale());
     s.half_day = system.clock() == "h12";
     s.offset = system.utc_offset_min().unwrap_or(0);
@@ -150,11 +161,11 @@ fn words(say: &dyn Fn(T) -> String) -> Words {
         back: say(T::in_back),
         choose: say(T::in_choose),
         home: say(T::tray_open),
-        beside: say(T::in_beside),
         shot: say(T::in_shot),
         pictures: say(T::in_pictures),
         sound: say(T::in_sound),
         quit: say(T::in_quit),
+        louder: say(T::in_louder),
         mute: say(T::in_mute),
         unmute: say(T::in_unmute),
         percent: say(T::in_percent),
@@ -164,10 +175,12 @@ fn words(say: &dyn Fn(T) -> String) -> Words {
         join: say(T::in_join),
         invite: say(T::in_invite),
         write: say(T::in_write),
+        to_chat: say(T::in_to_chat),
         switch: say(T::in_switch),
         leave: say(T::in_leave),
         of: say(T::in_of),
         wait: say(T::in_wait),
+        hears: say(T::in_hears),
         silent: say(T::in_silent),
     }
 }
@@ -196,6 +209,8 @@ fn facts(app: &AppHandle, id: &str, since: i64) -> Option<Facts> {
         }),
         call: super::discord::card(app),
         discord: !child && hex_discord::is_there(),
+        chat: !child && (game.source == Source::Steam || super::others::runs(app)),
+        community: !child && crate::details::known_appid(app, id).is_some(),
         steam: !child && game.source == Source::Steam && super::others::opens(app),
         pictures: crate::media::has_any(app, id),
         shot: crate::platform::get().overlay().can_shoot(),
@@ -343,7 +358,13 @@ fn invite(app: &AppHandle, id: &str, of: u64) -> Result<Answer, String> {
         return Err("too late".into());
     }
     crate::dialogs::copy_text(app, &invitation(&game.title, game.source, steam, link.as_deref(), &|k, v| say(app, k, v)))?;
-    let note = if steam.is_some() && link.is_none() { T::in_paste_only } else { T::in_paste };
+    let pasted = crate::platform::get().overlay().can_press();
+    let note = match (steam.is_some() && link.is_none(), pasted) {
+        (true, _) => T::in_paste_only,
+        (false, true) => T::in_paste_there,
+        _ => T::in_paste,
+    };
+    *copied() = Some((of, Instant::now()));
     Ok(Answer { head: say(app, T::in_invited, &[]), note: say(app, note, &[]), write: true, ..Answer::default() })
 }
 
@@ -358,19 +379,45 @@ fn invitation(title: &str, source: Source, steam: Option<&str>, link: Option<&st
     }
 }
 
-/// Which program shows it, and the link that opens it there.
-fn window(w: Window, id: &str) -> Option<(Whose, String)> {
-    let page = |name: &str| {
-        let n = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok())?;
-        Some((Whose::Store(Source::Steam), format!("steam://openurl/https://steamcommunity.com/app/{n}/{name}/")))
-    };
+/// The friend whose invitation is on the clipboard, and since when.
+fn copied() -> MutexGuard<'static, Option<(u64, Instant)>> {
+    static COPIED: Mutex<Option<(u64, Instant)>> = Mutex::new(None);
+    COPIED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The invitation goes into the chat of this friend, once, and only when it was asked for a moment ago.
+fn pastes(who: u64) -> bool {
+    copied().take().is_some_and(|(of, at)| of == who && at.elapsed() < Duration::from_secs(60))
+}
+
+fn window(app: &AppHandle, w: Window, id: &str) -> Result<(), String> {
+    use super::{chatwin, web};
     match w {
-        Window::Discord => Some((Whose::Discord, "discord://".into())),
-        Window::Chat => Some((Whose::Store(Source::Steam), "steam://open/friends".into())),
-        Window::Guides => page("guides"),
-        Window::Talks => page("discussions"),
-        Window::Steam => None,
+        Window::Discord => return chatwin::open(app, id, Whose::Discord, "discord://".into(), false),
+        Window::Chat => return chatwin::open(app, id, Whose::Store(Source::Steam), "steam://open/friends".into(), false),
+        Window::Steam => {
+            super::others::open(app, id);
+            return Ok(());
+        }
+        Window::Web | Window::Guides | Window::Talks | Window::Trophies => {}
     }
+    let title = app.state::<AppState>().store.lock().map_err(|e| e.to_string())?.game(id).ok_or("no such game")?.title;
+    let appid = crate::details::known_appid(app, id);
+    let url = match w {
+        Window::Guides => web::guides(appid, &title),
+        Window::Talks => appid.and_then(web::community).ok_or("not for this game")?,
+        Window::Trophies => appid.and_then(web::trophies).ok_or("not for this game")?,
+        _ => web::start(id, &title),
+    };
+    // a page takes its time to come up, and the overlay's next press must not wait for it
+    let (app, id) = (app.clone(), id.to_string());
+    std::thread::spawn(move || {
+        let r = chatwin::beside(&app, &id, Whose::Web(web::number(&app)), false, |_| web::open(&app, &id, &title, appid, url));
+        if let Err(e) = r {
+            crate::diag::step(&format!("overlay, browser: {e}"));
+        }
+    });
+    Ok(())
 }
 
 fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
@@ -379,6 +426,9 @@ fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
         Said::Join { .. } | Said::Invite { .. } | Said::Shot { .. } => {}
         Said::Soon => super::discord::begin(app),
         Said::Opened => {
+            if book().lock().opened < WARNS {
+                let _ = book().change(|p| p.opened += 1);
+            }
             super::discord::begin(app);
             super::discord::watch(true);
         }
@@ -392,20 +442,16 @@ fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
             });
         }
         Said::Covered => crate::diag::note(&format!("the overlay was called over {id}, which has the screen for itself: nothing was shown")),
+        Said::Away => super::chatwin::home(app, id),
         Said::Home => crate::sysmod::show_main(app),
         Said::Pictures => {
             may("media_game")?;
             crate::sysmod::show_main(app);
             app.emit(EVENT_PICTURES, id).map_err(|e| e.to_string())?;
         }
-        Said::Open { who } if Window::of(who) == Some(Window::Steam) => {
-            may("friends_open")?;
-            super::others::open(app, id);
-        }
         Said::Open { who } => {
             may("friends_open")?;
-            let (whose, link) = window(Window::of(who).ok_or("no such window")?, id).ok_or("not for this game")?;
-            super::chatwin::open(app, id, whose, link)?;
+            window(app, Window::of(who).ok_or("no such window")?, id)?;
         }
         Said::Write { who } => {
             let p = person(app, who)?;
@@ -413,7 +459,7 @@ fn done(app: &AppHandle, id: &str, said: Said) -> Result<(), String> {
             crate::family::may("friends_open", &serde_json::json!({ "platform": a.platform, "id": a.id, "action": "chat" }))?;
             let source = Source::parse(&a.platform).ok_or("unknown platform")?;
             let link = fr::link_for(&a.platform, &a.id, &a.name, "chat").ok_or("no such link")?;
-            super::chatwin::open(app, id, Whose::Store(source), link)?;
+            super::chatwin::open(app, id, Whose::Store(source), link, pastes(who))?;
         }
         Said::Volume { percent } => {
             may("couch_volume")?;
@@ -586,12 +632,13 @@ mod tests {
     use hex_accounts::friends::{FriendGame, Person, Presence};
 
     #[test]
-    fn off_from_the_start_and_a_game_may_differ() {
+    fn on_from_the_start_and_a_game_may_differ() {
         let dir = std::env::temp_dir().join(format!("hex-ingame-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let b = Book::open(dir.join("ingame.json"));
         assert_eq!(*b.lock(), Prefs::default());
-        assert!(!b.lock().for_game("steam:1") && !b.lock().counter);
+        assert!(b.lock().for_game("steam:1") && !b.lock().counter && !b.lock().rest, "and nothing else is");
+        b.change(|p| p.on = false).unwrap();
         let two = ["steam:1".to_string(), "epic:x".to_string()];
         b.change(|p| p.choose(&two, Some(true))).unwrap();
         let again = Book::open(dir.join("ingame.json"));
@@ -709,11 +756,12 @@ mod tests {
     }
 
     #[test]
-    fn a_window_is_opened_by_its_own_program() {
-        let link = |w, id| window(w, id).map(|(_, l)| l);
-        assert_eq!(link(Window::Guides, "steam:7").as_deref(), Some("steam://openurl/https://steamcommunity.com/app/7/guides/"));
-        assert_eq!((link(Window::Talks, "epic:x"), link(Window::Guides, "steam:../x")), (None, None));
-        assert_eq!(window(Window::Discord, "epic:x"), Some((Whose::Discord, "discord://".into())));
+    fn an_invitation_goes_into_the_chat_of_its_friend_once() {
+        *copied() = Some((7, Instant::now()));
+        assert!(pastes(7) && !pastes(7));
+        *copied() = Some((7, Instant::now()));
+        assert!(!pastes(8), "another friend");
+        assert!(!pastes(7), "and what was asked for before is forgotten with that");
     }
 
     #[test]
