@@ -177,7 +177,10 @@ async function main() {
           await b.sleep(260);
           if (table) (all[route] ||= {})[`${w}x${h}`] = await b.js(`(${inPage})()`);
           for (const l of b.logs.splice(0)) if (/^\[(exception|error)\]/.test(l) && !EXPECTED.test(l)) found.set('console ' + l.slice(0, 160), [route]);   // a screen that did not open is not aligned
-          for (const what of [...await b.js(`(${compare})(${JSON.stringify(GRID)}, ${JSON.stringify(FONTS)})`), ...await b.js(`(${message})()`)]) {
+          const measure = () => b.js(`(${compare})(${JSON.stringify(GRID)}, ${JSON.stringify(FONTS)})`);
+          let off = await measure();
+          if (off.length) { await b.sleep(900); off = await measure(); }   // a slow machine may still be laying out the new size: what is wrong stays wrong
+          for (const what of [...off, ...await b.js(`(${message})()`)]) {
             if (TOLERATED.some((x) => what.startsWith(x.what) && (!x.route || x.route.test(route)))) continue;
             if (!found.has(what)) found.set(what, []);
             found.get(what).push(`${route} ${w}x${h}`);
