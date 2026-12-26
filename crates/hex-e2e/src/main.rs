@@ -5,6 +5,7 @@ mod app;
 mod cdp;
 mod diff;
 mod flows;
+mod known;
 mod report;
 
 use cdp::{Cdp, Res};
@@ -31,6 +32,9 @@ struct Opts {
     visual: String,
     strict: bool,
     list: bool,
+    /// This run takes every n-th case, from the k-th on: `(k, n)`.
+    part: (usize, usize),
+    known: Option<PathBuf>,
     port: Option<u16>,
     window: (u32, u32),
     identifier: String,
@@ -52,6 +56,8 @@ usage: cargo run -p hex-e2e -- [options]
   --window <WxH>        default 1920x1080
   --identifier <id>     app identifier of the selftest build (default local.hex.selftest.e2e)
   --port <n>            DevTools port (default: a free one)
+  --part <k/n>          only every n-th case, from the k-th on: n runs beside each other do all of them
+  --known <file>        findings that are known already and fail nothing (default tests/e2e/known.txt; - for none)
   --list                print the case names and exit";
 
 fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
@@ -67,6 +73,8 @@ fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
         visual: "strict".into(),
         strict: false,
         list: false,
+        part: (1, 1),
+        known: Some(root.join("tests/e2e/known.txt")).filter(|p| p.exists()),
         port: None,
         window: (1920, 1080),
         identifier: "local.hex.selftest.e2e".into(),
@@ -87,6 +95,8 @@ fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
             "--strict" => o.strict = true,
             "--list" => o.list = true,
             "--identifier" => o.identifier = val("--identifier")?,
+            "--part" => o.part = part(&val("--part")?)?,
+            "--known" => o.known = Some(val("--known")?).filter(|v| v != "-").map(Into::into),
             "--port" => o.port = Some(val("--port")?.parse()?),
             "--window" => {
                 let v = val("--window")?;
@@ -104,6 +114,14 @@ fn parse_args(root: &Path, target: &Path) -> Res<Opts> {
         return Err("--visual strict|warn|off".into());
     }
     Ok(o)
+}
+
+fn part(v: &str) -> Res<(usize, usize)> {
+    let (k, n) = v.split_once('/').and_then(|(k, n)| Some((k.parse().ok()?, n.parse().ok()?))).ok_or("--part K/N")?;
+    if k == 0 || k > n {
+        return Err("--part K/N: K from 1 to N".into());
+    }
+    Ok((k, n))
 }
 
 fn safe(name: &str) -> String {
@@ -669,7 +687,8 @@ fn real_main() -> Res<i32> {
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
     let o = parse_args(&root, &target)?;
     let flows = flows::parse(&std::fs::read_to_string(&o.flows).map_err(|e| format!("{}: {e}", o.flows.display()))?).map_err(|e| format!("flows file: {e}"))?;
-    let list = jobs(&flows, &o.filters);
+    let list: Vec<Job> = jobs(&flows, &o.filters).into_iter().skip(o.part.0 - 1).step_by(o.part.1).collect();
+    let known = known::read(o.known.as_deref())?;
     if o.list {
         for j in &list {
             println!("{}", j.name);
@@ -698,7 +717,8 @@ fn real_main() -> Res<i32> {
     eprintln!("hex-e2e: starting {} on DevTools port {port} ({} cases)", exe.display(), list.len());
     let mut app = app::App::start(&exe, &root.join("tests/e2e/fixture"), &work, o.window, port)?;
 
-    let mut cdp = Cdp::connect(port, Duration::from_secs(90))?;
+    let mut cdp = Cdp::connect(port, Duration::from_secs(90))
+        .map_err(|e| format!("{e}; the app {}, its log:\n{}", if app.alive() { "runs" } else { "has ended" }, app::App::log(&work)))?;
     for m in ["Page.enable", "Runtime.enable", "Log.enable"] {
         cdp.call(m, json!({}))?;
     }
@@ -714,8 +734,9 @@ fn real_main() -> Res<i32> {
             return Err("the app exited during the run".into());
         }
         let res = if j.screen.is_some() { r.screen_case(j) } else { r.flow_case(j) };
-        let c = res.unwrap_or_else(|e| Case { name: j.name.clone(), findings: vec![Finding::new("run", "error", e.to_string())], ..Default::default() });
+        let mut c = res.unwrap_or_else(|e| Case { name: j.name.clone(), findings: vec![Finding::new("run", "error", e.to_string())], ..Default::default() });
         eprintln!("[{}/{}] {:<44} {} errors, {} warnings", i + 1, list.len(), c.name, c.errors(), c.warns());
+        known::mark(&known, &mut c);
         cases.push(c);
     }
     drop(r);
@@ -724,6 +745,7 @@ fn real_main() -> Res<i32> {
     let _ = std::fs::remove_dir_all(&work);
     std::fs::write(o.out.join("index.html"), report::html(&cases, "Hex Launcher UI tests"))?;
     std::fs::write(o.out.join("report.json"), serde_json::to_string_pretty(&cases_json(&cases))?)?;
+    std::fs::write(o.out.join("known-new.txt"), known::lines(&cases))?;
     let (errs, warns): (usize, usize) = cases.iter().fold((0, 0), |a, c| (a.0 + c.errors(), a.1 + c.warns()));
     for c in cases.iter().filter(|c| !c.findings.is_empty()) {
         println!("{}", c.name);
@@ -763,7 +785,7 @@ fn prepare_out(out: &Path, root: &Path) -> Res<()> {
     for d in ["img", "work"] {
         let _ = std::fs::remove_dir_all(abs.join(d));
     }
-    for f in ["index.html", "report.json"] {
+    for f in ["index.html", "report.json", "known-new.txt"] {
         let _ = std::fs::remove_file(abs.join(f));
     }
     Ok(())
@@ -782,6 +804,15 @@ mod tests {
         let (n, _) = layout_diff(a, a, 0.0);
         assert_eq!(n, 0);
         assert_eq!(layout_diff(a, r#"[{"k":"a","x":20,"y":10,"w":100,"h":40},{"k":"b","x":0,"y":0,"w":5,"h":5}]"#, 2.0).0, 1);
+    }
+
+    #[test]
+    fn the_parts_make_the_whole() {
+        let all: Vec<usize> = (0..147).collect();
+        let mut got: Vec<usize> = (1..=8).flat_map(|k| all.iter().copied().skip(part(&format!("{k}/8")).unwrap().0 - 1).step_by(8)).collect();
+        got.sort_unstable();
+        assert_eq!(got, all);
+        assert!(["0/3", "4/3", "1", "a/b", "1/0"].iter().all(|v| part(v).is_err()));
     }
 
     #[test]

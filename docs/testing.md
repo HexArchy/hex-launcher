@@ -111,13 +111,18 @@ why = "long titles are cut by design"
 ### Options
 
 `--filter <text>` (repeatable), `--update-baseline`, `--visual`, `--strict`, `--exe`, `--build`, `--no-build`, `--flows`,
-`--baseline`, `--out`, `--window WxH`, `--identifier`, `--port`, `--list`.
+`--baseline`, `--out`, `--window WxH`, `--identifier`, `--port`, `--part k/n`, `--known <file>`, `--list`.
 
 ### CI
 
-Job `ui-e2e` of `.github/workflows/ci.yml` (windows-latest): selftest build, then e2e with `--visual warn` (fonts and anti-aliasing of the runner
-differ from the developer PC the baseline was made on); on failure the report is uploaded as the `ui-report` artifact. The job is
-`continue-on-error` while the list below is not empty.
+Jobs `e2e-build`, `e2e-part` and `ui-e2e` of `.github/workflows/ci.yml`: the selftest build and the harness are built once (windows-latest), eight runners
+take every eighth case each (`--part k/8`) with `--visual warn` (fonts and anti-aliasing of the runner differ from the developer PC the baseline was made on),
+and `ui-e2e`, the required check, is green only when all of them are. On failure the reports are uploaded as `ui-report-<k>`.
+The runner is an administrator, and WebView2 gives an elevated program nothing of its `WEBVIEW2_*` variables: the DevTools port comes through
+`HEX_BROWSER_ARGS`, which a selftest build hands over in code.
+
+`tests/e2e/known.txt` holds findings that were there before: they are reported as `known` and fail nothing, a new one does. The run writes what is
+missing there to `known-new.txt` in its report. The list may only become shorter: take out what is fixed.
 
 Job `ui-walk` runs `tools/walk.mjs` and `tools/a11y.mjs` on ten screens each, and `tools/align.mjs --quick` (sizes and places, two shapes of window), in the runner's own headless Edge,
 without a build, when a pull request touches `crates/hex-app/ui`. Without `--routes` the first two also visit the screens of `tools/routes.mjs`. It is not a required check. The lists stand in the workflow: put a screen there when it is new or broke once.

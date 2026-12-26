@@ -199,8 +199,13 @@ fn create_main_window(app: &tauri::App, cfg: &tauri::utils::config::WindowConfig
             if engine == "WKWebView" && dev {
                 b = b.incognito(true);
             }
+            // An elevated program gets nothing from WebView2's own environment variables, and the CI runner is one: a test run asks here.
+            let mut flags = crate::devenv::var("HEX_BROWSER_ARGS");
             if *no_sandbox {
-                b = b.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI --no-sandbox");
+                flags = Some(format!("--disable-features=msWebOOUI,msPdfOOUI --no-sandbox {}", flags.unwrap_or_default()).trim_end().to_string());
+            }
+            if let Some(f) = &flags {
+                b = b.additional_browser_args(f);
             }
             match b.build() {
                 Ok(w) => {
