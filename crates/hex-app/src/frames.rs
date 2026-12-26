@@ -494,14 +494,32 @@ impl Helper {
         if said.is_none() {
             self.kill();
         }
-        let _ = self.child.wait();
+        ends(&mut self.child, ASKED);
         said.unwrap_or_else(|| Summary::unknown(Why::Failed, 0))
     }
     /// Our own process; a session it could not end is ended for it.
     fn kill(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // asked first, which takes it a few milliseconds: ended from outside it could not put away its window and its keys itself
+        let _ = self.input.send(None);
+        if !ends(&mut self.child, ASKED) {
+            let _ = self.child.kill();
+            ends(&mut self.child, ASKED);
+        }
         let _ = crate::platform::get().frames().clear();
+    }
+}
+
+/// How long a helper that was asked to end, or was ended, is waited for.
+const ASKED: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Whether it is gone within this time. Nobody waits longer: a program Windows cannot put away must not hold the next game's helper.
+fn ends(child: &mut std::process::Child, within: std::time::Duration) -> bool {
+    let from = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(None) if from.elapsed() < within => std::thread::sleep(std::time::Duration::from_millis(10)),
+            r => return !matches!(r, Ok(None)),
+        }
     }
 }
 
@@ -684,6 +702,17 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_child_is_waited_for_and_not_for_ever() {
+        use std::process::{Command, Stdio};
+        // ends with its input, as the helper does
+        let mut c = if cfg!(windows) { Command::new("sort.exe") } else { Command::new("cat") };
+        let mut child = c.stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        assert!(!ends(&mut child, std::time::Duration::from_millis(50)));
+        drop(child.stdin.take());
+        assert!(ends(&mut child, std::time::Duration::from_secs(20)));
     }
 
     #[test]
