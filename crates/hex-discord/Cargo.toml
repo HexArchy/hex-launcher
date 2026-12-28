@@ -13,7 +13,7 @@ hex-sources.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 base64 = "0.22"
-getrandom = "0.2"
+getrandom = "0.4"
 sha2 = "0.10"
 # in the build already, through Tauri: one task that waits for Discord and for Hex at once, on both systems
 tokio = { version = "1", default-features = false, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
