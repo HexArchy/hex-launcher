@@ -1,8 +1,9 @@
 //! With several displays everything Hex starts opens where Hex is (setting `sameScreen`), and the other displays stay as they are.
 //!
-//! Two means. While a game runs, the display with Hex on it is the main one (`display.rs`, which also puts it back): games open there, also
-//! those in exclusive full screen. And a window that came up elsewhere all the same (a game that remembers its place, a store's window) is
-//! moved over, a few times at most and only while it is new, so that nobody fights with somebody who drags it away.
+//! A window that came up elsewhere (a game that remembers its place, a store's window) is moved over, a few times at most and only while it
+//! is new, so that nobody fights with somebody who drags it away. The displays themselves are left alone: making the one with Hex the main
+//! one for the time of a game was tried, and the other display went black for three seconds. A game in exclusive full screen stays where
+//! it is; for that one the user can choose a display (`display.rs`).
 //! Nothing of it for a game with a display of its own choice, while somebody plays from this PC on another device, or where a program
 //! has no say about windows.
 
@@ -28,15 +29,11 @@ fn ours(app: &AppHandle) -> Option<WebviewWindow> {
     (w.is_visible().unwrap_or(false) && w.available_monitors().is_ok_and(|m| m.len() > 1)).then_some(w)
 }
 
-/// The display Hex is on, to be the main one for a game. Not where the system would keep that for good.
-pub fn main_for_game(app: &AppHandle) -> Option<crate::display::Named> {
-    let d = crate::platform::get().display();
-    if d.lasting() {
-        return None;
-    }
+/// The display Hex is on, which is the one a game without a display of its own is played on.
+pub fn here(app: &AppHandle) -> Option<String> {
     let m = ours(app)?.current_monitor().ok()??;
     let at = (m.position().x, m.position().y);
-    d.places().ok()?.into_iter().find(|p| (p.x, p.y) == at).map(|p| crate::display::Named { id: p.id, name: p.name })
+    crate::platform::get().display().places().ok()?.into_iter().find(|p| (p.x, p.y) == at).map(|p| p.id)
 }
 
 /// The user chose a display for this game: its windows are none of our business.

@@ -12,7 +12,6 @@ import { leftRows } from './parts/rows.js';
 import { ingameView, othersView, askIngame } from './parts/ingamerow.js';
 import { hasShelves, lookForShelves } from './parts/shelvesrow.js';
 import { wayTo, parentOf, TOPS } from './ways.js';
-import { fullScreenChoice } from './displays.js';
 import { streamUsed } from './stream.js';
 import { askPadMouse, padMouseUsable, lightBarPad, readPads } from './pads.js';
 
@@ -99,7 +98,6 @@ export const ROWS = {
   },
   screen: {
     fs: ['set.w.fullscreen', () => feature('windowed')],
-    same: ['set.w.same', () => fullScreenChoice().together],
     size: ['set.w.size'],
     contrast: ['set.w.contrast'],
     motion: ['set.w.motion'],

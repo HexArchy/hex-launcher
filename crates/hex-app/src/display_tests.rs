@@ -47,7 +47,7 @@ fn named(id: &str) -> Option<Named> {
 const UHD120: Mode = Mode { w: 3840, h: 2160, hz: 120 };
 
 fn all_on_tv() -> Pref {
-    Pref { hdr: true, mode: Some(UHD120), mode_on: Some("tv".into()), screen: named("tv"), sound: named("tv"), plan: named("performance") }
+    Pref { hdr: true, mode: Some(UHD120), mode_on: Some("tv".into()), screen: named("tv"), sound: named("tv"), plan: named("performance"), here: None }
 }
 
 const SET: [&str; 5] = ["main tv", "mode tv 3840x2160@120", "hdr tv true", "sound tv", "plan performance"];
@@ -100,6 +100,15 @@ fn a_crash_of_hex_or_the_pc_is_made_good_at_the_next_start() {
     r.again();
     r.c.settle();
     assert_eq!(r.log(), ["hdr tv false", "sound phones", "plan balanced"]);
+}
+
+#[test]
+fn where_hex_is_gets_the_picture_settings_and_the_main_display_stays() {
+    let mut r = rig("here");
+    let p = Pref { hdr: true, here: Some("tv".into()), ..Default::default() };
+    assert_eq!(r.c.begin("a", &p), ["HDR"]);
+    let all = r.c.screens().unwrap();
+    assert!(all.iter().any(|s| s.id == "tv" && !s.main && s.hdr == Some(true)), "{all:?}");
 }
 
 #[test]

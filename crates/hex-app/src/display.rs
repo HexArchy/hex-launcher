@@ -70,9 +70,20 @@ pub struct Pref {
     pub sound: Option<Named>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<Named>,
+    /// Without a `screen`: the display the game is played on now, when that is not the main one (`samescreen.rs`). Never saved.
+    #[serde(skip)]
+    pub here: Option<String>,
 }
 
 impl Pref {
+    /// The display `mode` and `hdr` are for; `None`: the chosen one is not there.
+    fn target<'a>(&self, all: &'a [hex_platform::Screen]) -> Option<&'a hex_platform::Screen> {
+        match self.screen.as_ref().map(|s| &s.id).or(self.here.as_ref()) {
+            Some(id) => all.iter().find(|s| s.id == *id),
+            None => all.iter().find(|s| s.main),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         *self == Pref::default()
     }
@@ -386,12 +397,9 @@ impl Controller {
             let was = self.pc.display.snapshot();
             let main = all.iter().find(|s| s.main);
             // the chosen display is not there: its mode and HDR are not meant for another one
-            let target = match &pref.screen {
-                Some(want) => all.iter().find(|s| s.id == want.id),
-                None => main,
-            };
-            if let Some(t) = target {
-                if let Some(m) = main.filter(|m| m.id != t.id) {
+            if let Some(t) = pref.target(&all) {
+                // only a display the user chose becomes the main one
+                if let Some(m) = main.filter(|m| pref.screen.is_some() && m.id != t.id) {
                     out.push(Change::Main { from: m.id.clone(), to: t.id.clone(), was: was.clone() });
                 }
                 let have = Mode::from(t.mode);
@@ -619,10 +627,8 @@ impl Controller {
         new.mode_on = None;
         let Some(m) = new.mode else { return Some(new) };
         let all = self.screens().unwrap_or_default();
-        let target = match &new.screen {
-            Some(w) => all.iter().find(|s| s.id == w.id),
-            None => all.iter().find(|s| s.main),
-        };
+        let target = new.target(&all);
+        new.here = None;
         if let Some(t) = target.filter(|t| m == t.mode.into() || self.seen.iter().any(|(s, x)| *s == t.id && *x == m)) {
             new.mode_on = Some(t.id.clone());
             return Some(new);

@@ -36,7 +36,7 @@ import { beside } from '../sections.js';
 import { TOPS, parentOf, split, arrive } from '../ways.js';
 import { createStorePages } from '../parts/storepages.js';
 import { createSystemPages } from '../parts/systempages.js';
-import { askDisplays, fullScreenChoice } from '../displays.js';
+import { askDisplays, fullScreenChoice, sameScreen } from '../displays.js';
 import { loadAddons, loc, addonWallpapers, applyAddonWallpaper } from '../addons.js';
 
 
@@ -249,7 +249,6 @@ export function mountSettings(root) {
 
     screen: () => [
       fullScreenRow(),
-      ...(fullScreenChoice().together ? [{ key: 'same', kind: 'toggle', desc: t('set.w.sameHint'), on: state.settings.sameScreen !== false, run: () => patchSettings({ sameScreen: state.settings.sameScreen === false }) }] : []),
       { key: 'size', kind: 'action', chev: true, desc: t('set.w.sizeHint'), value: sizeWord(),
         run: () => openMenu(rl.el('size'), Object.keys(SIZES).map((x) => ({ check: sizeNow() === x, label: sizeName(x), run: () => patchSettings(SIZES[x]) })), { title: t('set.w.size') }) },
       { key: 'contrast', kind: 'action', chev: true, value: wordOf('set.w.contrast.', state.settings.contrast || 'auto'),
@@ -395,12 +394,13 @@ export function mountSettings(root) {
     return { key: 'fs', kind: 'action', chev: true, desc: state.fullscreen && state.settings.fullScreenOn ? t('set.w.whereHint') : '', value: state.fullscreen ? whereText() : t('set.w.where.none'), run: whereMenu };
   }
   function whereMenu() {
-    const full = !!state.fullscreen, now = state.settings.fullScreenOn, { screens } = fullScreenChoice(), away = now && !screens.some((s) => s.id === now.id);
+    const full = !!state.fullscreen, now = state.settings.fullScreenOn, { screens, together } = fullScreenChoice(), away = now && !screens.some((s) => s.id === now.id);
     const go = (on) => async () => { await patchSettings({ fullScreenOn: on }); if (!state.fullscreen) toggleFullscreen(true); };   // a window that is full screen already moves by itself
     openMenu(rl.el('fs'), [{ label: t('set.w.where.none'), check: !full, run: () => { if (full) toggleFullscreen(false); } },
       { label: t('set.w.where.here'), check: full && !now, run: go(null) },
       ...screens.map((s, i) => ({ label: screenText(s, i), check: full && !!now && now.id === s.id, run: go({ id: s.id, name: s.name }) })),
-      ...(away && full ? [{ label: whereText(), check: true, run: () => {} }] : [])], { title: t('set.w.fullscreen') });
+      ...(away && full ? [{ label: whereText(), check: true, run: () => {} }] : []),
+      ...(together ? [{ label: t('set.w.same'), desc: t('set.w.sameHint'), sep: true, check: sameScreen(), run: () => patchSettings({ sameScreen: !sameScreen() }) }] : [])], { title: t('set.w.fullscreen') });
   }
   /** "Size" stands for two settings. A pair an older Hex left behind is shown as it is and stays until another size is chosen. */
   const SIZES = { auto: { uiScale: 100, textSize: 'auto' }, smaller: { uiScale: 90, textSize: 'standard' }, standard: { uiScale: 100, textSize: 'standard' }, large: { uiScale: 100, textSize: 'large' }, largest: { uiScale: 100, textSize: 'largest' } };

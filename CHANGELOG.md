@@ -28,7 +28,7 @@ What to know first: Hex draws a window of its own; the overlays of Steam and Dis
 Not tried: a real Discord account, a gamepad over large games on Windows, and Steam's overlay opened from Hex over a real game. Tell us what you see.
 
 ### Added
-- **Two screens** (Windows): games, Steam and the other launchers open on the screen where Hex is, and the other one keeps what is on it. That screen is the main one while the game runs; afterwards it is as before. A game with a display of its own choice keeps it. Settings, Screen and text switches it off.
+- **Two screens** (Windows): games, Steam and the other launchers open on the screen where Hex is, and the other one keeps what is on it. A window that comes up on the wrong screen is moved over at once. A game with a display of its own choice keeps it, and so does one in exclusive full screen. To switch it off: Settings, Screen and text, Full screen.
 - **Hex over games**: a card each for friends, the call, trophies and today's play time; buttons for Hex, a screenshot, captures, volume and quitting. A child's profile sees no friends, call or chat.
 - **Discord call**: who is in it and who speaks, your microphone, the sound of the others, and leaving. It connects only while a game runs.
 - **A browser beside the game**: a search, guides and the community of the game, or any other site. Mouse, keyboard and gamepad, with a keyboard on the screen for it; Escape or Menu closes it and you are in the game again. The page you left opens again until the game ends. It has sign-ins of its own, and no page can reach Hex.
@@ -43,6 +43,7 @@ Not tried: a real Discord account, a gamepad over large games on Windows, and St
 - **On a Mac** the overlay opens over full screen too, and asks for no permission.
 
 ### Fixed
+- With screens of different scale the window of Hex came back smaller at each start.
 - An arrow is no longer lost on a long title or a preview: Left goes to the way back at once.
 - The store's grid shows the next games in full when a page is added, not half under the hints.
 - "Your year in games" is no longer cut at the edge, and an empty home screen setup no longer offers Enter.

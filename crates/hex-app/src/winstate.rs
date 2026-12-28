@@ -80,8 +80,9 @@ pub fn restore_and_track(win: &WebviewWindow) {
                 px >= mp.x && px < mp.x + ms.width as i32 && py >= mp.y && py < mp.y + ms.height as i32
             });
         if s.w >= 600 && s.h >= 400 && s.w < 20000 && s.h < 20000 && on_screen {
-            let _ = win.set_size(PhysicalSize::new(s.w, s.h));
+            // first to its display: on the way to one with another scale the system changes the size
             let _ = win.set_position(PhysicalPosition::new(s.x, s.y));
+            let _ = win.set_size(PhysicalSize::new(s.w, s.h));
             if s.maximized {
                 let _ = win.maximize();
             }

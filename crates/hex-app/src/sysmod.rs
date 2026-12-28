@@ -520,20 +520,18 @@ pub fn before_game(app: &AppHandle, id: &str, followed: bool) {
     for other in others.iter().filter(|g| state.launch.game_pids(g).is_empty()) {
         told(&format!("given back after {other}"), &display_lock().gone(other));
     }
+    let Some(pref) = wanted_display(app, id) else { return };
     // nobody would see it end, so nothing could be given back in time
     if followed {
-        let pref = wanted_display(app, id);
         told(&format!("set for {id}"), &display_lock().begin(id, &pref));
     }
 }
 
-/// What the user chose for this game; without a display of its own it opens where Hex is.
-fn wanted_display(app: &AppHandle, id: &str) -> Pref {
-    let mut p = app.state::<AppState>().display_prefs.get(id).unwrap_or_default();
-    if p.screen.is_none() {
-        p.screen = crate::samescreen::main_for_game(app);
-    }
-    p
+/// What the user chose for this game. Without a display of its own the picture settings are for the one Hex is on.
+fn wanted_display(app: &AppHandle, id: &str) -> Option<Pref> {
+    let p = app.state::<AppState>().display_prefs.get(id)?;
+    let here = if p.screen.is_none() { crate::samescreen::here(app) } else { None };
+    Some(Pref { here, ..p })
 }
 
 /// Whether the end of this game would change the screen. A display that is busy right now is not waited for.
@@ -562,7 +560,7 @@ pub fn give_back_now(id: &str, then: impl FnOnce() + Send + 'static) -> Option<s
 
 /// It was not the end after all: see [`give_back_now`].
 pub fn display_came_back(app: &AppHandle, id: &str) {
-    let pref = wanted_display(app, id);
+    let Some(pref) = wanted_display(app, id) else { return };
     told(&format!("set again for {id}, which started itself again"), &display_lock().came_back(id, &pref));
 }
 
@@ -844,14 +842,7 @@ pub async fn display_info(app: AppHandle, id: String) -> CmdResult<GameDisplay> 
         let followed = crate::commands::plain_cmd(&state, &game).is_ok_and(|c| hex_store::LaunchService::can_follow(&game, &c));
         let hdr_game =
             crate::details::resolve_appid(&app, &id).and_then(|a| crate::extras::pcgw_cached(&app, a)).and_then(|p| p.hdr).as_deref() == Some("true");
-        Ok(GameDisplay {
-            pc: display_lock().info(),
-            pref: state.display_prefs.get(&id),
-            here: crate::samescreen::main_for_game(&app).map(|s| s.id),
-            others,
-            followed,
-            hdr_game,
-        })
+        Ok(GameDisplay { pc: display_lock().info(), pref: state.display_prefs.get(&id), here: crate::samescreen::here(&app), others, followed, hdr_game })
     })
     .await
     .map_err(err)?
@@ -861,14 +852,8 @@ pub async fn display_info(app: AppHandle, id: String) -> CmdResult<GameDisplay> 
 #[tauri::command(async)]
 pub fn display_set_pref(app: AppHandle, state: State<'_, AppState>, id: String, pref: Option<Pref>) -> CmdResult<()> {
     let known = state.display_prefs.all();
-    let here = crate::samescreen::main_for_game(&app);
-    let check = |p: Pref| {
-        let c = display_lock();
-        // without a display of its own the game opens where Hex is, so its resolution is one of that display
-        let there = here.clone().filter(|_| p.screen.is_none()).and_then(|s| c.checked(Pref { screen: Some(s), ..p.clone() }, known.values()));
-        there.map(|t| Pref { screen: None, ..t }).or_else(|| c.checked(p, known.values()))
-    };
-    let pref = pref.map(|p| check(p).ok_or("untried")).transpose()?;
+    let here = crate::samescreen::here(&app);
+    let pref = pref.map(|p| display_lock().checked(Pref { here, ..p }, known.values()).ok_or("untried")).transpose()?;
     state.display_prefs.set(&id, pref)
 }
 
