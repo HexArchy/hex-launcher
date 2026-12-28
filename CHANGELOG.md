@@ -3,7 +3,7 @@
 All notable changes to Hex Launcher. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 The release workflow takes the GitHub release notes from the section of the tagged version, so every release needs a `## [x.y.z]` heading here.
 
-## [0.6.0] - 2026-12-26
+## [0.6.0] - 2026-12-28
 
 ### In short
 - One overlay over the game: friends, Discord call, trophies, volume. On from the start
