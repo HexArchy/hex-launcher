@@ -9,7 +9,7 @@ build = "build.rs"
 
 # Only what Windows 10 / 11 already has: Direct3D 11, Direct2D, WASAPI and XInput through the `windows` crate the workspace builds anyway.
 [target.'cfg(windows)'.dependencies]
-sha2 = "0.10"
+sha2 = "0.11"
 windows-core = "0.62"
 windows-numerics = "0.3"
 windows = { version = "0.62", features = [
@@ -54,7 +54,7 @@ windows = { version = "0.62", features = [
 ] }
 
 [build-dependencies]
-sha2 = "0.10"
+sha2 = "0.11"
 
 [target.'cfg(windows)'.build-dependencies]
 # the resource compiler wrapper Tauri's own build uses: icon, version information, manifest and the installer inside
