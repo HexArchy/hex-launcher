@@ -14,6 +14,10 @@ yanked = "deny"
 unmaintained = "workspace"
 ignore = [
     # Add "RUSTSEC-YYYY-NNNN" here only with a comment: why it does not apply and when to re-check.
+    # zbus < 6.9 (Linux only): a program of the same user can cut Hex off from the session bus, nothing is read or changed. Until Hex
+    # is started anew its folder dialogs and secrets fail and a second start does not bring it forward. No way around it yet: tauri-plugin-single-instance 2.5.5 (the newest) needs zbus 5. Re-check by
+    # 2027-01-31, and with every new version of that plugin. The same line is in .cargo/audit.toml.
+    "RUSTSEC-2026-0724",
 ]
 
 [licenses]

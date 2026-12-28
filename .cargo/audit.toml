@@ -1,0 +1,3 @@
+# For `cargo audit` in CI. Why this one is here and when to look again: deny.toml, [advisories].
+[advisories]
+ignore = ["RUSTSEC-2026-0724"]
