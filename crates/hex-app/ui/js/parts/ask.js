@@ -90,12 +90,12 @@ export function askReview({ title, hint = '', text, buttons, backLabel = t('ask.
   });
 }
 
-/** One sentence and what can be done about it. `buttons`: [label, answer], the best way first; the last one, Esc and B answer null. `byItself`, `pressedAt`: as in openMenu(). */
+/** One sentence and what can be done about it. `buttons`: [label, answer], the best way first; the last one, Esc and B answer null; `backLabel: null` when one of them is a way out already. `byItself`, `pressedAt`: as in openMenu(). */
 export function askChoice({ title, hint = '', buttons, backLabel = t('launch.close'), byItself = false, pressedAt = null }) {
   prepare();
   reading = false; choosing = true; input = null;
   quiet = calmAfter(byItself, pressedAt);
-  items = [...buttons, [backLabel, null]].map(([label, answer], i) => button(label, i ? 'ghost' : 'ask-ok', () => { if (!quiet()) finish(answer); }));
+  items = [...buttons, ...(backLabel ? [[backLabel, null]] : [])].map(([label, answer], i) => button(label, i ? 'ghost' : 'ask-ok', () => { if (!quiet()) finish(answer); }));
   // the mouse takes the mark along, as in a menu: never two white buttons
   items.forEach((b, i) => b.addEventListener('pointerenter', () => { if (state.input === 'mouse') { f = i; paint(); } }));
   return show(title, h('div', { class: 'ask-box' }, h('h2', null, title), hint ? h('p', null, hint) : null, h('div', { class: 'ask-btns' }, items)), () => {});

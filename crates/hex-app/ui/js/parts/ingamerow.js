@@ -66,7 +66,8 @@ export function ingamePage(el, rerender, frames = () => []) {
     if (!discord.shared || discord.app) return linkOwn();
     const e = await connect('');
     if (e !== 'application') return sayLost(e);
-    if (await askChoice({ title: t('ing.dc.how'), hint: t('ing.dc.notYet'), buttons: [[t('ing.dc.own'), true]], backLabel: t('ask.cancel') })) return linkOwn();
+    // most people are done here: the way for those who make applications comes second
+    if (await askChoice({ title: t('ing.dc'), hint: t('ing.dc.notYet'), buttons: [[t('launch.close'), false], [t('ing.dc.own'), true]], backLabel: null })) return linkOwn();
   }
   /** The steps to read, then the number. */
   async function linkOwn() {
