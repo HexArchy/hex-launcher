@@ -14,7 +14,7 @@ serde.workspace = true
 serde_json.workspace = true
 base64 = "0.22"
 getrandom = "0.2"
-sha2 = "0.10"
+sha2 = "0.11"
 # in the build already, through Tauri: one task that waits for Discord and for Hex at once, on both systems
 tokio = { version = "1", default-features = false, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 ureq = { version = "2", default-features = false, features = ["native-tls", "gzip"] }

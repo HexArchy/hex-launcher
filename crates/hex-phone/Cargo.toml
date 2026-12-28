@@ -18,7 +18,7 @@ httparse = "1"
 hpke = { version = "0.15", default-features = false, features = ["alloc", "x25519", "chacha", "getrandom"] }
 chacha20poly1305 = "0.10"
 hmac = "0.12"
-sha2 = "0.10"
+sha2 = "0.11"
 
 [lints]
 workspace = true
