@@ -12,7 +12,7 @@ hex-core.workspace = true
 hex-sources.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-base64 = "0.22"
+base64 = "0.23"
 getrandom = "0.2"
 sha2 = "0.10"
 # in the build already, through Tauri: one task that waits for Discord and for Hex at once, on both systems

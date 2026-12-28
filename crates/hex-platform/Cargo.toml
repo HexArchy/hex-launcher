@@ -11,7 +11,7 @@ hex-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-base64 = "0.22"
+base64 = "0.23"
 # Seals blobs on Linux/macOS with a random master key kept in the OS keyring (pure Rust, no C).
 chacha20poly1305 = "0.10"
 getrandom = "0.2"
