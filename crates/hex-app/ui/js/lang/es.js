@@ -2759,7 +2759,7 @@ export const texts = {
   'ing.dc.wait': 'Responde en Discord',
   'ing.dc.how': 'Conectar Discord',
   'ing.dc.steps': 'Discord solo muestra la llamada a una aplicación tuya. Es gratis y se hace una vez.\n\n1. Abre la página de Discord y crea una aplicación con cualquier nombre.\n2. En OAuth2, activa Public Client y añade la dirección http://127.0.0.1 en Redirects. Guarda.\n3. Copia el Application ID de la primera página de la aplicación e introdúcelo aquí.\n\nDespués, Discord te pedirá permiso en su propia ventana. Hex ve la llamada y el micrófono, pero ni los mensajes ni los servidores. La clave se queda en este ordenador.',
-  'ing.dc.notYet': 'Discord aún no admite Hex con esta cuenta. Puedes conectar la llamada con tu propia aplicación: es gratis y se hace una sola vez', 'ing.dc.own': 'Aplicación propia',
+  'ing.dc.notYet': 'Discord aún no muestra la llamada a todos. Sigue estando cerca: abre el overlay en un juego y pulsa «Discord», su ventana aparece junto al juego', 'ing.dc.own': 'Aplicación propia',
   'ing.dc.number': 'Introducir el número',
   'ing.dc.page': 'Abrir la página de Discord',
   'ing.dc.numberAsk': 'Application ID',

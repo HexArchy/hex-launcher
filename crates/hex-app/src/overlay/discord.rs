@@ -1,7 +1,8 @@
 //! The voice call of Discord as a card over the game. The conversation is in `hex_discord`; this file keeps the application it goes through
 //! (its number in `<data>/discord.json`, its key in the secret store of the system) and one connection beside a game that Hex can lie over.
 //!
-//! Off until somebody connects it. Nothing here asks Discord anything while no game runs, and the connection sleeps until Discord speaks.
+//! Off until the person says yes in Discord. They are asked at a press in Settings, and once when they open Discord beside a game: then its
+//! window is there in any case, whatever the answer. Nothing here asks Discord anything while no game runs, and the connection sleeps until Discord speaks.
 
 use crate::texts::{say, T};
 use hex_discord::auth::{self, Key};
@@ -24,7 +25,14 @@ const APPLICATIONS: &str = "https://discord.com/developers/applications";
 struct Prefs {
     /// The number of the application, Hex's or the person's. Empty: not connected.
     app: String,
+    /// Unix time before which Hex does not ask by itself again.
+    again: i64,
 }
+
+/// They said no, or have disconnected: from now on only a press in Settings asks.
+const NEVER: i64 = i64::MAX;
+/// Discord did not let this account in. It may do so one day.
+const LATER: i64 = 30 * 86_400;
 
 struct Wire {
     tx: UnboundedSender<Order>,
@@ -47,7 +55,11 @@ fn file() -> PathBuf {
 }
 
 fn prefs() -> Prefs {
-    persist::read_json_lenient::<Prefs>(&file()).ok().and_then(|(v, _)| v).filter(|p| hex_discord::is_id(&p.app)).unwrap_or_default()
+    let mut p = persist::read_json_lenient::<Prefs>(&file()).ok().and_then(|(v, _)| v).unwrap_or_default();
+    if !hex_discord::is_id(&p.app) {
+        p.app.clear();
+    }
+    p
 }
 
 fn key() -> Option<Key> {
@@ -214,7 +226,7 @@ struct Asks {
 impl Hears for Asks {
     fn call(&mut self, _: &Call) {}
     fn key(&mut self, k: &Key) {
-        let kept = keep(k) && persist::write_json_atomic(&file(), &Prefs { app: self.client.clone() }).is_ok();
+        let kept = keep(k) && persist::write_json_atomic(&file(), &Prefs { app: self.client.clone(), again: 0 }).is_ok();
         if !kept {
             crate::platform::get().secrets().delete(SECRET).ok();
         }
@@ -227,10 +239,14 @@ impl Hears for Asks {
 /// `failed`.
 #[tauri::command]
 pub async fn discord_link(app: String) -> Result<View, String> {
+    let client = chosen(&app, hex_discord::OURS).ok_or("number")?;
+    link(client).await
+}
+
+async fn link(client: String) -> Result<View, String> {
     if crate::devenv::is_set("HEX_DRY_RUN") {
         return Err("dry-run".into());
     }
-    let client = chosen(&app, hex_discord::OURS).ok_or("number")?;
     if !hex_discord::is_there() {
         return Err("closed".into());
     }
@@ -260,6 +276,46 @@ pub async fn discord_link(app: String) -> Result<View, String> {
     }
 }
 
+/// Which application to ask through when Discord is opened beside a game, if at all.
+fn asks_for(p: &Prefs, stale: bool, ours: &str, now: i64) -> Option<String> {
+    if now < p.again || !(p.app.is_empty() || stale) {
+        return None;
+    }
+    chosen(&p.app, ours)
+}
+
+/// When Hex may ask by itself again after this answer. None: it says nothing about the person.
+fn again_after(e: &str, now: i64) -> Option<i64> {
+    match e {
+        "declined" => Some(NEVER),
+        "application" => Some(now + LATER),
+        _ => None,
+    }
+}
+
+/// Discord is being opened beside a game: its question about the call comes there too, once. Whatever comes of it, nothing is said: the
+/// window they wanted is there.
+pub fn offer(app: &AppHandle) {
+    if crate::family::is_child() || crate::family::is_locked() {
+        return;
+    }
+    let Some(client) = asks_for(&prefs(), STALE.load(Ordering::Relaxed), hex_discord::OURS, hex_store::now_unix()) else { return };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // first the window, then the question in it
+        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+        match link(client).await {
+            Ok(_) => begin(&app),
+            Err(e) => {
+                crate::diag::note(&format!("Discord was asked beside the game: {e}"));
+                if let Some(again) = again_after(&e, hex_store::now_unix()) {
+                    let _ = persist::write_json_atomic(&file(), &Prefs { again, ..prefs() });
+                }
+            }
+        }
+    });
+}
+
 /// The person does not want to wait for Discord's question any more.
 #[tauri::command(async)]
 pub fn discord_cancel() {
@@ -274,7 +330,7 @@ pub fn discord_unlink() -> Result<View, String> {
     tell(Order::End);
     let (p, k) = (prefs(), key());
     crate::platform::get().secrets().delete(SECRET).map_err(|e| e.to_string())?;
-    persist::write_json_atomic(&file(), &Prefs::default()).map_err(|e| e.to_string())?;
+    persist::write_json_atomic(&file(), &Prefs { again: NEVER, ..Prefs::default() }).map_err(|e| e.to_string())?;
     STALE.store(false, Ordering::Relaxed);
     if let (Some(k), false) = (k, p.app.is_empty()) {
         std::thread::spawn(move || auth::revoke(&p.app, &k));
@@ -300,6 +356,20 @@ mod tests {
         assert_eq!(chosen(&format!(" {own} "), ours).as_deref(), Some(own));
         assert_eq!((chosen("", ""), chosen("12", ours)), (None, None), "a wrong number is said, not replaced");
         assert!(hex_discord::is_id(hex_discord::OURS));
+    }
+
+    #[test]
+    fn it_asks_by_itself_once_and_never_against_a_no() {
+        let (ours, own, now) = ("123456789012345678", "876543210987654321", 1_000_000);
+        let p = |app: &str, again| Prefs { app: app.into(), again };
+        assert_eq!(asks_for(&p("", 0), false, ours, now).as_deref(), Some(ours), "the first time");
+        assert_eq!(asks_for(&p(ours, 0), false, ours, now), None, "it is connected");
+        assert_eq!(asks_for(&p(own, 0), true, ours, now).as_deref(), Some(own), "the key is over: the same application again");
+        let no = again_after("declined", now).unwrap();
+        assert_eq!(asks_for(&p("", no), false, ours, now + 100 * LATER), None);
+        let shut = again_after("application", now).unwrap();
+        assert_eq!((asks_for(&p("", shut), false, ours, shut - 1), asks_for(&p("", shut), false, ours, shut).is_some()), (None, true));
+        assert_eq!((again_after("network", now), again_after("closed", now)), (None, None), "a cable is no answer");
     }
 
     #[test]

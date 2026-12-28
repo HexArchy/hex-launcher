@@ -2760,7 +2760,7 @@ export const texts = {
   'ing.dc.wait': 'Discord에서 응답하세요',
   'ing.dc.how': 'Discord 연결',
   'ing.dc.steps': 'Discord는 직접 만든 애플리케이션에만 통화를 보여 줍니다. 무료이며 한 번만 하면 됩니다.\n\n1. Discord 페이지를 열고 아무 이름으로 애플리케이션을 만듭니다.\n2. OAuth2에서 Public Client를 켜고 Redirects에 http://127.0.0.1 주소를 추가한 뒤 저장합니다.\n3. 애플리케이션 첫 페이지에서 Application ID를 복사해 여기에 입력합니다.\n\n그러면 Discord가 자체 창에서 권한을 요청합니다. Hex는 통화와 마이크만 볼 수 있고 메시지와 서버는 볼 수 없습니다. 키는 이 컴퓨터에 보관됩니다.',
-  'ing.dc.notYet': '이 계정에서는 아직 Discord가 Hex를 허용하지 않습니다. 직접 만든 애플리케이션으로 통화를 연결할 수 있습니다. 무료이며 한 번만 하면 됩니다', 'ing.dc.own': '내 애플리케이션',
+  'ing.dc.notYet': 'Discord가 아직 모든 사람에게 통화를 보여 주지는 않습니다. 게임에서 오버레이를 열고 “Discord”를 누르면 창이 게임 옆에 나타납니다', 'ing.dc.own': '내 애플리케이션',
   'ing.dc.number': '번호 입력',
   'ing.dc.page': 'Discord 페이지 열기',
   'ing.dc.numberAsk': 'Application ID',

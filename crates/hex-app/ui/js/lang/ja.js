@@ -2760,7 +2760,7 @@ export const texts = {
   'ing.dc.wait': 'Discordで応答してください',
   'ing.dc.how': 'Discordを接続',
   'ing.dc.steps': 'Discordが通話を表示するのは、自分で作ったアプリケーションだけです。無料で、設定は一度だけです。\n\n1. Discordのページを開き、好きな名前でアプリケーションを作成します。\n2. OAuth2でPublic Clientをオンにし、Redirectsにアドレスhttp://127.0.0.1を追加して保存します。\n3. アプリケーションの最初のページからApplication IDをコピーし、ここに入力します。\n\nその後、Discordが自身のウィンドウで許可を求めます。Hexに見えるのは通話とマイクだけで、メッセージもサーバーも見えません。キーはこのコンピューターに保存されます。',
-  'ing.dc.notYet': 'このアカウントではまだHexがDiscordに許可されていません。自分のアプリケーションを使えば通話を接続できます。無料で、一度だけの作業です', 'ing.dc.own': '自分のアプリケーション',
+  'ing.dc.notYet': 'Discordの通話表示はまだ全員には公開されていません。ゲーム中にオーバーレイを開いて「Discord」を押すと、ウィンドウがゲームの横に表示されます', 'ing.dc.own': '自分のアプリケーション',
   'ing.dc.number': '番号を入力',
   'ing.dc.page': 'Discordのページを開く',
   'ing.dc.numberAsk': 'Application ID',

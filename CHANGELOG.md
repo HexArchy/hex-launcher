@@ -6,7 +6,7 @@ The release workflow takes the GitHub release notes from the section of the tagg
 ## [Unreleased]
 
 ### Changed
-- **Discord call**: connects at one press, through Hex's own application at Discord. Where Discord does not let an account in yet, Hex says so and an application of your own still works.
+- **Discord call**: nothing to set up. Press "Discord" in the overlay: its window comes beside the game, and the first time Discord asks whether Hex may show the call. Discord does not let every account in yet; then you have its window, and nobody asks again and again.
 
 ### Fixed
 - **Updates**: a new version found while Hex was in the tray or minimised is offered as soon as you open Hex, not up to ten minutes later.

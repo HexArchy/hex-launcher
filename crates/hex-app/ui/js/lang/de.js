@@ -2759,7 +2759,7 @@ export const texts = {
   'ing.dc.wait': 'In Discord antworten',
   'ing.dc.how': 'Discord verbinden',
   'ing.dc.steps': 'Discord zeigt das Gespräch nur deiner eigenen Anwendung. Das ist kostenlos und einmalig.\n\n1. Öffne die Seite von Discord und erstelle eine Anwendung mit beliebigem Namen.\n2. Aktiviere unter OAuth2 die Option Public Client und füge bei Redirects die Adresse http://127.0.0.1 hinzu. Speichere.\n3. Kopiere die Application ID von der ersten Seite der Anwendung und gib sie hier ein.\n\nDanach fragt Discord in seinem eigenen Fenster nach deiner Erlaubnis. Hex sieht das Gespräch und das Mikrofon, aber weder Nachrichten noch Server. Der Schlüssel bleibt auf diesem Computer.',
-  'ing.dc.notYet': 'Discord lässt Hex mit diesem Konto noch nicht zu. Du kannst das Gespräch über eine eigene Anwendung verbinden: kostenlos und nur einmal nötig', 'ing.dc.own': 'Eigene Anwendung',
+  'ing.dc.notYet': 'Discord zeigt das Gespräch noch nicht allen. Es bleibt trotzdem nah: Öffne im Spiel das Overlay und drücke „Discord“, das Fenster kommt neben das Spiel', 'ing.dc.own': 'Eigene Anwendung',
   'ing.dc.number': 'Nummer eingeben',
   'ing.dc.page': 'Seite von Discord öffnen',
   'ing.dc.numberAsk': 'Application ID',

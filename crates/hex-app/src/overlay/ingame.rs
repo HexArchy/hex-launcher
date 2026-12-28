@@ -393,7 +393,11 @@ fn pastes(who: u64) -> bool {
 fn window(app: &AppHandle, w: Window, id: &str) -> Result<(), String> {
     use super::{chatwin, web};
     match w {
-        Window::Discord => return chatwin::open(app, id, Whose::Discord, "discord://".into(), false),
+        Window::Discord => {
+            chatwin::open(app, id, Whose::Discord, "discord://".into(), false)?;
+            super::discord::offer(app);
+            return Ok(());
+        }
         Window::Chat => return chatwin::open(app, id, Whose::Store(Source::Steam), "steam://open/friends".into(), false),
         Window::Steam => {
             super::others::open(app, id);
