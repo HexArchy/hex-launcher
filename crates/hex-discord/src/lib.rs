@@ -15,8 +15,8 @@ mod wire;
 
 pub use link::{is_there, run, Hears, Order};
 
-/// The number of Hex's own application at Discord; it is public. Empty: there is none, and each person needs one of their own.
-pub const OURS: &str = "";
+/// The number of Hex's own application at Discord; it is public.
+pub const OURS: &str = "1587093334755901452";
 /// What Hex may ask Discord for: the call and the microphone. Neither messages nor servers.
 pub const SCOPES: [&str; 3] = ["rpc", "rpc.voice.read", "rpc.voice.write"];
 /// What has to stand under "Redirects" of the application. Nothing is ever opened there: Discord wants the word when the code is changed

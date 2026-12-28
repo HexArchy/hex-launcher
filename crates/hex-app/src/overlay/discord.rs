@@ -185,7 +185,7 @@ fn view() -> View {
     let p = prefs();
     let linked = !p.app.is_empty();
     let app = if p.app == hex_discord::OURS { String::new() } else { p.app };
-    View { linked, stale: STALE.load(Ordering::Relaxed), app, shared: !hex_discord::OURS.is_empty() }
+    View { linked, stale: STALE.load(Ordering::Relaxed), app, shared: hex_discord::is_id(hex_discord::OURS) }
 }
 
 /// The application to go through: the one that was entered, else Hex's.
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(chosen("", ours).as_deref(), Some(ours));
         assert_eq!(chosen(&format!(" {own} "), ours).as_deref(), Some(own));
         assert_eq!((chosen("", ""), chosen("12", ours)), (None, None), "a wrong number is said, not replaced");
-        assert!(hex_discord::OURS.is_empty() || hex_discord::is_id(hex_discord::OURS));
+        assert!(hex_discord::is_id(hex_discord::OURS));
     }
 
     #[test]

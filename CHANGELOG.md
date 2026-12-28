@@ -5,6 +5,9 @@ The release workflow takes the GitHub release notes from the section of the tagg
 
 ## [Unreleased]
 
+### Changed
+- **Discord call**: connects at one press, through Hex's own application at Discord. Where Discord does not let an account in yet, Hex says so and an application of your own still works.
+
 ### Fixed
 - **Updates**: a new version found while Hex was in the tray or minimised is offered as soon as you open Hex, not up to ten minutes later.
 
