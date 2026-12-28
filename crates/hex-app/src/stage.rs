@@ -1229,7 +1229,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     f.step(Instant::now(), w, || crate::samescreen::bring(&app, w as u64));
                 }
             }
-            if follow.is_some() && kind == Fg::Foreign && (pids.contains(&owner) || pres.contains(&owner)) {
+            if follow.is_some() && matches!(kind, Fg::Foreign | Fg::Helper) && (pids.contains(&owner) || pres.contains(&owner)) {
                 follow_pre.step(Instant::now(), fg, || crate::samescreen::bring(&app, fg as u64));
             }
             if seen.permission != asks_admin {
