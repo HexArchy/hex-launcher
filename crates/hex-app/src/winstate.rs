@@ -38,7 +38,8 @@ fn capture(win: &WebviewWindow, prev: Option<Saved>) -> Option<Saved> {
         return Some(s);
     }
     let p = win.outer_position().ok()?;
-    let s = win.outer_size().ok()?;
+    // the size `set_size` takes: with the outer one, which has the invisible border, the window grew at every start
+    let s = win.inner_size().ok()?;
     Some(Saved { x: p.x, y: p.y, w: s.width, h: s.height, maximized: false })
 }
 

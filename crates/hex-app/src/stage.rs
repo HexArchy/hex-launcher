@@ -1132,6 +1132,8 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
     let mut woken = None;
     // everything opens where Hex is, unless the user chose a display for this game
     let mut follow = (!crate::samescreen::has_its_own(&app, &id)).then(crate::samescreen::Follow::default);
+    // the same for what comes before the game: its launcher, a dialog
+    let mut follow_pre = crate::samescreen::Follow::default();
     loop {
         // ---- covering: wait for a window of the game to take the foreground
         let mut cover = Cover::new(limits, Instant::now());
@@ -1226,6 +1228,9 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                 if let Some(f) = &mut follow {
                     f.step(Instant::now(), w, || crate::samescreen::bring(&app, w as u64));
                 }
+            }
+            if follow.is_some() && kind == Fg::Foreign && (pids.contains(&owner) || pres.contains(&owner)) {
+                follow_pre.step(Instant::now(), fg, || crate::samescreen::bring(&app, fg as u64));
             }
             if seen.permission != asks_admin {
                 asks_admin = seen.permission;

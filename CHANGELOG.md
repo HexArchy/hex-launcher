@@ -43,7 +43,7 @@ Not tried: a real Discord account, a gamepad over large games on Windows, and St
 - **On a Mac** the overlay opens over full screen too, and asks for no permission.
 
 ### Fixed
-- With screens of different scale the window of Hex came back smaller at each start.
+- The window of Hex came back a little larger at each start, and smaller on a second screen with another scale.
 - An arrow is no longer lost on a long title or a preview: Left goes to the way back at once.
 - The store's grid shows the next games in full when a page is added, not half under the hints.
 - "Your year in games" is no longer cut at the edge, and an empty home screen setup no longer offers Enter.
