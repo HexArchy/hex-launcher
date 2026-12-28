@@ -10,7 +10,7 @@ build = "build.rs"
 # Only what Windows 10 / 11 already has: Direct3D 11, Direct2D, WASAPI and XInput through the `windows` crate the workspace builds anyway.
 [target.'cfg(windows)'.dependencies]
 sha2 = "0.10"
-windows-core = "0.62"
+windows-core = "0.100"
 windows-numerics = "0.3"
 windows = { version = "0.62", features = [
     "Foundation_Numerics",
