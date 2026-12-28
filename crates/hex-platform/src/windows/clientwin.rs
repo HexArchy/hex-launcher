@@ -2,14 +2,18 @@
 
 use crate::caps::Support;
 use crate::clientwin::{ClientProc, ClientWindow, ClientWindows, Front, Placed, Raised};
-use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
+};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
+use windows_sys::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsHungAppWindow, IsIconic, IsWindow,
-    IsWindowVisible, IsZoomed, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE, HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE, WINDOWPLACEMENT, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    IsWindowVisible, IsZoomed, SetForegroundWindow, SetWindowPlacement, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE, HWND_TOP, SWP_ASYNCWINDOWPOS,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_MAXIMIZE, SW_RESTORE, SW_SHOWMINNOACTIVE, WINDOWPLACEMENT, WPF_ASYNCWINDOWPLACEMENT,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 pub struct WinClientWindows;
@@ -68,6 +72,36 @@ fn beside(m: &RECT, dpi: u32, page: bool) -> [i32; 4] {
 fn put(w: HWND, [x, y, wide, high]: [i32; 4]) -> bool {
     // SAFETY: one move of a window; asked for and not waited for, so a program that hangs cannot stop Hex.
     unsafe { SetWindowPos(w, HWND_TOP, x, y, wide, high, SWP_NOACTIVATE | SWP_NOZORDER | SWP_ASYNCWINDOWPOS) != 0 }
+}
+
+struct Screen {
+    whole: RECT,
+    work: RECT,
+    dpi: i32,
+}
+
+fn screen(m: HMONITOR) -> Option<Screen> {
+    // SAFETY: questions about a monitor into locals of the declared sizes.
+    unsafe {
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        let (mut dpi, mut same) = (96, 96);
+        GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dpi, &mut same);
+        (GetMonitorInfoW(m, &mut mi) != 0).then(|| Screen { whole: mi.rcMonitor, work: mi.rcWork, dpi: dpi.max(96) as i32 })
+    }
+}
+
+/// Where a window of `from` goes on `to`: left, top, width, height. Windows itself scales it on the way, so the size is that of before,
+/// and the middle is reckoned with the one it will have.
+fn onto(r: &RECT, from: &Screen, to: &Screen) -> [i32; 4] {
+    if share(r, &from.whole) >= 0.97 {
+        let t = &to.whole;
+        return [t.left, t.top, t.right - t.left, t.bottom - t.top];
+    }
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    let (room_w, room_h) = (to.work.right - to.work.left, to.work.bottom - to.work.top);
+    let (then_w, then_h) = ((w * to.dpi / from.dpi).min(room_w), (h * to.dpi / from.dpi).min(room_h));
+    [to.work.left + (room_w - then_w) / 2, to.work.top + (room_h - then_h) / 2, then_w * from.dpi / to.dpi, then_h * from.dpi / to.dpi]
 }
 
 fn share(r: &RECT, m: &RECT) -> f32 {
@@ -157,6 +191,55 @@ impl ClientWindows for WinClientWindows {
         }
     }
 
+    fn moves(&self) -> bool {
+        true
+    }
+
+    fn bring_to(&self, id: u64, (x, y): (i32, i32)) -> bool {
+        let w = id as usize as HWND;
+        // SAFETY: questions about a window and two monitors into locals of the declared sizes, then moves that are asked for and not
+        // waited for, so a program that hangs cannot stop Hex; a stale handle fails every call.
+        unsafe {
+            if IsWindow(w) == 0 || IsWindowVisible(w) == 0 || IsHungAppWindow(w) != 0 {
+                return false;
+            }
+            let (now, there) = (MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL));
+            if there.is_null() || now == there {
+                return false;
+            }
+            let mut state = 0;
+            if GetForegroundWindow() == w && SHQueryUserNotificationState(&mut state) == 0 && state == QUNS_RUNNING_D3D_FULL_SCREEN {
+                return false;
+            }
+            let (Some(from), Some(to)) = (screen(now), screen(there)) else { return false };
+            let mut p: WINDOWPLACEMENT = std::mem::zeroed();
+            p.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+            if IsIconic(w) != 0 {
+                if GetWindowPlacement(w, &mut p) == 0 {
+                    return false;
+                }
+                let [l, t, wide, high] = onto(&p.rcNormalPosition, &from, &to);
+                p.rcNormalPosition = RECT { left: l, top: t, right: l + wide, bottom: t + high };
+                // it stays minimised, and maximised after that if it was
+                p.flags |= WPF_ASYNCWINDOWPLACEMENT;
+                p.showCmd = SW_SHOWMINNOACTIVE as u32;
+                return SetWindowPlacement(w, &p) != 0;
+            }
+            if IsZoomed(w) != 0 {
+                if GetWindowPlacement(w, &mut p) == 0 {
+                    return false;
+                }
+                // a maximised window stays on its monitor until it is an ordinary one for a moment
+                ShowWindowAsync(w, SW_RESTORE);
+                let moved = put(w, onto(&p.rcNormalPosition, &from, &to));
+                ShowWindowAsync(w, SW_MAXIMIZE);
+                return moved;
+            }
+            let mut r: RECT = std::mem::zeroed();
+            GetWindowRect(w, &mut r) != 0 && put(w, onto(&r, &from, &to))
+        }
+    }
+
     fn put_back(&self, p: &Placed) {
         let w = p.id as usize as HWND;
         // SAFETY: questions about a window; one that is gone, minimised or maximised is left alone.
@@ -195,6 +278,24 @@ mod tests {
             assert!(wide <= w / 2 && wide >= 500, "{wide}");
         }
         assert_eq!(WinClientWindows.place_beside(0, 0, false), None);
+    }
+
+    #[test]
+    fn a_window_goes_to_the_other_display() {
+        let mon = |left: i32, w: i32, h: i32, dpi| {
+            let whole = RECT { left, top: 0, right: left + w, bottom: h };
+            Screen { whole, work: RECT { bottom: h - 48, ..whole }, dpi }
+        };
+        let (one, four_k) = (mon(1920, 1920, 1080, 96), mon(-3840, 3840, 2160, 192));
+        assert_eq!(onto(&one.whole, &one, &four_k), [-3840, 0, 3840, 2160], "borderless fills the other one");
+        // 800 x 600 at 100 % is 1600 x 1200 at 200 %, which Windows makes of it
+        let r = RECT { left: 2000, top: 100, right: 2800, bottom: 700 };
+        assert_eq!(onto(&r, &one, &four_k), [-3840 + 1120, 456, 800, 600]);
+        // larger than the room there
+        let big = RECT { left: -3700, top: 50, right: -100, bottom: 2100 };
+        let [x, y, w, h] = onto(&big, &four_k, &mon(0, 1280, 720, 96));
+        assert!(x >= 0 && y >= 0 && w / 2 <= 1280 && h / 2 <= 672, "{x} {y} {w} {h}");
+        assert!(!WinClientWindows.bring_to(0, (0, 0)));
     }
 
     /// Read-only against the real desktop: nothing is raised.

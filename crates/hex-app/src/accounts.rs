@@ -240,7 +240,7 @@ impl Gate {
             .inner_size(520.0, 720.0)
             .min_inner_size(420.0, 520.0)
             .focused(!self.offscreen);
-        b = if self.offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { b.center() };
+        b = if self.offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { crate::samescreen::middle(&self.app, b) };
         let (g, l) = (self.clone(), label.clone());
         b = b.on_navigation(move |u| g.navigation(&l, u));
         let g = self.clone();
@@ -307,7 +307,7 @@ fn open_web(app: &AppHandle, s: Source, url: &str, label: &str, visible: bool, n
         .visible(visible)
         .focused(visible && !gate.offscreen);
     b = crate::webprofile::keep_in(b, &profile);
-    b = if gate.offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { b.center() };
+    b = if gate.offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { crate::samescreen::middle(app, b) };
     let (g, my_label) = (gate.clone(), label.to_string());
     b = b.on_navigation(move |u| g.navigation(&my_label, u));
     let g = gate.clone();

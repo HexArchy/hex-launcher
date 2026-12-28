@@ -56,7 +56,7 @@ pub const SETTINGS_THAT_TRAVEL: [&str; 19] = [
     "notifyUpdates",
 ];
 /// `homeRows` and `homePins` travel as lists of their own.
-pub const SETTINGS_THAT_STAY: [&str; 25] = [
+pub const SETTINGS_THAT_STAY: [&str; 26] = [
     "view",
     "segment",
     "launcher",
@@ -77,6 +77,7 @@ pub const SETTINGS_THAT_STAY: [&str; 25] = [
     "startMinimized",
     "bigScreen",
     "fullScreenOn",
+    "sameScreen",
     "screenEdges",
     "bigScreenOnPad",
     "wallpaper",

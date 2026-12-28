@@ -249,6 +249,7 @@ export function mountSettings(root) {
 
     screen: () => [
       fullScreenRow(),
+      ...(fullScreenChoice().together ? [{ key: 'same', kind: 'toggle', desc: t('set.w.sameHint'), on: state.settings.sameScreen !== false, run: () => patchSettings({ sameScreen: state.settings.sameScreen === false }) }] : []),
       { key: 'size', kind: 'action', chev: true, desc: t('set.w.sizeHint'), value: sizeWord(),
         run: () => openMenu(rl.el('size'), Object.keys(SIZES).map((x) => ({ check: sizeNow() === x, label: sizeName(x), run: () => patchSettings(SIZES[x]) })), { title: t('set.w.size') }) },
       { key: 'contrast', kind: 'action', chev: true, value: wordOf('set.w.contrast.', state.settings.contrast || 'auto'),

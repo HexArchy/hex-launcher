@@ -179,7 +179,7 @@ pub fn open(app: &AppHandle, id: &str, title: &str, appid: Option<u32>, url: Url
             NewWindowResponse::Deny
         })
         .on_download(|_, _| false);
-    let b = if offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { b.center() };
+    let b = if offscreen { b.position(-32000.0, -32000.0).skip_taskbar(true) } else { crate::samescreen::middle(app, b) };
     crate::webprofile::keep_in(b, &profile).build().map(|_| ()).map_err(|e| e.to_string())
 }
 

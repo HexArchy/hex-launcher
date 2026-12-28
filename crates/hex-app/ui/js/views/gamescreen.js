@@ -121,6 +121,9 @@ export function mountGameScreen(root) {
     return sentence(info) || Object.values(choices(info)).some(Boolean) ? null : { title: t('gs.none'), hint: t('gs.noneHint'), acts: [{ label: t('md.rescan'), run: () => load().then(() => { if (shown() && !failed) toast(t('toast.upToDate')); }) }] };
   }
 
+  /** What "no display of its own" means now. */
+  const mainName = () => t(info.here ? 'gs.screenHere' : 'gs.screenMain');
+
   function rows() {
     const p = info.pref || {}, has = choices(info), s = targetOf(info, p), said = sentence(info), tip = suggestion(info);
     const out = [{ key: 'now', kind: 'info', label: t('gs.about') }];
@@ -128,8 +131,8 @@ export function mountGameScreen(root) {
     if (info.streaming) out.push({ key: 'stream', kind: 'info', quiet: true, label: t('gs.streaming') });
     if (p.mode && p.modeOn && s && p.modeOn !== s.id) out.push({ key: 'other', kind: 'info', quiet: true, label: t('gs.otherScreen') });
     if (has.screen) {
-      out.push({ key: 'screen', kind: 'action', chev: true, label: t('gs.screen'), desc: t(noScreen ? 'gs.gone' : 'gs.screenHint'), value: p.screen ? screenName(info, p.screen) : t('gs.screenMain'),
-        run: () => pick('screen', t('gs.screen'), t('gs.screenMain'), info.screens, p.screen, (x) => screenName(info, x), toScreen) });
+      out.push({ key: 'screen', kind: 'action', chev: true, label: t('gs.screen'), desc: t(noScreen ? 'gs.gone' : 'gs.screenHint'), value: p.screen ? screenName(info, p.screen) : mainName(),
+        run: () => pick('screen', t('gs.screen'), mainName(), info.screens, p.screen, (x) => screenName(info, x), toScreen) });
     }
     if (has.mode) {
       const now = tip && tip.kind === 'hz' ? t('gs.tip.hzHint', { hz: tip.mode.hz, now: tip.now }) : s ? t('gs.modeNow', { m: modeText(s.mode) }) : '';

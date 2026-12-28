@@ -41,6 +41,8 @@ pub struct Choice {
     /// Whether there is anything to choose.
     offered: bool,
     screens: Vec<Spot>,
+    /// Whether Hex can keep everything it starts on its own display (`samescreen.rs`).
+    together: bool,
 }
 
 /// Both lists are of the same moment, so the place says which name belongs to which display. A system without names of its own (macOS)
@@ -66,7 +68,7 @@ fn spots(monitors: &[Monitor], places: &[ScreenPlace]) -> Vec<Spot> {
 fn choice(free: bool, spots: Vec<Spot>, wanted: Option<&DisplayName>) -> Choice {
     // one display and nothing chosen: no question to ask
     let offered = free && (spots.len() > 1 || wanted.is_some());
-    Choice { offered, screens: if offered { spots } else { Vec::new() } }
+    Choice { offered, screens: if offered { spots } else { Vec::new() }, together: false }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -89,7 +91,7 @@ fn plan(free: bool, full: bool, moved: bool, wanted: Option<&DisplayName>, spots
     }
 }
 
-fn free() -> bool {
+pub fn free() -> bool {
     !hex_platform::host::game_mode() && crate::platform::get().system().window_positions()
 }
 
@@ -174,7 +176,9 @@ pub fn chosen(app: &AppHandle, wanted: Option<&DisplayName>) {
 pub fn full_screen_displays(window: WebviewWindow, state: tauri::State<'_, crate::state::AppState>) -> CmdResult<Choice> {
     let wanted = state.store.lock().map_err(|e| e.to_string())?.settings().full_screen_on;
     let free = free();
-    Ok(choice(free, if free { look(&window) } else { Vec::new() }, wanted.as_ref()))
+    let mut c = choice(free, if free { look(&window) } else { Vec::new() }, wanted.as_ref());
+    c.together = c.screens.len() > 1 && crate::samescreen::possible();
+    Ok(c)
 }
 
 #[cfg(test)]

@@ -36,7 +36,7 @@ export function takeFrom(info, titleOf) {
 }
 
 /** The display the picture settings are for; undefined: the chosen one is not connected. */
-export const targetOf = (info, p) => info.screens.find((s) => (p.screen ? s.id === p.screen.id : s.main));
+export const targetOf = (info, p) => info.screens.find((s) => (p.screen || info.here ? s.id === (p.screen ? p.screen.id : info.here) : s.main));
 
 /** What there is to choose from on this PC, or was chosen before. */
 export function choices(info) {

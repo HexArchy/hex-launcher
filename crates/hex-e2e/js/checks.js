@@ -474,7 +474,7 @@
     while (q.length) {
       const c = q.shift();
       if (targetPred(c) && c !== from) { const out = []; for (let x = c; prev.get(x.id); x = prev.get(x.id).n) out.unshift(prev.get(x.id).d); return out; }
-      for (const d of DIRS) { const id = c.edges[d]; if (id && id !== c.id && !prev.has(id)) { prev.set(id, { n: c, d }); q.push(R.nodes.get(id)); } }
+      for (const d of DIRS) { const id = c.edges[d] ?? c.before?.[d]; if (id && id !== c.id && !prev.has(id)) { prev.set(id, { n: c, d }); q.push(R.nodes.get(id)); } }
     }
     return null;
   }
@@ -526,7 +526,7 @@
           // what came while it walked (a later month, once an earlier one is open): the keys beside it were tried before it was there, so once more
           const late = R.late ? [] : actionables().filter((e) => !R.acts.includes(e) && !R.nodes.has(nodeId(e)));
           const beside = late.flatMap((e) => [...e.parentElement.children]).map((e) => R.nodes.get(nodeId(e))).filter(Boolean);
-          if (beside.length) { R.late = true; for (const n of beside) n.edges = {}; continue; }
+          if (beside.length) { R.late = true; for (const n of beside) { n.before = n.edges; n.edges = {}; } continue; }
           R.done = true; break;
         }
         let at = cur, _ok = true;
@@ -598,7 +598,7 @@
       }
       let main = new Set();
       for (const n of nodes) { const scc = new Set([...fwd.get(n.id)].filter((j) => fwd.get(j).has(n.id))); if (scc.size > main.size) main = scc; }
-      const tried = (n) => !R.cut || DIRS.every((d) => n.edges[d] != null || R.avoid.has(n.id + '|' + d));
+      const tried = (n) => DIRS.every((d) => n.edges[d] != null || R.avoid.has(n.id + '|' + d));
       const trapped = nodes.filter((n) => tried(n) && ![...fwd.get(n.id)].some((j) => main.has(j)));
       // what each arrow did there, and what a key may have slid out of view: a run on another system cannot be replayed by hand
       const keys = (n) => DIRS.map((d) => `${d} ${n.edges[d] == null ? (R.avoid.has(n.id + '|' + d) ? 'left the screen' : 'not tried') : n.edges[d] === n.id ? 'stayed' : 'to "' + R.nodes.get(n.edges[d])?.desc.slice(-30) + '"'}`).join(', ');

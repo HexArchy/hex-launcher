@@ -51,6 +51,8 @@ struct Changed {
 
 struct Desk {
     watches: BTreeMap<&'static str, Watch>,
+    /// Which windows of those stores are new, to be moved to Hex's display.
+    came: BTreeMap<&'static str, crate::samescreen::Newcomers>,
     /// What the UI was told last.
     shown: Vec<Prompt>,
     /// Games the stores download now.
@@ -63,7 +65,8 @@ struct Desk {
     rung: Option<Instant>,
 }
 
-static DESK: Mutex<Desk> = Mutex::new(Desk { watches: BTreeMap::new(), shown: Vec::new(), working: Vec::new(), thread: None, after: None, rung: None });
+static DESK: Mutex<Desk> =
+    Mutex::new(Desk { watches: BTreeMap::new(), came: BTreeMap::new(), shown: Vec::new(), working: Vec::new(), thread: None, after: None, rung: None });
 /// How often the stores' downloads are looked at while the answer to an install or a check may come.
 const RING: Duration = Duration::from_secs(2);
 /// How often the desktop is looked at: a question may come any moment; a store that downloads by itself; nothing is raised over a game.
@@ -278,6 +281,9 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let (mut died, mut slow, mut in_game, mut signed_out, mut ring) = (None, true, true, false, false);
     for (key, ask, open) in all {
         let (list, client) = store_windows(sys, ask.source, &procs);
+        for id in with(|d| d.came.entry(key).or_default().step(list.iter().map(|(w, _)| w))) {
+            crate::samescreen::bring(app, id);
+        }
         let front = match sys.foreground() {
             None => Before::Nothing,
             Some(f) if f.pid == std::process::id() => Before::Hex,
@@ -320,6 +326,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
         crate::downloads::look_soon();
     }
     publish(app, signed_out, died);
+    with(|d| d.came.retain(|k, _| d.watches.contains_key(k)));
     // under the lock, so an `expect` right now either is seen here or starts a new thread
     let over = with(|d| {
         let over = d.watches.is_empty();
@@ -334,6 +341,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
 fn act(app: &AppHandle, ask: &Ask, d: Do) {
     match d {
         Do::Raise(id) => {
+            crate::samescreen::bring(app, id);
             let r = windows().raise(id);
             crate::diag::note(&format!("prompts: {} window brought forward: {r:?}", ask.source.as_str()));
             if r == Raised::Front {
@@ -481,6 +489,7 @@ pub fn prompt_show(app: AppHandle, source: Source) -> CmdResult<bool> {
             Ok(true)
         }
         Way::Raise(id) => {
+            crate::samescreen::bring(&app, id);
             let front = windows().raise(id) == Raised::Front;
             if front {
                 crate::padmouse::allow(&app, source);
@@ -528,6 +537,9 @@ pub struct LaunchEyes {
     came: HashMap<u64, Option<Instant>>,
     looked: bool,
     waits: Vec<(u64, Source, Instant)>,
+    came_up: crate::samescreen::Newcomers,
+    /// The store's windows that came up since the last time somebody took this list.
+    pub fresh: Vec<u64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -595,6 +607,7 @@ impl LaunchEyes {
         let (list, _) = store_windows(w, source, procs);
         self.open = list.iter().map(|(w, r)| (w.id, *r)).collect();
         self.known.extend(list.iter().map(|(w, _)| w.id));
+        self.fresh.extend(self.came_up.step(list.iter().map(|(w, _)| w)));
         // where the system does not tell the windows apart well enough, none is lifted for its age
         if w.support() == Support::Full {
             self.see_clients(now, w, procs);

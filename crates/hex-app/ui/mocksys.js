@@ -103,7 +103,7 @@ export function makeSysCommands({ emit, NOW, getSettings, setSettings, library, 
     full_screen_displays: async () => {
       const named = !flag('oddscreens'), one = { id: 'dell', name: named ? 'DELL U2723QE' : '', w: 2560, h: 1440 }, tv = { id: 'tv', name: named ? 'LG TV SSCR2' : '', w: 3840, h: 2160 };
       const screens = flag('screens') || !named ? [one, tv] : [one], offered = screens.length > 1 || !!getSettings().fullScreenOn;
-      return { offered, screens: offered ? screens : [] };
+      return { offered, screens: offered ? screens : [], together: win && screens.length > 1 };
     },
     // design-time: #reader = a screen reader runs, #voice = the system speaks instead of the page (window.__spoken)
     screen_reader: async () => flag('reader'),

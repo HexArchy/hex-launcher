@@ -111,7 +111,7 @@ Every command returns a Promise; errors reject with a plain string: a short code
 | `window_toggle_maximize` | none | `bool` (is maximized afterwards) |
 | `window_is_maximized` | none | `bool` |
 | `window_set_fullscreen` | `{fullscreen}` | `null` (also saved as `startFullscreen`) |
-| `full_screen_displays` | none | `{offered:boolean, screens:{id,name,w,h}[]}`: the displays full screen can go to; `name` is empty when the display does not say it. `offered` is false with one display (unless another one was chosen), under Wayland and in Game Mode |
+| `full_screen_displays` | none | `{offered:boolean, screens:{id,name,w,h}[], together:boolean}`: the displays full screen can go to; `name` is empty when the display does not say it. `offered` is false with one display (unless another one was chosen), under Wayland and in Game Mode. `together`: with several, whether Hex can keep everything it starts on its own (`sameScreen`; Windows) |
 | `get_components` | none | `ComponentInfo[]` (optional downloadable components; today only `realesrgan`) |
 | `install_component` | `{id}` | `ComponentInfo` (state `downloading`; returns at once, progress via `component-progress`) |
 | `remove_component` | `{id}` | `ComponentInfo` (stops the enhancer, deletes the folder) |
@@ -168,7 +168,7 @@ Library, game page and system commands without a section of their own (the rest 
 | `mac_pads` | none | `{name, battery, charging}[]` (empty off macOS) |
 | `haptic` | `{name}` | `bool`; `false`: the page may use the browser's Gamepad API. Names: `focus edge select back open launch error trophy preview` |
 | `haptic_status` | none | `{kind, conn}[]` |
-| `display_info` | `{id}` | `{screens: [{id, name, main, mode: {w, h, hz}, hdr: bool\|null, modes[]}], outputs: [{id, name, current}], plans: [{id, name, current}], streaming, pref, others, followed, hdrGame}`; `hdrGame` only from PCGamingWiki facts already on disk |
+| `display_info` | `{id}` | `{screens: [{id, name, main, mode: {w, h, hz}, hdr: bool\|null, modes[]}], outputs: [{id, name, current}], plans: [{id, name, current}], streaming, pref, here:id\|null /*where a game without a display of its own opens; null = the main one*/, others, followed, hdrGame}`; `hdrGame` only from PCGamingWiki facts already on disk |
 | `display_set_pref` | `{id, pref: {hdr, mode, modeOn, screen, sound, plan}\|null}`; the three devices are `{id, name}` | `null`; error `untried` for a mode nobody has seen on that display |
 | `display_try` | `{screen, mode}` | seconds until it goes back by itself; errors `busy`, `streaming`, `gone`, `failed` |
 | `display_try_end` | `{keep}` | `true`: seen in time, may be saved. The old mode comes back either way |
@@ -270,7 +270,7 @@ interface Settings { view:"home"|"library"; segment:"installed"|"all"|"favorites
   uiScale:number /*80..150*/; tray:boolean; startMinimized:boolean; bigScreen:boolean; bigScreenOnPad:boolean; vibration:"off"|"soft"|"normal"|"strong"; uiSounds:boolean; padConfirm:"auto"|"bottom"|"right"; padDeadZone:number /*percent, 5..40*/; padMouse:boolean; padMouseSpeed:"slow"|"standard"|"fast"; padMouseHint:boolean /*its explanation was shown*/; lightBar:"keep"|"dim"|"off";
   theme:"dark"|"graphite"|"black"; accent:"white"|"silver"|"grey"; wallpaper:string|null;
   idleScreen:0|3|5|10 /*minutes without input until the idle screen, 0 = off*/; idleShots:boolean /*it shows the user's screenshots too*/; idleFavs:boolean /*it shows the favourites of the gallery and nothing else, while there are any*/;
-  fullScreenOn:{id:string; name:string}|null /*the display for full screen, null = where the window is; away = the same*/; screenEdges:number /*tenths of a percent that stay free on each side, 0..50*/;
+  fullScreenOn:{id:string; name:string}|null /*the display for full screen, null = where the window is; away = the same*/; sameScreen:boolean /*games and store windows open on the display Hex is on*/; screenEdges:number /*tenths of a percent that stay free on each side, 0..50*/;
   notifyUpdates:boolean /*"download finished" also for updates a store made by itself*/; noticeOutside:boolean /*see "Games started elsewhere"; default true*/ }
 ```
 
@@ -594,7 +594,7 @@ A game window that comes up minimised (its restored size covering half its monit
 
 Right after the hand-off a store client's window (Riot Client, Epic, Steam, ...) holding the foreground over a game window that is already shown gets the game's window brought to the front the way Alt+Tab does it (`Front`: input shared with the foreground thread for the moment, `BringWindowToTop` + `SetForegroundWindow` on the game's window): at most twice, 2 s apart, only in the first 60 s of play.
 
-Only our own window is moved; other windows are only observed (`GetForegroundWindow`, `EnumWindows`, `GetWindowRect`) apart from that activation (and the pre-launcher's) and the restore of a minimised game window during the launch; never moved, resized, restyled, hidden or sent input, no process handles.
+Only our own window is moved; other windows are only observed (`GetForegroundWindow`, `EnumWindows`, `GetWindowRect`) apart from that activation (and the pre-launcher's) and the restore of a minimised game window during the launch, and the one move of `samescreen.rs` below; never restyled, hidden or sent input, no process handles.
 
 The cursor is hidden over the launch screen and the return until the mouse really moves (`html.nocursor`), and processes start without the "app starting" cursor: a launcher URI goes straight to its registered handler's `shell\open\command` and absolute programs start through `CreateProcessW` with `STARTF_FORCEOFFFEEDBACK` (`hex-platform/src/windows/quiet.rs`; unusual handlers fall back to the shell). The background mode does not throttle while the screen shows.
 
@@ -1317,6 +1317,11 @@ Rules that must stay true:
   "Hex Launcher" matched). `diag::init` runs inside `setup`, i.e. only in the primary instance. A second start with no main window ends the process.
 * **Full screen on a chosen display** (`fullscreen.rs`, setting `fullScreenOn`): Hex moves its own window (`set_fullscreen_on_monitor`) and changes no display. `DisplayControl::places` names the displays, their place says which one the
   window system means. A window that is full screen already stays where it is until the choice changes; a display that is away is said nothing about. The launch screen follows the window.
+* **Everything on the display of Hex** (`samescreen.rs`, setting `sameScreen`, on; Windows). With two displays or more a game and the windows of stores open where Hex is. While the game runs, that display is the main one: the same
+  `Change::Main` as a display chosen for one game, so its way back is on disk first (`display.rs`). It covers exclusive full screen, and no window of the game is touched for it. A window that opened elsewhere all the same is moved over with
+  `ClientWindows::bring_to` (a plain `SetWindowPos` that is not waited for): a store's when it came up after Hex asked that store for something or when Hex brings it forward, a pre-launcher's when it is lifted, the game's at most three
+  times in its first ten seconds, so that nobody fights with a user who drags it away. Not for a game with a display of its own, not while somebody streams from this PC, never a window in exclusive full screen, and a store's window that
+  was open before stays where the user keeps it. Windows of Hex's own (sign-in, browser) are centred on the same display.
 * **Screen edges** (setting `screenEdges`; `js/scale.js`, `css/edges.css`, page `views/edges.js`): `--edge` makes one unit smaller and insets `#app`; grounds and pictures go on to the glass. New full-screen layers belong into the lists of `css/edges.css`.
 * **Ways through the settings** (`js/ways.js`): which page hangs below which, where moved pages and rows stand now (old links keep arriving), and `wayTo(page)`, the only place a way is put into words. A page or a row that moves gets its old name there; `tests/js/settingsways.test.mjs` opens every old way.
 * **Settings by name** (`js/settingsindex.js`): label and condition of every settings row; the pages and the search read them from there. What else people type for a row, a screen or an action stands in one table, `js/searchwords.js` (loaded with the search); the screens, tabs and game actions the search opens are in `js/searchplaces.js`. A result opens the place, it never acts. How a typed text is understood is `js/searchfind.js`: the word and its other forms (`js/searchstem.js`), words that mean the same, the other keyboard layout, names written by ear, slips; then the words are weighed, and words nobody knows count as the name of a game, so that nothing unrelated is shown. What a language says everywhere is one file per language, `js/searchlang/*.js`, loaded for the current one only; `node tools/search-words.mjs de` lists what is still empty. The queries are a test table, `tests/js/searchwords.test.mjs`; the lists in `tests/js/wishes` measure it with wishes written before they were tried (`tests/js/searchwishes.test.mjs`).

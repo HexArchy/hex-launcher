@@ -64,6 +64,7 @@ mod proton;
 mod pulse;
 mod redeem;
 mod riotinfo;
+mod samescreen;
 mod saves;
 mod scanturn;
 mod scrub;

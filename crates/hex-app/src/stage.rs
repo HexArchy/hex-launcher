@@ -1130,6 +1130,8 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
     let mut unmin = Unminimize::default();
     let mut retake = Retake::default();
     let mut woken = None;
+    // everything opens where Hex is, unless the user chose a display for this game
+    let mut follow = (!crate::samescreen::has_its_own(&app, &id)).then(crate::samescreen::Follow::default);
     loop {
         // ---- covering: wait for a window of the game to take the foreground
         let mut cover = Cover::new(limits, Instant::now());
@@ -1217,6 +1219,14 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             let give_way = waits.step(Instant::now(), kind, behind.map(|(w, _)| w));
             // the system asks for administrator rights (a component, an anti-cheat service): out of its way, and nothing else happens
             let seen = if kind == Fg::Game { crate::prompts::Seen::default() } else { eyes.look(Instant::now(), programs.take().as_deref()) };
+            for w in eyes.fresh.drain(..) {
+                crate::samescreen::bring(&app, w);
+            }
+            if let Some(w) = behind.map(|(w, _)| w).or((kind == Fg::Game).then_some(fg)) {
+                if let Some(f) = &mut follow {
+                    f.step(Instant::now(), w, || crate::samescreen::bring(&app, w as u64));
+                }
+            }
             if seen.permission != asks_admin {
                 asks_admin = seen.permission;
                 crate::diag::note(&format!("stage {id}: permission prompt: {asks_admin} at {} ms", t0.elapsed().as_millis()));
@@ -1285,6 +1295,7 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
                     emit_of(&app, &id, "launcher", k.label(), up_client);
                     // screen right below it, then the window to the top of the normal windows (over a store window that may
                     // sit above it), then the screen below it again, so nothing else ends up between
+                    crate::samescreen::bring(&app, w as u64);
                     step_down(&app, Some(w));
                     if !win::is_foreground(w) {
                         bring(&app, w);
@@ -1451,6 +1462,9 @@ fn watch(app: AppHandle, id: String, away: bool, my: u64, limits: Limits) {
             let kind = if fg == ours || fg == 0 || owner == me { Fg::Ours } else { Fg::Foreign };
             rest.look(kind == Fg::Ours, live);
             settled = there && alive && kind == Fg::Foreign;
+            if let Some(f) = follow.as_mut().filter(|_| there) {
+                f.step(Instant::now(), game_hwnd, || crate::samescreen::bring(&app, game_hwnd as u64));
+            }
             // right after the hand-off a store client's window (the Riot Client) may sit over the game's window: the game's
             // window is brought to the front, once or twice in the first minute (`Front`), and nothing else is done
             if kind == Fg::Foreign && owner != front_owner.0 {

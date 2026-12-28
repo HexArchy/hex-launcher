@@ -30,11 +30,12 @@ export function makeScreenCommands(games = () => []) {
     }
     return Object.fromEntries(list);
   };
-  const target = (p) => screens.find((s) => (p.screen ? s.id === p.screen.id : s.main));
+  const here = flag('gshere') && screens.length > 1 ? screens.find((s) => !s.main).id : null;   // Hex is on the other display
+  const target = (p) => screens.find((s) => (p.screen || here ? s.id === (p.screen ? p.screen.id : here) : s.main));
   return {
     display_info: async ({ id }) => {
       if (flag('gsfail')) throw 'mock: failed';
-      const base = { streaming: flag('gsstream'), followed: true, hdrGame: true, others: others(id), pref: prefs[id] || (id in prefs ? null : flag('gsset') || away ? chosen : null) };
+      const base = { streaming: flag('gsstream'), followed: true, hdrGame: true, here, others: others(id), pref: prefs[id] || (id in prefs ? null : flag('gsset') || away ? chosen : null) };
       return flag('nodisplay') ? { ...base, screens: [], outputs: [], plans: [] } : { ...base, screens, outputs, plans };
     },
     display_set_pref: async ({ id, pref }) => {

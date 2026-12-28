@@ -888,11 +888,10 @@ fn xbox_code(app: &AppHandle, visible: bool) -> Result<Option<String>, String> {
     let capture: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let closed = Arc::new(AtomicBool::new(false));
     let cap2 = capture.clone();
-    let win = crate::webprofile::keep_in(WebviewWindowBuilder::new(app, XBOX_LABEL, WebviewUrl::External(url)), &profile)
+    let win = crate::samescreen::middle(app, crate::webprofile::keep_in(WebviewWindowBuilder::new(app, XBOX_LABEL, WebviewUrl::External(url)), &profile))
         .title("Hex Launcher - Xbox")
         .inner_size(520.0, 760.0)
         .min_inner_size(420.0, 560.0)
-        .center()
         .visible(visible)
         .focused(visible)
         .on_navigation(move |u| match xb::nav_decide(u.as_str(), &nonce) {

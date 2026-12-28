@@ -11,7 +11,7 @@ The release workflow takes the GitHub release notes from the section of the tagg
 - Go to a friend, invite or write in a few presses
 - Discord and Steam chat beside the game, and one press back into it
 - Turn off Xbox Game Bar and Steam's overlay, and back
-- Works on Windows and on the Mac
+- Two screens (Windows): games and Steam open on the one where Hex is
 
 ### Коротко
 - Один оверлей поверх игры: друзья, Discord, трофеи, громкость. Включён сразу
@@ -19,7 +19,7 @@ The release workflow takes the GitHub release notes from the section of the tagg
 - Зайти к другу, пригласить или написать в несколько нажатий
 - Discord и чат Steam рядом с игрой, и обратно в игру одним нажатием
 - Xbox Game Bar и оверлей Steam можно выключить и вернуть
-- Работает на Windows и на Mac
+- Два экрана (Windows): игры и Steam открываются там, где Hex
 
 Hex over the running game. Hold View and Menu for half a second, or press Ctrl+Shift+H. To switch it off: Settings, Hex over games.
 
@@ -28,6 +28,7 @@ What to know first: Hex draws a window of its own; the overlays of Steam and Dis
 Not tried: a real Discord account, a gamepad over large games on Windows, and Steam's overlay opened from Hex over a real game. Tell us what you see.
 
 ### Added
+- **Two screens** (Windows): games, Steam and the other launchers open on the screen where Hex is, and the other one keeps what is on it. That screen is the main one while the game runs; afterwards it is as before. A game with a display of its own choice keeps it. Settings, Screen and text switches it off.
 - **Hex over games**: a card each for friends, the call, trophies and today's play time; buttons for Hex, a screenshot, captures, volume and quitting. A child's profile sees no friends, call or chat.
 - **Discord call**: who is in it and who speaks, your microphone, the sound of the others, and leaving. It connects only while a game runs.
 - **A browser beside the game**: a search, guides and the community of the game, or any other site. Mouse, keyboard and gamepad, with a keyboard on the screen for it; Escape or Menu closes it and you are in the game again. The page you left opens again until the game ends. It has sign-ins of its own, and no page can reach Hex.

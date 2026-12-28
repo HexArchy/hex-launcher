@@ -5,8 +5,9 @@
 //!
 //! What an adapter may do: read the process list and window facts (size, minimised, owner process), and bring one window forward
 //! the way a click on its taskbar button does. What it may never do: read or change what a window shows, send it input, close it,
-//! restyle it, open a handle to a process, or touch the system's own permission prompt. It moves a window in one case only, a store's chat
-//! that was asked for over a running game ([`ClientWindows::place_beside`]), and puts it back. Which windows count is the
+//! restyle it, open a handle to a process, or touch the system's own permission prompt. It moves a window in two cases only: a store's chat
+//! that was asked for over a running game ([`ClientWindows::place_beside`]), which is put back, and a window that opened on another display
+//! than Hex, for something Hex itself started ([`ClientWindows::bring_to`]). Which windows count is the
 //! caller's decision, by the program's path and its parent, never by a title; that is why no title is reported here.
 
 use crate::caps::{ProcInfo, Support};
@@ -76,6 +77,16 @@ pub trait ClientWindows: Send + Sync {
     fn place_beside(&self, _id: u64, _game: u64, _wide: bool) -> Option<Placed> {
         None
     }
+    /// Whether [`Self::bring_to`] can move windows here.
+    fn moves(&self) -> bool {
+        false
+    }
+    /// Moves a window to the display at this point of the desktop. One that fills its display fills that one too, a maximised or minimised
+    /// one stays so, any other stands in the middle in its own size. Not waited for. False: it is there already, or was left alone (a game
+    /// in exclusive full screen holds its display itself).
+    fn bring_to(&self, _id: u64, _at: (i32, i32)) -> bool {
+        false
+    }
     /// Our own windows get no Space of their own from the system's full screen. Main thread.
     fn keep_ours_on_the_desktop(&self) {}
     /// Back to where it was, if it is still there.
@@ -128,6 +139,8 @@ pub struct FakeDesk {
     /// Windows that stand beside a game, and those that were put back.
     pub placed: Vec<u64>,
     pub back: Vec<u64>,
+    /// Windows that were moved to a display, with the point asked for.
+    pub brought: Vec<(u64, (i32, i32))>,
 }
 
 impl FakeWindows {
@@ -168,6 +181,13 @@ impl ClientWindows for FakeWindows {
     fn place_beside(&self, id: u64, _: u64, _: bool) -> Option<Placed> {
         self.state().placed.push(id);
         Some(Placed { id, was: [0, 0, 800, 600] })
+    }
+    fn moves(&self) -> bool {
+        true
+    }
+    fn bring_to(&self, id: u64, at: (i32, i32)) -> bool {
+        self.state().brought.push((id, at));
+        true
     }
     fn put_back(&self, was: &Placed) {
         self.state().back.push(was.id);

@@ -57,6 +57,7 @@ export const WORDS = {
   'sys.gog': 'каталог источник цены catalog source', 'sys.epic': 'каталог источник цены catalog source',
   // window, screen, motion
   'set.w.fullscreen': 'полный полноэкранный оконный окно режим f11 fullscreen window windowed mode монитор телевизор дисплей второй monitor tv display second экран screen',
+  'set.w.same': 'второй экран монитор два монитора мониторы дисплей игра открывается не там steam справа second screen monitor two monitors display wrong other',
   'set.w.autostart': 'автозапуск автозагрузка вместе с windows включать при включении autostart startup boot launch',
   'set.w.start': 'запуск свёрнутым геймпад startup minimized controller',
   'set.w.tray': 'трей tray закрыть свернуть сворачивать значок фон фоне часы close background minimize',

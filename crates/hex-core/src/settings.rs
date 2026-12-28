@@ -84,6 +84,8 @@ pub struct Settings {
     pub big_screen: bool,
     /// The display Hex goes full screen on; `None`: the one its window is on. Kept while that display is away.
     pub full_screen_on: Option<DisplayName>,
+    /// Games and the windows of stores open on the display Hex is on.
+    pub same_screen: bool,
     /// How far everything but pictures stays away from the edges of the screen, in tenths of a percent on every side (TVs that cut the picture).
     pub screen_edges: u32,
     /// Open big-screen mode (fullscreen, Home) when a game pad is plugged in. Off by default.
@@ -175,6 +177,7 @@ impl Default for Settings {
             start_minimized: false,
             big_screen: false,
             full_screen_on: None,
+            same_screen: true,
             screen_edges: 0,
             big_screen_on_pad: false,
             vibration: "soft".into(),
@@ -332,6 +335,7 @@ mod tests {
             "startMinimized",
             "bigScreen",
             "fullScreenOn",
+            "sameScreen",
             "screenEdges",
             "bigScreenOnPad",
             "vibration",
