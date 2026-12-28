@@ -3,7 +3,7 @@
 //! first, then the installer runs in passive mode and Hex Launcher restarts.
 //!
 //! The question is only shown while the launcher is the thing in front: never during a game, never while the window is
-//! hidden in the tray or minimised (the check is repeated every 10 minutes until it is). A new version is always put in the
+//! hidden in the tray or minimised. It comes as soon as the window does ([`window_here`]), else the check is repeated every 10 minutes. A new version is always put in the
 //! notification centre first. Before the installer replaces the program, the shared exit hook runs (game session recorded,
 //! display given back, pad released).
 //!
@@ -85,8 +85,27 @@ struct Desk {
     answer: Option<Answer>,
     /// Screen, page and focus to come back to; the page's own words, never read here.
     place: serde_json::Value,
+    /// The window came to the front while a question was put off.
+    here: bool,
     /// "Look again now": the user asked for a check, or opened the notification of an update put off earlier.
     again: bool,
+}
+
+impl Desk {
+    /// True: a question waits for this window and can be put now.
+    fn arrive(&mut self, playing: bool) -> bool {
+        self.here |= !playing && self.check.phase == "later";
+        self.here
+    }
+
+    /// Whether to look now, and whether the user asked for it.
+    fn next(&mut self, due: bool) -> Option<bool> {
+        let here = std::mem::take(&mut self.here);
+        if std::mem::take(&mut self.again) {
+            return Some(true);
+        }
+        (here || due).then_some(false)
+    }
 }
 
 static DESK: Mutex<Option<Desk>> = Mutex::new(None);
@@ -279,6 +298,15 @@ pub fn look_again() {
     BELL.notify_all();
 }
 
+/// The user is at the window. A question that was put off because it was hidden, or because of a game that is over, comes now: without this
+/// somebody who opens Hex after the notification sees nothing for up to ten minutes.
+pub fn window_here(app: &AppHandle) {
+    let playing = app.try_state::<crate::state::AppState>().is_none_or(|s| s.launch.any_active());
+    if desk().as_mut().is_some_and(|d| d.arrive(playing)) {
+        BELL.notify_all();
+    }
+}
+
 pub fn start(app: &AppHandle) {
     if crate::devenv::is_set("HEX_DRY_RUN") || crate::devenv::is_set("HEX_NO_UPDATE") || crate::devenv::is_set("HEX_ROUTE") {
         return;
@@ -307,7 +335,7 @@ pub fn start(app: &AppHandle) {
             // and a check without a network is made up for as soon as there is one
             let missed = crate::online::offline();
             let due = || from.elapsed().is_ok_and(|e| e >= wait) || missed && !crate::online::offline();
-            if wait_for(Some(wait), |d| if std::mem::take(&mut d.again) { Some(true) } else { due().then_some(false) }) == Some(true) {
+            if wait_for(Some(wait), |d| d.next(due())) == Some(true) {
                 declined = None;
             }
         }
@@ -551,6 +579,20 @@ async fn check_once(app: &AppHandle, declined: Option<&str>) -> Result<Round, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_question_put_off_comes_with_the_window() {
+        let mut d = Desk::default();
+        assert!(!d.arrive(false), "nothing waits");
+        d.check.phase = "later";
+        assert!(!d.arrive(true), "a game runs");
+        assert_eq!(d.next(false), None);
+        assert!(d.arrive(false));
+        assert_eq!(d.next(false), Some(false), "a version that was declined stays declined");
+        assert_eq!(d.next(false), None, "once");
+        d.again = true;
+        assert_eq!(d.next(true), Some(true));
+    }
 
     #[test]
     fn a_package_is_never_replaced_by_one_of_another_kind() {

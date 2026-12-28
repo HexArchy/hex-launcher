@@ -3,6 +3,11 @@
 All notable changes to Hex Launcher. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 The release workflow takes the GitHub release notes from the section of the tagged version, so every release needs a `## [x.y.z]` heading here.
 
+## [Unreleased]
+
+### Fixed
+- **Updates**: a new version found while Hex was in the tray or minimised is offered as soon as you open Hex, not up to ten minutes later.
+
 ## [0.6.0] - 2026-12-28
 
 ### In short

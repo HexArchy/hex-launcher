@@ -365,7 +365,12 @@ fn watch_window_events(win: &tauri::WebviewWindow, app: &tauri::AppHandle) {
                 }
             }
             // back from the tray or the task bar: the resting loops do not wait for their half minute
-            tauri::WindowEvent::Focused(true) if background::is_background() => pulse::ring(),
+            tauri::WindowEvent::Focused(true) => {
+                if background::is_background() {
+                    pulse::ring();
+                }
+                updater::window_here(&app);
+            }
             // An .exe, a shortcut or an Internet shortcut.
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => customgames::on_drop(&app, paths),
             _ => {}
