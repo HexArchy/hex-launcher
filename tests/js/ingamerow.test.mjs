@@ -91,6 +91,18 @@ test('the call of Discord is a row of its own, and its silence leaves the page a
   assert.equal(await says({ linked: false, stale: false, app: '' }), t('ing.dc.no'));
 });
 
+test('with an application of its own Hex connects Discord at one press', async () => {
+  api.ingameView = async () => ({ offered: true, on: true, call: 'both', counter: null, corner: 'topLeft', middle: true });
+  api.discordView = async () => ({ linked: false, stale: false, app: '', shared: true });
+  const p = ingamePage(() => null, () => {}), row = () => p.rows().find((r) => r.key === 'discord'), linked = [];
+  await p.load();
+  api.discordLink = async (app) => { linked.push(app); return { linked: true, stale: false, app: '', shared: true }; };
+  row().run();
+  assert.equal(row().value, t('ing.dc.wait'), 'Discord is asked at once, without a page to read');
+  await rest();
+  assert.deepEqual([linked, row().value], [[''], t('ing.dc.yes')]);
+});
+
 test('the overlays of others: a switch each, the Game Bar without a question, the rest by name', async () => {
   api.ingameView = async () => ({ offered: true, on: false, call: 'both', counter: null, corner: 'topLeft' });
   api.discordView = async () => null;

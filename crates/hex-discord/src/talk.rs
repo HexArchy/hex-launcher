@@ -192,7 +192,7 @@ impl Talk {
     pub fn hear(&mut self, v: &Value) -> Vec<Out> {
         let (cmd, evt, data) = (text(&v["cmd"]), text(&v["evt"]), &v["data"]);
         if evt == "ERROR" {
-            return self.refused(cmd);
+            return self.refused(cmd, text(&data["message"]));
         }
         match (cmd, evt) {
             ("DISPATCH", "READY") if self.at == At::Hello => self.sign_in(),
@@ -219,7 +219,7 @@ impl Talk {
         }
     }
 
-    fn refused(&mut self, cmd: &str) -> Vec<Out> {
+    fn refused(&mut self, cmd: &str, why: &str) -> Vec<Out> {
         match (&self.at, &self.key) {
             (At::Key, Some(k)) if !self.renewed => {
                 self.renewed = true;
@@ -228,7 +228,8 @@ impl Talk {
                 vec![Out::Exchange(Want::Again { refresh })]
             }
             (At::Key, _) => self.over(Over::SignIn),
-            (At::Asked, _) => self.over(Over::Declined),
+            // "invalid_scope" and the like: Discord never asked, this account may not use the application. A no is "access_denied"
+            (At::Asked, _) => self.over(if why.contains("invalid") || why.contains("unauthorized") { Over::Application } else { Over::Declined }),
             (At::Hello, _) => self.over(Over::Application),
             // the room is one Discord tells nothing about: then there is no card
             (At::In, _) if cmd == "GET_SELECTED_VOICE_CHANNEL" => self.enter(&Value::Null),
@@ -426,6 +427,11 @@ mod tests {
         let mut t = talk(None, true);
         t.hear(&ready());
         assert_eq!(t.hear(&no("AUTHORIZE")), [Out::Over(Over::Declined)]);
+        for (why, over) in [("OAuth2 Error: invalid_scope", Over::Application), ("OAuth2 Error: access_denied", Over::Declined)] {
+            let mut t = talk(None, true);
+            t.hear(&ready());
+            assert_eq!(t.hear(&json!({ "cmd": "AUTHORIZE", "evt": "ERROR", "data": { "code": 5000, "message": why } })), [Out::Over(over)]);
+        }
         let mut t = talk(None, true);
         t.hear(&ready());
         t.hear(&json!({ "cmd": "AUTHORIZE", "data": { "code": "c" } }));

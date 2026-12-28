@@ -409,7 +409,7 @@ export const api = {
   ingameSet: (change) => call('ingame_set', { change }),
   ingameGame: (id) => call('ingame_game', { id }),
   ingameGameSet: (id, choice) => call('ingame_game_set', { id, choice }),
-  /** The call of Discord in the overlay (src/overlay/discord.rs): `{ linked, stale, app }`. Linking waits for the person's answer in Discord. */
+  /** The call of Discord in the overlay (src/overlay/discord.rs): `{ linked, stale, app, shared }`. An empty `app` links through Hex's own application (`shared`: there is one). Linking waits for the person's answer in Discord. */
   discordView: () => call('discord_view'),
   discordPage: () => call('discord_page'),
   discordLink: (app) => call('discord_link', { app }),

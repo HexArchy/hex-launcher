@@ -48,8 +48,28 @@ export function ingamePage(el, rerender, frames = () => []) {
     busy = false; rerender();
   }
   const lost = ['number', 'closed', 'declined', 'application', 'network'];
-  /** The steps to read, then the number, then Discord's own question in its window. */
+  /** Discord's own question in its window. `app` is empty for Hex's own application. The error, or null. */
+  async function connect(app) {
+    let lostBy = null;
+    asking = true; rerender();
+    try { discord = await api.discordLink(app); toast(t('ing.dc.done')); } catch (e) {
+      console.warn('discord', e);
+      // stopped by the person: nothing to say
+      if (asking) lostBy = String(e);
+    }
+    asking = false; rerender();
+    return lostBy;
+  }
+  const sayLost = (e) => { if (e) toast(t('ing.dc.e.' + (lost.includes(e) ? e : 'other')), 7000); };
+  /** One press with Hex's own application. Whom Discord does not let in there can make one of their own. */
   async function link() {
+    if (!discord.shared || discord.app) return linkOwn();
+    const e = await connect('');
+    if (e !== 'application') return sayLost(e);
+    if (await askChoice({ title: t('ing.dc.how'), hint: t('ing.dc.notYet'), buttons: [[t('ing.dc.own'), true]], backLabel: t('ask.cancel') })) return linkOwn();
+  }
+  /** The steps to read, then the number. */
+  async function linkOwn() {
     let app = discord.app;
     for (;;) {
       const go = await askReview({ title: t('ing.dc.how'), text: t('ing.dc.steps'), ready: true, buttons: [[t('ing.dc.number'), 'number'], [t('ing.dc.page'), 'page']] });
@@ -58,12 +78,7 @@ export function ingamePage(el, rerender, frames = () => []) {
       app = await askText({ title: t('ing.dc.numberAsk'), hint: t('ing.dc.numberHint'), kind: 'number', maxLength: 20, value: app });
       if (app) break;
     }
-    asking = true; rerender();
-    try { discord = await api.discordLink(app); toast(t('ing.dc.done')); } catch (e) {
-      console.warn('discord', e);
-      if (asking) toast(t('ing.dc.e.' + (lost.includes(String(e)) ? e : 'other')), 7000);
-    }
-    asking = false; rerender();
+    sayLost(await connect(app));
   }
   async function pressDiscord() {
     if (asking) { asking = false; rerender(); await api.discordCancel(); return; }

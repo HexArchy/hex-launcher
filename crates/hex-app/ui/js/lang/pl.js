@@ -2759,6 +2759,7 @@ export const texts = {
   'ing.dc.wait': 'Odpowiedz w Discordzie',
   'ing.dc.how': 'Połącz z Discordem',
   'ing.dc.steps': 'Discord pokazuje rozmowę tylko twojej własnej aplikacji. To darmowe i robi się raz.\n\n1. Otwórz stronę Discorda i utwórz aplikację o dowolnej nazwie.\n2. W sekcji OAuth2 włącz Public Client i dodaj adres http://127.0.0.1 do Redirects. Zapisz.\n3. Skopiuj Application ID z pierwszej strony aplikacji i wpisz go tutaj.\n\nPotem Discord poprosi o zgodę we własnym oknie. Hex widzi rozmowę i mikrofon, ale nie widzi wiadomości ani serwerów. Klucz zostaje na tym komputerze.',
+  'ing.dc.notYet': 'Discord nie wpuszcza jeszcze Hex z tym kontem. Rozmowę możesz połączyć przez własną aplikację: to darmowe i robi się to raz', 'ing.dc.own': 'Własna aplikacja',
   'ing.dc.number': 'Wpisz numer',
   'ing.dc.page': 'Otwórz stronę Discorda',
   'ing.dc.numberAsk': 'Application ID',

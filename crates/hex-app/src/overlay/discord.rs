@@ -1,4 +1,4 @@
-//! The voice call of Discord as a card over the game. The conversation is in `hex_discord`; this file keeps the person's own application
+//! The voice call of Discord as a card over the game. The conversation is in `hex_discord`; this file keeps the application it goes through
 //! (its number in `<data>/discord.json`, its key in the secret store of the system) and one connection beside a game that Hex can lie over.
 //!
 //! Off until somebody connects it. Nothing here asks Discord anything while no game runs, and the connection sleeps until Discord speaks.
@@ -22,7 +22,7 @@ const APPLICATIONS: &str = "https://discord.com/developers/applications";
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Prefs {
-    /// The number of the person's application. Empty: not connected.
+    /// The number of the application, Hex's or the person's. Empty: not connected.
     app: String,
 }
 
@@ -175,13 +175,24 @@ pub struct View {
     linked: bool,
     /// The key does not count any more: connect once more.
     stale: bool,
-    /// The number of the application, for connecting once more.
+    /// The number of the person's own application, for connecting once more. Empty with Hex's.
     app: String,
+    /// Hex has an application of its own: one press connects.
+    shared: bool,
 }
 
 fn view() -> View {
     let p = prefs();
-    View { linked: !p.app.is_empty(), stale: STALE.load(Ordering::Relaxed), app: p.app }
+    let linked = !p.app.is_empty();
+    let app = if p.app == hex_discord::OURS { String::new() } else { p.app };
+    View { linked, stale: STALE.load(Ordering::Relaxed), app, shared: !hex_discord::OURS.is_empty() }
+}
+
+/// The application to go through: the one that was entered, else Hex's.
+fn chosen(entered: &str, ours: &str) -> Option<String> {
+    let entered = entered.trim();
+    let id = if entered.is_empty() { ours } else { entered };
+    hex_discord::is_id(id).then(|| id.to_string())
 }
 
 #[tauri::command(async)]
@@ -212,17 +223,14 @@ impl Hears for Asks {
     }
 }
 
-/// Discord asks the person in its own window. Err: `closed` (Discord does not run), `number`, `busy`, `declined`, `application`, `network`,
+/// Discord asks the person in its own window. `app` is empty for Hex's own application. Err: `closed` (Discord does not run), `number`, `busy`, `declined`, `application`, `network`,
 /// `failed`.
 #[tauri::command]
 pub async fn discord_link(app: String) -> Result<View, String> {
     if crate::devenv::is_set("HEX_DRY_RUN") {
         return Err("dry-run".into());
     }
-    let client = app.trim().to_string();
-    if !hex_discord::is_id(&client) {
-        return Err("number".into());
-    }
+    let client = chosen(&app, hex_discord::OURS).ok_or("number")?;
     if !hex_discord::is_there() {
         return Err("closed".into());
     }
@@ -283,6 +291,15 @@ mod tests {
 
     fn ru(key: T, v: &[(&str, &str)]) -> String {
         fill(t(Lang::Ru, key), v)
+    }
+
+    #[test]
+    fn hex_has_an_application_and_a_person_may_have_another() {
+        let (ours, own) = ("123456789012345678", "876543210987654321");
+        assert_eq!(chosen("", ours).as_deref(), Some(ours));
+        assert_eq!(chosen(&format!(" {own} "), ours).as_deref(), Some(own));
+        assert_eq!((chosen("", ""), chosen("12", ours)), (None, None), "a wrong number is said, not replaced");
+        assert!(hex_discord::OURS.is_empty() || hex_discord::is_id(hex_discord::OURS));
     }
 
     #[test]

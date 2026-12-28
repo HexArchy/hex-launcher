@@ -2760,6 +2760,7 @@ export const texts = {
   'ing.dc.wait': '请在 Discord 中回应',
   'ing.dc.how': '连接 Discord',
   'ing.dc.steps': 'Discord 只向你自己的应用显示通话。它是免费的，只需设置一次。\n\n1. 打开 Discord 的页面，用任意名称创建一个应用。\n2. 在 OAuth2 中开启 Public Client，并把地址 http://127.0.0.1 添加到 Redirects。保存。\n3. 在应用的第一页复制 Application ID，然后在这里输入。\n\n之后 Discord 会在它自己的窗口中请求你的许可。Hex 能看到通话和麦克风，但看不到消息和服务器。密钥只保存在这台电脑上。',
+  'ing.dc.notYet': 'Discord 暂时不允许 Hex 使用此账号。你可以通过自己的应用连接通话：免费，只需设置一次', 'ing.dc.own': '自己的应用',
   'ing.dc.number': '输入编号',
   'ing.dc.page': '打开 Discord 的页面',
   'ing.dc.numberAsk': 'Application ID',

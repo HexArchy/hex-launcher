@@ -2759,6 +2759,7 @@ export const texts = {
   'ing.dc.wait': 'Discord\'da yanıtla',
   'ing.dc.how': 'Discord\'u bağla',
   'ing.dc.steps': 'Discord görüşmeyi yalnızca sana ait bir uygulamaya gösterir. Ücretsizdir ve bir kez yapılır.\n\n1. Discord sayfasını aç ve istediğin adla bir uygulama oluştur.\n2. OAuth2 altında Public Client seçeneğini aç ve Redirects listesine http://127.0.0.1 adresini ekle. Kaydet.\n3. Uygulamanın ilk sayfasından Application ID değerini kopyala ve buraya gir.\n\nSonra Discord kendi penceresinde senden izin ister. Hex görüşmeyi ve mikrofonu görür, ama ne mesajları ne sunucuları. Anahtar bu bilgisayarda kalır.',
+  'ing.dc.notYet': 'Discord bu hesapla Hex’e henüz izin vermiyor. Görüşmeyi kendi uygulamanla bağlayabilirsin: ücretsizdir ve bir kez yapılır', 'ing.dc.own': 'Kendi uygulaman',
   'ing.dc.number': 'Numarayı gir',
   'ing.dc.page': 'Discord sayfasını aç',
   'ing.dc.numberAsk': 'Application ID',

@@ -2201,6 +2201,7 @@ ui:gs.s.plan 9c478c
 ui:gs.screen 34e108
 ui:gs.screenHint 5c71db
 ui:gs.screenMain d70363
+ui:gs.screenHere bf7974
 ui:gs.screenN 18820f
 ui:gs.mode c12b3d
 ui:gs.modeNow 9d2e3a
@@ -2577,6 +2578,8 @@ ui:sync.switchOn 0dba2d
 ui:bug.write 49919d
 ui:bug.file c2f74d
 ui:fit.titleMac 1879fb
+ui:set.w.same 6d59d5
+ui:set.w.sameHint bb176f
 ui:set.w.whereHint 55a065
 ui:set.w.where.here 9ca4f5
 ui:set.w.where.n 115077
@@ -2754,6 +2757,8 @@ ui:ing.dc.stale 7da41f
 ui:ing.dc.wait 6daecf
 ui:ing.dc.how 7ac848
 ui:ing.dc.steps 71b25a
+ui:ing.dc.notYet aaa13f
+ui:ing.dc.own 73d00f
 ui:ing.dc.number beae9d
 ui:ing.dc.page 84afd3
 ui:ing.dc.numberAsk 77e90b
